@@ -31,3 +31,11 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
   - Avoid: policy only in prose; a raw REST tool for the agent; merges without commit binding; unbounded retries and hard-coded continuation text; hooks without issue context.
 - Consequence: strict schema and templates (#13, #14), conformance profiles (#12), token accounting in the [measurement plan](measurement-plan.md); the runner (#5) reports through agent-events, with no separate event bus.
 - Issues: #2, #3, #4, #5, #6
+
+## 2026-11-28 Drafting the loop as WORKFLOW.md
+
+- Question: RQ1
+- Source: GravionLabs/skills `main` at `26dea9fb4645596c2b3b8759965b41d7c1ceb141` (release 6.1.0); planned gate command lines in GravionLabs/skills#1155–#1166
+- Observation: stages, roles, limits, human gates, triage triggers and actions and the concurrency rules fit the schema. 22 behaviors of the loop are not declared (N1–N22 of the [mapping](workflow/delivery-mapping.md)). Gate command lines need run values (pull request, head, verdict file): the gate arguments are now templates of the prompt subset (a description change of the schema, no new key). The gate scripts do not exist yet. In the loop, `HARNESS_WAITS_MINUTES` is `[5, 15, 60]`, but the third failure ends the run, so the 60 minutes are never waited.
+- Consequence: the gap list (#17) classifies N1–N22. The example declares the behavior (`[5, 15]`).
+- Issues: #15, #17
