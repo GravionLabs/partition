@@ -1,6 +1,6 @@
 # ADR 0002: Stop the research: the schema criterion is met
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
 - Issues: #1, #7, #17
 - Applies: [ADR 0001](0001-scope-and-exit-criteria-of-the-research.md)
@@ -31,7 +31,7 @@ We **stop** the research.
 | The flow is written as `WORKFLOW.md` against a JSON Schema, or the gaps listed  | met: [example](../../examples/gravionlabs/WORKFLOW.md), [mapping](../workflow/delivery-mapping.md), [gap list](../gaps.md) |
 | A spike shows whether `deliver-loop` can read its stages and limits from it     | not run: the research stopped before                                                                                       |
 | A runner prototype ran the same sandbox issues as the workflow skills, compared | not run: the research stopped before                                                                                       |
-| A decision ADR is accepted by the owner                                         | this ADR, once accepted                                                                                                    |
+| A decision ADR is accepted by the owner                                         | met: this ADR (2026-11-28)                                                                                                 |
 
 Further results: the [comparison with Symphony](../comparison-symphony.md), the [measurement plan](../measurement-plan.md) (never used) and the [research log](../research-log.md). One defect of `deliver-loop` was found: GravionLabs/skills#1191.
 

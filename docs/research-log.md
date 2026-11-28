@@ -60,6 +60,6 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
 
 - Question: RQ1
 - Source: [ADR 0002](adr/0002-stop-the-research-the-schema-criterion-is-met.md), the choice of the owner on 2026-11-28
-- Observation: the owner chose to stop on the schema criterion; the ADR waits for acceptance.
+- Observation: the owner chose to stop on the schema criterion and accepted the ADR the same day.
 - Consequence: RQ2 and RQ3 are not run.
 - Issues: #7, #1
