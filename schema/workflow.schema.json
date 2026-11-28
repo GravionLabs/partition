@@ -416,7 +416,7 @@
                 "type": "string"
               },
               "default": [],
-              "description": "Arguments of the command."
+              "description": "Arguments of the command. Each is a template of the prompt subset, rendered with the gate variables of the run (such as `item`, `pr` or `head`)."
             },
             "timeoutMinutes": {
               "type": "integer",
