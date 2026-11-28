@@ -6,7 +6,12 @@ import { core } from '../helpers/profiles.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-function run(mode: 'test' | 'live', enabled: boolean) {
+function run(
+  mode: 'test' | 'live',
+  enabled: boolean,
+  fixture = 'conformance',
+  reporter = ['--reporter=json'],
+) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) => !/^(VITEST|PARTITION_LIVE$|MODE$|NODE_ENV$)/.test(name),
@@ -18,8 +23,8 @@ function run(mode: 'test' | 'live', enabled: boolean) {
       'node_modules/vitest/vitest.mjs',
       'run',
       '--config',
-      'test/fixtures/conformance/vitest.config.ts',
-      '--reporter=json',
+      `test/fixtures/${fixture}/vitest.config.ts`,
+      ...reporter,
       ...(mode === 'live' ? ['--mode', 'live'] : []),
     ],
     { cwd: root, encoding: 'utf8', env: { ...env, ...(enabled ? { PARTITION_LIVE: '1' } : {}) } },
@@ -64,5 +69,12 @@ core('conformance profiles', () => {
     const { status, stdout, stderr } = run('live', false);
     expect(status).not.toBe(0);
     expect(stdout + stderr).toContain('live tests need PARTITION_LIVE=1');
+  });
+
+  it('fails in live mode when no live test passes', () => {
+    // without `--reporter`, which would replace the reporters of the configuration
+    const { status, stderr } = run('live', true, 'conformance-skipped', []);
+    expect(status).not.toBe(0);
+    expect(stderr).toContain('no live test passed');
   });
 });
