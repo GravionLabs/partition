@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Fixtures are test input: their bytes (CRLF, byte order mark, broken frontmatter) are the case.
+test/fixtures/** -text
