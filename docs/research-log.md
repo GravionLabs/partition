@@ -39,3 +39,11 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
 - Observation: stages, roles, limits, human gates, triage triggers and actions and the concurrency rules fit the schema. 27 behaviors of the loop are not declared (N2–N28 of the [mapping](workflow/delivery-mapping.md)). Gate command lines need run values (pull request, head, verdict file): the gate arguments are now templates of the prompt subset (a description change of the schema, no new key). The gate scripts do not exist yet. In the loop, `HARNESS_WAITS_MINUTES` is `[5, 15, 60]`, but the third failure ends the run, so the 60 minutes are never waited.
 - Consequence: the gap list (#17) classifies them. The example declares the behavior (`[5, 15]`).
 - Issues: #15, #17
+
+## 2026-11-28 The schema criterion is met
+
+- Question: RQ1
+- Source: [gap list](gaps.md); [mapping](workflow/delivery-mapping.md) against GravionLabs/skills@`26dea9f` and the texts of GravionLabs/skills#1155–#1166
+- Observation: 4 gates of ADR 0012 have at least one escape hatch (up to 7 with borderline cases); the threshold is more than 2. The declared part is the static policy (stages, roles, limits, gates, human gates). What stays in code is mostly control flow: reactions to session outcomes and gate evidence, resume, run-level steps. As planned, the gate scripts hold checks and leave that flow to the executor.
+- Consequence: by ADR 0001 the research stops here unless the owner decides otherwise in the decision ADR (#7). RQ2 and RQ3 (#4, #5, #6) are not started.
+- Issues: #17, #1, #7
