@@ -25,7 +25,7 @@ live('a GitHub token')('tracker', () => { … });
 ## Live tests are skipped or run, never passed unseen
 
 - Outside `pnpm test:live`, or without `PARTITION_LIVE=1`, a live test is reported as skipped. Its name states what it needs. This holds for `pnpm test` with the variable set, too.
-- `pnpm test:live` fails without `PARTITION_LIVE=1`, and it fails when there is no `*.live.test.ts` file, so an enabled live job cannot pass empty.
+- `pnpm test:live` fails without `PARTITION_LIVE=1`, it fails when there is no `*.live.test.ts` file, and it fails when no test passed (all skipped), so an enabled live job cannot pass empty. Do not pass `--reporter` to a live run: it replaces the reporter that checks this.
 - A summary of a run (pull request, research log, measurement) lists the skipped live tests by name; `pnpm test --reporter=verbose` prints them. A skipped live test is never counted as passed.
 
 ## Mapping to Symphony §17

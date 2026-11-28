@@ -34,23 +34,20 @@ stages:
   - name: implementing
     role: implementer
     on:
-      pr: { gates: [guard], then: review }
+      pr: { gates: [guard-paths], then: review }
       needs-decision: handover
-      blocked: handover
   - name: review
     role: reviewer
     on:
       reviewed approve:
-        gates: [verify-verdict, guard, merge-base, merge-approved]
+        gates: [verify-verdict, mark-approved, guard, merge-base, merge-approved]
         then: done
       reviewed changes: { gates: [limits], then: changes }
-      blocked: handover
   - name: changes
     role: fixer
     on:
-      pr: { gates: [guard], then: review }
+      pr: { gates: [guard-paths], then: review }
       needs-decision: handover
-      blocked: handover
 
 roles:
   implementer:
@@ -99,6 +96,21 @@ roles:
 
 # The command lines are the ones planned in GravionLabs/skills#1155–#1166; the scripts are not merged yet.
 gates:
+  # before the review only protected paths hold a pull request back: the risk arguments can never hand it over
+  guard-paths:
+    command: node
+    args:
+      - '{{ deliver }}/scripts/gates/guard.mts'
+      - '{{ pr }}'
+      - --head
+      - '{{ head }}'
+      - --risk
+      - low
+      - --merge-risk
+      - high
+  mark-approved:
+    command: node
+    args: ['{{ deliver }}/scripts/gates/stage.mts', set, '{{ item }}', approved]
   guard:
     command: node
     args:
@@ -141,7 +153,7 @@ gates:
     args: ['{{ deliver }}/scripts/gates/next-issue.mts', '{{ ref }}']
   release-gate:
     command: node
-    args: ['{{ deliver }}/scripts/gates/release-gate.mts', '{{ milestone }}']
+    args: ['{{ deliver }}/scripts/gates/release-gate.mts', '{{ repo }}']
   merged-meanwhile:
     command: node
     args: ['{{ deliver }}/scripts/gates/merged-meanwhile.mts', '{{ workspace }}']
@@ -149,7 +161,7 @@ gates:
     command: node
     args: ['{{ deliver }}/scripts/gates/limits.mts', '{{ run }}', '{{ item }}', fix]
     onResult:
-      owner: handover
+      owner: set-aside
 
 limits:
   fixRounds: 2
