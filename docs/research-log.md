@@ -44,6 +44,6 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
 
 - Question: RQ1
 - Source: [gap list](gaps.md); [mapping](workflow/delivery-mapping.md) against GravionLabs/skills@`26dea9f` and the texts of GravionLabs/skills#1155–#1166
-- Observation: 7 gates of ADR 0012 have at least one escape hatch; the threshold is more than 2. The declared part is the static policy (stages, roles, limits, gates, human gates). What stays in code is mostly control flow: reactions to session outcomes and gate evidence, resume, run-level steps. As planned, the gate scripts hold checks and leave that flow to the executor.
+- Observation: 4 gates of ADR 0012 have at least one escape hatch (up to 7 with borderline cases); the threshold is more than 2. The declared part is the static policy (stages, roles, limits, gates, human gates). What stays in code is mostly control flow: reactions to session outcomes and gate evidence, resume, run-level steps. As planned, the gate scripts hold checks and leave that flow to the executor.
 - Consequence: by ADR 0001 the research stops here unless the owner decides otherwise in the decision ADR (#7). RQ2 and RQ3 (#4, #5, #6) are not started.
 - Issues: #17, #1, #7
