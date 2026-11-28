@@ -4,13 +4,13 @@ Baseline: [`SPEC.md`](https://github.com/openai/symphony/blob/be10a1b79df723d6d7
 
 ## Policy: prose or structure (§2.2)
 
-| Topic            | Symphony                                                                                                            | Ours                                                                                                                 |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------- |
-| Delivery policy  | a non-goal: logic for tickets, pull requests and comments lives in the workflow prompt and the agent tooling (§2.2) | declared as `stages`, `gates`, `limits`, `humanGates`, `triage`; prose holds only the task of a role                 |
-| Checks           | none declared                                                                                                       | gate scripts with five result words and exit codes (ADR 0012 of GravionLabs/skills)                                  |
-| Merge            | the agent merges with `gh pr merge` after the `land` skill; no binding to a reviewed commit                         | `merge-approved <pr> <sha>` merges only the reviewed head, after `verify-verdict` and `guard`                        |
-| Human gate       | a change of the tracker state                                                                                       | `humanGates` and the gate word `owner`                                                                               |
-| How far it holds | the whole policy is checked by nobody                                                                               | the static policy is declared; 18 rules of the control flow still need code, 10 of them at 7 gates ([gaps](gaps.md)) |
+| Topic            | Symphony                                                                                                            | Ours                                                                                                                                                   |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery policy  | a non-goal: logic for tickets, pull requests and comments lives in the workflow prompt and the agent tooling (§2.2) | declared as `stages`, `gates`, `limits`, `humanGates`, `triage`; prose holds only the task of a role                                                   |
+| Checks           | none declared                                                                                                       | gate scripts with five result words and exit codes (ADR 0012 of GravionLabs/skills; planned, not yet written)                                          |
+| Merge            | the agent merges with `gh pr merge` after the `land` skill; no binding to a reviewed commit                         | planned: `merge-approved <pr> <sha>` merges only the reviewed head, after `verify-verdict` and `guard`; `deliver-loop` does this today in its own code |
+| Human gate       | a change of the tracker state                                                                                       | `humanGates` and the gate word `owner`                                                                                                                 |
+| How far it holds | the whole policy is checked by nobody                                                                               | the static policy is declared; 20 rules of the control flow still need code, 6 of them at 4 gates ([gaps](gaps.md))                                    |
 
 ## File format (§5)
 
@@ -59,7 +59,7 @@ Baseline: [`SPEC.md`](https://github.com/openai/symphony/blob/be10a1b79df723d6d7
 | Topic                                     | Our schema declares                                  | Stays behavior of the runner (#5)                   |
 | :---------------------------------------- | :--------------------------------------------------- | :-------------------------------------------------- |
 | claim states (§7.1)                       | nothing                                              | claimed, running, retry queued, released            |
-| tracker states and workflow states (§7.1) | `stages` and their transitions, kept in labels       | writing the labels (gap N1)                         |
+| tracker states and workflow states (§7.1) | `stages` and their transitions, kept in labels       | calling the gate `stage`                            |
 | run attempt phases (§7.2)                 | nothing                                              | all; `timed out` and `failed` have no `on` key (N6) |
 | turns on one thread (§7.1, §7.3)          | `continuation` (section and maximum)                 | detecting a session without a result                |
 | idempotency and recovery (§7.4)           | nothing                                              | recovery from labels and review marks (N2)          |
