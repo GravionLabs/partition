@@ -1,0 +1,33 @@
+# Research log
+
+Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-research.md). Every finding goes in here; the decision ADR (#7) cites it. Newest entry last; an entry is corrected by a new entry that names it, not rewritten.
+
+## Entry format
+
+```markdown
+## <YYYY-MM-DD> <short title>
+
+- Question: RQ1 | RQ2 | RQ3 (or "baseline")
+- Source: <what was read or run, with an exact ref or commit>
+- Observation: <what is the case>
+- Consequence: <what this changes in the schema, the spike, the runner or the measurement>
+- Issues: <#n, …>
+```
+
+## 2026-11-28 Baseline: OpenAI Symphony SPEC.md Draft v1
+
+- Question: baseline
+- Source: [`SPEC.md`](https://github.com/openai/symphony/blob/be10a1b79df723d6d7612b5651c8522704dafb2e/SPEC.md), status "Draft v1 (language-agnostic)", `openai/symphony` at `main` = `be10a1b79df723d6d7612b5651c8522704dafb2e` (committed 2026-09-15), read 2026-11-28; also `elixir/WORKFLOW.md`, the orchestrator, workflow, workspace, agent runner and GitHub adapter of the Elixir reference, and the `land` skill with `land_watch.py`
+- Observation: Symphony declares the scheduler, not the delivery policy. The policy is prompt prose (§2.2: business logic "lives in the workflow prompt and agent tooling"). There is no deterministic gate before a merge: the agent merges with `gh pr merge` after `land_watch.py` (exit 2 review comments, 3 CI failed, 4 head moved, 5 conflicts); the human gate is a state change that is not bound to the reviewed commit. Only the Elixir reference exists; trackers are Linear, GitHub, GitLab, Jira and Asana; GitHub issues are only open or closed, so workflow states need labels; live end-to-end tests are opt-in (`SYMPHONY_RUN_LIVE_E2E=1`).
+- Consequence: the missing gate is the gap RQ1 tests. This commit of `SPEC.md` is the comparison baseline (#16).
+- Issues: #1, #3, #16
+
+## 2026-11-28 Symphony: what to adopt and what to avoid
+
+- Question: RQ1, RQ3
+- Source: [comment on #1](https://github.com/GravionLabs/partition/issues/1) of 2026-11-28, from the reading above
+- Observation:
+  - Adopt: claim states separate from tracker states; reconcile before dispatch on every tick; `dispatchable` and `native_ref` from the tracker adapter; last-known-good hot reload; session-bound tools and stripped secrets; hook phases with timeouts and failure rules; strict templates; pseudocode and conformance profiles; token accounting rules.
+  - Avoid: policy only in prose; a raw REST tool for the agent; merges without commit binding; unbounded retries and hard-coded continuation text; hooks without issue context.
+- Consequence: strict schema and templates (#13, #14), conformance profiles (#12), token accounting in the [measurement plan](measurement-plan.md); the runner (#5) reports through agent-events, with no separate event bus.
+- Issues: #2, #3, #4, #5, #6
