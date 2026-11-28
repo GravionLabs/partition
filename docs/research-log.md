@@ -47,3 +47,11 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
 - Observation: 4 gates of ADR 0012 have at least one escape hatch (up to 7 with borderline cases); the threshold is more than 2. The declared part is the static policy (stages, roles, limits, gates, human gates). What stays in code is mostly control flow: reactions to session outcomes and gate evidence, resume, run-level steps. As planned, the gate scripts hold checks and leave that flow to the executor.
 - Consequence: by ADR 0001 the research stops here unless the owner decides otherwise in the decision ADR (#7). RQ2 and RQ3 (#4, #5, #6) are not started.
 - Issues: #17, #1, #7
+
+## 2026-11-28 Comparison of the schema with Symphony
+
+- Question: RQ1
+- Source: [comparison](comparison-symphony.md) against `SPEC.md` at `openai/symphony@be10a1b`
+- Observation: our schema keeps the file format and error surface of Symphony and departs in the policy: stages, result words, gates, human gates and triage are new; unknown keys are errors; retries are bounded; `polling`, `workspace` and `hooks` have no counterpart.
+- Consequence: Symphony's format is a usable base for a declared policy, but it gives no help with the control flow, where our gaps are.
+- Issues: #16, #7
