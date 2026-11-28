@@ -1,8 +1,12 @@
 // The prompt sections of the body. A line `## role: <name>` opens the section `<name>`; it ends before the next such
-// line or at the end of the body. A line in a code fence opens nothing. Text before the first section belongs to no
+// line or at the end of the body. A line in a code fence opens nothing; fences are those of CommonMark: a run of three
+// or more backticks or tildes opens one (no backtick may follow on the line of a backtick fence), and a run of the same
+// character, at least as long and followed by nothing, closes it. Text before the first section belongs to no
 // prompt.
 
 const HEADING = /^## role:(.*)$/;
+const OPENING = /^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/;
+const CLOSING = /^\s*(`{3,}|~{3,})\s*$/;
 
 export interface Sections {
   /** Section name to its trimmed text. */
@@ -17,10 +21,11 @@ export function splitSections(body: string): Sections {
   let current: string[] | undefined;
   let fence: string | undefined;
   for (const line of body.split('\n')) {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
-    if (marker) {
-      if (!fence) fence = marker;
-      else if (marker.startsWith(fence)) fence = undefined;
+    if (fence) {
+      if (CLOSING.exec(line)?.[1]?.startsWith(fence)) fence = undefined;
+    } else {
+      const opening = OPENING.exec(line);
+      fence = opening?.[1] ?? opening?.[2];
     }
     const name = fence ? undefined : HEADING.exec(line)?.[1]?.trim();
     if (name === undefined) {
