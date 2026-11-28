@@ -1,6 +1,6 @@
 # Gap list: the code escape hatches
 
-Every behavior of `deliver-loop` that [`examples/gravionlabs/WORKFLOW.md`](../examples/gravionlabs/WORKFLOW.md) cannot express without code, counted against the first exit criterion of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-research.md). The rows N1–N22 and their sources are in the [mapping](workflow/delivery-mapping.md) (GravionLabs/skills@`26dea9f`).
+Every behavior of `deliver-loop` that [`examples/gravionlabs/WORKFLOW.md`](../examples/gravionlabs/WORKFLOW.md) cannot express without code, counted against the first exit criterion of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-research.md). The rows N2–N28 and their sources are in the [mapping](workflow/delivery-mapping.md) (GravionLabs/skills@`26dea9f`).
 
 ## Result
 
