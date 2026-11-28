@@ -1,0 +1,4 @@
+{
+  "error": "workflow_schema_error",
+  "pointers": ["/results/gate/retry/exit"]
+}

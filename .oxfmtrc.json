@@ -17,6 +17,7 @@
     "**/coverage",
     "pnpm-lock.yaml",
     ".work",
+    "test/fixtures",
     "CHANGELOG.md"
   ],
   "endOfLine": "lf",

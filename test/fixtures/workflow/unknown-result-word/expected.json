@@ -1,0 +1,4 @@
+{
+  "error": "workflow_schema_error",
+  "pointers": ["/stages/0/on/merged"]
+}
