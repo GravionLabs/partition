@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { loadWorkflow, WorkflowError } from '../../src/workflow/load.ts';
 import schema from '../../schema/workflow.schema.json' with { type: 'json' };
+import { core } from '../helpers/profiles.ts';
 
 const fixtures = fileURLToPath(new URL('../fixtures/workflow/', import.meta.url));
 const cases = readdirSync(fixtures);
@@ -28,7 +29,7 @@ function outcome(file: string): Expected {
   }
 }
 
-describe('loadWorkflow', () => {
+core('loadWorkflow', () => {
   it.each(cases)('%s', (name) => {
     const folder = path.join(fixtures, name);
     const expected = JSON.parse(
@@ -55,7 +56,7 @@ describe('loadWorkflow', () => {
   });
 });
 
-describe('workflow.schema.json', () => {
+core('workflow.schema.json', () => {
   it('is a valid draft 2020-12 schema', () => {
     const ajv = new Ajv2020();
     expect(schema.$schema).toBe('https://json-schema.org/draft/2020-12/schema');
