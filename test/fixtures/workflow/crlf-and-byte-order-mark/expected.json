@@ -1,0 +1,91 @@
+{
+  "config": {
+    "version": 1,
+    "tracker": {
+      "kind": "github",
+      "stagePrefix": "agent:",
+      "dispatch": {
+        "labels": [],
+        "excludeLabels": []
+      }
+    },
+    "results": {
+      "session": {
+        "pr": {
+          "argument": "required"
+        }
+      },
+      "gate": {
+        "pass": {
+          "exit": 0
+        },
+        "fail": {
+          "exit": 1
+        },
+        "usage": {
+          "exit": 64
+        },
+        "retry": {
+          "exit": 75
+        },
+        "owner": {
+          "exit": 77
+        }
+      }
+    },
+    "stages": [
+      {
+        "name": "implementing",
+        "role": "implementer",
+        "on": {
+          "pr": "done"
+        }
+      }
+    ],
+    "roles": {
+      "implementer": {
+        "tier": "standard",
+        "harness": "claude",
+        "tools": {
+          "allow": [],
+          "deny": []
+        },
+        "prompt": "implementer"
+      }
+    },
+    "gates": {},
+    "limits": {
+      "fixRounds": 2,
+      "reviewAttempts": 2,
+      "sessionMinutes": 90,
+      "mergeMinutes": 30,
+      "handoverMinutes": 120,
+      "harnessWaitsMinutes": [
+        5,
+        15,
+        60
+      ],
+      "retry": {
+        "max": 3,
+        "backoffMinutes": [
+          1,
+          5,
+          15
+        ]
+      }
+    },
+    "humanGates": {
+      "protectedPaths": [],
+      "mergeRisk": "medium",
+      "releasePullRequest": "owner",
+      "interactiveLabel": "interactive"
+    },
+    "concurrency": {
+      "perBaseBranch": 1,
+      "acrossRepositories": true,
+      "maxSessions": 3,
+      "mergedMeanwhile": true
+    }
+  },
+  "body": "# Delivery\n\n## role: implementer\n\nDo the work."
+}

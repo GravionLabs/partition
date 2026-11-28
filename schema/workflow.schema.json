@@ -1,0 +1,716 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/GravionLabs/partition/schema/workflow.schema.json",
+  "title": "WORKFLOW.md frontmatter",
+  "type": "object",
+  "description": "The delivery policy of one repository, declared in the YAML frontmatter of `WORKFLOW.md`.",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {
+      "description": "Extension value, not interpreted by this schema."
+    }
+  },
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Version of this schema."
+    },
+    "tracker": {
+      "type": "object",
+      "description": "Where the issues live and which of them are dispatched.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "The tracker.",
+          "enum": ["github"]
+        },
+        "stagePrefix": {
+          "type": "string",
+          "description": "Prefix of the label that keeps the stage of an issue.",
+          "minLength": 1,
+          "default": "agent:"
+        },
+        "dispatch": {
+          "type": "object",
+          "description": "Filter of the issues that are dispatched.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            }
+          },
+          "properties": {
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true,
+              "description": "An issue needs all of these labels.",
+              "default": []
+            },
+            "excludeLabels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true,
+              "description": "An issue with one of these labels is not dispatched.",
+              "default": []
+            }
+          },
+          "default": {}
+        }
+      },
+      "required": ["kind"]
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The stages in the order of progress; the first one starts an issue.",
+      "items": {
+        "type": "object",
+        "description": "One stage.",
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {
+            "description": "Extension value, not interpreted by this schema."
+          }
+        },
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique name of the stage.",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "not": {
+              "enum": ["handover", "done"]
+            }
+          },
+          "role": {
+            "type": "string",
+            "description": "The role whose session runs in this stage.",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "on": {
+            "type": "object",
+            "description": "Result word of the session to target.",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {
+                "description": "Extension value, not interpreted by this schema."
+              },
+              "^(?!x-)[a-z][a-z-]*( [a-z][a-z-]*)?$": {
+                "type": ["string", "object"],
+                "description": "Where a result word leads: a stage name, `handover`, `done`, or gates that run first (`gates`) with the target after they pass (`then`).",
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "additionalProperties": false,
+                "patternProperties": {
+                  "^x-": {
+                    "description": "Extension value, not interpreted by this schema."
+                  }
+                },
+                "required": ["gates", "then"],
+                "properties": {
+                  "gates": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]*$"
+                    },
+                    "description": "Gates run in this order; the first result other than `pass` is handled by the failure rule of that gate."
+                  },
+                  "then": {
+                    "type": "string",
+                    "description": "A stage name, `handover` or `done`: the target after every gate passed.",
+                    "pattern": "^[a-z][a-z0-9-]*$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": ["name", "role", "on"]
+      }
+    },
+    "results": {
+      "type": "object",
+      "description": "The result words a stage may name.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "session": {
+          "type": "object",
+          "description": "Result words a role session ends with (`result: <word>`).",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            },
+            "^(?!x-)[a-z][a-z-]*( [a-z][a-z-]*)?$": {
+              "type": "object",
+              "description": "One session result word.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "description": "What the word means."
+                },
+                "argument": {
+                  "type": "string",
+                  "description": "Whether the word carries an argument, such as `pr <url>`.",
+                  "enum": ["required", "optional", "none"],
+                  "default": "none"
+                }
+              }
+            }
+          },
+          "default": {}
+        },
+        "gate": {
+          "type": "object",
+          "description": "The five gate words of ADR 0012 with their exit codes; they cannot be changed.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            }
+          },
+          "properties": {
+            "pass": {
+              "type": "object",
+              "description": "The gate word `pass` of ADR 0012.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "exit": {
+                  "type": "integer",
+                  "const": 0,
+                  "default": 0,
+                  "description": "The exit code of `pass`."
+                }
+              },
+              "default": {}
+            },
+            "fail": {
+              "type": "object",
+              "description": "The gate word `fail` of ADR 0012.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "exit": {
+                  "type": "integer",
+                  "const": 1,
+                  "default": 1,
+                  "description": "The exit code of `fail`."
+                }
+              },
+              "default": {}
+            },
+            "usage": {
+              "type": "object",
+              "description": "The gate word `usage` of ADR 0012.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "exit": {
+                  "type": "integer",
+                  "const": 64,
+                  "default": 64,
+                  "description": "The exit code of `usage`."
+                }
+              },
+              "default": {}
+            },
+            "retry": {
+              "type": "object",
+              "description": "The gate word `retry` of ADR 0012.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "exit": {
+                  "type": "integer",
+                  "const": 75,
+                  "default": 75,
+                  "description": "The exit code of `retry`."
+                }
+              },
+              "default": {}
+            },
+            "owner": {
+              "type": "object",
+              "description": "The gate word `owner` of ADR 0012.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "exit": {
+                  "type": "integer",
+                  "const": 77,
+                  "default": 77,
+                  "description": "The exit code of `owner`."
+                }
+              },
+              "default": {}
+            }
+          },
+          "default": {}
+        }
+      },
+      "default": {}
+    },
+    "roles": {
+      "type": "object",
+      "description": "The roles by name.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        },
+        "^(?!x-)[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "description": "The settings of the sessions of one role.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            }
+          },
+          "properties": {
+            "tier": {
+              "type": "string",
+              "description": "Model tier; `issue` takes the tier of the issue.",
+              "enum": ["fast", "standard", "strong", "issue"]
+            },
+            "model": {
+              "type": "string",
+              "description": "A model name; wins over `tier`.",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]*$"
+            },
+            "harness": {
+              "type": "string",
+              "description": "The agent harness.",
+              "enum": ["claude", "copilot"],
+              "default": "claude"
+            },
+            "effort": {
+              "type": "string",
+              "description": "Reasoning effort of the harness.",
+              "minLength": 1
+            },
+            "tools": {
+              "type": "object",
+              "description": "Tool permissions.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "Allowed tools.",
+                  "default": []
+                },
+                "deny": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "uniqueItems": true,
+                  "description": "Denied tools.",
+                  "default": []
+                }
+              },
+              "default": {}
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Name of the section `## role: <name>` of the body that holds the prompt.",
+              "minLength": 1
+            }
+          },
+          "required": ["prompt"],
+          "anyOf": [
+            {
+              "required": ["tier"]
+            },
+            {
+              "required": ["model"]
+            }
+          ]
+        }
+      },
+      "default": {}
+    },
+    "gates": {
+      "type": "object",
+      "description": "The gate scripts by name.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        },
+        "^(?!x-)[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "description": "One gate: a command that ends with a gate word.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            }
+          },
+          "properties": {
+            "command": {
+              "type": "string",
+              "description": "The program to run.",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Arguments of the command. Each is a template of the prompt subset, rendered with the gate variables of the run (such as `item`, `pr` or `head`)."
+            },
+            "timeoutMinutes": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 5,
+              "description": "Minutes until the gate counts as failed."
+            },
+            "onResult": {
+              "type": "object",
+              "description": "Failure rule per result word; `pass` goes on.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "fail": {
+                  "type": "string",
+                  "enum": ["set-aside", "stop", "retry", "handover"],
+                  "default": "set-aside",
+                  "description": "What the executor does when the gate says `fail`."
+                },
+                "usage": {
+                  "type": "string",
+                  "enum": ["set-aside", "stop", "retry", "handover"],
+                  "default": "stop",
+                  "description": "What the executor does when the gate says `usage`."
+                },
+                "retry": {
+                  "type": "string",
+                  "enum": ["set-aside", "stop", "retry", "handover"],
+                  "default": "retry",
+                  "description": "What the executor does when the gate says `retry`."
+                },
+                "owner": {
+                  "type": "string",
+                  "enum": ["set-aside", "stop", "retry", "handover"],
+                  "default": "handover",
+                  "description": "What the executor does when the gate says `owner`."
+                }
+              },
+              "default": {}
+            },
+            "env": {
+              "type": "object",
+              "description": "Environment variables that carry the context to the gate.",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^x-": {
+                  "description": "Extension value, not interpreted by this schema."
+                }
+              },
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "description": "Variable with the issue number.",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "default": "DELIVER_ITEM"
+                },
+                "stage": {
+                  "type": "string",
+                  "description": "Variable with the stage name.",
+                  "pattern": "^[A-Z_][A-Z0-9_]*$",
+                  "default": "DELIVER_STAGE"
+                }
+              },
+              "default": {}
+            }
+          },
+          "required": ["command"]
+        }
+      },
+      "default": {}
+    },
+    "limits": {
+      "type": "object",
+      "description": "Bounds of retries and time.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "fixRounds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2,
+          "description": "Fix rounds after a review that asks for changes."
+        },
+        "reviewAttempts": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2,
+          "description": "Attempts to get a verdict from a review session."
+        },
+        "sessionMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 90,
+          "description": "Longest run of one session."
+        },
+        "mergeMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 30,
+          "description": "Longest wait for a merge."
+        },
+        "handoverMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 120,
+          "description": "Wait for a handed-over pull request."
+        },
+        "harnessWaitsMinutes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "default": [5, 15, 60],
+          "description": "Waits after consecutive harness failures; one more failure ends the run."
+        },
+        "retry": {
+          "type": "object",
+          "description": "Retries of a gate that says `retry`.",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {
+              "description": "Extension value, not interpreted by this schema."
+            }
+          },
+          "properties": {
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 3,
+              "description": "Retries before the gate counts as failed."
+            },
+            "backoffMinutes": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "default": [1, 5, 15],
+              "description": "Wait before each retry; the last value repeats."
+            }
+          },
+          "default": {}
+        }
+      },
+      "default": {}
+    },
+    "humanGates": {
+      "type": "object",
+      "description": "What always goes to the owner.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "protectedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Changes of these paths are not merged by the executor.",
+          "default": []
+        },
+        "mergeRisk": {
+          "type": "string",
+          "description": "Highest risk the executor merges.",
+          "enum": ["low", "medium", "high"],
+          "default": "medium"
+        },
+        "releasePullRequest": {
+          "type": "string",
+          "description": "Who merges the release pull request.",
+          "enum": ["owner"],
+          "default": "owner"
+        },
+        "interactiveLabel": {
+          "type": "string",
+          "description": "An issue with this label goes to the owner.",
+          "minLength": 1,
+          "default": "interactive"
+        }
+      },
+      "default": {}
+    },
+    "triage": {
+      "type": "object",
+      "description": "Judgment on an attention, done by a role session with a fixed list of actions.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "The triage role.",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "triggers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Attentions that start a triage session.",
+          "minItems": 1
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Actions the triage session may take.",
+          "minItems": 1
+        }
+      },
+      "required": ["role", "triggers", "actions"]
+    },
+    "concurrency": {
+      "type": "object",
+      "description": "How much runs at the same time.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "perBaseBranch": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "Issues in work on one base branch."
+        },
+        "acrossRepositories": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether repositories run in parallel."
+        },
+        "maxSessions": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 3,
+          "description": "Sessions at once across all repositories."
+        },
+        "mergedMeanwhile": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether a session started after a foreign merge gets `merged-meanwhile`."
+        }
+      },
+      "default": {}
+    },
+    "continuation": {
+      "type": "object",
+      "description": "How a session that ended without a result word is continued.",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "description": "Extension value, not interpreted by this schema."
+        }
+      },
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "description": "Name of the section `## role: <name>` of the body with the continuation prompt.",
+          "minLength": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 1,
+          "description": "Continuations of one session."
+        }
+      },
+      "required": ["prompt"]
+    }
+  },
+  "required": ["version", "tracker", "stages"]
+}
