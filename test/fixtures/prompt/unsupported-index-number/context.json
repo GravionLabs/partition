@@ -1,0 +1,26 @@
+{
+  "issue": {
+    "number": 7,
+    "title": "Add X",
+    "body": "Body text",
+    "labels": [
+      "pbi",
+      "agent:implementing"
+    ],
+    "blockers": [
+      {
+        "number": 5,
+        "title": "Y",
+        "state": "closed"
+      }
+    ],
+    "url": "https://example.org/i/7"
+  },
+  "stage": "implementing",
+  "role": "implementer",
+  "attempt": null,
+  "round": 0,
+  "findings": [],
+  "mergedMeanwhile": null,
+  "feature": null
+}
