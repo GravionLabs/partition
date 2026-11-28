@@ -110,7 +110,7 @@ core('examples/gravionlabs/WORKFLOW.md', () => {
         'mergeRisk',
         'verdictFile',
         'ref',
-        'milestone',
+        'repo',
         'workspace',
         'run',
       ].map((name) => [name, name]),
