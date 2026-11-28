@@ -1,6 +1,6 @@
 # ADR 0001: Scope and exit criteria of the research
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
 - Issues: #1, #2, #10
 - Builds on: [ADR 0012 of GravionLabs/skills](https://github.com/GravionLabs/skills/blob/release/next/docs/adr/0012-delivery-runs-as-host-neutral-workflow-skills-next-to-the-loop-with-gates-in-scripts.md)
