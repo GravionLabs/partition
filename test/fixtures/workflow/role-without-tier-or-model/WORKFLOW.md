@@ -13,9 +13,11 @@ stages:
       pr: done
 roles:
   implementer:
-    prompt: Implement
+    prompt: implementer
 ---
 
-# Implement
+# Delivery
+
+## role: implementer
 
 Do the work.

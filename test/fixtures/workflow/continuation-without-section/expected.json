@@ -1,0 +1,6 @@
+{
+  "error": "workflow_schema_error",
+  "pointers": [
+    "/continuation/prompt"
+  ]
+}

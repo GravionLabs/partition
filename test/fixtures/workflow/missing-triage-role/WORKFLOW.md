@@ -18,9 +18,11 @@ triage:
 roles:
   implementer:
     tier: standard
-    prompt: Implement
+    prompt: implementer
 ---
 
-# Implement
+# Delivery
+
+## role: implementer
 
 Do the work.

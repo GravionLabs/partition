@@ -13,11 +13,15 @@
 //    - every word a stage names in `on` is declared in `results.session` or is a gate word of `results.gate`
 //    - every target (`on`, `then`) is a declared stage, `handover` or `done`
 //    - every gate of a target is declared in `gates`
+// 4. Prompt sections (sections.ts), checked with the cross-references: the `prompt` of every role and of
+//    `continuation` names a section `## role: <name>` of the body, every section is named by one of them, and no
+//    section is opened twice. The templates are parsed only when they are rendered (prompt.ts).
 //    Names that start with `x-` are extensions and declare nothing.
 import { readFileSync } from 'node:fs';
 import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
 import { parse as parseYaml } from 'yaml';
 import schema from '../../schema/workflow.schema.json' with { type: 'json' };
+import { splitSections } from './sections.ts';
 import type { WorkflowConfig, Target } from './types.ts';
 
 export type WorkflowErrorCode =
@@ -73,7 +77,7 @@ export function parseWorkflow(text: string): Workflow {
   if (!validate(config))
     throw schemaError((validate.errors ?? []).filter(isReported).map(violationOf));
   const loaded = config as unknown as WorkflowConfig;
-  const broken = crossReferences(loaded);
+  const broken = [...crossReferences(loaded), ...promptSections(loaded, body)];
   if (broken.length > 0) throw schemaError(broken);
   return { config: loaded, body };
 }
@@ -134,6 +138,31 @@ function schemaError(violations: Violation[]): WorkflowError {
 
 const entries = <T>(map: Record<string, T>): [string, T][] =>
   Object.entries(map).filter(([name]) => !name.startsWith('x-'));
+
+function promptSections({ roles, continuation }: WorkflowConfig, body: string): Violation[] {
+  const { sections, duplicates } = splitSections(body);
+  const named: [string, string][] = entries(roles).map(([name, role]) => [
+    `/roles/${escape(name)}/prompt`,
+    role.prompt,
+  ]);
+  if (continuation) named.push(['/continuation/prompt', continuation.prompt]);
+  const used = new Set(named.map(([, section]) => section));
+  return [
+    ...named
+      .filter(([, section]) => !sections.has(section))
+      .map(([pointer, section]) => ({ pointer, message: `no section "## role: ${section}"` })),
+    ...[...sections.keys()]
+      .filter((section) => !used.has(section))
+      .map((section) => ({
+        pointer: `/roles/${escape(section)}`,
+        message: `the section "## role: ${section}" has no role`,
+      })),
+    ...duplicates.map((section) => ({
+      pointer: `/roles/${escape(section)}`,
+      message: `the section "## role: ${section}" is opened twice`,
+    })),
+  ];
+}
 
 function crossReferences({ stages, roles, gates, results, triage }: WorkflowConfig): Violation[] {
   const violations: Violation[] = [];
