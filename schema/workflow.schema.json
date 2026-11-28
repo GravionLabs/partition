@@ -370,7 +370,7 @@
             },
             "prompt": {
               "type": "string",
-              "description": "Name of the prose section of the body that holds the prompt.",
+              "description": "Name of the section `## role: <name>` of the body that holds the prompt.",
               "minLength": 1
             }
           },
@@ -699,7 +699,7 @@
       "properties": {
         "prompt": {
           "type": "string",
-          "description": "Name of the prose section with the continuation prompt.",
+          "description": "Name of the section `## role: <name>` of the body with the continuation prompt.",
           "minLength": 1
         },
         "max": {

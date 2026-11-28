@@ -39,7 +39,9 @@
         "role": "implementer",
         "on": {
           "pr": {
-            "gates": ["guard"],
+            "gates": [
+              "guard"
+            ],
             "then": "done"
           }
         }
@@ -53,13 +55,15 @@
           "allow": [],
           "deny": []
         },
-        "prompt": "Implement"
+        "prompt": "implementer"
       }
     },
     "gates": {
       "guard": {
         "command": "node",
-        "args": ["guard.mts"],
+        "args": [
+          "guard.mts"
+        ],
         "timeoutMinutes": 5,
         "onResult": {
           "fail": "stop",
@@ -79,10 +83,18 @@
       "sessionMinutes": 90,
       "mergeMinutes": 30,
       "handoverMinutes": 120,
-      "harnessWaitsMinutes": [5, 15, 60],
+      "harnessWaitsMinutes": [
+        5,
+        15,
+        60
+      ],
       "retry": {
         "max": 3,
-        "backoffMinutes": [1, 5, 15]
+        "backoffMinutes": [
+          1,
+          5,
+          15
+        ]
       }
     },
     "humanGates": {
@@ -100,13 +112,17 @@
     "x-note": "kept",
     "triage": {
       "role": "implementer",
-      "triggers": ["blocked"],
-      "actions": ["needs-owner"]
+      "triggers": [
+        "blocked"
+      ],
+      "actions": [
+        "needs-owner"
+      ]
     },
     "continuation": {
-      "prompt": "Continue",
+      "prompt": "continuation",
       "max": 1
     }
   },
-  "body": "# Implement\n\nDo the work."
+  "body": "# Delivery\n\n## role: implementer\n\nDo the work.\n\n## role: continuation\n\nContinue."
 }

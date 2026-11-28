@@ -1,0 +1,1 @@
+{% if mergedMeanwhile %}{% for c in mergedMeanwhile.commits %}{{ c.sha }} {{ c.subject }}{% endfor %} {{ mergedMeanwhile.files | join: " " }}{% endif %}

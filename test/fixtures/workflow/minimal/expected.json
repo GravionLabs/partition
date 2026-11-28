@@ -50,7 +50,7 @@
           "allow": [],
           "deny": []
         },
-        "prompt": "Implement"
+        "prompt": "implementer"
       }
     },
     "gates": {},
@@ -60,10 +60,18 @@
       "sessionMinutes": 90,
       "mergeMinutes": 30,
       "handoverMinutes": 120,
-      "harnessWaitsMinutes": [5, 15, 60],
+      "harnessWaitsMinutes": [
+        5,
+        15,
+        60
+      ],
       "retry": {
         "max": 3,
-        "backoffMinutes": [1, 5, 15]
+        "backoffMinutes": [
+          1,
+          5,
+          15
+        ]
       }
     },
     "humanGates": {
@@ -79,5 +87,5 @@
       "mergedMeanwhile": true
     }
   },
-  "body": "# Implement\n\nDo the work."
+  "body": "# Delivery\n\n## role: implementer\n\nDo the work."
 }

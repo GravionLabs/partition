@@ -23,13 +23,19 @@ triage:
   triggers: [blocked]
   actions: [needs-owner]
 continuation:
-  prompt: Continue
+  prompt: continuation
 roles:
   implementer:
     tier: standard
-    prompt: Implement
+    prompt: implementer
 ---
 
-# Implement
+# Delivery
+
+## role: implementer
 
 Do the work.
+
+## role: continuation
+
+Continue.
