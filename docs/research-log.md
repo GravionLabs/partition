@@ -55,3 +55,11 @@ Findings of the research of [ADR 0001](adr/0001-scope-and-exit-criteria-of-the-r
 - Observation: our schema keeps the file format and error surface of Symphony and departs in the policy: stages, result words, gates, human gates and triage are new; unknown keys are errors; retries are bounded; `polling`, `workspace` and `hooks` have no counterpart.
 - Consequence: Symphony's format is a usable base for a declared policy, but it gives no help with the control flow, where our gaps are.
 - Issues: #16, #7
+
+## 2026-11-28 The research stops
+
+- Question: RQ1
+- Source: [ADR 0002](adr/0002-stop-the-research-the-schema-criterion-is-met.md), the choice of the owner on 2026-11-28
+- Observation: the owner chose to stop on the schema criterion and accepted the ADR the same day.
+- Consequence: RQ2 and RQ3 are not run.
+- Issues: #7, #1
