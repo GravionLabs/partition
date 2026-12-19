@@ -10,7 +10,7 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Hypothesis: H1 | H2 | H3 | H4 (or "baseline")
 - Source: <what was read, run or measured, with an exact ref, commit or time span>
 - Observation: <what is the case>
-- Consequence: <what this changes in the proxy, the coordinator or the measurement>
+- Consequence: <what this changes in the design or the measurement>
 - Issues: <#n, …>
 ```
 
@@ -21,3 +21,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: core 5,000 of 5,000 used, reset at 06:40 UTC; GraphQL 287 of 5,000; search 0 of 30. Two machines were working. No deliver loop ran as a separate process on ergon at that time, so the callers were other processes with the owner's `gh` login (poimen-server's polling, agent sessions, the other machine). Which ones is not visible.
 - Consequence: H2 is the first thing to answer; the proxy's call log (#38) is built before any optimization.
 - Issues: #32, #38
+
+## 2026-12-19 The study is reframed: the loop is the main caller
+
+- Hypothesis: baseline
+- Source: Objective #32, `## Why now` and `## Decisions`, 2026-12-19; corrects the consequence of the entry "Baseline: the owner's core quota is used up with two machines"
+- Observation: the measurement of 2026-12-19 shows the deliver loop itself as the main caller: about 1,000 calls an hour in one run, about 30 % answered 304.
+- Consequence: a caching proxy would save little and is parked (#51). The dispatcher is built first. ADR 0003 is rewritten with new hypotheses; H2 in the entry above meant the proxy's call log and no longer applies.
+- Issues: #32, #51, #54

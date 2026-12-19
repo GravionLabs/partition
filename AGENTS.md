@@ -1,38 +1,57 @@
 # AGENTS.md
 
-partition is a research repository. The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) asks whether a GitHub proxy, and later a coordinator with leases in Postgres, lets several machines deliver issues without using up the owner's GitHub quota. Scope, hypotheses and exit criteria: [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
+partition is a research repository. The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) is research into an event-driven multi-user, multi-agent system: can one event log with exchangeable flows let the agents of several users on several machines deliver as autonomously as poimen with the deliver loop does for one person, without double takes? The GitHub quota is a constraint, not the goal. Scope, hypotheses and exit criteria: [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
 | Path                   | What                                         |
 | :--------------------- | :------------------------------------------- |
 | `cmd/partition/`       | the binary and its commands                  |
-| `internal/`            | packages of the binary (added per PBI)       |
+| `internal/`            | packages of the binary, see below            |
+| `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
 | `docs/adr/`            | decisions                                    |
 | `docs/research-log.md` | findings of the second study, one entry each |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
+Planned packages; each is created by the PBI that fills it:
+
+| Package               | What                                     |
+| :-------------------- | :--------------------------------------- |
+| `internal/protocol`   | worker protocol and event types          |
+| `internal/store`      | Postgres: event log, state, jobs, leases |
+| `internal/events`     | the event log and its sources            |
+| `internal/dispatcher` | API, reactions, jobs, merge              |
+| `internal/github`     | GitHub adapters: tracker and code host   |
+| `internal/flow`       | the flow interface and the flows         |
+| `internal/config`     | configuration and policy                 |
+| `internal/worker`     | the headless worker                      |
+
 ## Commands
 
-Go 1.26 or newer.
+Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
 
-| Command                               | Does                                              |
-| :------------------------------------ | :------------------------------------------------ |
-| `scripts/verify.sh`                   | the gate: `gofmt -l` empty, `go vet`, `go test`   |
-| `go test ./...`                       | tests; live tests are skipped                     |
-| `PARTITION_LIVE=1 go test ./...`      | also the live tests against GitHub                |
-| `go build -o partition ./cmd/partition` | build the binary                                |
+| Command                                 | Does                                                             |
+| :-------------------------------------- | :--------------------------------------------------------------- |
+| `scripts/verify.sh`                     | the gate: `gofmt -l` empty, `go vet`, `go test` with a database  |
+| `go test ./...`                         | tests; live and database tests are skipped                       |
+| `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
+| `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
+| `go build -o partition ./cmd/partition` | build the binary                                                 |
+
+`scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
 CI is local only (`scripts/verify.sh`, the gate in `.agents/config.json`) while the repository is private.
 
 ## Rules
 
 - Write everything in US English.
-- Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set.
+- Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
 - Standard library first. A new dependency is named and justified in the pull request.
 - Never log or store a token. Key files are written with mode 0600.
+- No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
+- Name machines by role, `server` and `mac`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it.
 - Every finding goes into the [research log](docs/research-log.md).
 - GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed by this study.
