@@ -1,4 +1,0 @@
-#{{ issue.number }} {{ issue.title }} {{ issue.url }}
-{{ issue.body }}
-{{ issue.labels | join: ", " }}
-{% for b in issue.blockers %}#{{ b.number }} {{ b.title }} {{ b.state }}{% endfor %}
