@@ -28,6 +28,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprintln(stdout, usage)
 		return 0
+	case "db", "user", "token":
+		return storeCommand(args, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "partition: unknown command %q\n\n%s\n", args[0], usage)
 		return 2
@@ -37,5 +39,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 const usage = `Usage: partition <command>
 
 Commands:
-  version   print the version
-  help      print this help`
+  version                        print the version
+  help                           print this help
+  db migrate                     create or update the tables of the store
+  user create <name>             add a user
+  user grant <name> <owner/repo> let the workers of a user take jobs of a repository
+  token create <user> <worker>   print a new token of a worker once
+  token revoke <user> <worker>   stop the token of a worker
+
+The db, user and token commands use the database of PARTITION_DATABASE_URL.`

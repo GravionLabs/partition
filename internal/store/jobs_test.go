@@ -1,0 +1,502 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/jackc/pgx/v5"
+)
+
+const repo = "GravionLabs/partition"
+
+func TestClaimLeasesAJobWithItsEvent(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(2))
+	jobID := e.enqueue(repo, 43)
+
+	job := e.claim(w, free(2))
+	if job == nil {
+		t.Fatal("no job")
+	}
+	if job.JobID != jobID || job.User != "owner" || job.Item != (ItemRef{Repo: repo, Number: 43}) {
+		t.Errorf("job = %+v", job)
+	}
+	if job.Session.Repo != repo || job.Session.Item != "43" || job.Session.Role != "writer" || job.Session.Harness != "claude" {
+		t.Errorf("session = %+v", job.Session)
+	}
+	if !job.ExpiresAt.Equal(start.Add(2 * time.Minute)) {
+		t.Errorf("expires at %v, want %v", job.ExpiresAt, start.Add(2*time.Minute))
+	}
+	if job.LeaseRef.FencingToken <= 0 {
+		t.Errorf("fencing token %d", job.LeaseRef.FencingToken)
+	}
+	if state := e.jobState(jobID); state != "running" {
+		t.Errorf("River state = %s, want running", state)
+	}
+	events, err := e.store.EventsAfter(e.ctx, job.Item, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Type != EventJobLeased || events[0].Source != SourceDispatcher {
+		t.Fatalf("events = %+v, want one job.leased", events)
+	}
+	var payload struct {
+		Job          int64  `json:"job"`
+		Lease        int64  `json:"lease"`
+		FencingToken int64  `json:"fencing_token"`
+		Worker       string `json:"worker"`
+		User         string `json:"user"`
+	}
+	if err := json.Unmarshal(events[0].Payload, &payload); err != nil || payload.Worker != "mac" || payload.User != "owner" ||
+		payload.Job != jobID || payload.Lease != job.LeaseRef.LeaseID || payload.FencingToken != job.LeaseRef.FencingToken {
+		t.Errorf("payload %s", events[0].Payload)
+	}
+
+	if again := e.claim(w, free(1)); again != nil {
+		t.Errorf("second claim got job %d, the only job is leased", again.JobID)
+	}
+}
+
+func TestClaimMatchesTheWorker(t *testing.T) {
+	cases := []struct {
+		name  string
+		reg   Registration
+		caps  Capabilities
+		needs []string
+		want  bool
+	}{
+		{"everything matches", claude(1), free(1), nil, true},
+		{"needs are a subset of the tags", claude(1, "macos", "gpu"), free(1), []string{"macos"}, true},
+		{"a need is missing", claude(1, "linux"), free(1), []string{"macos"}, false},
+		{"no free slot reported", claude(1), free(0), nil, false},
+		{"no slot registered", claude(0), free(1), nil, false},
+		{"the account is at its limit", claude(1), Capabilities{FreeSlots: 1, Accounts: []protocol.Account{
+			{Harness: "claude", Account: "personal", AtLimit: true},
+		}}, nil, false},
+		{"another account is free", Registration{
+			Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal", "work"}}}, Slots: 1,
+		}, Capabilities{FreeSlots: 1, Accounts: []protocol.Account{
+			{Harness: "claude", Account: "personal", AtLimit: true},
+		}}, nil, true},
+		{"another harness", Registration{
+			Harnesses: []protocol.Harness{{Harness: "codex", Accounts: []string{"personal"}}}, Slots: 1,
+		}, free(1), nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			w := e.worker("owner", "mac", []string{repo}, c.reg)
+			e.enqueue(repo, 1, c.needs...)
+			job := e.claim(w, c.caps)
+			if (job != nil) != c.want {
+				t.Errorf("claimed %v, want %v", job != nil, c.want)
+			}
+		})
+	}
+}
+
+func TestClaimRespectsTheSlotsOfAWorker(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	e.enqueue(repo, 1)
+	e.enqueue(repo, 2)
+	if e.claim(w, free(1)) == nil {
+		t.Fatal("no first job")
+	}
+	// The worker says it has a free slot, but its one slot holds a lease.
+	if job := e.claim(w, free(1)); job != nil {
+		t.Errorf("claim beyond the slots got job %d", job.JobID)
+	}
+}
+
+func TestClaimNeverHandsOutARepositoryNotGrantedToTheUser(t *testing.T) {
+	e := newEnv(t)
+	owner := e.worker("owner", "mac", []string{repo}, claude(10))
+	guest := e.worker("guest", "server", []string{"guest/own"}, claude(10))
+	for n := range 5 {
+		e.enqueue(repo, n+1)
+	}
+	if job := e.claim(guest, free(10)); job != nil {
+		t.Fatalf("the guest got job %d of %s", job.JobID, job.Item.Repo)
+	}
+	guestJob := e.enqueue("guest/own", 1)
+
+	var wg sync.WaitGroup
+	got := make(chan *ClaimedJob, 20)
+	for range 2 {
+		wg.Go(func() {
+			for {
+				job, err := e.store.ClaimJob(e.ctx, guest.WorkerID, free(10))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if job == nil {
+					return
+				}
+				got <- job
+			}
+		})
+	}
+	for range 2 {
+		wg.Go(func() {
+			for range 3 {
+				if _, err := e.store.ClaimJob(e.ctx, owner.WorkerID, free(10)); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(got)
+	var guestGot []int64
+	for job := range got {
+		guestGot = append(guestGot, job.JobID)
+	}
+	if !reflect.DeepEqual(guestGot, []int64{guestJob}) {
+		t.Errorf("the guest got jobs %v, want only %d", guestGot, guestJob)
+	}
+}
+
+func TestParallelClaimsNeverDoubleTake(t *testing.T) {
+	e := newEnv(t)
+	const items, jobsPerItem, workers = 12, 3, 8
+	var ids []Identity
+	for i := range workers {
+		ids = append(ids, e.worker("owner", fmt.Sprintf("w%d", i), []string{repo}, claude(items)))
+	}
+	for n := range items {
+		for range jobsPerItem {
+			e.enqueue(repo, n+1)
+		}
+	}
+
+	var mu sync.Mutex
+	var claimed []*ClaimedJob
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Go(func() {
+			for {
+				job, err := e.store.ClaimJob(e.ctx, id.WorkerID, free(items))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if job == nil {
+					return
+				}
+				mu.Lock()
+				claimed = append(claimed, job)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+
+	jobs := map[int64]bool{}
+	itemsTaken := map[ItemRef]bool{}
+	for _, job := range claimed {
+		if jobs[job.JobID] {
+			t.Errorf("job %d taken twice", job.JobID)
+		}
+		jobs[job.JobID] = true
+		if itemsTaken[job.Item] {
+			t.Errorf("item %s taken twice", job.Item)
+		}
+		itemsTaken[job.Item] = true
+	}
+	if len(claimed) != items {
+		t.Errorf("claimed %d jobs, want one per item: %d", len(claimed), items)
+	}
+	if n := e.count(`SELECT count(*) FROM leases WHERE released_at IS NULL`); n != items {
+		t.Errorf("live leases = %d, want %d", n, items)
+	}
+}
+
+func TestFencingTokensGrowAndStaleTokensAreRefused(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	e.enqueue(repo, 1)
+	first := e.claim(w, free(1))
+
+	e.clock.Advance(3 * time.Minute)
+	if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	second := e.claim(w, free(1))
+	if second == nil || second.JobID != first.JobID {
+		t.Fatalf("the job did not come back: %+v", second)
+	}
+	if second.LeaseRef.FencingToken <= first.LeaseRef.FencingToken {
+		t.Errorf("token %d after %d, want a larger one", second.LeaseRef.FencingToken, first.LeaseRef.FencingToken)
+	}
+
+	stale := first.LeaseRef
+	forged := LeaseRef{LeaseID: second.LeaseRef.LeaseID, FencingToken: first.LeaseRef.FencingToken}
+	for name, ref := range map[string]LeaseRef{"old lease": stale, "old token on the new lease": forged} {
+		if _, err := e.store.Heartbeat(e.ctx, w.WorkerID, ref); !errors.Is(err, ErrLeaseLost) {
+			t.Errorf("%s: Heartbeat = %v, want ErrLeaseLost", name, err)
+		}
+		if _, err := e.store.AppendSessionEvents(e.ctx, w.WorkerID, ref, []SessionEvent{{ID: "1", Event: runStarted}}); !errors.Is(err, ErrLeaseLost) {
+			t.Errorf("%s: AppendSessionEvents = %v, want ErrLeaseLost", name, err)
+		}
+		if err := e.store.Complete(e.ctx, w.WorkerID, ref, Completion{Outcome: protocol.OutcomeSucceeded}); !errors.Is(err, ErrLeaseLost) {
+			t.Errorf("%s: Complete = %v, want ErrLeaseLost", name, err)
+		}
+	}
+	if _, err := e.store.Heartbeat(e.ctx, w.WorkerID, second.LeaseRef); err != nil {
+		t.Errorf("Heartbeat of the live lease = %v", err)
+	}
+}
+
+func TestHeartbeatExtendsALiveLease(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	other := e.worker("owner", "server", []string{repo}, claude(1))
+	e.enqueue(repo, 1)
+	job := e.claim(w, free(1))
+
+	e.clock.Advance(90 * time.Second)
+	expires, err := e.store.Heartbeat(e.ctx, w.WorkerID, job.LeaseRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := start.Add(90*time.Second + 2*time.Minute); !expires.Equal(want) {
+		t.Errorf("expires at %v, want %v", expires, want)
+	}
+	// Past the first expiry the extended lease still holds.
+	e.clock.Advance(60 * time.Second)
+	if jobs, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil || len(jobs) != 0 {
+		t.Errorf("ExpireLeases = %v, %v; want none", jobs, err)
+	}
+	if _, err := e.store.Heartbeat(e.ctx, other.WorkerID, job.LeaseRef); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("heartbeat of another worker = %v, want ErrLeaseLost", err)
+	}
+	// Once expired, a heartbeat is refused even before ExpireLeases runs.
+	e.clock.Advance(2 * time.Minute)
+	if _, err := e.store.Heartbeat(e.ctx, w.WorkerID, job.LeaseRef); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("heartbeat of an expired lease = %v, want ErrLeaseLost", err)
+	}
+}
+
+var runStarted = json.RawMessage(`{"v":1,"seq":1,"ts":"2030-01-02T10:00:05Z","run":"01JFG0000000000000000000A1","type":"run.started","tone":"neutral","host":{}}`)
+
+func TestSessionEventsAreStoredOncePerLease(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	e.enqueue(repo, 1)
+	job := e.claim(w, free(1))
+	step := json.RawMessage(`{"v":1,"seq":2,"ts":"2030-01-02T10:00:06Z","run":"01JFG0000000000000000000A1","type":"step.started","tone":"info","step":{"name":"test"}}`)
+
+	batch := []SessionEvent{{ID: "1", Event: runStarted}, {ID: "2", Event: step}}
+	for range 2 { // a resent batch
+		accepted, err := e.store.AppendSessionEvents(e.ctx, w.WorkerID, job.LeaseRef, batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(accepted, []string{"1", "2"}) {
+			t.Errorf("accepted = %v", accepted)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE source = $1`, SourceSession); n != 2 {
+		t.Errorf("session events = %d, want 2", n)
+	}
+	events, err := e.store.EventsAfter(e.ctx, job.Item, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := types(events); !reflect.DeepEqual(got, []string{EventJobLeased, "run.started", "step.started"}) {
+		t.Errorf("events of the item = %v", got)
+	}
+
+	if _, err := e.store.AppendSessionEvents(e.ctx, w.WorkerID, job.LeaseRef, []SessionEvent{{ID: "3", Event: step}, {ID: "3", Event: step}}); err == nil {
+		t.Error("an id twice in one batch was accepted")
+	}
+	if _, err := e.store.AppendSessionEvents(e.ctx, w.WorkerID, job.LeaseRef, []SessionEvent{{ID: "4", Event: json.RawMessage(`{"v":1}`)}}); err == nil {
+		t.Error("an event without a type was accepted")
+	}
+	e.clock.Advance(2 * time.Minute)
+	if _, err := e.store.AppendSessionEvents(e.ctx, w.WorkerID, job.LeaseRef, []SessionEvent{{ID: "5", Event: step}}); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("events on an expired lease = %v, want ErrLeaseLost", err)
+	}
+}
+
+func TestCompleteFinalizesTheJob(t *testing.T) {
+	for outcome, state := range map[protocol.Outcome]string{
+		protocol.OutcomeSucceeded: "completed",
+		protocol.OutcomeFailed:    "discarded",
+		protocol.OutcomeCancelled: "cancelled",
+	} {
+		t.Run(string(outcome), func(t *testing.T) {
+			e := newEnv(t)
+			w := e.worker("owner", "mac", []string{repo}, claude(1))
+			e.enqueue(repo, 1)
+			e.enqueue(repo, 1)
+			job := e.claim(w, free(1))
+			result := json.RawMessage(`{"number":57,"head_commit":"bcaf42d19b8a11dc86e3bee085f1db4e51448d2d"}`)
+			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome, Result: result, Summary: "Done."}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.jobState(job.JobID); got != state {
+				t.Errorf("River state = %s, want %s", got, state)
+			}
+			events, err := e.store.EventsAfter(e.ctx, job.Item, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := events[len(events)-1]
+			var payload struct {
+				Outcome string          `json:"outcome"`
+				Result  json.RawMessage `json:"result"`
+			}
+			if err := json.Unmarshal(last.Payload, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if last.Type != EventJobCompleted || payload.Outcome != string(outcome) {
+				t.Errorf("last event %s %s", last.Type, last.Payload)
+			}
+			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome}); !errors.Is(err, ErrLeaseLost) {
+				t.Errorf("second Complete = %v, want ErrLeaseLost", err)
+			}
+			// The slot and the item are free again: the second job of the item is next.
+			if next := e.claim(w, free(1)); next == nil || next.JobID == job.JobID {
+				t.Errorf("next claim = %+v, want the item's other job", next)
+			}
+		})
+	}
+}
+
+func TestCompleteRefusesAnExpiredLease(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	e.enqueue(repo, 1)
+	job := e.claim(w, free(1))
+	e.clock.Advance(2 * time.Minute)
+	if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: protocol.OutcomeSucceeded}); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("Complete = %v, want ErrLeaseLost", err)
+	}
+	if got := e.jobState(job.JobID); got != "running" {
+		t.Errorf("River state = %s, want running until ExpireLeases", got)
+	}
+}
+
+func TestExpireLeasesReturnsJobsToTheQueue(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(2))
+	e.enqueue(repo, 1)
+	e.enqueue(repo, 2)
+	old := e.claim(w, free(2))
+	e.clock.Advance(time.Minute)
+	young := e.claim(w, free(1))
+
+	if jobs, err := e.store.ExpireLeases(e.ctx, start.Add(2*time.Minute-time.Microsecond)); err != nil || len(jobs) != 0 {
+		t.Errorf("ExpireLeases before the expiry = %v, %v", jobs, err)
+	}
+	jobs, err := e.store.ExpireLeases(e.ctx, start.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(jobs, []int64{old.JobID}) {
+		t.Errorf("expired jobs = %v, want [%d]", jobs, old.JobID)
+	}
+	if got := e.jobState(old.JobID); got != "available" {
+		t.Errorf("River state of the expired job = %s, want available", got)
+	}
+	if got := e.jobState(young.JobID); got != "running" {
+		t.Errorf("River state of the live job = %s, want running", got)
+	}
+	events, err := e.store.EventsAfter(e.ctx, old.Item, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := types(events); !reflect.DeepEqual(got, []string{EventJobLeased, EventJobLeaseLost}) {
+		t.Errorf("events = %v", got)
+	}
+	if again, err := e.store.ExpireLeases(e.ctx, start.Add(2*time.Minute)); err != nil || len(again) != 0 {
+		t.Errorf("second ExpireLeases = %v, %v; want none", again, err)
+	}
+}
+
+func TestExpireLeasesAndCompleteRaceWithOneWinner(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	for round := range 20 {
+		e.enqueue(repo, round+1)
+		job := e.claim(w, free(1))
+		if job == nil {
+			t.Fatalf("round %d: no job", round)
+		}
+		// Complete sees the lease live at the clock; ExpireLeases is driven
+		// past the expiry. Both may win alone; together exactly one does.
+		expireAt := e.clock.Now().Add(2 * time.Minute)
+		var completeErr, expireErr error
+		var expired []int64
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			completeErr = e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: protocol.OutcomeSucceeded})
+		})
+		wg.Go(func() { expired, expireErr = e.store.ExpireLeases(e.ctx, expireAt) })
+		wg.Wait()
+		if expireErr != nil || (completeErr != nil && !errors.Is(completeErr, ErrLeaseLost)) {
+			t.Fatalf("round %d: Complete %v, ExpireLeases %v", round, completeErr, expireErr)
+		}
+		completed := completeErr == nil
+		if completed == (len(expired) == 1) {
+			t.Fatalf("round %d: Complete won %v, ExpireLeases expired %v; want exactly one winner", round, completed, expired)
+		}
+		var release string
+		if err := e.pool.QueryRow(e.ctx, `SELECT release FROM leases WHERE id = $1`, job.LeaseRef.LeaseID).Scan(&release); err != nil {
+			t.Fatal(err)
+		}
+		want, state := "completed", "completed"
+		if !completed {
+			want, state = "expired", "available"
+		}
+		if release != want || e.jobState(job.JobID) != state {
+			t.Fatalf("round %d: lease %s, job %s; want %s, %s", round, release, e.jobState(job.JobID), want, state)
+		}
+		if !completed {
+			// Take the returned job out of the way of the next round.
+			if _, err := e.pool.Exec(e.ctx, `UPDATE river_job SET state = 'cancelled', finalized_at = now() WHERE id = $1`, job.JobID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestAFailedClaimLeavesTheJobUnleased(t *testing.T) {
+	for name, fault := range map[string]func(ctx context.Context, tx pgx.Tx) error{
+		"an error":            func(context.Context, pgx.Tx) error { return errors.New("injected") },
+		"a closed connection": func(ctx context.Context, tx pgx.Tx) error { return tx.Conn().Close(ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			w := e.worker("owner", "mac", []string{repo}, claude(1))
+			jobID := e.enqueue(repo, 1)
+			e.store.claimFault = fault
+			if job, err := e.store.ClaimJob(e.ctx, w.WorkerID, free(1)); err == nil {
+				t.Fatalf("claim with %s = %+v, want an error", name, job)
+			}
+			if got := e.jobState(jobID); got != "available" {
+				t.Errorf("River state = %s, want available", got)
+			}
+			if n := e.count(`SELECT count(*) FROM leases`); n != 0 {
+				t.Errorf("leases = %d, want 0", n)
+			}
+			if n := e.count(`SELECT count(*) FROM events`); n != 0 {
+				t.Errorf("events = %d, want 0", n)
+			}
+			e.store.claimFault = nil
+			if job := e.claim(w, free(1)); job == nil || job.JobID != jobID {
+				t.Errorf("claim after the fault = %+v, want job %d", job, jobID)
+			}
+		})
+	}
+}
