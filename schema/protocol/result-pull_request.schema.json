@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-pull_request.schema.json",
+  "title": "result shape pull_request",
+  "type": "object",
+  "required": ["number", "head_commit"],
+  "properties": {
+    "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "head_commit": { "$ref": "common.schema.json#/$defs/commit" }
+  }
+}

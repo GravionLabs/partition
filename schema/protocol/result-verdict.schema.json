@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-verdict.schema.json",
+  "title": "result shape verdict",
+  "type": "object",
+  "required": ["verdict", "commit", "findings"],
+  "properties": {
+    "verdict": { "enum": ["approve", "changes"] },
+    "commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+        }
+      }
+    }
+  }
+}

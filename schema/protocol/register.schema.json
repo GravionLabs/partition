@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/register.schema.json",
+  "title": "register",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "name", "tags", "harnesses", "slots"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "name": { "$ref": "common.schema.json#/$defs/name" },
+        "tags": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+        "harnesses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["harness", "accounts"],
+            "properties": {
+              "harness": { "$ref": "common.schema.json#/$defs/name" },
+              "accounts": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" } }
+            }
+          }
+        },
+        "slots": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "accepted"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "accepted": { "type": "boolean" },
+        "user": { "$ref": "common.schema.json#/$defs/name" },
+        "worker": { "$ref": "common.schema.json#/$defs/name" },
+        "reason": { "enum": ["unknown_token", "revoked_token", "protocol_version"] }
+      },
+      "if": { "properties": { "accepted": { "const": true } }, "required": ["accepted"] },
+      "then": { "required": ["user", "worker"] },
+      "else": { "required": ["reason"] }
+    }
+  }
+}

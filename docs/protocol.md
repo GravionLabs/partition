@@ -1,0 +1,239 @@
+# Worker protocol
+
+The contract between the dispatcher and a worker, version 1. The headless worker and poimen-server both implement it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
+
+A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` is a free string.
+
+## Transport
+
+- HTTPS, `POST`, JSON bodies in UTF-8.
+- `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
+- A protocol answer, also a refused registration and `lease_lost`, has status 200. An invalid message has status 400. Outside `register`, a missing, unknown or revoked token has status 401.
+
+| Exchange | Path | Schema |
+| :-- | :-- | :-- |
+| `register` | `/v1/register` | [`register.schema.json`](../schema/protocol/register.schema.json) |
+| `pull` | `/v1/pull` | [`pull.schema.json`](../schema/protocol/pull.schema.json) |
+| `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
+| `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
+| `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+
+## Rules for every message
+
+- Every request and response carries `protocol_version`. A message of another version is refused; `register` answers with the reason `protocol_version`, and a worker reads that refusal whatever version it carries.
+- An unknown field is ignored. A missing required field is refused.
+- Field names are case-sensitive.
+- Times are RFC 3339. A commit is 40 or 64 lowercase hex digits.
+
+A new optional field and a new result shape are additive and keep the version. A changed meaning or a new required field raises it.
+
+## register
+
+The worker announces its name, its tags, its harnesses with their accounts and its number of slots.
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "mac",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
+  "slots": 2
+}
+```
+
+The answer names the user and the worker the token belongs to:
+
+```json register.response
+{ "protocol_version": 1, "accepted": true, "user": "owner", "worker": "mac" }
+```
+
+or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protocol_version`.
+
+```json register.response
+{ "protocol_version": 1, "accepted": false, "reason": "revoked_token" }
+```
+
+## pull
+
+The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true.
+
+```json pull.request
+{
+  "protocol_version": 1,
+  "free_slots": 1,
+  "accounts": [
+    { "harness": "claude", "account": "personal", "at_limit": false },
+    { "harness": "claude", "account": "work", "at_limit": true, "resets_at": "2026-12-19T15:00:00Z" }
+  ]
+}
+```
+
+The answer holds no job:
+
+```json pull.response
+{ "protocol_version": 1, "job": null }
+```
+
+or one job with its lease:
+
+```json pull.response
+{
+  "protocol_version": 1,
+  "job": {
+    "job_id": "job-17",
+    "lease_id": "lease-31",
+    "fencing_token": 31,
+    "lease_expires_at": "2026-12-19T10:02:00Z",
+    "user": "owner",
+    "session": {
+      "repo": "GravionLabs/partition",
+      "item": "42",
+      "role": "writer",
+      "prompt": "Write the change for item 42.",
+      "ref": "feat/42-worker-protocol",
+      "base": "release/next",
+      "tier": "standard",
+      "harness": "claude",
+      "model": "claude-sonnet-5-5",
+      "result_schema": "pull_request"
+    }
+  }
+}
+```
+
+| Field of `session` | Meaning |
+| :-- | :-- |
+| `repo`, `item` | the repository (`owner/name`) and the item in it |
+| `role` | a free string from the flow |
+| `prompt` | what the session is asked to do |
+| `ref` | a branch to work on, or a commit to start detached at; 40 or 64 lowercase hex digits mean a commit |
+| `base` | the branch the work is meant for |
+| `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
+| `result_schema` | the name of the expected result shape |
+
+`job.user` is the user the job runs for.
+
+## heartbeat
+
+Sent for every running job. `note` is a short progress note of at most 200 characters; it may be empty.
+
+```json heartbeat.request
+{ "protocol_version": 1, "lease_id": "lease-31", "fencing_token": 31, "note": "tests run" }
+```
+
+```json heartbeat.response
+{ "protocol_version": 1, "status": "ok", "lease_expires_at": "2026-12-19T10:02:30Z" }
+```
+
+After `lease_lost` the worker stops the session. The same holds for `lease_lost` as the answer to `events` and `result`.
+
+```json heartbeat.response
+{ "protocol_version": 1, "status": "lease_lost" }
+```
+
+## events
+
+A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused.
+
+```json events.request
+{
+  "protocol_version": 1,
+  "lease_id": "lease-31",
+  "fencing_token": 31,
+  "events": [
+    {
+      "id": "1",
+      "event": {
+        "v": 1, "seq": 1, "ts": "2026-12-19T10:00:05Z", "run": "01JFG0000000000000000000A1",
+        "type": "run.started", "tone": "neutral", "profiles": ["partition@1"], "host": {}
+      }
+    },
+    {
+      "id": "2",
+      "event": {
+        "v": 1, "seq": 2, "ts": "2026-12-19T10:00:06Z", "run": "01JFG0000000000000000000A1",
+        "type": "partition.job", "tone": "neutral",
+        "partition": { "job": "job-17", "lease": "lease-31", "item": "42" }
+      }
+    },
+    {
+      "id": "3",
+      "event": {
+        "v": 1, "seq": 3, "ts": "2026-12-19T10:00:40Z", "run": "01JFG0000000000000000000A1",
+        "type": "step.started", "tone": "info", "step": { "name": "test" }
+      }
+    }
+  ]
+}
+```
+
+`accepted` lists the ids of the batch that are stored, also those stored before.
+
+```json events.response
+{ "protocol_version": 1, "status": "ok", "accepted": ["1", "2", "3"] }
+```
+
+### Validation of an event
+
+- The core fields are checked against the pinned core schema in [`schema/agent-events/`](../schema/agent-events/), whose version is in its `VERSION` file.
+- A line is at most 16384 bytes, as agent-events requires.
+- The rules across lines (gapless `seq`, `run.started` first) are not checked per batch.
+
+### The `partition.` profile
+
+Schema: [`partition-profile.schema.json`](../schema/protocol/partition-profile.schema.json). `run.started` declares it as `partition@1`. Core events are never extended with partition fields; only types of the profile carry the `partition` object.
+
+| `type` | Fields under `partition` | Tone | When |
+| :-- | :-- | :-- | :-- |
+| `partition.job` | `job` (the job id), `lease` (the lease id), `item` | `neutral` | once per run, after `run.started`: the run belongs to this job |
+
+## result
+
+Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text.
+
+```json result.request pull_request
+{
+  "protocol_version": 1,
+  "lease_id": "lease-31",
+  "fencing_token": 31,
+  "outcome": "succeeded",
+  "result": { "number": 57, "head_commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d" },
+  "summary": "Added the protocol. The tests pass."
+}
+```
+
+```json result.request verdict
+{
+  "protocol_version": 1,
+  "lease_id": "lease-32",
+  "fencing_token": 32,
+  "outcome": "succeeded",
+  "result": {
+    "verdict": "changes",
+    "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
+    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40 }]
+  },
+  "summary": "One finding."
+}
+```
+
+```json result.request commits
+{
+  "protocol_version": 1,
+  "lease_id": "lease-33",
+  "fencing_token": 33,
+  "outcome": "succeeded",
+  "result": { "branch": "feat/42-worker-protocol", "head_commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d" },
+  "summary": "Fixed the finding."
+}
+```
+
+```json result.response
+{ "protocol_version": 1, "status": "ok" }
+```
+
+| Shape | Fields |
+| :-- | :-- |
+| `pull_request` | `number`, `head_commit` |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`) |
+| `commits` | `branch`, `head_commit` |

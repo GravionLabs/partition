@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/pull.schema.json",
+  "title": "pull",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "free_slots", "accounts"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "free_slots": { "$ref": "common.schema.json#/$defs/count" },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["harness", "account", "at_limit"],
+            "properties": {
+              "harness": { "$ref": "common.schema.json#/$defs/name" },
+              "account": { "$ref": "common.schema.json#/$defs/name" },
+              "at_limit": { "type": "boolean" },
+              "resets_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+            },
+            "if": { "properties": { "at_limit": { "const": true } }, "required": ["at_limit"] },
+            "then": { "required": ["resets_at"] }
+          }
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "job"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "job": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/job" }] }
+      }
+    },
+    "job": {
+      "type": "object",
+      "required": ["job_id", "lease_id", "fencing_token", "lease_expires_at", "user", "session"],
+      "properties": {
+        "job_id": { "$ref": "common.schema.json#/$defs/name" },
+        "lease_id": { "$ref": "common.schema.json#/$defs/name" },
+        "fencing_token": { "$ref": "common.schema.json#/$defs/fencingToken" },
+        "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "user": { "$ref": "common.schema.json#/$defs/name" },
+        "session": { "$ref": "#/$defs/session" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["repo", "item", "role", "prompt", "ref", "base", "tier", "harness", "result_schema"],
+      "properties": {
+        "repo": { "$ref": "common.schema.json#/$defs/name" },
+        "item": { "$ref": "common.schema.json#/$defs/name" },
+        "role": { "$ref": "common.schema.json#/$defs/name" },
+        "prompt": { "$ref": "common.schema.json#/$defs/name" },
+        "ref": { "$ref": "common.schema.json#/$defs/name" },
+        "base": { "$ref": "common.schema.json#/$defs/name" },
+        "tier": { "$ref": "common.schema.json#/$defs/name" },
+        "harness": { "$ref": "common.schema.json#/$defs/name" },
+        "model": { "$ref": "common.schema.json#/$defs/name" },
+        "result_schema": { "$ref": "common.schema.json#/$defs/name" }
+      }
+    }
+  }
+}
