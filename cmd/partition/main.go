@@ -32,6 +32,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return storeCommand(args, stdout, stderr)
 	case "dispatch":
 		return dispatchCommand(args[1:], stdout, stderr)
+	case "worker":
+		return workerCommand(args[1:], stdout, stderr)
 	case "cert":
 		return certCommand(args, stdout, stderr)
 	default:
@@ -55,6 +57,8 @@ Commands:
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
                                  read GitHub until SIGINT or SIGTERM
+  worker --dispatcher <url> --token-file <file> --config <file>
+                                 run the jobs of the dispatcher until SIGINT
 
 The db, user, token and dispatch commands use the database of
 PARTITION_DATABASE_URL.`

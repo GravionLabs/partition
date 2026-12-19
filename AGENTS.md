@@ -14,12 +14,14 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/config/`     | configuration read from files; later policy  |
+| `internal/worker/`     | the headless worker                          |
 | `schema/`              | JSON Schemas: protocol, pinned agent-events  |
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
+| `docs/worker.md`       | the headless worker                          |
 | `docs/adr/`            | decisions                                    |
 | `docs/research-log.md` | findings of the second study, one entry each |
 | `docs/study-1/`        | documents of the first study, read-only      |
@@ -29,7 +31,6 @@ Planned packages; each is created by the PBI that fills it:
 | Package               | What                                     |
 | :-------------------- | :--------------------------------------- |
 | `internal/flow`       | the flow interface and the flows         |
-| `internal/worker`     | the headless worker                      |
 
 ## Commands
 

@@ -1,0 +1,89 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+var errLeaseLost = errors.New("the lease is lost")
+
+// lease holds everything that is sent under one lease. Every message carries
+// its fencing token, and once it is lost nothing is sent any more.
+type lease struct {
+	client *client
+	ref    protocol.Lease
+	// onLost stops the session.
+	onLost func()
+
+	// mu serializes the sends, so none starts after a lease_lost answer.
+	mu   sync.Mutex
+	lost atomic.Bool
+	// ended is set once the result is taken: the lease is over.
+	ended bool
+}
+
+func (l *lease) lose() {
+	if l.lost.CompareAndSwap(false, true) {
+		l.onLost()
+	}
+}
+
+// send runs one exchange of the lease. status reads the lease status of the
+// answer.
+func (l *lease) send(path string, req, resp protocol.Message, status func() protocol.LeaseStatus) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.lost.Load() || l.ended {
+		return errLeaseLost
+	}
+	err := l.client.call(context.Background(), path, req, resp)
+	switch {
+	// An unknown or revoked token holds no lease.
+	case hasStatus(err, http.StatusUnauthorized):
+	case err != nil:
+		return err
+	case status() != protocol.StatusLeaseLost:
+		l.ended = l.ended || path == protocol.PathResult
+		return nil
+	}
+	l.lose()
+	return errLeaseLost
+}
+
+func (l *lease) heartbeat(note string) error {
+	var resp protocol.HeartbeatResponse
+	return l.send(protocol.PathHeartbeat, &protocol.HeartbeatRequest{Header: header, Lease: l.ref, Note: note},
+		&resp, func() protocol.LeaseStatus { return resp.Status })
+}
+
+// keep sends a heartbeat every interval until stop is closed, then flushes
+// the events with each one. Without an answer for timeout the lease is taken
+// as lost: the dispatcher gives the job to someone else.
+func (l *lease) keep(stop <-chan struct{}, every, timeout time.Duration, note func() string, flush func()) {
+	expired := time.AfterFunc(timeout, l.lose)
+	defer expired.Stop()
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+		}
+		sent := time.Now()
+		err := l.heartbeat(note())
+		if errors.Is(err, errLeaseLost) {
+			return
+		}
+		if err == nil && !l.lost.Load() {
+			expired.Reset(timeout - time.Since(sent))
+		}
+		flush()
+	}
+}

@@ -54,6 +54,22 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: `result` answers a refusal with 409 and the body `lease_lost`, and the store appends it as `job.result_refused`, so a double take that fencing stopped is visible in the log ([protocol.md](protocol.md)). `heartbeat` and `events` keep status 200.
 - Issues: #44
 
+## 2026-12-19 A job names neither a time limit nor an account
+
+- Hypothesis: baseline
+- Source: `schema/protocol/pull.schema.json` and `register.schema.json`; acceptance criteria of #49
+- Observation: a session of a job has no time limit, and no account although `register` lets a harness list several. The headless worker takes the limit from its own configuration (`time_limit`, default 1 h) and allows one account per harness.
+- Consequence: a flow cannot bound a session per job or choose an account. Both would be new optional fields if the flow or poimen-server needs them ([worker.md](worker.md)).
+- Issues: #49
+
+## 2026-12-19 A forwarded session run needs the partition profile
+
+- Hypothesis: baseline
+- Source: `schema/protocol/partition-profile.schema.json`, checked by `events` for every event of a batch
+- Observation: every `run.started` must declare `partition@1`, also that of a run a session writes to `AGENT_EVENTS_DIR`, which knows nothing of partition.
+- Consequence: the headless worker adds the profile to those lines before it forwards them ([worker.md](worker.md)); a second worker has to do the same.
+- Issues: #49
+
 ## 2026-12-19 One key per acceptance cannot express a second acceptance of the same text
 
 - Hypothesis: baseline
