@@ -1,0 +1,16 @@
+{
+  "action": "completed",
+  "check_suite": {
+    "head_sha": "1111111111111111111111111111111111111111",
+    "status": "completed",
+    "conclusion": "success",
+    "pull_requests": [
+      {
+        "number": 9,
+        "head": { "sha": "1111111111111111111111111111111111111111" },
+        "base": { "repo": { "url": "https://api.github.com/repos/GravionLabs/sandbox" } }
+      }
+    ]
+  },
+  "repository": { "full_name": "GravionLabs/sandbox" }
+}

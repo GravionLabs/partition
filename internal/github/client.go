@@ -1,0 +1,372 @@
+// Package github is the GitHub adapter of the dispatcher: the event source
+// (webhooks and a reconciling reader) and the reads of the tracker and the
+// code host. It reads with installation tokens of a GitHub App only and never
+// writes.
+package github
+
+import (
+	"bytes"
+	"context"
+	"crypto/rsa"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	defaultAPIURL = "https://api.github.com"
+	httpTimeout   = 20 * time.Second
+	maxAnswer     = 32 << 20
+	maxPages      = 100
+	// secondaryWait is the wait of a secondary rate limit that names none.
+	secondaryWait = time.Minute
+)
+
+// ErrNotFound is a 404 or 410 of GitHub.
+var ErrNotFound = errors.New("github: not found")
+
+// RateLimitError says that a quota is used up: nothing is sent for it before
+// Reset.
+type RateLimitError struct {
+	Quota string
+	Reset time.Time
+}
+
+func (e *RateLimitError) Error() string {
+	return fmt.Sprintf("github: rate limit of %s until %s", e.Quota, e.Reset.UTC().Format(time.RFC3339))
+}
+
+// ClientOptions configure a Client.
+type ClientOptions struct {
+	// AppID and Key (PEM) of the GitHub App. Required.
+	AppID string
+	Key   []byte
+	// APIURL is https://api.github.com when empty.
+	APIURL string
+	// HTTP is a client with a timeout of its own when nil.
+	HTTP *http.Client
+	// Now is time.Now when nil.
+	Now    func() time.Time
+	Logger *slog.Logger
+}
+
+// Client reads GitHub with the app. It caches answers by ETag per token and
+// URL, respects rate limits and counts its calls.
+type Client struct {
+	appID  string
+	key    *rsa.PrivateKey
+	apiURL string
+	http   *http.Client
+	now    func() time.Time
+	log    *slog.Logger
+
+	mintMu sync.Mutex
+	tokens map[string]installationToken
+
+	mu      sync.Mutex
+	cache   map[string]cached
+	blocked map[string]time.Time
+	counts  map[routeToken]*CallCount
+}
+
+type cached struct {
+	etag string
+	body []byte
+	link string
+}
+
+type routeToken struct{ route, token string }
+
+// CallCount counts the calls of one route with one token.
+type CallCount struct {
+	Route, Token       string
+	Calls, NotModified int
+}
+
+// NewClient returns a client of the app.
+func NewClient(opts ClientOptions) (*Client, error) {
+	if opts.AppID == "" {
+		return nil, errors.New("github: a client needs an app id")
+	}
+	key, err := parseKey(opts.Key)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{
+		appID: opts.AppID, key: key, apiURL: strings.TrimSuffix(opts.APIURL, "/"),
+		http: opts.HTTP, now: opts.Now, log: opts.Logger,
+		tokens: map[string]installationToken{}, cache: map[string]cached{},
+		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
+	}
+	if c.apiURL == "" {
+		c.apiURL = defaultAPIURL
+	}
+	if c.http == nil {
+		c.http = &http.Client{Timeout: httpTimeout}
+	}
+	if c.now == nil {
+		c.now = time.Now
+	}
+	if c.log == nil {
+		c.log = slog.New(slog.DiscardHandler)
+	}
+	return c, nil
+}
+
+// request is one HTTP call. route is the template that names it in counts and
+// errors.
+type request struct {
+	method, route, url       string
+	body                     []byte
+	bearer, tokenName, quota string
+}
+
+type answer struct {
+	body []byte
+	link string
+}
+
+func (c *Client) send(ctx context.Context, r request) (answer, error) {
+	c.mu.Lock()
+	until := c.blocked[r.quota]
+	held, have := c.cache[r.tokenName+" "+r.url]
+	c.mu.Unlock()
+	if c.now().Before(until) {
+		return answer{}, &RateLimitError{Quota: r.quota, Reset: until}
+	}
+	req, err := http.NewRequestWithContext(ctx, r.method, r.url, bytes.NewReader(r.body))
+	if err != nil {
+		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+r.bearer)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "partition-dispatcher")
+	conditional := have && r.method == http.MethodGet && r.tokenName != "app"
+	if conditional {
+		req.Header.Set("If-None-Match", held.etag)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.count(r, false)
+		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, err)
+	}
+	defer res.Body.Close()
+	c.count(r, res.StatusCode == http.StatusNotModified)
+	if res.StatusCode == http.StatusNotModified && conditional {
+		return answer{body: held.body, link: held.link}, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
+	if err == nil && len(body) > maxAnswer {
+		err = errors.New("the answer is too large")
+	}
+	if err != nil {
+		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, err)
+	}
+	if limit := c.rateLimit(r, res, body); limit != nil {
+		return answer{}, limit
+	}
+	switch {
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, ErrNotFound)
+	case res.StatusCode == http.StatusUnauthorized:
+		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, errUnauthorized)
+	case res.StatusCode >= 300:
+		return answer{}, fmt.Errorf("github: %s %s: HTTP %d", r.method, r.route, res.StatusCode)
+	}
+	out := answer{body: body, link: res.Header.Get("Link")}
+	if etag := res.Header.Get("ETag"); etag != "" && r.method == http.MethodGet && r.tokenName != "app" {
+		c.mu.Lock()
+		c.cache[r.tokenName+" "+r.url] = cached{etag: etag, body: out.body, link: out.link}
+		c.mu.Unlock()
+	}
+	return out, nil
+}
+
+var errUnauthorized = errors.New("HTTP 401")
+
+// rateLimit turns a rate limit answer into an error and blocks its quota.
+func (c *Client) rateLimit(r request, res *http.Response, body []byte) error {
+	if res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusTooManyRequests {
+		return nil
+	}
+	var reset time.Time
+	if seconds, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil {
+		reset = c.now().Add(time.Duration(seconds) * time.Second)
+	}
+	if res.Header.Get("X-RateLimit-Remaining") == "0" {
+		if epoch, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil {
+			if at := time.Unix(epoch, 0); at.After(reset) {
+				reset = at
+			}
+		}
+	}
+	if reset.IsZero() {
+		text := strings.ToLower(string(body))
+		if res.StatusCode != http.StatusTooManyRequests && !strings.Contains(text, "rate limit") {
+			return nil
+		}
+		reset = c.now().Add(secondaryWait)
+	}
+	return c.block(r.quota, reset)
+}
+
+func (c *Client) block(quota string, reset time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if reset.After(c.blocked[quota]) {
+		c.blocked[quota] = reset
+		c.log.Warn("GitHub rate limit", "quota", quota, "reset", reset.UTC().Format(time.RFC3339))
+	}
+	return &RateLimitError{Quota: quota, Reset: c.blocked[quota]}
+}
+
+func (c *Client) count(r request, notModified bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	key := routeToken{r.method + " " + r.route, r.tokenName}
+	n := c.counts[key]
+	if n == nil {
+		n = &CallCount{Route: key.route, Token: key.token}
+		c.counts[key] = n
+	}
+	n.Calls++
+	if notModified {
+		n.NotModified++
+	}
+}
+
+// TakeCounts returns the counts since the last call and starts again.
+func (c *Client) TakeCounts() []CallCount {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]CallCount, 0, len(c.counts))
+	for _, n := range c.counts {
+		out = append(out, *n)
+	}
+	clear(c.counts)
+	return out
+}
+
+// installation sends a request with the token of the repository, once more
+// with a new token when GitHub refuses the held one.
+func (c *Client) installation(ctx context.Context, repo, resource string, r request) (answer, error) {
+	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
+	r.tokenName, r.quota = "installation:"+strings.ToLower(repo), owner+"/"+resource
+	for attempt := 0; ; attempt++ {
+		token, err := c.token(ctx, repo)
+		if err != nil {
+			return answer{}, err
+		}
+		r.bearer = token
+		a, err := c.send(ctx, r)
+		if errors.Is(err, errUnauthorized) && attempt == 0 {
+			c.forget(repo)
+			continue
+		}
+		return a, err
+	}
+}
+
+// get reads one resource of a repository. path follows /repos/<repo>, route is
+// its template.
+func (c *Client) get(ctx context.Context, repo, route, path string, out any) error {
+	a, err := c.installation(ctx, repo, "core", request{
+		method: http.MethodGet, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
+	})
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(a.body, out); err != nil {
+		return fmt.Errorf("github: /repos/{repo}%s: %w", route, err)
+	}
+	return nil
+}
+
+// pages reads every page of a resource and hands each body to decode.
+func (c *Client) pages(ctx context.Context, repo, route, path string, decode func([]byte) error) error {
+	next := c.apiURL + "/repos/" + repo + path
+	for page := 0; next != ""; page++ {
+		if page == maxPages {
+			return fmt.Errorf("github: /repos/{repo}%s: more than %d pages", route, maxPages)
+		}
+		a, err := c.installation(ctx, repo, "core", request{method: http.MethodGet, route: "/repos/{repo}" + route, url: next})
+		if err != nil {
+			return err
+		}
+		if err := decode(a.body); err != nil {
+			return fmt.Errorf("github: /repos/{repo}%s: %w", route, err)
+		}
+		next = nextPage(a.link)
+		// The token goes only to the API.
+		if next != "" && !strings.HasPrefix(next, c.apiURL+"/") {
+			return fmt.Errorf("github: /repos/{repo}%s: the next page is elsewhere", route)
+		}
+	}
+	return nil
+}
+
+// list reads every page of an array.
+func list[T any](ctx context.Context, c *Client, repo, route, path string) ([]T, error) {
+	var all []T
+	err := c.pages(ctx, repo, route, path, func(body []byte) error {
+		var page []T
+		if err := json.Unmarshal(body, &page); err != nil {
+			return err
+		}
+		all = append(all, page...)
+		return nil
+	})
+	return all, err
+}
+
+func nextPage(link string) string {
+	for _, part := range strings.Split(link, ",") {
+		url, rel, ok := strings.Cut(part, ";")
+		if ok && strings.Contains(rel, `rel="next"`) {
+			return strings.Trim(strings.TrimSpace(url), "<>")
+		}
+	}
+	return ""
+}
+
+// graphql runs one query with the token of the repository.
+func (c *Client) graphql(ctx context.Context, repo, name, query string, variables map[string]any, data any) error {
+	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
+	if err != nil {
+		return err
+	}
+	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
+	a, err := c.installation(ctx, repo, "graphql", request{
+		method: http.MethodPost, route: "/graphql:" + name, url: c.apiURL + "/graphql", body: body,
+	})
+	if err != nil {
+		return err
+	}
+	var result struct {
+		Data   json.RawMessage `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(a.body, &result); err != nil {
+		return fmt.Errorf("github: graphql %s: %w", name, err)
+	}
+	if len(result.Errors) > 0 {
+		if result.Errors[0].Type == "RATE_LIMITED" {
+			return c.block(owner+"/graphql", c.now().Add(secondaryWait))
+		}
+		if result.Errors[0].Type == "NOT_FOUND" {
+			return fmt.Errorf("github: graphql %s: %w", name, ErrNotFound)
+		}
+		return fmt.Errorf("github: graphql %s: %s", name, result.Errors[0].Message)
+	}
+	return json.Unmarshal(result.Data, data)
+}

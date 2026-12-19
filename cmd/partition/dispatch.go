@@ -14,7 +14,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -42,6 +44,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	configPath := flags.String("config", "", "the configuration file (required)")
 	certPath := flags.String("cert", "", "the TLS certificate in PEM (required)")
 	keyPath := flags.String("key", "", "the key of the certificate in PEM (required)")
+	reconcile := flags.Duration("reconcile", 0, "the interval of the GitHub reader (default 5m, or github.reconcile)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -49,11 +52,17 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file>")
 		return 2
 	}
+	reconcileSet := false
+	flags.Visit(func(f *flag.Flag) { reconcileSet = reconcileSet || f.Name == "reconcile" })
+	if reconcileSet && *reconcile <= 0 {
+		fmt.Fprintf(stderr, "partition: --reconcile %s is not positive\n", *reconcile)
+		return 2
+	}
 	if err := checkListen(*listen); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
-	config, err := dispatcher.LoadConfig(*configPath)
+	settings, err := dispatcher.LoadConfig(*configPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
@@ -62,6 +71,17 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: certificate: %v\n", err)
 		return 1
+	}
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	var gh *githubSettings
+	if settings.GitHub != nil {
+		if gh, err = loadGitHub(*settings.GitHub, logger); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if reconcileSet {
+			gh.interval = *reconcile
+		}
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
@@ -82,13 +102,22 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(config.RequestTimeout), Logger: logger,
+		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	var source *github.Source
+	if gh != nil {
+		if source, err = github.NewSource(gh.client, s, gh.repositories, logger); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if gh.secret != nil {
+			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
+		}
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -96,13 +125,69 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "Dispatching on https://%s; stop with Ctrl-C.\n", ln.Addr())
+	stopReader := func() {}
+	if source != nil {
+		readerCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			source.Run(readerCtx, gh.interval)
+		}()
+		stopReader = func() { cancel(); <-done }
+		ingress := "reader only"
+		if gh.secret != nil {
+			ingress = "webhooks on " + github.WebhookPath + " and the reader"
+		}
+		fmt.Fprintf(stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
+	}
 	err = server.Serve(ctx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+	stopReader()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// githubSettings is what the files of the GitHub section give.
+type githubSettings struct {
+	client       *github.Client
+	repositories []string
+	// secret is nil in reader-only operation.
+	secret   []byte
+	interval time.Duration
+}
+
+// loadGitHub reads the app of the machine, its key and the webhook secret. No
+// message repeats the content of a key or secret.
+func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	app, err := config.LoadApp(os.Getenv, home)
+	if err != nil {
+		return nil, err
+	}
+	key, err := os.ReadFile(app.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("GitHub App key: %w", err)
+	}
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
+	if err != nil {
+		return nil, err
+	}
+	g := &githubSettings{client: client, repositories: c.Repositories, interval: time.Duration(c.Reconcile)}
+	if g.interval == 0 {
+		g.interval = config.DefaultReconcile
+	}
+	if c.WebhookSecretFile != "" {
+		if g.secret, err = config.ReadSecret(c.WebhookSecretFile); err != nil {
+			return nil, err
+		}
+	}
+	return g, nil
 }
 
 // certCommand runs partition cert init.

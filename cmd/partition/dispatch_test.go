@@ -2,11 +2,19 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/config"
 )
 
 func TestDispatchChecksItsArguments(t *testing.T) {
@@ -25,6 +33,17 @@ func TestDispatchChecksItsArguments(t *testing.T) {
 		t.Fatalf("cert init = %d: %s", code, errOut.String())
 	}
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	write := func(name, content string, mode os.FileMode) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	noRepos := write("norepos.json", `{"github":{"repositories":[]}}`, 0o600)
+	github := write("github.json", `{"github":{"repositories":["a/b"]}}`, 0o600)
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
 	full := func(listen, cfg string) []string {
 		return []string{"dispatch", "--listen", listen, "--config", cfg, "--cert", crt, "--key", key}
 	}
@@ -44,6 +63,9 @@ func TestDispatchChecksItsArguments(t *testing.T) {
 		{"bad config", full("192.168.1.10:8443", bad), 1, "unknown field"},
 		{"missing config", full("192.168.1.10:8443", filepath.Join(dir, "none.json")), 1, "config:"},
 		{"no database", full("192.168.1.10:8443", config), 1, "PARTITION_DATABASE_URL is not set"},
+		{"no repository", full("192.168.1.10:8443", noRepos), 1, "names no repository"},
+		{"bad app key", full("192.168.1.10:8443", github), 1, "not a PEM file"},
+		{"reconcile zero", append(full("192.168.1.10:8443", config), "--reconcile", "0s"), 2, "is not positive"},
 		{"bad certificate", []string{"dispatch", "--listen", "192.168.1.10:8443", "--config", config, "--cert", config, "--key", key}, 1, "certificate:"},
 	}
 	for _, tt := range tests {
@@ -56,6 +78,39 @@ func TestDispatchChecksItsArguments(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestLoadGitHub(t *testing.T) {
+	dir := t.TempDir()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(dir, "app.pem")
+	secretFile := filepath.Join(dir, "secret")
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	for path, content := range map[string][]byte{keyFile: pemKey, secretFile: []byte("hook\n")} {
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", keyFile)
+	logger := slog.New(slog.DiscardHandler)
+
+	g, err := loadGitHub(config.GitHub{Repositories: []string{"a/b"}}, logger)
+	if err != nil || g.secret != nil || g.interval != 5*time.Minute {
+		t.Fatalf("reader only: %+v, %v", g, err)
+	}
+	g, err = loadGitHub(config.GitHub{
+		Repositories: []string{"a/b"}, WebhookSecretFile: secretFile, Reconcile: config.Duration(time.Minute),
+	}, logger)
+	if err != nil || string(g.secret) != "hook" || g.interval != time.Minute {
+		t.Fatalf("with webhooks: %+v, %v", g, err)
+	}
+	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil {
+		t.Error("a missing secret file was accepted")
 	}
 }
 

@@ -1,0 +1,97 @@
+// Package events holds the normalized events of the event log and the keys
+// that make the same change one event, however it arrives.
+package events
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// SourceGitHub is the source of every event derived from GitHub. Webhooks and
+// the reconciling reader share it, so their equal keys are duplicates.
+const SourceGitHub = "github"
+
+// Types of the events of GitHub.
+const (
+	ItemAccepted    = "item.accepted"
+	ItemWithdrawn   = "item.withdrawn"
+	PullOpened      = "pull_request.opened"
+	PullHeadChanged = "pull_request.head_changed"
+	PullMerged      = "pull_request.merged"
+	PullClosed      = "pull_request.closed"
+	ChecksCompleted = "checks.completed"
+)
+
+// Conclusions of ChecksCompleted.
+const (
+	ConclusionSuccess = "success"
+	ConclusionFailure = "failure"
+)
+
+// Item is the payload of ItemAccepted and ItemWithdrawn.
+type Item struct {
+	Number     int    `json:"number"`
+	BodySHA256 string `json:"body_sha256"`
+	// RequiredTags are the needs:<tag> labels, required of the item's jobs.
+	RequiredTags []string `json:"required_tags,omitempty"`
+}
+
+// Pull is the payload of the pull request events.
+type Pull struct {
+	Pull    int    `json:"pull"`
+	Head    string `json:"head"`
+	HeadRef string `json:"head_ref,omitempty"`
+	BaseRef string `json:"base_ref,omitempty"`
+	// Fork marks a head in another repository.
+	Fork bool `json:"fork,omitempty"`
+}
+
+// Checks is the payload of ChecksCompleted.
+type Checks struct {
+	Pull       int    `json:"pull"`
+	Head       string `json:"head"`
+	Conclusion string `json:"conclusion"`
+}
+
+// subject is the start of every key: <repo>#<n>/ with the number of the item
+// or pull request the event is about.
+func subject(repo string, number int) string { return repo + "#" + strconv.Itoa(number) + "/" }
+
+// AcceptedKey is the key of ItemAccepted.
+func AcceptedKey(repo string, number int, bodySHA256 string) string {
+	return subject(repo, number) + "ready/" + bodySHA256
+}
+
+// WithdrawnKey is the key of ItemWithdrawn: the hash of the acceptance it
+// withdraws.
+func WithdrawnKey(repo string, number int, bodySHA256 string) string {
+	return subject(repo, number) + "withdrawn/" + bodySHA256
+}
+
+// HeadKey is the key of PullOpened and PullHeadChanged: one head commit is
+// one event, whichever type the first sight of it gives.
+func HeadKey(repo string, pull int, head string) string { return subject(repo, pull) + "head/" + head }
+
+// MergedKey is the key of PullMerged.
+func MergedKey(repo string, pull int) string { return subject(repo, pull) + "merged" }
+
+// ClosedKey is the key of PullClosed.
+func ClosedKey(repo string, pull int, head string) string {
+	return subject(repo, pull) + "closed/" + head
+}
+
+// ChecksKey is the key of ChecksCompleted.
+func ChecksKey(repo string, pull int, head, conclusion string) string {
+	return subject(repo, pull) + "checks/" + head + "/" + conclusion
+}
+
+// Log is what a source needs of the event log; *store.Store is one.
+type Log interface {
+	// AppendEvent stores an event once per source and key.
+	AppendEvent(ctx context.Context, ev store.NewEvent) (position int64, duplicate bool, err error)
+	// LatestPerSubject returns, for each number of a repository that starts a
+	// key, the last event of the source among the types.
+	LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]store.Event, error)
+}

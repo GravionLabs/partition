@@ -69,3 +69,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: every `run.started` must declare `partition@1`, also that of a run a session writes to `AGENT_EVENTS_DIR`, which knows nothing of partition.
 - Consequence: the headless worker adds the profile to those lines before it forwards them ([worker.md](worker.md)); a second worker has to do the same.
 - Issues: #49
+
+## 2026-12-19 One key per acceptance cannot express a second acceptance of the same text
+
+- Hypothesis: baseline
+- Source: the keys of #45 and `internal/github` at that change
+- Observation: `item.accepted` is keyed by the body hash. After `item.withdrawn` (label removed, issue closed), accepting the unchanged text again gives the same key, so the append is a duplicate and the item stays withdrawn in the log.
+- Consequence: the owner changes the body to have the item accepted again. A blocker added after the acceptance does not withdraw, so it cannot strand an item. A lasting fix needs a key with a part that both paths read and that changes with each acceptance (for example the id of the label event).
+- Issues: #45
+
+## 2026-12-19 The end of the checks of a commit is read from the check suites
+
+- Hypothesis: baseline
+- Source: the check suites API of GitHub as documented, `internal/github` at #45; not measured against live checks
+- Observation: a check run or suite that completes does not say that the others have. GitHub creates a check suite for every app that may write checks, and one without check runs never completes. The open pull request list carries no check state.
+- Consequence: `checks.completed` waits for every suite of the head that has check runs, and the reader spends one conditional request per open pull request and interval. A suite that appears late gives a second event with another conclusion at most; the flow confirms with `PullState` before a merge.
+- Issues: #45

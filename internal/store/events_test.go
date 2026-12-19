@@ -59,6 +59,30 @@ func TestAppendEventStoresAKeyOnce(t *testing.T) {
 	}
 }
 
+func TestLatestPerSubject(t *testing.T) {
+	e := newEnv(t)
+	for _, ev := range []NewEvent{
+		{Source: "github", Key: "o/r#1/ready/a", Type: "item.accepted", Payload: json.RawMessage(`{"body_sha256":"a"}`)},
+		{Source: "github", Key: "o/r#1/withdrawn/a", Type: "item.withdrawn"},
+		{Source: "github", Key: "o/r#12/ready/b", Type: "item.accepted", Item: &ItemRef{Repo: "o/r", Number: 12}},
+		{Source: "github", Key: "o/r#12/head/c", Type: "pull_request.opened"},
+		{Source: "github", Key: "o/r2#3/ready/d", Type: "item.accepted"},
+		{Source: "other", Key: "o/r#4/ready/e", Type: "item.accepted"},
+		{Source: "github", Key: "o/r#x/ready/f", Type: "item.accepted"},
+	} {
+		if _, _, err := e.store.AppendEvent(e.ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	latest, err := e.store.LatestPerSubject(e.ctx, "github", "o/r", "item.accepted", "item.withdrawn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(latest) != 2 || latest[1].Type != "item.withdrawn" || latest[12].Key != "o/r#12/ready/b" || latest[12].Item.Number != 12 {
+		t.Errorf("latest = %+v", latest)
+	}
+}
+
 func TestAppendEventRefusesAnIncompleteEvent(t *testing.T) {
 	e := newEnv(t)
 	for _, ev := range []NewEvent{

@@ -1,0 +1,327 @@
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Via is the path an observation came by.
+type Via string
+
+const (
+	ViaWebhook Via = "webhook"
+	ViaReader  Via = "reader"
+)
+
+// Source turns the state of GitHub into events. The webhook endpoint and the
+// reader share it, so both derive the same events with the same keys.
+type Source struct {
+	client *Client
+	log    events.Log
+	// repos maps the lower-case name to the configured spelling, which keys use.
+	repos  map[string]string
+	list   []string
+	logger *slog.Logger
+
+	mu     sync.Mutex
+	locks  map[string]*sync.Mutex
+	counts map[Via]*SourceCount
+	// open holds the pull requests of the last list of each repository.
+	open map[string]map[int]bool
+}
+
+// SourceCount counts the events of one path.
+type SourceCount struct{ New, Duplicate int }
+
+// NewSource returns the source of the repositories.
+func NewSource(client *Client, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
+	if client == nil || log == nil || len(repositories) == 0 {
+		return nil, errors.New("github: a source needs a client, a log and repositories")
+	}
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	s := &Source{
+		client: client, log: log, logger: logger, list: repositories,
+		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
+		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
+	}
+	for _, repo := range repositories {
+		s.repos[strings.ToLower(repo)] = repo
+	}
+	return s, nil
+}
+
+// lock serializes the reads and appends of one item or pull request, so an
+// older snapshot never overtakes a newer one. A withdrawal cannot be taken
+// back: the key of the same acceptance stays in the log.
+func (s *Source) lock(repo string, number int) func() {
+	key := repo + "#" + strconv.Itoa(number)
+	s.mu.Lock()
+	m := s.locks[key]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.locks[key] = m
+	}
+	s.mu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+func (s *Source) emit(ctx context.Context, via Via, typ, key string, item *store.ItemRef, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, duplicate, err := s.log.AppendEvent(ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: key, Type: typ, Item: item, Payload: data,
+	})
+	if err != nil {
+		return fmt.Errorf("github: append %s: %w", key, err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.counts[via]
+	if n == nil {
+		n = &SourceCount{}
+		s.counts[via] = n
+	}
+	if duplicate {
+		n.Duplicate++
+	} else {
+		n.New++
+		s.logger.Info("event", "type", typ, "key", key, "via", string(via))
+	}
+	return nil
+}
+
+// TakeCounts returns the counts since the last call and starts again.
+func (s *Source) TakeCounts() map[Via]SourceCount {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[Via]SourceCount{}
+	for via, n := range s.counts {
+		out[via] = *n
+	}
+	clear(s.counts)
+	return out
+}
+
+// accepted returns the hash of the standing acceptance of each item.
+func (s *Source) accepted(ctx context.Context, repo string) (map[int]string, error) {
+	latest, err := s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.ItemAccepted, events.ItemWithdrawn)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int]string{}
+	for number, ev := range latest {
+		if ev.Type != events.ItemAccepted {
+			continue
+		}
+		var payload events.Item
+		if err := json.Unmarshal(ev.Payload, &payload); err != nil {
+			return nil, fmt.Errorf("github: event %s: %w", ev.Key, err)
+		}
+		out[number] = payload.BodySHA256
+	}
+	return out, nil
+}
+
+// ObserveItem reads an issue and appends what follows: item.withdrawn when a
+// standing acceptance no longer holds (closed, label gone, mark no longer for
+// the body), item.accepted when the mark holds and nothing holds it back. A
+// blocker that appears after the acceptance does not withdraw it.
+func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
+	defer s.lock(repo, number)()
+	i, err := s.client.issue(ctx, repo, number)
+	gone := errors.Is(err, ErrNotFound)
+	if err != nil && !gone {
+		return err
+	}
+	// A transferred issue answers from another repository.
+	gone = gone || (i.repo() != "" && !strings.EqualFold(i.repo(), repo))
+	if !gone && i.PullRequest != nil {
+		return nil
+	}
+	standing, err := s.accepted(ctx, repo)
+	if err != nil {
+		return err
+	}
+	hash, was := standing[number]
+	current := bodyHash(i.Body)
+	ready := !gone && i.State == "open" && i.hasLabel(readyLabel)
+	if ready {
+		if ready, err = s.client.markHolds(ctx, repo, number, current); err != nil {
+			return err
+		}
+	}
+	item := &store.ItemRef{Repo: repo, Number: number}
+	if was && (!ready || hash != current) {
+		err := s.emit(ctx, via, events.ItemWithdrawn, events.WithdrawnKey(repo, number, hash), item,
+			events.Item{Number: number, BodySHA256: hash})
+		if err != nil {
+			return err
+		}
+	}
+	if !ready || (was && hash == current) {
+		return nil
+	}
+	blocked, err := s.client.hasOpenBlocker(ctx, repo, number)
+	if err != nil || blocked {
+		return err
+	}
+	met, err := s.client.requiresMet(ctx, repo, i)
+	if err != nil || !met {
+		return err
+	}
+	return s.emit(ctx, via, events.ItemAccepted, events.AcceptedKey(repo, number, current), item,
+		events.Item{Number: number, BodySHA256: current, RequiredTags: i.requiredTags()})
+}
+
+// pull is a pull request as REST and the webhooks show it.
+type pull struct {
+	Number int    `json:"number"`
+	State  string `json:"state"`
+	Body   string `json:"body"`
+	Merged bool   `json:"merged"`
+	// MergedAt is set in lists, which have no merged.
+	MergedAt *string `json:"merged_at"`
+	Head     struct {
+		SHA  string `json:"sha"`
+		Ref  string `json:"ref"`
+		Repo *struct {
+			FullName string `json:"full_name"`
+		} `json:"repo"`
+	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
+}
+
+var (
+	closes   = regexp.MustCompile(`(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+#([1-9]\d*)`)
+	branchOf = regexp.MustCompile(`^[a-z]+/([1-9]\d*)-`)
+)
+
+func (p pull) fork(repo string) bool {
+	return p.Head.Repo == nil || !strings.EqualFold(p.Head.Repo.FullName, repo)
+}
+
+// item is the item a pull request delivers: Closes #<n> in its body or a
+// branch <type>/<n>-<slug>. A head of another repository delivers none: anyone
+// can open one and write its body.
+func (p pull) item(repo string) *store.ItemRef {
+	if p.fork(repo) {
+		return nil
+	}
+	m := closes.FindStringSubmatch(p.Body)
+	if m == nil {
+		m = branchOf.FindStringSubmatch(p.Head.Ref)
+	}
+	if m == nil {
+		return nil
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return nil
+	}
+	return &store.ItemRef{Repo: repo, Number: n}
+}
+
+func (p pull) payload(repo string) events.Pull {
+	return events.Pull{Pull: p.Number, Head: p.Head.SHA, HeadRef: p.Head.Ref, BaseRef: p.Base.Ref, Fork: p.fork(repo)}
+}
+
+// heads returns the last head event of each pull request.
+func (s *Source) heads(ctx context.Context, repo string) (map[int]store.Event, error) {
+	return s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.PullOpened, events.PullHeadChanged)
+}
+
+// observeHead appends the head of an open pull request: pull_request.opened
+// for the first one the log sees, else pull_request.head_changed.
+func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) error {
+	if p.Number <= 0 || p.Head.SHA == "" {
+		return errors.New("github: a pull request needs a number and a head")
+	}
+	defer s.lock(repo, p.Number)()
+	heads, err := s.heads(ctx, repo)
+	if err != nil {
+		return err
+	}
+	typ := events.PullOpened
+	if _, seen := heads[p.Number]; seen {
+		typ = events.PullHeadChanged
+	}
+	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), p.item(repo), p.payload(repo))
+}
+
+func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
+	if p.Number <= 0 || p.Head.SHA == "" {
+		return errors.New("github: a pull request needs a number and a head")
+	}
+	defer s.lock(repo, p.Number)()
+	if p.Merged || p.MergedAt != nil {
+		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), p.item(repo), p.payload(repo))
+	}
+	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), p.item(repo), p.payload(repo))
+}
+
+// passing are the conclusions of a check suite that do not fail it.
+var passing = map[string]bool{"success": true, "neutral": true, "skipped": true}
+
+// observeChecks appends checks.completed once every check suite of the head
+// with check runs has completed. A suite without runs never completes: GitHub
+// creates one for every app that may write checks.
+func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number int, head string) error {
+	defer s.lock(repo, number)()
+	type suite struct {
+		Status     string `json:"status"`
+		Conclusion string `json:"conclusion"`
+		Runs       int    `json:"latest_check_runs_count"`
+	}
+	var suites []suite
+	err := s.client.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
+		func(body []byte) error {
+			var page struct {
+				Suites []suite `json:"check_suites"`
+			}
+			err := json.Unmarshal(body, &page)
+			suites = append(suites, page.Suites...)
+			return err
+		})
+	if err != nil {
+		return err
+	}
+	ran, conclusion := false, events.ConclusionSuccess
+	for _, su := range suites {
+		if su.Runs == 0 {
+			continue
+		}
+		if su.Status != "completed" {
+			return nil
+		}
+		ran = true
+		if !passing[su.Conclusion] {
+			conclusion = events.ConclusionFailure
+		}
+	}
+	if !ran {
+		return nil
+	}
+	heads, err := s.heads(ctx, repo)
+	if err != nil {
+		return err
+	}
+	return s.emit(ctx, via, events.ChecksCompleted, events.ChecksKey(repo, number, head, conclusion),
+		heads[number].Item, events.Checks{Pull: number, Head: head, Conclusion: conclusion})
+}
