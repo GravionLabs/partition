@@ -30,6 +30,14 @@ const (
 	EventJobLeaseLost     = "job.lease_lost"
 )
 
+// Types of the events of a timer. The dispatcher appends EventTimerSet with
+// the time ("at") and the key of its EventTimerFired ("fired_key") in the
+// payload, and EventTimerFired with that key once the time has passed.
+const (
+	EventTimerSet   = "timer.set"
+	EventTimerFired = "timer.fired"
+)
+
 // ItemRef names an item: a repository (owner/name) and a number in it.
 type ItemRef struct {
 	Repo   string
@@ -156,6 +164,48 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 		latest[n] = ev
 	}
 	return latest, rows.Err()
+}
+
+// DueTimers returns the EventTimerSet events of the dispatcher whose time is
+// not after now and whose EventTimerFired is not in the log, in order. Its
+// fixed key makes a fired timer one event, however often it is appended.
+func (s *Store) DueTimers(ctx context.Context, now time.Time) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events t
+		WHERE t.type = $1 AND t.source = $2 AND (t.payload->>'at')::timestamptz <= $3
+			AND NOT EXISTS (SELECT 1 FROM events f WHERE f.source = $2 AND f.key = t.payload->>'fired_key')
+		ORDER BY position`, EventTimerSet, SourceDispatcher, utc(now))
+	if err != nil {
+		return nil, fmt.Errorf("store: due timers: %w", err)
+	}
+	return pgx.CollectRows(rows, scanEvent)
+}
+
+// OpenRequests returns the items with an event of the type from the
+// dispatcher that has no outcome yet: no event of the dispatcher whose key is
+// one of the prefixes followed by the key of the request.
+func (s *Store) OpenRequests(ctx context.Context, typ string, outcomePrefixes ...string) ([]ItemRef, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT r.item_repo, r.item_number
+		FROM events r
+		WHERE r.type = $1 AND r.source = $2 AND r.item_repo IS NOT NULL
+			AND NOT EXISTS (
+				SELECT 1 FROM events o, unnest($3::text[]) AS p(prefix)
+				WHERE o.source = $2 AND o.key = p.prefix || r.key)
+		ORDER BY 1, 2`, typ, SourceDispatcher, outcomePrefixes)
+	if err != nil {
+		return nil, fmt.Errorf("store: open requests: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemRef, error) {
+		var ref ItemRef
+		err := row.Scan(&ref.Repo, &ref.Number)
+		return ref, err
+	})
 }
 
 // EventsAfter returns the events of an item after a position, in order.

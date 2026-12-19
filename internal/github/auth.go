@@ -62,23 +62,42 @@ func (c *Client) jwt() (string, error) {
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
-// tokenKey names the token of a repository: one to read, one to write
-// issues.
-func tokenKey(repo string, write bool) string {
+// scope is what a token may do besides reading.
+type scope int
+
+const (
+	// scopeRead reads and writes nothing.
+	scopeRead scope = iota
+	// scopeIssues writes issues and nothing else: the handover.
+	scopeIssues
+	// scopeMerge writes contents and pull requests and nothing else: the
+	// merge of a pull request.
+	scopeMerge
+)
+
+// writes are the write permissions of a scope; a token of the scope asks for
+// them alone.
+var writes = map[scope][]string{
+	scopeIssues: {"issues"},
+	scopeMerge:  {"contents", "pull_requests"},
+}
+
+// tokenKey names the token of a repository and scope.
+func tokenKey(repo string, s scope) string {
 	key := strings.ToLower(repo)
-	if write {
-		key += " issues:write"
+	for _, p := range writes[s] {
+		key += " " + p + ":write"
 	}
 	return key
 }
 
 // token returns an installation token limited to the repository and to read
-// permissions, or with write only to its issues, and mints a new one before
-// the held one expires.
-func (c *Client) token(ctx context.Context, repo string, write bool) (string, error) {
+// permissions, or to the write permissions of the scope, and mints a new one
+// before the held one expires.
+func (c *Client) token(ctx context.Context, repo string, s scope) (string, error) {
 	c.mintMu.Lock()
 	defer c.mintMu.Unlock()
-	key := tokenKey(repo, write)
+	key := tokenKey(repo, s)
 	if held, ok := c.tokens[key]; ok && c.now().Before(held.expires.Add(-renewBefore)) {
 		return held.value, nil
 	}
@@ -104,11 +123,14 @@ func (c *Client) token(ctx context.Context, repo string, write bool) (string, er
 			permissions[p] = "read"
 		}
 	}
-	if write {
-		if installation.Permissions["issues"] != "write" {
-			return "", fmt.Errorf("github: the app may not write the issues of %s", repo)
+	if s != scopeRead {
+		permissions = map[string]string{}
+		for _, p := range writes[s] {
+			if installation.Permissions[p] != "write" {
+				return "", fmt.Errorf("github: the app may not write the %s of %s", strings.ReplaceAll(p, "_", " "), repo)
+			}
+			permissions[p] = "write"
 		}
-		permissions = map[string]string{"issues": "write"}
 	}
 	body, err := json.Marshal(map[string]any{"repositories": []string{name}, "permissions": permissions})
 	if err != nil {
@@ -151,8 +173,8 @@ func (c *Client) app(ctx context.Context, jwt string, r request, out any) error 
 }
 
 // forget drops a token of a repository after GitHub refused it.
-func (c *Client) forget(repo string, write bool) {
+func (c *Client) forget(repo string, s scope) {
 	c.mintMu.Lock()
 	defer c.mintMu.Unlock()
-	delete(c.tokens, tokenKey(repo, write))
+	delete(c.tokens, tokenKey(repo, s))
 }

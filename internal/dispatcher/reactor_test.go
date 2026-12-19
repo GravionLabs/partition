@@ -47,6 +47,13 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 	if opts.Tracker == nil {
 		opts.Tracker = tracker
 	}
+	host := fake.NewCodeHost(e.store)
+	if opts.CodeHost == nil {
+		opts.CodeHost = host
+	}
+	if opts.Now == nil {
+		opts.Now = e.clock.Now
+	}
 	r, err := NewReactor(opts)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +68,7 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return &reactEnv{env: e, reactor: r, tracker: tracker, host: fake.NewCodeHost(e.store), worker: id.WorkerID}
+	return &reactEnv{env: e, reactor: r, tracker: tracker, host: host, worker: id.WorkerID}
 }
 
 func ref(number int) store.ItemRef { return store.ItemRef{Repo: repo, Number: number} }
@@ -168,8 +175,11 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != "merge" || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 1 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 1 {
 		t.Errorf("item %+v", item)
+	}
+	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
+		t.Errorf("merges %+v, want headB once with squash", got)
 	}
 	all := e.item(7)
 	if last := all[len(all)-1].Position; item.ProcessedPosition != last {
@@ -184,12 +194,17 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	if len(merge) != 1 || !strings.Contains(string(merge[0].Payload), headB) || !strings.Contains(string(merge[0].Payload), "checks-green") {
 		t.Errorf("merge requests %+v", merge)
 	}
-	want := []string{"mirror implement", "mirror review", "mirror fix", "mirror review", "mirror merge"}
+	want := []string{"mirror implement", "mirror review", "mirror fix", "mirror review", "mirror merge", "mirror merged"}
 	if got := e.writes(); !reflect.DeepEqual(got, want) {
 		t.Errorf("tracker writes %q, want %q", got, want)
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventStepChanged); n != 5 {
-		t.Errorf("%d step changes, want 5", n)
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventStepChanged); n != 6 {
+		t.Errorf("%d step changes, want 6", n)
+	}
+	// The merge answer and the merged event of GitHub are both in the log;
+	// the later of the two changes nothing.
+	if n := e.count(`SELECT count(*) FROM events WHERE type IN ($1, $2)`, flow.EventMergeDone, events.PullMerged); n != 2 {
+		t.Errorf("%d merge answers and merged events, want 2", n)
 	}
 }
 

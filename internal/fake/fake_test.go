@@ -97,3 +97,49 @@ func TestTheTrackerRecordsWritesAndFailsOnDemand(t *testing.T) {
 		t.Errorf("labels %v, want the label once", got)
 	}
 }
+
+func TestTheCodeHostMergesOnlyTheHeadItIsGiven(t *testing.T) {
+	ctx := context.Background()
+	log := &memory{seen: map[string]bool{}}
+	item := store.ItemRef{Repo: repo, Number: 7}
+	h := NewCodeHost(log)
+	if err := h.Push(ctx, item, 12, "a1", "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Checks(ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	h.BaseChecks(events.ConclusionFailure)
+	state, err := h.PullFacts(ctx, repo, 12)
+	want := events.PullState{State: events.StateOpen, Head: "a1", Mergeable: "MERGEABLE", Checks: "success", BaseChecks: "failure"}
+	if err != nil || state != want {
+		t.Errorf("PullFacts = %+v, %v; want %+v", state, err, want)
+	}
+	if _, err := h.Merge(ctx, repo, 12, "b2", "squash"); err == nil {
+		t.Error("another head was merged")
+	}
+	if err := h.Conflict(repo, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Merge(ctx, repo, 12, "a1", "squash"); err == nil {
+		t.Error("a conflicting pull request was merged")
+	}
+	if err := h.Conflict(repo, 12, false); err != nil {
+		t.Fatal(err)
+	}
+	if commit, err := h.Merge(ctx, repo, 12, "a1", "squash"); err != nil || commit == "" {
+		t.Fatalf("Merge = %q, %v", commit, err)
+	}
+	if _, err := h.Merge(ctx, repo, 12, "a1", "squash"); err == nil {
+		t.Error("a merged pull request was merged again")
+	}
+	if state, _ := h.PullFacts(ctx, repo, 12); state.State != events.StateMerged {
+		t.Errorf("state %s after the merge", state.State)
+	}
+	if got := log.keys[len(log.keys)-1]; got != `pull_request.merged GravionLabs/sandbox#12/merged {"pull":12,"head":"a1","head_ref":"agent/7-delivery","base_ref":"main"}` {
+		t.Errorf("last event %s", got)
+	}
+	if n := len(h.Merges()); n != 4 || h.Reads() != 2 {
+		t.Errorf("%d merge calls and %d reads", n, h.Reads())
+	}
+}

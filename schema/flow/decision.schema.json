@@ -34,17 +34,20 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
         "head": { "$ref": "common.schema.json#/$defs/commit" },
-        "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } }
+        "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+        "method": { "enum": ["merge", "squash", "rebase"] },
+        "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires" }
       },
       "allOf": [
         {
           "if": { "properties": { "kind": { "const": "merge" } } },
-          "then": { "required": ["pull", "head", "gates"] }
+          "then": { "required": ["pull", "head", "gates", "method"] }
         },
         {
           "if": { "properties": { "kind": { "const": "handover" } } },
@@ -53,6 +56,10 @@
         {
           "if": { "properties": { "kind": { "const": "mirror" } } },
           "then": { "required": ["step"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "timer" } } },
+          "then": { "required": ["name", "at"] }
         }
       ]
     },

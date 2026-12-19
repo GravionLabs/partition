@@ -32,9 +32,10 @@ func TestTheTypesRoundTripThroughTheirSchemas(t *testing.T) {
 			Jobs: []flow.Job{{Role: "review", Prompt: "p", Ref: commitA, Base: "main", Tier: "strong", Harness: "claude",
 				Model: "m", ResultSchema: "verdict", RequiredTags: []string{"gpu"}, User: "owner"}},
 			Actions: []flow.Action{
-				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}},
+				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}, Method: "squash"},
 				{Kind: flow.ActionHandover, Reason: "r"},
 				{Kind: flow.ActionMirror, Step: "merge"},
+				{Kind: flow.ActionTimer, Name: flow.TimerChecks, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)},
 			},
 			Events: []flow.NewEvent{{Type: "item.step_changed", Key: "step_changed", Payload: json.RawMessage(`{"to":"merge"}`)}},
 		}},
@@ -63,6 +64,12 @@ func TestTheSchemasRefuseWhatAFlowMustNotGive(t *testing.T) {
 	for _, c := range []struct{ schema, doc string }{
 		{flow.SchemaDecision, `{}`},
 		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"merge","pull":1}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"merge","pull":1,"head":"` + commitA + `","gates":["checks-green"]}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"merge","pull":1,"head":"` + commitA + `","gates":["checks-green"],"method":"fast-forward"}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"timer","name":"checks"}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"timer","name":"checks","at":"soon"}]}`},
+		{flow.SchemaPolicy, `{"user":"u","base":"b","harness":"h","tier":"t","strong_tier":"s","budget":1,"strong_from":1,"prompts":{},"merge_method":"octopus"}`},
+		{flow.SchemaPolicy, `{"user":"u","base":"b","harness":"h","tier":"t","strong_tier":"s","budget":1,"strong_from":1,"prompts":{},"checks_timeout_minutes":0}`},
 		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"handover"}]}`},
 		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"rebase"}]}`},
 		{flow.SchemaDecision, `{"step":"x","jobs":[{"role":"implement"}]}`},
@@ -87,6 +94,8 @@ func TestTheEventTypesOfTheDefaultFlowAreThoseOfTheLog(t *testing.T) {
 		{flow.EventPullHeadChanged, events.PullHeadChanged},
 		{flow.EventChecksCompleted, events.ChecksCompleted},
 		{flow.EventPullClosed, events.PullClosed},
+		{flow.EventPullMerged, events.PullMerged},
+		{flow.SourceDispatcher, store.SourceDispatcher},
 	}
 	for _, p := range pairs {
 		if p[0] != p[1] {
@@ -109,7 +118,14 @@ func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
 		"the sixth session":      {Step: "fix", Jobs: []flow.Job{job}},
 		"a job without a prompt": {Step: "fix", Jobs: []flow.Job{{Role: "fix", Counted: false}}},
 		"an unknown gate": {Step: "merge", Actions: []flow.Action{
-			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{"looks-fine"}}}},
+			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{"looks-fine"}, Method: "squash"}}},
+		"a merge without a method": {Step: "merge", Actions: []flow.Action{
+			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{flow.GateChecksGreen}}}},
+		"a merge with an unknown method": {Step: "merge", Actions: []flow.Action{
+			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{flow.GateChecksGreen}, Method: "octopus"}}},
+		"a timer without a time": {Step: "merge", Actions: []flow.Action{{Kind: flow.ActionTimer, Name: "checks"}}},
+		"a timer without a name": {Step: "merge", Actions: []flow.Action{
+			{Kind: flow.ActionTimer, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)}}},
 		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover}}},
 		"an unknown action":           {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
 		"a state that is no object":   {Step: "x", State: json.RawMessage(`[1]`)},

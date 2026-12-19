@@ -27,7 +27,11 @@ const (
 	ActionMerge    = "merge"
 	ActionHandover = "handover"
 	ActionMirror   = "mirror"
+	ActionTimer    = "timer"
 )
+
+// MergeMethods are the methods a merge action may name.
+var MergeMethods = []string{"merge", "squash", "rebase"}
 
 // Flow decides what follows an event of an item.
 type Flow interface {
@@ -84,6 +88,14 @@ type Policy struct {
 	StrongFrom int `json:"strong_from"`
 	// Prompts holds the prompt text per role.
 	Prompts map[string]string `json:"prompts"`
+	// MergeMethod is merge, squash or rebase; empty is squash.
+	MergeMethod string `json:"merge_method,omitempty"`
+	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
+	// head; zero is the default of the flow.
+	ChecksTimeoutMinutes int `json:"checks_timeout_minutes,omitempty"`
+	// MergeAttempts is the number of merge calls that may fail before the
+	// item is handed over; zero is the default of the flow.
+	MergeAttempts int `json:"merge_attempts,omitempty"`
 }
 
 // Decision is what a flow decides for one event.
@@ -113,18 +125,24 @@ type Job struct {
 	Counted bool `json:"counted"`
 }
 
-// Action is a step outside the store: a merge, a handover to a person or a
-// mirror of the step to the tracker.
+// Action is a step outside the store: a merge, a handover to a person, a
+// mirror of the step to the tracker or a timer.
 type Action struct {
 	Kind string `json:"kind"`
 	// Reason says why a handover happens.
 	Reason string `json:"reason,omitempty"`
 	// Step is the step a mirror sets.
 	Step string `json:"step,omitempty"`
-	// Pull, Head and Gates name what a merge merges and what must hold first.
-	Pull  int      `json:"pull,omitempty"`
-	Head  string   `json:"head,omitempty"`
-	Gates []string `json:"gates,omitempty"`
+	// Pull, Head and Gates name what a merge merges and what must hold first,
+	// Method how it merges.
+	Pull   int      `json:"pull,omitempty"`
+	Head   string   `json:"head,omitempty"`
+	Gates  []string `json:"gates,omitempty"`
+	Method string   `json:"method,omitempty"`
+	// Name and At are a timer: the dispatcher appends timer.fired with both
+	// once At has passed, once per item, name and time.
+	Name string    `json:"name,omitempty"`
+	At   time.Time `json:"at,omitzero"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -169,7 +187,8 @@ func Apply(item Item, d Decision) Item {
 }
 
 // Check refuses a decision that breaks a rule every flow must keep: a step,
-// at most one job, the budget, known actions with their fields, and events
+// at most one job, the budget, known actions with their fields (a merge with
+// a known method and gates), and events
 // with a type, a key unique in the decision and an object payload.
 func Check(item Item, policy Policy, d Decision) error {
 	if d.Step == "" {
@@ -194,11 +213,15 @@ func Check(item Item, policy Policy, d Decision) error {
 		switch {
 		case a.Kind == ActionMerge && (a.Pull <= 0 || a.Head == "" || len(a.Gates) == 0):
 			return errors.New("flow: a merge needs a pull request, a head and gates")
+		case a.Kind == ActionMerge && !slices.Contains(MergeMethods, a.Method):
+			return fmt.Errorf("flow: unknown merge method %q", a.Method)
+		case a.Kind == ActionTimer && (a.Name == "" || a.At.IsZero()):
+			return errors.New("flow: a timer needs a name and a time")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

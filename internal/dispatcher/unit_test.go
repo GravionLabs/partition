@@ -44,6 +44,8 @@ func TestLoadConfig(t *testing.T) {
 		"not a JSON object": `[]`,
 		"flow without user": `{"flow":{"base":"main"}}`,
 		"flow without base": `{"flow":{"user":"owner"}}`,
+		"unknown merge":     `{"flow":{"user":"owner","base":"main","merge_method":"octopus"}}`,
+		"negative timeout":  `{"flow":{"user":"owner","base":"main","checks_timeout_minutes":-1}}`,
 	}
 	for name, content := range refused {
 		if _, err := LoadConfig(write(strings.ReplaceAll(name, " ", "_")+".json", content)); err == nil {
@@ -59,6 +61,16 @@ func TestLoadConfig(t *testing.T) {
 	}
 	if example.Flow == nil || example.Flow.User != "owner" || example.Flow.Base != "release/next" {
 		t.Errorf("the example config has no flow section: %+v", example.Flow)
+	}
+	if p := example.Flow.Policy(); p.MergeMethod != "squash" || p.ChecksTimeoutMinutes != 60 {
+		t.Errorf("the example policy merges with %q after %d minutes", p.MergeMethod, p.ChecksTimeoutMinutes)
+	}
+	set, err := LoadConfig(write("merge.json", `{"flow":{"user":"owner","base":"main","merge_method":"rebase","checks_timeout_minutes":15}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := set.Flow.Policy(); p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 || p.MergeAttempts != 3 {
+		t.Errorf("policy %+v", p)
 	}
 }
 

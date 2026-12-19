@@ -140,7 +140,10 @@ func TestEveryFlowKeepsTheContract(t *testing.T) {
 			s := loadSuite(t, f)
 			t.Run("every subscribed event has a sample", func(t *testing.T) { samples(t, f, s) })
 			t.Run("every subscribed event in every step gives a decision", func(t *testing.T) { everyStep(t, f, s) })
-			t.Run("a handover is final", func(t *testing.T) { handoverFinal(t, f, s) })
+			t.Run("a handover is final", func(t *testing.T) { final(t, f, s, "handover") })
+			if f.Name() == "default" {
+				t.Run("a merge is final", func(t *testing.T) { final(t, f, s, flow.StepMerged) })
+			}
 			t.Run("the sequences keep the rules and replay the same", func(t *testing.T) { replay(t, f, s) })
 		})
 	}
@@ -188,30 +191,30 @@ func everyStep(t *testing.T, f flow.Flow, s suite) {
 	}
 }
 
-// handoverFinal follows every handover with every sample event: none of them
-// enqueues a job, merges or leaves the step.
-func handoverFinal(t *testing.T, f flow.Flow, s suite) {
-	handovers := 0
+// final follows every decision that reaches a final step with every sample
+// event: none of them enqueues a job, merges, hands over or leaves the step.
+func final(t *testing.T, f flow.Flow, s suite, step string) {
+	reached := 0
 	for i, item := range s.contract.Items {
 		for _, ev := range s.contract.Events {
 			d := f.Decide(item, ev, s.policy)
-			if d.Handover() == nil {
+			if d.Step != step || item.Step == step {
 				continue
 			}
-			handovers++
+			reached++
 			after := flow.Apply(item, d)
 			for _, next := range s.contract.Events {
 				d2 := f.Decide(after, next, s.policy)
 				if d2.Step != after.Step || len(d2.Jobs) > 0 || slices.ContainsFunc(d2.Actions, func(a flow.Action) bool {
-					return a.Kind == flow.ActionMerge || a.Kind == flow.ActionHandover
+					return a.Kind == flow.ActionMerge || a.Kind == flow.ActionHandover || a.Kind == flow.ActionTimer
 				}) {
-					t.Errorf("item %d after a handover on %s: %s gives %+v", i, ev.Type, next.Type, d2)
+					t.Errorf("item %d after %s on %s: %s gives %+v", i, step, ev.Type, next.Type, d2)
 				}
 			}
 		}
 	}
-	if handovers == 0 {
-		t.Error("no contract item and event gives a handover")
+	if reached == 0 {
+		t.Errorf("no contract item and event gives the step %s", step)
 	}
 }
 

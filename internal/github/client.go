@@ -1,8 +1,9 @@
 // Package github is the GitHub adapter of the dispatcher: the event source
 // (webhooks and a reconciling reader), the reads of the tracker and the code
-// host, and the handover of an item. It uses installation tokens of a GitHub
-// App only: read tokens, and for the handover a token that may write issues
-// and nothing else.
+// host, the handover of an item and the merge of an approved commit. It uses
+// installation tokens of a GitHub App only: read tokens, for the handover a
+// token that may write issues and nothing else, and for the merge one that may
+// write contents and pull requests and nothing else.
 package github
 
 import (
@@ -127,8 +128,8 @@ type request struct {
 	method, route, url       string
 	body                     []byte
 	bearer, tokenName, quota string
-	// write asks for the token that may write issues.
-	write bool
+	// scope is what the token may write; scopeRead for a read.
+	scope scope
 }
 
 type answer struct {
@@ -184,7 +185,7 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 	case res.StatusCode == http.StatusUnauthorized:
 		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, errUnauthorized)
 	case res.StatusCode >= 300:
-		return answer{}, fmt.Errorf("github: %s %s: HTTP %d", r.method, r.route, res.StatusCode)
+		return answer{}, fmt.Errorf("github: %s %s: HTTP %d%s", r.method, r.route, res.StatusCode, refusal(r, body))
 	}
 	out := answer{body: body, link: res.Header.Get("Link")}
 	if etag := res.Header.Get("ETag"); etag != "" && r.method == http.MethodGet && r.tokenName != "app" {
@@ -196,6 +197,29 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 }
 
 var errUnauthorized = errors.New("HTTP 401")
+
+// maxRefusal bounds the message of a refusal in an error.
+const maxRefusal = 200
+
+// refusal returns ": <message>" of a refused installation request, the reason
+// GitHub gives, e.g. why a pull request cannot be merged. A request of the
+// app itself gives none: its answers can hold a token.
+func refusal(r request, body []byte) string {
+	if r.tokenName == "app" {
+		return ""
+	}
+	var answer struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &answer) != nil || answer.Message == "" {
+		return ""
+	}
+	message := strings.Join(strings.Fields(answer.Message), " ")
+	if runes := []rune(message); len(runes) > maxRefusal {
+		message = string(runes[:maxRefusal]) + "…"
+	}
+	return ": " + message
+}
 
 // rateLimit turns a rate limit answer into an error and blocks its quota.
 func (c *Client) rateLimit(r request, res *http.Response, body []byte) error {
@@ -264,16 +288,16 @@ func (c *Client) TakeCounts() []CallCount {
 // with a new token when GitHub refuses the held one.
 func (c *Client) installation(ctx context.Context, repo, resource string, r request) (answer, error) {
 	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
-	r.tokenName, r.quota = "installation:"+tokenKey(repo, r.write), owner+"/"+resource
+	r.tokenName, r.quota = "installation:"+tokenKey(repo, r.scope), owner+"/"+resource
 	for attempt := 0; ; attempt++ {
-		token, err := c.token(ctx, repo, r.write)
+		token, err := c.token(ctx, repo, r.scope)
 		if err != nil {
 			return answer{}, err
 		}
 		r.bearer = token
 		a, err := c.send(ctx, r)
 		if errors.Is(err, errUnauthorized) && attempt == 0 {
-			c.forget(repo, r.write)
+			c.forget(repo, r.scope)
 			continue
 		}
 		return a, err
@@ -304,7 +328,7 @@ func (c *Client) post(ctx context.Context, repo, route, path string, body any) e
 	}
 	_, err = c.installation(ctx, repo, "core", request{
 		method: http.MethodPost, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
-		body: data, write: true,
+		body: data, scope: scopeIssues,
 	})
 	return err
 }

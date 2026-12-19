@@ -88,7 +88,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case strings.HasSuffix(uri, "/installation"):
-		fmt.Fprint(w, `{"id":5,"permissions":{"issues":"write","contents":"write","checks":"read","members":"read"}}`)
+		fmt.Fprint(w, `{"id":5,"permissions":{"issues":"write","contents":"write","pull_requests":"write","checks":"read","members":"read"}}`)
 		return
 	case uri == "/app/installations/5/access_tokens":
 		body, _ := io.ReadAll(r.Body)
@@ -97,8 +97,9 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.Unmarshal(body, &asked)
 		writeIssues := len(asked.Permissions) == 1 && asked.Permissions["issues"] == "write"
+		merge := len(asked.Permissions) == 2 && asked.Permissions["contents"] == "write" && asked.Permissions["pull_requests"] == "write"
 		for p, level := range asked.Permissions {
-			if p == "members" || (level != "read" && !writeIssues) {
+			if p == "members" || (level != "read" && !writeIssues && !merge) {
 				f.t.Errorf("the token asks for %s", body)
 			}
 		}
