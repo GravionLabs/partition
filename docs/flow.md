@@ -17,7 +17,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, and whether it counts against the budget.
-- Actions: `merge` (pull request, head, gates), `handover` (reason), `mirror` (step).
+- Actions: `merge` (pull request, head, gates, method), `handover` (reason), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
@@ -28,16 +28,18 @@ A registry maps a name and a version to a flow; `flow.Builtin()` holds `default`
 
 ## Gates
 
-Gates are named functions over facts (head, conclusion of its checks, approved commit); flows and the policy refer to them by name.
+Gates are named functions over facts (head, conclusion of its checks, approved commit); flows and the policy refer to them by name. The merge judges them by its own read of the pull request right before it merges, not by the events the flow has seen.
 
 | Gate | Holds when |
 | :-- | :-- |
-| `checks-green` | the checks of the head ended `success` |
-| `approved-commit` | a review approved the head |
+| `checks-green` | every check of the head has finished and passed (`SUCCESS`, `NEUTRAL` or `SKIPPED`); a head without any check has not |
+| `approved-commit` | the latest verdict of the flow's own review session approves the commit that is the head now |
+
+Only a `job.result` of the source `dispatcher`, the result of a session the flow enqueued, carries a verdict. A label, a comment or a review on GitHub never approves a commit, as in ADR 0013 of GravionLabs/skills.
 
 ## The default flow
 
-`default` v1 reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed` and `pull_request.closed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` v1 reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired` and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -45,17 +47,27 @@ Gates are named functions over facts (head, conclusion of its checks, approved c
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
 | `fix` | result with a head commit | `review` of that commit |
-| `review` | verdict `approve` of the head | `merge`, with the action `merge` and the gates `checks-green`, `approved-commit`; the merge itself is #48 |
+| `review` | verdict `approve` of the head, its checks not yet completed | `merge`, waiting for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
+| `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
-| `review` | verdict `approve` after the checks of the head failed | `fix` |
+| `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones |
 | `merge` | `pull_request.head_changed` | `review` of the new head |
-| `merge` | `checks.completed` with a failure | `fix` |
-| any but `handover` | a session that ended `failed` or `cancelled`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
+| `merge` | `item.merge_refused`: another head | `review` of that head |
+| `merge` | `item.merge_refused`: a red check, or a conflict with the base | `fix`; it counts against the budget |
+| `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | `handover` |
+| `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
+| `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
+| `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
+| `implement`, `review`, `fix`, `merge` | `pull_request.merged` of its pull request, or `item.merge_done` | `merged`, whichever comes first; the other is a duplicate |
+| any but `handover`, `merged` | a session that ended `failed` or `cancelled`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
+
+An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
 
 - **Budget.** At most 5 worker sessions per item; reviews are not counted. From the 4th session on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
-- **A handover is final**: no event moves the item again.
+- **A handover and a merge are final**: no event moves the item again, and no job is enqueued for it.
 - Every change of the step appends `item.step_changed` and mirrors the step.
+- **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
 
 ## The reaction loop
@@ -65,7 +77,9 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **One transaction per event**: the step change, the enqueued jobs, the appended events and the new processed position. A failure enqueues nothing, and the event is handled again.
 - **One goroutine per item**: the transaction holds the advisory lock of the item, so events of an item are never decided twice or out of order.
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
-- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`; `handover` and `mirror` give `tracker.write`.
+- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`; `handover` and `mirror` give `tracker.write`.
+- **Timers fire on the sweep and after each notification.** Every `timer.set` whose time has passed gets one `timer.fired`, keyed per item, name and time, so a restart neither loses nor doubles it. The clock is `ReactorOptions.Now`; a timer fires at most one sweep (30 s) late.
+- **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a gate that does not hold or a conflict give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
 
 Events the loop writes, all with the source `dispatcher`:
@@ -74,6 +88,9 @@ Events the loop writes, all with the source `dispatcher`:
 | :-- | :-- |
 | events of a decision, e.g. `item.step_changed` | `flow/<repo>#<n>/<position>/<key of the flow>` |
 | `item.merge_requested` | `merge/<repo>#<n>/<position>` |
+| `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
+| `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
+| `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>` |
 | `tracker.write_done` | `done/<key of the write>` |
 | `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>` |
@@ -85,7 +102,7 @@ The tracker adapter of GitHub adds the label `agent:handover` and one comment wi
 Until the policy comes from configuration (#47), the `flow` section of the dispatcher's configuration starts the loop with the default policy:
 
 ```json
-{ "flow": { "user": "owner", "base": "release/next" } }
+{ "flow": { "user": "owner", "base": "release/next", "merge_method": "squash", "checks_timeout_minutes": 60 } }
 ```
 
 | Field | Meaning |
@@ -93,8 +110,10 @@ Until the policy comes from configuration (#47), the `flow` section of the dispa
 | `name` | the flow new items start on, default `default` |
 | `user` | the user whose workers take the jobs |
 | `base` | the branch the work is meant for |
+| `merge_method` | `merge`, `squash` or `rebase`, default `squash` |
+| `checks_timeout_minutes` | the wait for the checks of an approved head, default 60 |
 
-Without the section, events are stored and nothing reacts. Without a `github` section, every tracker write is recorded as failed.
+Without the section, events are stored and nothing reacts. Without a `github` section, every tracker write and every merge is recorded as failed.
 
 ## Fixtures
 
@@ -106,6 +125,6 @@ The contract tests and the table tests read JSON from [`testdata/flow/<name>-v<v
 | `contract.json` | items in every step, at and below the budget, and a sample of every subscribed event |
 | `sequences.json` | an item and events, each with the decision it gives |
 
-Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final; no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
+Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
 
-The fake tracker and code host of [`internal/fake`](../internal/fake/) let the loop run end to end against the store without GitHub.
+The fake tracker and code host of [`internal/fake`](../internal/fake/) let the loop run end to end against the store without GitHub; the code host merges like GitHub, only the head it is given, and appends `pull_request.merged`.

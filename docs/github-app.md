@@ -1,13 +1,13 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only write is the handover of an item ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item and the merge of an approved commit ([flow.md](flow.md)). The owner's login is never used.
 
 ## Settings of the app
 
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover |
+| Repository permissions, write | Issues, for the handover; Contents and Pull requests, for the merge |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -15,7 +15,7 @@
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover uses a second token of the repository that may write issues and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover uses a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
 
 ```json
 { "app": { "appId": "123456", "keyFile": "~/.config/gravionlabs/deliver-app.pem" } }
@@ -75,4 +75,14 @@ A rate limit answer blocks its quota until the reset: nothing is sent before it,
 
 ## The code host
 
-`PullState(repo, pr)` returns state, head commit, mergeable state and the check runs and commit statuses in one GraphQL query. It fails when the checks are more than 100 or belong to another commit than the head.
+`PullState(repo, pr)` returns state, head commit, mergeable state, the check runs and commit statuses of the head and the combined state of the checks of the base in one GraphQL query. It fails when the checks are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, and empty while one runs or none has started.
+
+## The merge
+
+`Merge(repo, pr, head, method)` is `PUT /repos/{repo}/pulls/{pr}/merge` with `sha` set to the approved head and `merge_method` from the policy (default `squash`), so GitHub refuses the merge when the head has moved. The reaction loop calls it only right after a `PullFacts` read that found the gates holding ([flow.md](flow.md)). A refusal comes back with GitHub's message, e.g. `HTTP 405: …` or `HTTP 409: Head branch was modified`.
+
+The app is no bypass actor of any ruleset: required checks and reviews hold for its merges as for a person's.
+
+### delivery-sandbox
+
+Read on 2026-12-19 with the owner's login: the default branch `main` has no branch protection and no ruleset. The ruleset `release (trial #1834)` covers `refs/heads/release/**`, is active, requires the status check `test` and lets only the repository role admin bypass. So the app may merge into `main` with the permissions above, and into a `release/*` branch once `test` is green; it must stay out of the bypass list. Squash, merge commits and rebase are all allowed.

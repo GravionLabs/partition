@@ -160,7 +160,7 @@ stateDiagram-v2
 
   implement --> handover: budget used / no result
   fix --> handover: budget used
-  merging --> handover: check red on the base too
+  merging --> handover: check red on the base too / checks not done in time / merge keeps failing
   handover --> [*]: agent:handover + one comment
 ```
 

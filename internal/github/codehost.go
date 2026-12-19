@@ -2,10 +2,15 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/GravionLabs/partition/internal/events"
 )
 
 var commit = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -30,10 +35,13 @@ type PullState struct {
 	// Rollup is the combined state of the checks, empty without any.
 	Rollup string
 	Checks []Check
+	// BaseRollup is the combined state of the checks of the head commit of
+	// the base branch, empty without any.
+	BaseRollup string
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable baseRef{target{... on Commit{statusCheckRollup{state}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // PullState reads head, mergeable state and check results in one query. It
@@ -46,7 +54,14 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				State      string `json:"state"`
 				HeadRefOid string `json:"headRefOid"`
 				Mergeable  string `json:"mergeable"`
-				Commits    struct {
+				BaseRef    *struct {
+					Target struct {
+						Rollup *struct {
+							State string `json:"state"`
+						} `json:"statusCheckRollup"`
+					} `json:"target"`
+				} `json:"baseRef"`
+				Commits struct {
 					Nodes []struct {
 						Commit struct {
 							OID    string `json:"oid"`
@@ -86,6 +101,9 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: %w", repo, number, ErrNotFound)
 	}
 	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable}
+	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
+		state.BaseRollup = p.BaseRef.Target.Rollup.State
+	}
 	if len(p.Commits.Nodes) != 1 || p.Commits.Nodes[0].Commit.OID != p.HeadRefOid {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: its last commit is not its head", repo, number)
 	}
@@ -109,4 +127,89 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 		state.Checks = append(state.Checks, check)
 	}
 	return state, nil
+}
+
+// passed are the conclusions of a check that let a merge pass.
+var passed = map[string]bool{"SUCCESS": true, "NEUTRAL": true, "SKIPPED": true}
+
+// Conclusion is events.ConclusionSuccess when there are checks and every one
+// has finished and passed, events.ConclusionFailure as soon as one has
+// finished and not passed, and empty otherwise: while one runs or before any
+// has started.
+func (p PullState) Conclusion() string {
+	running := len(p.Checks) == 0
+	for _, check := range p.Checks {
+		switch {
+		case check.Status != "COMPLETED":
+			running = true
+		case !passed[check.Conclusion]:
+			return events.ConclusionFailure
+		}
+	}
+	if running {
+		return ""
+	}
+	return events.ConclusionSuccess
+}
+
+// rollupConclusion maps a combined state of checks to a conclusion.
+func rollupConclusion(state string) string {
+	switch state {
+	case "SUCCESS":
+		return events.ConclusionSuccess
+	case "FAILURE", "ERROR":
+		return events.ConclusionFailure
+	}
+	return ""
+}
+
+// PullFacts reads the pull request with PullState and returns what the merge
+// judges: state, head, mergeable state and the conclusions of the checks of
+// the head and of the base.
+func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
+	p, err := c.PullState(ctx, repo, number)
+	if err != nil {
+		return events.PullState{}, err
+	}
+	return events.PullState{
+		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
+		Checks: p.Conclusion(), BaseChecks: rollupConclusion(p.BaseRollup),
+	}, nil
+}
+
+// mergeMethods are the merge methods GitHub knows.
+var mergeMethods = map[string]bool{"merge": true, "squash": true, "rebase": true}
+
+// Merge merges the pull request with a token of the repository that may write
+// its contents and pull requests and nothing else. It passes head as sha, so
+// GitHub refuses the merge when the head is another commit by then. The app
+// is no bypass actor of a ruleset: required checks and reviews hold for it.
+// It returns the commit the merge made.
+func (c *Client) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	if !commit.MatchString(head) {
+		return "", fmt.Errorf("github: %q is no commit", head)
+	}
+	if !mergeMethods[method] {
+		return "", fmt.Errorf("github: unknown merge method %q", method)
+	}
+	body := fmt.Sprintf(`{"sha":%q,"merge_method":%q}`, head, method)
+	a, err := c.installation(ctx, repo, "core", request{
+		method: http.MethodPut, route: "/repos/{repo}/pulls/{number}/merge",
+		url:  c.apiURL + "/repos/" + repo + "/pulls/" + strconv.Itoa(number) + "/merge",
+		body: []byte(body), scope: scopeMerge,
+	})
+	if err != nil {
+		return "", err
+	}
+	var merged struct {
+		SHA    string `json:"sha"`
+		Merged bool   `json:"merged"`
+	}
+	if err := json.Unmarshal(a.body, &merged); err != nil {
+		return "", fmt.Errorf("github: PUT /repos/{repo}/pulls/{number}/merge: %w", err)
+	}
+	if !merged.Merged {
+		return "", fmt.Errorf("github: pull request %s#%d was not merged", repo, number)
+	}
+	return merged.SHA, nil
 }

@@ -16,7 +16,6 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
-	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -123,12 +122,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var reactor *dispatcher.Reactor
 	if settings.Flow != nil {
 		var tracker dispatcher.Tracker
+		var host dispatcher.CodeHost
 		if gh != nil {
-			tracker = gh.client
+			tracker, host = gh.client, gh.client
 		}
 		reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
-			Store: s, Flow: settings.Flow.Name, Policy: flow.DefaultPolicy(settings.Flow.User, settings.Flow.Base),
-			Tracker: tracker, Logger: logger,
+			Store: s, Flow: settings.Flow.Name, Policy: settings.Flow.Policy(),
+			Tracker: tracker, CodeHost: host, Logger: logger,
 		})
 		if err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)

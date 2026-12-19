@@ -117,3 +117,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: pgxpool defaults to max(4, cores) connections. Four goroutines on one item: one held the item's lock on a connection (`HoldItem`) and read and recorded on further pool connections, while three waited in `LockItem` on the rest of the pool. No connection came free until every query timeout ran out. The same run showed that the `tracker.write_done` of a mirror counted as a new event and tried a failed handover of the same pass a second time.
 - Consequence: everything under `HoldItem` runs on the held connection (`Held.InTx`), and the outcomes of writes never make writes due. The concurrency test now runs on a pool with one connection per goroutine, so it fails the same way on every machine.
 - Issues: #46
+
+## 2026-12-19 The app may merge into delivery-sandbox without bypassing a ruleset
+
+- Hypothesis: baseline
+- Source: `gh api repos/GravionLabs/delivery-sandbox/rulesets/29877334` and `…/branches/main/protection` with the owner's login, 2026-12-19, for #48
+- Observation: `main` has no branch protection and no ruleset. The only ruleset, `release (trial #1834)`, covers `refs/heads/release/**`, requires the status check `test` and lets only the repository role admin bypass it. The installation's own permissions could not be read with the owner's login.
+- Consequence: the merge needs Contents and Pull requests write on the app and no bypass entry; on a `release/*` base GitHub itself refuses a merge before `test` is green, a second guard behind the gate `checks-green` ([github-app.md](github-app.md)). Whether the installation grants both permissions shows at the first merge token.
+- Issues: #48
+
+## 2026-12-19 A merge call that fails says nothing about whether GitHub merged
+
+- Hypothesis: baseline
+- Source: the merge step of #48, `TestAFailedMergeCallIsCheckedWithASecondRead`, `TestAMergeRequestOpenAtARestartIsReadBeforeItIsDone`
+- Observation: a timed-out `PUT …/merge` or a stop between the call and its record leaves open whether the base changed. Trying again blindly cannot merge a second commit, since the call pins the head with `sha`, but it records a failure for a merge that happened, and a red check on the base is not visible in the events of the pull request at all.
+- Consequence: every merge starts with one read of the pull request and its base, and a failed call is followed by a second read before an outcome is recorded; a request without an outcome is done again after a restart, read first. Retries and the wait for checks are timers in the log, so a restart neither loses nor doubles them.
+- Issues: #48

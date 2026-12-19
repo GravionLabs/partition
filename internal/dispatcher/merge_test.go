@@ -1,0 +1,145 @@
+package dispatcher
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// stubHost answers reads in turn and counts the merges.
+type stubHost struct {
+	reads    []events.PullState
+	readErr  error
+	mergeErr error
+	read     int
+	merged   []string
+}
+
+func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
+	if h.readErr != nil {
+		return events.PullState{}, h.readErr
+	}
+	state := h.reads[min(h.read, len(h.reads)-1)]
+	h.read++
+	return state, nil
+}
+
+func (h *stubHost) Merge(_ context.Context, _ string, _ int, head, method string) (string, error) {
+	h.merged = append(h.merged, head+" "+method)
+	if h.mergeErr != nil {
+		return "", h.mergeErr
+	}
+	return "cccccccccccccccccccccccccccccccccccccccc", nil
+}
+
+var approvedA = mergeRequest{Request: 9, Action: flow.Action{
+	Kind: flow.ActionMerge, Pull: 12, Head: headA, Gates: []string{flow.GateChecksGreen, flow.GateApprovedCommit}, Method: "squash",
+}}
+
+func open(head, checks string) events.PullState {
+	return events.PullState{State: events.StateOpen, Head: head, Mergeable: "MERGEABLE", Checks: checks, BaseChecks: "success"}
+}
+
+func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
+	conflicting := open(headA, "success")
+	conflicting.Mergeable = events.Conflicting
+	merged := open(headB, "success")
+	merged.State = events.StateMerged
+	closed := open(headA, "success")
+	closed.State = events.StateClosed
+	redBase := open(headA, "failure")
+	redBase.BaseChecks = "failure"
+	cases := []struct {
+		name   string
+		state  events.PullState
+		typ    string
+		reason string
+		base   string
+	}{
+		{"green checks of the approved head", open(headA, "success"), flow.EventMergeDone, "", "success"},
+		{"merged already", merged, flow.EventMergeDone, "", "success"},
+		{"closed", closed, flow.EventMergeRefused, flow.RefusedClosed, "success"},
+		{"another head", open(headB, "success"), flow.EventMergeRefused, flow.RefusedHeadChanged, "success"},
+		{"red checks", open(headA, "failure"), flow.EventMergeRefused, flow.RefusedChecksFailed, "success"},
+		{"red checks on a red base", redBase, flow.EventMergeRefused, flow.RefusedChecksFailed, "failure"},
+		{"running checks", open(headA, ""), flow.EventMergeRefused, flow.RefusedChecksPending, "success"},
+		{"a conflict", conflicting, flow.EventMergeRefused, flow.RefusedConflict, "success"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			host := &stubHost{reads: []events.PullState{c.state}}
+			r := &Reactor{host: host}
+			typ, o := r.merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+			if typ != c.typ || o.Reason != c.reason || o.BaseChecks != c.base || o.Request != 9 || o.Pull != 12 || o.Head != c.state.Head {
+				t.Errorf("merge = %s %+v; want %s %q", typ, o, c.typ, c.reason)
+			}
+			wantMerges := 0
+			if c.name == "green checks of the approved head" {
+				wantMerges = 1
+				if o.Commit == "" {
+					t.Error("the merge commit is not recorded")
+				}
+			}
+			if len(host.merged) != wantMerges || host.read != 1 {
+				t.Errorf("%d merges after %d reads; want %d after one read", len(host.merged), host.read, wantMerges)
+			}
+			if wantMerges == 1 && host.merged[0] != headA+" squash" {
+				t.Errorf("merged %q, want the approved head with squash", host.merged[0])
+			}
+		})
+	}
+}
+
+func TestAFailedMergeCallIsCheckedWithASecondRead(t *testing.T) {
+	timeout := errors.New("github: PUT /repos/{repo}/pulls/{number}/merge: context deadline exceeded")
+	mergedLate := open(headA, "success")
+	mergedLate.State = events.StateMerged
+
+	// GitHub merged although the call failed: recorded as done, not tried
+	// again.
+	host := &stubHost{reads: []events.PullState{open(headA, "success"), mergedLate}, mergeErr: timeout}
+	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeDone || o.Error != "" || len(host.merged) != 1 || host.read != 2 {
+		t.Errorf("merge = %s %+v after %d merges and %d reads", typ, o, len(host.merged), host.read)
+	}
+
+	// GitHub did not merge: recorded as failed with the error.
+	host = &stubHost{reads: []events.PullState{open(headA, "success")}, mergeErr: timeout}
+	typ, o = (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeFailed || o.Error != timeout.Error() || len(host.merged) != 1 || host.read != 2 {
+		t.Errorf("merge = %s %+v after %d merges and %d reads", typ, o, len(host.merged), host.read)
+	}
+
+	// The head moved meanwhile: GitHub refused the sha; the second read says
+	// why.
+	host = &stubHost{reads: []events.PullState{open(headA, "success"), open(headB, "")}, mergeErr: errors.New("HTTP 409")}
+	typ, o = (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedHeadChanged || o.Head != headB || o.Error != "HTTP 409" {
+		t.Errorf("merge = %s %+v", typ, o)
+	}
+}
+
+func TestAMergeWithoutAReadOrACodeHostFails(t *testing.T) {
+	host := &stubHost{readErr: errors.New("github: rate limit of GravionLabs/graphql")}
+	typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeFailed || o.Error != host.readErr.Error() || len(host.merged) != 0 {
+		t.Errorf("merge = %s %+v after %d merges", typ, o, len(host.merged))
+	}
+	typ, o = (&Reactor{}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeFailed || o.Error != "no code host is configured" {
+		t.Errorf("merge = %s %+v", typ, o)
+	}
+}
+
+func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
+	only := approvedA
+	only.Gates = []string{flow.GateApprovedCommit}
+	host := &stubHost{reads: []events.PullState{open(headA, "")}}
+	if typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, only); typ != flow.EventMergeDone {
+		t.Errorf("merge = %s %+v", typ, o)
+	}
+}

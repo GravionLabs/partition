@@ -55,6 +55,33 @@ type Checks struct {
 	Conclusion string `json:"conclusion"`
 }
 
+// States of a pull request in PullState.
+const (
+	StateOpen   = "OPEN"
+	StateClosed = "CLOSED"
+	StateMerged = "MERGED"
+)
+
+// Conflicting is the Mergeable of a pull request that conflicts with its
+// base.
+const Conflicting = "CONFLICTING"
+
+// PullState is what the merge reads of a pull request right before it
+// merges: one read of the code host, not an event.
+type PullState struct {
+	// State is StateOpen, StateClosed or StateMerged.
+	State string
+	Head  string
+	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
+	Mergeable string
+	// Checks is ConclusionSuccess when every check of Head has finished and
+	// passed, ConclusionFailure when one failed, and empty while one runs or
+	// none has started.
+	Checks string
+	// BaseChecks is the same for the head commit of the base branch.
+	BaseChecks string
+}
+
 // subject is the start of every key: <repo>#<n>/ with the number of the item
 // or pull request the event is about.
 func subject(repo string, number int) string { return repo + "#" + strconv.Itoa(number) + "/" }

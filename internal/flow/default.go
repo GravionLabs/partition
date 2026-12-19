@@ -4,8 +4,10 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Event types the default flow reacts to or writes. They are the types of
@@ -17,8 +19,69 @@ const (
 	EventPullHeadChanged = "pull_request.head_changed"
 	EventChecksCompleted = "checks.completed"
 	EventPullClosed      = "pull_request.closed"
+	EventPullMerged      = "pull_request.merged"
 	// EventStepChanged is appended with every change of the step.
 	EventStepChanged = "item.step_changed"
+)
+
+// Event types the dispatcher writes for the actions of a flow.
+const (
+	// EventTimerFired is appended once the time of a timer action has
+	// passed; its payload is a Timer.
+	EventTimerFired = "timer.fired"
+	// EventMergeDone, EventMergeRefused and EventMergeFailed are the outcomes
+	// of a merge action; their payload is a MergeOutcome. Done: GitHub
+	// reports the pull request merged. Refused: the read right before the
+	// merge found a gate that does not hold. Failed: a call failed, and the
+	// pull request is not merged.
+	EventMergeDone    = "item.merge_done"
+	EventMergeRefused = "item.merge_refused"
+	EventMergeFailed  = "item.merge_failed"
+)
+
+// SourceDispatcher is the source of the events the dispatcher writes itself,
+// among them every job.result. A verdict counts only from there.
+const SourceDispatcher = "dispatcher"
+
+// Reasons of EventMergeRefused.
+const (
+	RefusedHeadChanged   = "head_changed"
+	RefusedChecksPending = "checks_pending"
+	RefusedChecksFailed  = "checks_failed"
+	RefusedConflict      = "conflict"
+	RefusedClosed        = "closed"
+)
+
+// MergeOutcome is the payload of the outcomes of a merge action.
+type MergeOutcome struct {
+	// Request is the position of the event whose decision asked for the
+	// merge.
+	Request int64 `json:"request"`
+	Pull    int   `json:"pull"`
+	// Head is the head of the pull request the read found.
+	Head string `json:"head,omitempty"`
+	// Commit is the commit the merge made, when it was this dispatcher's.
+	Commit string `json:"commit,omitempty"`
+	// Reason is one of the Refused reasons.
+	Reason string `json:"reason,omitempty"`
+	// BaseChecks is the conclusion of the checks of the base: success,
+	// failure or empty while unknown.
+	BaseChecks string `json:"base_checks,omitempty"`
+	// Error says why a call failed or why a gate does not hold.
+	Error string `json:"error,omitempty"`
+}
+
+// Timer is the payload of EventTimerFired: the name and time of the timer
+// action.
+type Timer struct {
+	Name string    `json:"name"`
+	At   time.Time `json:"at"`
+}
+
+// Names of the timers of the default flow.
+const (
+	TimerChecks     = "checks"
+	TimerMergeRetry = "merge_retry"
 )
 
 // Steps of the default flow besides StepNew.
@@ -27,6 +90,7 @@ const (
 	StepReview    = "review"
 	StepFix       = "fix"
 	StepMerge     = "merge"
+	StepMerged    = "merged"
 	StepHandover  = "handover"
 )
 
@@ -52,6 +116,13 @@ const (
 	DefaultHarness    = "claude"
 	DefaultTier       = "standard"
 	DefaultStrongTier = "strong"
+	// DefaultMergeMethod, DefaultChecksTimeoutMinutes and DefaultMergeAttempts
+	// hold when the policy leaves them out.
+	DefaultMergeMethod          = "squash"
+	DefaultChecksTimeoutMinutes = 60
+	DefaultMergeAttempts        = 3
+	// MergeRetryDelay is the wait after a failed merge call.
+	MergeRetryDelay = time.Minute
 )
 
 //go:embed prompts/*.md
@@ -76,11 +147,13 @@ func DefaultPolicy(user, base string) Policy {
 	return Policy{
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
 		Budget: DefaultBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
+		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
 	}
 }
 
 // Default is the flow "default" v1: implement, review, fix and review again
-// until a review approves the head, then the merge step. A worker session
+// until a review approves the head, then the merge of exactly that commit
+// once its checks are green. A worker session
 // counts against the budget, a review does not; a session the budget does not
 // allow is never started, the item is handed over instead.
 type Default struct{}
@@ -95,7 +168,8 @@ func (Default) Version() int { return 1 }
 func (Default) Subscribes() []string {
 	return []string{
 		EventItemAccepted, EventJobResult, EventJobLeaseLost,
-		EventPullHeadChanged, EventChecksCompleted, EventPullClosed,
+		EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged,
+		EventTimerFired, EventMergeDone, EventMergeRefused, EventMergeFailed,
 	}
 }
 
@@ -109,10 +183,22 @@ type defaultState struct {
 	Head string `json:"head,omitempty"`
 	// Checks is the conclusion of the checks of Head; empty while unknown.
 	Checks string `json:"checks,omitempty"`
-	// Approved is the commit the last approving review approved.
+	// Approved is the commit the latest review approved; empty when the
+	// latest review asked for changes.
 	Approved string `json:"approved,omitempty"`
 	// Job is the session in flight, enqueued again when its lease is lost.
 	Job *Job `json:"job,omitempty"`
+	// Request is the position of the event whose decision asked for the
+	// merge in flight; outcomes of older requests are skipped.
+	Request int64 `json:"request,omitempty"`
+	// Deadline is when the wait for the checks of Approved ends; Expired
+	// says that it has.
+	Deadline time.Time `json:"deadline,omitzero"`
+	Expired  bool      `json:"expired,omitempty"`
+	// RetryAt is when a failed merge is asked for again; MergeFailures counts
+	// the failed calls since the approval.
+	RetryAt       time.Time `json:"retry_at,omitzero"`
+	MergeFailures int       `json:"merge_failures,omitempty"`
 }
 
 // Payloads of the events the default flow reads.
@@ -156,7 +242,7 @@ type decider struct {
 // Decide implements Flow.
 func (Default) Decide(item Item, ev Event, policy Policy) Decision {
 	d := &decider{item: item, ev: ev, policy: policy}
-	if item.Step == StepHandover {
+	if item.Step == StepHandover || item.Step == StepMerged {
 		return d.stay()
 	}
 	if len(item.State) > 0 {
@@ -178,6 +264,12 @@ func (Default) Decide(item Item, ev Event, policy Policy) Decision {
 		}
 		return d.pullEvent()
 	case StepMerge:
+		switch ev.Type {
+		case EventMergeDone, EventMergeRefused, EventMergeFailed:
+			return d.mergeOutcome()
+		case EventTimerFired:
+			return d.timer()
+		}
 		return d.pullEvent()
 	}
 	return d.stay()
@@ -272,10 +364,12 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 }
 
 func (d *decider) review() Decision {
+	d.leaveMerge()
 	return d.start(StepReview, RoleReview, d.st.Head, resultVerdict, "")
 }
 
 func (d *decider) fix(findings string) Decision {
+	d.leaveMerge()
 	return d.start(StepFix, RoleFix, d.st.Branch, resultCommits, findings)
 }
 
@@ -297,7 +391,8 @@ func (d *decider) leaseLost() Decision {
 }
 
 func (d *decider) result() Decision {
-	if d.st.Job == nil {
+	// A result is written by the store; one from elsewhere is no session's.
+	if d.st.Job == nil || d.ev.Source != SourceDispatcher {
 		return d.stay()
 	}
 	role := d.st.Job.Role
@@ -338,11 +433,12 @@ func (d *decider) result() Decision {
 }
 
 // verdict follows a review: changes give a fix; an approval of the head gives
-// the merge step unless the checks of the head failed; an approval of an
-// older commit gives a review of the head.
+// the merge step; an approval of an older commit gives a review of the head.
+// Only this verdict, of the flow's own review session, approves a commit.
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
+		d.st.Approved = ""
 		var b strings.Builder
 		for _, f := range r.Findings {
 			b.WriteString("- ")
@@ -365,14 +461,150 @@ func (d *decider) verdict(r sessionResult) Decision {
 		if ok, _, _ := CheckGates([]string{GateApprovedCommit}, facts); !ok {
 			return d.review()
 		}
-		if d.st.Checks != "" && d.st.Checks != "success" {
-			return d.fix("- the checks of " + d.st.Head + " ended " + d.st.Checks + "\n")
+		d.leaveMerge()
+		if d.st.Checks == "" {
+			return d.waitForChecks()
 		}
-		return d.to(StepMerge, nil, Action{
-			Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Head, Gates: []string{GateChecksGreen, GateApprovedCommit},
-		})
+		// Green checks are merged; red ones are judged by the read before
+		// the merge, which also reads the checks of the base.
+		return d.requestMerge()
 	}
 	return d.handover("the review gave no verdict")
+}
+
+// mergeGates are the gates of every merge of the default flow.
+var mergeGates = []string{GateChecksGreen, GateApprovedCommit}
+
+// leaveMerge forgets the merge in flight and its timers.
+func (d *decider) leaveMerge() {
+	d.st.Request, d.st.Deadline, d.st.Expired = 0, time.Time{}, false
+	d.st.RetryAt, d.st.MergeFailures = time.Time{}, 0
+}
+
+// waitForChecks moves to the merge step and sets the timer of the wait for
+// the checks of the approved head.
+func (d *decider) waitForChecks() Decision {
+	minutes := d.policy.ChecksTimeoutMinutes
+	if minutes <= 0 {
+		minutes = DefaultChecksTimeoutMinutes
+	}
+	d.st.Deadline = d.ev.Time.Add(time.Duration(minutes) * time.Minute).UTC()
+	return d.to(StepMerge, nil, Action{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline})
+}
+
+// requestMerge asks the dispatcher to merge the approved head. The dispatcher
+// reads the pull request once right before the merge and judges the gates by
+// that read; the flow learns the outcome as an event.
+func (d *decider) requestMerge() Decision {
+	method := d.policy.MergeMethod
+	if method == "" {
+		method = DefaultMergeMethod
+	}
+	d.st.Request, d.st.RetryAt = d.ev.Position, time.Time{}
+	return d.to(StepMerge, nil, Action{
+		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: slices.Clone(mergeGates), Method: method,
+	})
+}
+
+// merged ends the item: GitHub reports its pull request merged.
+func (d *decider) merged() Decision {
+	d.st.Job = nil
+	d.leaveMerge()
+	return d.to(StepMerged, nil)
+}
+
+// timer follows a timer of the merge step: when the checks have not finished
+// by their deadline, one last read decides; a failed merge is asked for
+// again. A timer the state no longer holds is skipped.
+func (d *decider) timer() Decision {
+	var t Timer
+	if err := json.Unmarshal(d.ev.Payload, &t); err != nil {
+		return d.stay()
+	}
+	switch {
+	case t.Name == TimerChecks && !d.st.Deadline.IsZero() && t.At.Equal(d.st.Deadline):
+		if d.st.Checks != "" {
+			return d.stay()
+		}
+		d.st.Expired = true
+		return d.requestMerge()
+	case t.Name == TimerMergeRetry && !d.st.RetryAt.IsZero() && t.At.Equal(d.st.RetryAt):
+		return d.requestMerge()
+	}
+	return d.stay()
+}
+
+// mergeOutcome follows the outcome of a merge action. A merge done ends the
+// item whichever request it answers; the other outcomes count only for the
+// request in flight.
+func (d *decider) mergeOutcome() Decision {
+	var o MergeOutcome
+	if err := json.Unmarshal(d.ev.Payload, &o); err != nil || o.Pull != d.st.Pull {
+		return d.stay()
+	}
+	if d.ev.Type == EventMergeDone {
+		return d.merged()
+	}
+	if o.Request != d.st.Request {
+		return d.stay()
+	}
+	d.st.Request = 0
+	if d.ev.Type == EventMergeFailed {
+		return d.mergeFailed(o)
+	}
+	switch o.Reason {
+	case RefusedHeadChanged:
+		if o.Head == "" {
+			return d.handover("the merge found a new head and did not name it")
+		}
+		d.moveHead(o.Head)
+		return d.review()
+	case RefusedChecksPending:
+		d.st.Checks = ""
+		if d.st.Expired {
+			minutes := d.policy.ChecksTimeoutMinutes
+			if minutes <= 0 {
+				minutes = DefaultChecksTimeoutMinutes
+			}
+			return d.handover(fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, minutes))
+		}
+		if d.st.Deadline.IsZero() {
+			return d.waitForChecks()
+		}
+		return d.to(StepMerge, nil)
+	case RefusedChecksFailed:
+		d.st.Checks = "failure"
+		if o.BaseChecks == "failure" {
+			return d.handover(fmt.Sprintf("the checks of %s failed, and the checks of the base %s are red too",
+				d.st.Head, d.policy.Base))
+		}
+		return d.fix("- the checks of " + d.st.Head + " ended failure\n")
+	case RefusedConflict:
+		return d.fix("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
+			" into " + d.st.Branch + " and resolve the conflict\n")
+	case RefusedClosed:
+		return d.handover(fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull))
+	}
+	reason := "the merge was refused: " + o.Reason
+	if o.Error != "" {
+		reason += ": " + o.Error
+	}
+	return d.handover(reason)
+}
+
+// mergeFailed counts a failed merge call: it is asked for again after
+// MergeRetryDelay until the policy's attempts are used.
+func (d *decider) mergeFailed(o MergeOutcome) Decision {
+	d.st.MergeFailures++
+	attempts := d.policy.MergeAttempts
+	if attempts <= 0 {
+		attempts = DefaultMergeAttempts
+	}
+	if d.st.MergeFailures >= attempts {
+		return d.handover(fmt.Sprintf("the merge of #%d failed %d times; last: %s", d.st.Pull, d.st.MergeFailures, o.Error))
+	}
+	d.st.RetryAt = d.ev.Time.Add(MergeRetryDelay).UTC()
+	return d.to(StepMerge, nil, Action{Kind: ActionTimer, Name: TimerMergeRetry, At: d.st.RetryAt})
 }
 
 // moveHead records a new head; its checks are not known yet.
@@ -382,8 +614,9 @@ func (d *decider) moveHead(head string) {
 	}
 }
 
-// pullEvent follows the pull request of the item: a new head, its checks and
-// a close without a merge. Events of another pull request are skipped.
+// pullEvent follows the pull request of the item: a new head, its checks, a
+// merge and a close without a merge. Events of another pull request are
+// skipped.
 func (d *decider) pullEvent() Decision {
 	var p pullPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || d.st.Pull == 0 || p.Pull != d.st.Pull {
@@ -392,6 +625,8 @@ func (d *decider) pullEvent() Decision {
 	switch d.ev.Type {
 	case EventPullClosed:
 		return d.handover(fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull))
+	case EventPullMerged:
+		return d.merged()
 	case EventPullHeadChanged:
 		if p.Head == "" || p.Head == d.st.Head {
 			return d.stay()
@@ -409,8 +644,10 @@ func (d *decider) pullEvent() Decision {
 			return d.stay()
 		}
 		d.st.Checks = p.Conclusion
-		if d.item.Step == StepMerge && p.Conclusion != "success" {
-			return d.fix("- the checks of " + d.st.Head + " ended " + p.Conclusion + "\n")
+		if d.item.Step == StepMerge {
+			// The read before the merge confirms the checks: green ones are
+			// merged, red ones are judged with those of the base.
+			return d.requestMerge()
 		}
 		return d.to(d.item.Step, nil)
 	}
