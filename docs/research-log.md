@@ -45,3 +45,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: without the index, 30 of 36 jobs were leased at once, up to three per item. A claim's `NOT EXISTS` check on live leases sees only committed leases, and `FOR UPDATE SKIP LOCKED` lets concurrent claims take different jobs of the same item. With the index the test leases exactly one job per item; the losing claim gets a unique violation and retries.
 - Consequence: the no-double-take guarantee rests on the database constraint, not on the query; the store keeps one live lease per item and per job as unique indexes ([store.md](store.md)).
 - Issues: #43
+
+## 2026-12-19 A refused result is a conflict, and it is kept in the log
+
+- Hypothesis: H1
+- Source: `TestAStaleResultIsRefusedAndLogged` and `TestResultCompletesTheJobWithItsEvent` in `internal/dispatcher`; acceptance criteria of #44
+- Observation: after an expiry the same job runs under a new lease with a larger fencing token. A result of the old lease, also one with the old token on the new lease, is refused; the job keeps running under the new lease. Until #44 the protocol answered such a result with status 200 and `lease_lost`, like `heartbeat` and `events`, and the store kept no trace of it.
+- Consequence: `result` answers a refusal with 409 and the body `lease_lost`, and the store appends it as `job.result_refused`, so a double take that fencing stopped is visible in the log ([protocol.md](protocol.md)). `heartbeat` and `events` keep status 200.
+- Issues: #44

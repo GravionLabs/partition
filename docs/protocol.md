@@ -8,7 +8,8 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 
 - HTTPS, `POST`, JSON bodies in UTF-8.
 - `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
-- A protocol answer, also a refused registration and `lease_lost`, has status 200. An invalid message has status 400. Outside `register`, a missing, unknown or revoked token has status 401.
+- A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
+- Job and lease ids are strings, `job-<n>` and `lease-<n>`. A lease id the dispatcher never issued is `lease_lost`.
 
 | Exchange | Path | Schema |
 | :-- | :-- | :-- |
@@ -133,7 +134,7 @@ After `lease_lost` the worker stops the session. The same holds for `lease_lost`
 
 ## events
 
-A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused.
+A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused. The dispatcher stores each event in the log with the source `worker:<user>/<worker>` of the token and the key `<lease>/<id>`, `<lease>` being the number of the lease id.
 
 ```json events.request
 {
@@ -232,8 +233,31 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 { "protocol_version": 1, "status": "ok" }
 ```
 
+A result on a lease that no longer holds (an old fencing token, a released or expired lease, a lease of another worker) has status 409 and the body `{ "protocol_version": 1, "status": "lease_lost" }`. The dispatcher appends it to the log as `job.result_refused`; a resent refusal is stored once. A taken result completes the job and appends `job.result` with the result in one transaction. A result whose shape is not the job's `result_schema` has status 400.
+
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit` |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`) |
 | `commits` | `branch`, `head_commit` |
+
+## The dispatcher
+
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). The owner starts it by hand on `server`; it is no service.
+
+```sh
+partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint
+cp deploy/dispatch.example.json dispatch.json
+export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/partition?sslmode=disable'
+partition dispatch --listen 192.168.1.10:8443 --config dispatch.json --cert dispatcher.crt --key dispatcher.key
+```
+
+- **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only.
+- **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
+- **Configuration.** `--config` is a JSON file with `request_timeout` (a duration such as `"30s"`, default 30 s). An unknown field is refused. The database URL stays in `PARTITION_DATABASE_URL`.
+- **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
+- **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it.
+- **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.
+- **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; if the dispatcher stays down, they expire when it runs again.
+- **Log.** One line per request on stderr with user, worker, exchange, job, outcome, status and duration. A token is never logged.
+- **Mounted handlers.** Other endpoints, such as the GitHub webhook under `/webhooks/github`, are mounted with `Server.Mount` and bring their own authentication; they get the timeout and the log line, but no token check.

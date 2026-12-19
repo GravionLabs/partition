@@ -306,8 +306,55 @@ type Completion struct {
 }
 
 // Complete releases a lease that still holds, finalizes its River job and
-// appends a job.completed event, all in one transaction.
+// appends a job.result event with the result, all in one transaction. A
+// result on a lease that no longer holds is ErrLeaseLost and is appended as a
+// job.result_refused event instead; a resent refusal is stored once.
 func (s *Store) Complete(ctx context.Context, workerID int64, ref LeaseRef, c Completion) error {
+	err := s.complete(ctx, workerID, ref, c)
+	if !errors.Is(err, ErrLeaseLost) {
+		return err
+	}
+	if err := s.refuseResult(ctx, workerID, ref, c); err != nil {
+		return err
+	}
+	return ErrLeaseLost
+}
+
+// refuseResult appends a job.result_refused event, on the lease's item when
+// the lease exists.
+func (s *Store) refuseResult(ctx context.Context, workerID int64, ref LeaseRef, c Completion) error {
+	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		var item *ItemRef
+		var jobID *int64
+		var l struct {
+			job  int64
+			item ItemRef
+		}
+		err := tx.QueryRow(ctx, `SELECT job_id, item_repo, item_number FROM leases WHERE id = $1`, ref.LeaseID).
+			Scan(&l.job, &l.item.Repo, &l.item.Number)
+		switch {
+		case err == nil:
+			item, jobID = &l.item, &l.job
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		payload, err := json.Marshal(map[string]any{
+			"job": jobID, "lease": ref.LeaseID, "fencing_token": ref.FencingToken, "worker_id": workerID,
+			"outcome": c.Outcome, "result": c.Result, "summary": c.Summary,
+		})
+		if err != nil {
+			return err
+		}
+		_, _, err = s.appendEvent(ctx, tx, NewEvent{
+			Source: SourceDispatcher,
+			Key:    fmt.Sprintf("result_refused/%d/%d/%d", ref.LeaseID, ref.FencingToken, workerID),
+			Type:   EventJobResultRefused, Item: item, Payload: payload,
+		})
+		return err
+	})
+}
+
+func (s *Store) complete(ctx context.Context, workerID int64, ref LeaseRef, c Completion) error {
 	var state string
 	switch c.Outcome {
 	case protocol.OutcomeSucceeded:
@@ -342,8 +389,8 @@ func (s *Store) Complete(ctx context.Context, workerID int64, ref LeaseRef, c Co
 			return err
 		}
 		_, _, err = s.appendEvent(ctx, tx, NewEvent{
-			Source: SourceDispatcher, Key: "completed/" + strconv.FormatInt(l.id, 10),
-			Type: EventJobCompleted, Item: &l.item, Payload: payload,
+			Source: SourceDispatcher, Key: "result/" + strconv.FormatInt(l.id, 10),
+			Type: EventJobResult, Item: &l.item, Payload: payload,
 		})
 		return err
 	})
@@ -357,7 +404,8 @@ type SessionEvent struct {
 }
 
 // AppendSessionEvents stores the events of a session under a lease that
-// still holds and returns the ids stored, also those stored before. An event
+// still holds and returns the ids stored, also those stored before. Each
+// event gets the source worker:<user>/<worker> and the key <lease>/<id>, so it
 // is stored once per lease and id; an id twice in one batch is refused.
 func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref LeaseRef, events []SessionEvent) ([]string, error) {
 	seen := map[string]bool{}
@@ -377,6 +425,13 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 		if err != nil {
 			return err
 		}
+		var user, worker string
+		if err := tx.QueryRow(ctx, `
+			SELECT u.name, w.name FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE w.id = $1`, workerID).Scan(&user, &worker); err != nil {
+			return err
+		}
+		source := WorkerSource(user, worker)
 		for _, e := range events {
 			var head struct {
 				Type string `json:"type"`
@@ -385,7 +440,7 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 				return fmt.Errorf("store: event %q has no type", e.ID)
 			}
 			if _, _, err := s.appendEvent(ctx, tx, NewEvent{
-				Source: SourceSession, Key: strconv.FormatInt(l.id, 10) + "/" + e.ID,
+				Source: source, Key: strconv.FormatInt(l.id, 10) + "/" + e.ID,
 				Type: head.Type, Item: &l.item, Payload: e.Event,
 			}); err != nil {
 				return err
@@ -454,4 +509,38 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 		return nil, err
 	}
 	return jobs, nil
+}
+
+// LeaseInfo is the job of a lease.
+type LeaseInfo struct {
+	JobID   int64
+	Item    ItemRef
+	Session protocol.Session
+}
+
+// Lease returns the job of a lease of the worker, whether the lease still
+// holds or not; the fencing token is not checked. A lease that does not exist
+// or belongs to another worker is ErrLeaseLost.
+func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var info LeaseInfo
+	var rawArgs []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT l.job_id, l.item_repo, l.item_number, j.args
+		FROM leases l JOIN river_job j ON j.id = l.job_id
+		WHERE l.id = $1 AND l.worker_id = $2`, leaseID, workerID).
+		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &rawArgs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return LeaseInfo{}, ErrLeaseLost
+	}
+	if err != nil {
+		return LeaseInfo{}, err
+	}
+	var args SessionArgs
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return LeaseInfo{}, fmt.Errorf("store: job %d: %w", info.JobID, err)
+	}
+	info.Session = args.Session
+	return info, nil
 }

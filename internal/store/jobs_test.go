@@ -305,7 +305,7 @@ func TestSessionEventsAreStoredOncePerLease(t *testing.T) {
 			t.Errorf("accepted = %v", accepted)
 		}
 	}
-	if n := e.count(`SELECT count(*) FROM events WHERE source = $1`, SourceSession); n != 2 {
+	if n := e.count(`SELECT count(*) FROM events WHERE source = $1 AND key LIKE $2`, "worker:owner/mac", fmt.Sprintf("%d/%%", job.LeaseRef.LeaseID)); n != 2 {
 		t.Errorf("session events = %d, want 2", n)
 	}
 	events, err := e.store.EventsAfter(e.ctx, job.Item, 0)
@@ -359,7 +359,7 @@ func TestCompleteFinalizesTheJob(t *testing.T) {
 			if err := json.Unmarshal(last.Payload, &payload); err != nil {
 				t.Fatal(err)
 			}
-			if last.Type != EventJobCompleted || payload.Outcome != string(outcome) {
+			if last.Type != EventJobResult || payload.Outcome != string(outcome) {
 				t.Errorf("last event %s %s", last.Type, last.Payload)
 			}
 			if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: outcome}); !errors.Is(err, ErrLeaseLost) {
@@ -384,6 +384,60 @@ func TestCompleteRefusesAnExpiredLease(t *testing.T) {
 	}
 	if got := e.jobState(job.JobID); got != "running" {
 		t.Errorf("River state = %s, want running until ExpireLeases", got)
+	}
+	// The refused result is in the log of the item, once also when resent.
+	result := json.RawMessage(`{"number":57}`)
+	if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{Outcome: protocol.OutcomeSucceeded, Result: result, Summary: "Late."}); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("resent Complete = %v, want ErrLeaseLost", err)
+	}
+	events, err := e.store.EventsAfter(e.ctx, job.Item, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := types(events); !reflect.DeepEqual(got, []string{EventJobLeased, EventJobResultRefused}) {
+		t.Fatalf("events = %v", got)
+	}
+	var payload struct {
+		Job          int64 `json:"job"`
+		FencingToken int64 `json:"fencing_token"`
+	}
+	if err := json.Unmarshal(events[1].Payload, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Job != job.JobID || payload.FencingToken != job.LeaseRef.FencingToken {
+		t.Errorf("payload = %s", events[1].Payload)
+	}
+	// A lease that never existed is refused and logged without an item.
+	if err := e.store.Complete(e.ctx, w.WorkerID, LeaseRef{LeaseID: 999, FencingToken: 1}, Completion{Outcome: protocol.OutcomeFailed}); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("Complete of an unknown lease = %v, want ErrLeaseLost", err)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND item_repo IS NULL`, EventJobResultRefused); n != 1 {
+		t.Errorf("refusals without an item = %d, want 1", n)
+	}
+}
+
+func TestLeaseNamesTheJobOfTheWorker(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(1))
+	other := e.worker("owner", "server", []string{repo}, claude(1))
+	e.enqueue(repo, 7)
+	job := e.claim(w, free(1))
+
+	// Expiry does not hide the job: a late result still finds its schema.
+	e.clock.Advance(3 * time.Minute)
+	info, err := e.store.Lease(e.ctx, w.WorkerID, job.LeaseRef.LeaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ItemRef{Repo: repo, Number: 7}
+	if info.JobID != job.JobID || info.Item != want || info.Session.ResultSchema != protocol.ResultPullRequest {
+		t.Errorf("Lease = %+v", info)
+	}
+	if _, err := e.store.Lease(e.ctx, other.WorkerID, job.LeaseRef.LeaseID); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("Lease of another worker = %v, want ErrLeaseLost", err)
+	}
+	if _, err := e.store.Lease(e.ctx, w.WorkerID, 999); !errors.Is(err, ErrLeaseLost) {
+		t.Errorf("Lease of an unknown lease = %v, want ErrLeaseLost", err)
 	}
 }
 

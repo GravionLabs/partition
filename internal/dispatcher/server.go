@@ -1,0 +1,571 @@
+// Package dispatcher is the HTTPS server of the worker protocol
+// (docs/protocol.md) on server in the home LAN. It authenticates each worker by
+// its token, answers the five exchanges from the store, turns results and
+// session events into events of the log and expires leases in the background.
+package dispatcher
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Defaults of Options.
+const (
+	DefaultRequestTimeout = 30 * time.Second
+	DefaultExpireEvery    = 10 * time.Second
+)
+
+// maxBodyBytes bounds a request body. A batch of events is the largest
+// message; each event is at most 16 KiB.
+const maxBodyBytes = 8 << 20
+
+// Prefixes of the job and lease ids the protocol carries as strings.
+const (
+	jobPrefix   = "job-"
+	leasePrefix = "lease-"
+)
+
+// Options configure a Server.
+type Options struct {
+	// Store answers every exchange. Required.
+	Store *store.Store
+	// Now is the clock of the expiry loop; nil is time.Now.
+	Now func() time.Time
+	// RequestTimeout bounds every request, also of a mounted handler.
+	RequestTimeout time.Duration
+	// ExpireEvery is the interval of the expiry loop.
+	ExpireEvery time.Duration
+	// Logger receives one line per request and the errors of the expiry
+	// loop; nil discards them.
+	Logger *slog.Logger
+}
+
+// Server serves the worker protocol.
+type Server struct {
+	store       *store.Store
+	now         func() time.Time
+	timeout     time.Duration
+	expireEvery time.Duration
+	log         *slog.Logger
+	mux         *http.ServeMux
+	handler     http.Handler
+	// draining is set when the server stops: pull hands out no job.
+	draining atomic.Bool
+}
+
+// New returns a server with the five exchanges mounted.
+func New(opts Options) (*Server, error) {
+	if opts.Store == nil {
+		return nil, errors.New("dispatcher: a server needs a store")
+	}
+	s := &Server{
+		store:       opts.Store,
+		now:         opts.Now,
+		timeout:     opts.RequestTimeout,
+		expireEvery: opts.ExpireEvery,
+		log:         opts.Logger,
+		mux:         http.NewServeMux(),
+	}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.timeout <= 0 {
+		s.timeout = DefaultRequestTimeout
+	}
+	if s.expireEvery <= 0 {
+		s.expireEvery = DefaultExpireEvery
+	}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
+	s.mux.HandleFunc("POST "+protocol.PathRegister, s.register)
+	s.mux.HandleFunc("POST "+protocol.PathPull, s.authenticated(s.pull))
+	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))
+	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
+	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
+	s.handler = s.logged(http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`))
+	return s, nil
+}
+
+// Mount adds a handler that brings its own authentication, for example the
+// GitHub webhook endpoint under /webhooks/github. It gets the request timeout
+// and the request log like the exchanges, but no token check.
+func (s *Server) Mount(pattern string, h http.Handler) {
+	s.mux.Handle(pattern, h)
+}
+
+// Handler returns the handler of the server: the exchanges and the mounted
+// handlers, each with the request timeout and one log line per request.
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// Serve serves HTTPS on ln until ctx ends and runs the expiry loop meanwhile.
+// When ctx ends, pull hands out no job any more, the listener closes, open
+// requests finish and Serve returns. Leases stay as they are; if the
+// dispatcher stays down, they expire when it runs again.
+func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
+	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
+		return errors.New("dispatcher: serving needs a TLS certificate")
+	}
+	srv := &http.Server{
+		Handler:           s.handler,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       s.timeout,
+		WriteTimeout:      s.timeout + 5*time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+	}
+	expiryCtx, stopExpiry := context.WithCancel(context.Background())
+	expiryDone := make(chan struct{})
+	go func() {
+		defer close(expiryDone)
+		s.RunExpiry(expiryCtx)
+	}()
+	served := make(chan error, 1)
+	go func() { served <- srv.ServeTLS(ln, "", "") }()
+
+	select {
+	case err := <-served:
+		stopExpiry()
+		<-expiryDone
+		return err
+	case <-ctx.Done():
+	}
+	s.draining.Store(true)
+	stopExpiry()
+	<-expiryDone
+	shutdown, cancel := context.WithTimeout(context.Background(), s.timeout+5*time.Second)
+	defer cancel()
+	err := srv.Shutdown(shutdown)
+	if served := <-served; !errors.Is(served, http.ErrServerClosed) && err == nil {
+		err = served
+	}
+	return err
+}
+
+// ExpireOnce runs store.ExpireLeases once at the server's clock. An error is
+// logged and returned.
+func (s *Server) ExpireOnce(ctx context.Context) error {
+	jobs, err := s.store.ExpireLeases(ctx, s.now())
+	if err != nil {
+		s.log.Error("lease expiry failed", "error", err)
+		return err
+	}
+	for _, job := range jobs {
+		s.log.Info("lease expired", "job", jobPrefix+strconv.FormatInt(job, 10))
+	}
+	return nil
+}
+
+// RunExpiry runs ExpireOnce every ExpireEvery until ctx ends. An error is
+// logged and the loop keeps running.
+func (s *Server) RunExpiry(ctx context.Context) {
+	ticker := time.NewTicker(s.expireEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			_ = s.ExpireOnce(ctx)
+		}
+	}
+}
+
+// record collects what the log line of a request names. The handler may
+// still write it after a timeout answered the request, hence the lock.
+type record struct {
+	mu      sync.Mutex
+	user    string
+	worker  string
+	job     string
+	outcome string
+}
+
+func (r *record) set(fn func(r *record)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	fn(r)
+}
+
+type recordKey struct{}
+
+func recordOf(ctx context.Context) *record {
+	if r, ok := ctx.Value(recordKey{}).(*record); ok {
+		return r
+	}
+	return &record{}
+}
+
+// statusWriter remembers the status of a response.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// logged writes one line per request: user, worker, exchange, job, outcome,
+// status and duration. The token is never logged.
+func (s *Server) logged(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		begin := time.Now()
+		rec := &record{}
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), recordKey{}, rec)))
+		rec.mu.Lock()
+		user, worker, job, outcome := rec.user, rec.worker, rec.job, rec.outcome
+		rec.mu.Unlock()
+		if sw.status == http.StatusServiceUnavailable && outcome == "" {
+			outcome = "timeout"
+		}
+		s.log.Info("request",
+			"user", user, "worker", worker, "exchange", exchange(r.URL.Path), "job", job,
+			"outcome", outcome, "status", sw.status, "duration", time.Since(begin).Round(time.Microsecond))
+	})
+}
+
+// exchange names a request by its path: register for /v1/register, else the
+// path itself.
+func exchange(path string) string {
+	switch path {
+	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult:
+		return strings.TrimPrefix(path, "/v1/")
+	}
+	return path
+}
+
+// bearer returns the token of the Authorization header.
+func bearer(r *http.Request) (string, bool) {
+	scheme, token, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return "", false
+	}
+	token = strings.TrimSpace(token)
+	return token, token != ""
+}
+
+// authenticated checks the token before the handler runs: a missing, unknown
+// or revoked token is 401. User and worker come from the token only.
+func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, store.Identity)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rec := recordOf(r.Context())
+		token, ok := bearer(r)
+		if !ok {
+			rec.set(func(r *record) { r.outcome = "no_token" })
+			httpError(w, http.StatusUnauthorized, "a bearer token is required")
+			return
+		}
+		id, err := s.store.Authenticate(r.Context(), token)
+		switch {
+		case errors.Is(err, store.ErrUnknownToken):
+			rec.set(func(r *record) { r.outcome = "unknown_token" })
+			httpError(w, http.StatusUnauthorized, "unknown token")
+			return
+		case errors.Is(err, store.ErrRevokedToken):
+			rec.set(func(r *record) { r.outcome = "revoked_token" })
+			httpError(w, http.StatusUnauthorized, "revoked token")
+			return
+		case err != nil:
+			s.internal(w, r, err)
+			return
+		}
+		rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
+		next(w, r, id)
+	}
+}
+
+// decode reads the body as the message m; an invalid message is 400.
+func (s *Server) decode(w http.ResponseWriter, r *http.Request, m protocol.Message) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err == nil {
+		err = protocol.Decode(body, m)
+	}
+	if err != nil {
+		recordOf(r.Context()).set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, err.Error())
+		return false
+	}
+	return true
+}
+
+// reply writes a protocol message with a status.
+func (s *Server) reply(w http.ResponseWriter, r *http.Request, status int, m protocol.Message) {
+	data, err := protocol.Encode(m)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
+	recordOf(r.Context()).set(func(r *record) { r.outcome = "error" })
+	s.log.Error("request failed", "exchange", exchange(r.URL.Path), "error", err)
+	httpError(w, http.StatusInternalServerError, "internal error")
+}
+
+func httpError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
+var header = protocol.Header{ProtocolVersion: protocol.Version}
+
+func (s *Server) register(w http.ResponseWriter, r *http.Request) {
+	rec := recordOf(r.Context())
+	refuse := func(reason string) {
+		rec.set(func(r *record) { r.outcome = "refused:" + reason })
+		s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Reason: reason})
+	}
+	token, ok := bearer(r)
+	if !ok {
+		rec.set(func(r *record) { r.outcome = "no_token" })
+		httpError(w, http.StatusUnauthorized, "a bearer token is required")
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// A worker of another version may send a message this version cannot
+	// validate; it still gets the refusal it can read.
+	var peek protocol.Header
+	if json.Unmarshal(body, &peek) == nil && peek.ProtocolVersion != 0 && peek.ProtocolVersion != protocol.Version {
+		refuse(protocol.ReasonProtocolVersion)
+		return
+	}
+	var req protocol.RegisterRequest
+	if err := protocol.Decode(body, &req); err != nil {
+		var version *protocol.VersionError
+		if errors.As(err, &version) {
+			refuse(protocol.ReasonProtocolVersion)
+			return
+		}
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	id, err := s.store.Authenticate(r.Context(), token)
+	switch {
+	case errors.Is(err, store.ErrUnknownToken):
+		refuse(protocol.ReasonUnknownToken)
+		return
+	case errors.Is(err, store.ErrRevokedToken):
+		refuse(protocol.ReasonRevokedToken)
+		return
+	case err != nil:
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
+	// The name in the message is informational: the worker is the token's.
+	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
+		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots,
+	})
+	if errors.Is(err, store.ErrRevokedToken) {
+		refuse(protocol.ReasonRevokedToken)
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "accepted" })
+	s.reply(w, r, http.StatusOK, &protocol.RegisterResponse{Header: header, Accepted: true, User: id.User, Worker: id.Worker})
+}
+
+func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity) {
+	var req protocol.PullRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	rec := recordOf(r.Context())
+	if s.draining.Load() {
+		rec.set(func(r *record) { r.outcome = "draining" })
+		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header})
+		return
+	}
+	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
+		FreeSlots: req.FreeSlots, Accounts: req.Accounts,
+	})
+	if errors.Is(err, store.ErrRevokedToken) || errors.Is(err, store.ErrNotFound) {
+		rec.set(func(r *record) { r.outcome = "revoked_token" })
+		httpError(w, http.StatusUnauthorized, "revoked token")
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if claimed == nil {
+		rec.set(func(r *record) { r.outcome = "no_job" })
+		s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header})
+		return
+	}
+	job := &protocol.Job{
+		JobID:          jobPrefix + strconv.FormatInt(claimed.JobID, 10),
+		LeaseID:        leasePrefix + strconv.FormatInt(claimed.LeaseRef.LeaseID, 10),
+		FencingToken:   claimed.LeaseRef.FencingToken,
+		LeaseExpiresAt: claimed.ExpiresAt,
+		User:           claimed.User,
+		Session:        claimed.Session,
+	}
+	rec.set(func(r *record) { r.job, r.outcome = job.JobID, "leased" })
+	s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job})
+}
+
+// leaseRef parses the lease of a message; an id this server never issued is
+// false.
+func leaseRef(l protocol.Lease) (store.LeaseRef, bool) {
+	digits, ok := strings.CutPrefix(l.LeaseID, leasePrefix)
+	if !ok {
+		return store.LeaseRef{}, false
+	}
+	id, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != digits {
+		return store.LeaseRef{}, false
+	}
+	return store.LeaseRef{LeaseID: id, FencingToken: l.FencingToken}, true
+}
+
+// leaseJob looks up the job of a lease of the worker for the log line and
+// returns it; a lease that is not the worker's gives none.
+func (s *Server) leaseJob(r *http.Request, id store.Identity, ref store.LeaseRef) (store.LeaseInfo, bool) {
+	info, err := s.store.Lease(r.Context(), id.WorkerID, ref.LeaseID)
+	if err != nil {
+		if !errors.Is(err, store.ErrLeaseLost) {
+			s.log.Warn("lease lookup failed", "error", err)
+		}
+		return store.LeaseInfo{}, false
+	}
+	recordOf(r.Context()).set(func(r *record) { r.job = jobPrefix + strconv.FormatInt(info.JobID, 10) })
+	return info, true
+}
+
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request, id store.Identity) {
+	var req protocol.HeartbeatRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	rec := recordOf(r.Context())
+	lost := func() {
+		rec.set(func(r *record) { r.outcome = "lease_lost" })
+		s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost})
+	}
+	ref, ok := leaseRef(req.Lease)
+	if !ok {
+		lost()
+		return
+	}
+	s.leaseJob(r, id, ref)
+	expires, err := s.store.Heartbeat(r.Context(), id.WorkerID, ref)
+	if errors.Is(err, store.ErrLeaseLost) {
+		lost()
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "ok" })
+	s.reply(w, r, http.StatusOK, &protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires})
+}
+
+func (s *Server) events(w http.ResponseWriter, r *http.Request, id store.Identity) {
+	var req protocol.EventsRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	rec := recordOf(r.Context())
+	lost := func() {
+		rec.set(func(r *record) { r.outcome = "lease_lost" })
+		s.reply(w, r, http.StatusOK, &protocol.EventsResponse{Header: header, Status: protocol.StatusLeaseLost})
+	}
+	ref, ok := leaseRef(req.Lease)
+	if !ok {
+		lost()
+		return
+	}
+	s.leaseJob(r, id, ref)
+	batch := make([]store.SessionEvent, len(req.Events))
+	for i, e := range req.Events {
+		batch[i] = store.SessionEvent{ID: e.ID, Event: e.Event}
+	}
+	accepted, err := s.store.AppendSessionEvents(r.Context(), id.WorkerID, ref, batch)
+	if errors.Is(err, store.ErrLeaseLost) {
+		lost()
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = fmt.Sprintf("ok:%d", len(accepted)) })
+	s.reply(w, r, http.StatusOK, &protocol.EventsResponse{Header: header, Status: protocol.StatusOK, Accepted: accepted})
+}
+
+func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identity) {
+	var req protocol.ResultRequest
+	if !s.decode(w, r, &req) {
+		return
+	}
+	rec := recordOf(r.Context())
+	// An id this server never issued names no lease; the refusal is still
+	// logged as an event, without an item.
+	ref, _ := leaseRef(req.Lease)
+	ref.FencingToken = req.FencingToken
+	if info, ok := s.leaseJob(r, id, ref); ok && len(req.Result) > 0 {
+		if err := protocol.ValidateResult(info.Session.ResultSchema, req.Result); err != nil {
+			rec.set(func(r *record) { r.outcome = "invalid" })
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	err := s.store.Complete(r.Context(), id.WorkerID, ref, store.Completion{
+		Outcome: req.Outcome, Result: req.Result, Summary: req.Summary,
+	})
+	if errors.Is(err, store.ErrLeaseLost) {
+		rec.set(func(r *record) { r.outcome = "refused" })
+		s.reply(w, r, http.StatusConflict, &protocol.ResultResponse{Header: header, Status: protocol.StatusLeaseLost})
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = string(req.Outcome) })
+	s.reply(w, r, http.StatusOK, &protocol.ResultResponse{Header: header, Status: protocol.StatusOK})
+}
