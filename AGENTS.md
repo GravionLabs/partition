@@ -41,7 +41,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
 
 `scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
-CI is local only (`scripts/verify.sh`, the gate in `.agents/config.json`) while the repository is private.
+CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after a check passed.
 
 ## Rules
 
