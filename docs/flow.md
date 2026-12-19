@@ -66,7 +66,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **One goroutine per item**: the transaction holds the advisory lock of the item, so events of an item are never decided twice or out of order.
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
 - **Actions become events** in the same transaction: `merge` gives `item.merge_requested`; `handover` and `mirror` give `tracker.write`.
-- **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. A failed write is tried again after the next event of the item, never in a loop and never lost silently.
+- **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item, never in a loop and never lost silently.
 
 Events the loop writes, all with the source `dispatcher`:
 

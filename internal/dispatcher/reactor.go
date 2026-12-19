@@ -327,14 +327,14 @@ type write struct {
 }
 
 // writes does the tracker writes of the item that are not done yet and
-// records each outcome as an event: tracker.write_done, or
-// tracker.write_failed with the error, keyed by the triggering position. The
-// item's lock is held, so no other goroutine does the same write meanwhile.
+// records each outcome as an event right after its call, in a transaction of
+// its own: tracker.write_done, or tracker.write_failed with the error, keyed
+// by the triggering position. The item's lock is held throughout, so no other
+// goroutine does the same write meanwhile, but no transaction is open during
+// a tracker call: a slow tracker does not run into the query timeout, and a
+// recorded outcome is never rolled back by a later one.
 func (r *Reactor) writes(ctx context.Context, ref store.ItemRef, after int64) error {
-	return r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		if err := r.store.LockItem(ctx, tx, ref); err != nil {
-			return err
-		}
+	return r.store.HoldItem(ctx, ref, func(ctx context.Context) error {
 		pending, err := r.pendingWrites(ctx, ref)
 		if err != nil {
 			return err
@@ -354,8 +354,11 @@ func (r *Reactor) writes(ctx context.Context, ref store.ItemRef, after int64) er
 			if err != nil {
 				return err
 			}
-			if err := r.appendTx(ctx, tx, ref, typ, key, payload); err != nil {
-				return err
+			// A write that ran out of time is recorded all the same.
+			if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+				Source: store.SourceDispatcher, Key: key, Type: typ, Item: &ref, Payload: payload,
+			}); err != nil {
+				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
 			}
 		}
 		return nil

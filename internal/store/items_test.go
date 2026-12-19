@@ -144,6 +144,48 @@ func TestLockItemHoldsOffASecondTransactionOfTheSameItem(t *testing.T) {
 	}
 }
 
+func TestHoldItemHoldsOffLockItemBeyondTheQueryTimeout(t *testing.T) {
+	e := newEnv(t)
+	s, err := New(e.pool, Options{QueryTimeout: 100 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven := ItemRef{Repo: repo, Number: 7}
+	var second atomic.Bool
+	secondDone := make(chan error, 1)
+	err = s.HoldItem(e.ctx, seven, func(ctx context.Context) error {
+		go func() {
+			// The default store waits longer than the fast one holds.
+			secondDone <- e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+				err := e.store.LockItem(ctx, tx, seven)
+				second.Store(true)
+				return err
+			})
+		}()
+		// Three query timeouts: the hold and the call in it go on.
+		time.Sleep(300 * time.Millisecond)
+		if second.Load() {
+			t.Error("a transaction took the lock of a held item")
+		}
+		// The call may record in a transaction of its own meanwhile.
+		_, _, err := s.AppendEvent(ctx, NewEvent{Source: SourceDispatcher, Key: "held", Type: "t", Item: &seven})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("HoldItem = %v", err)
+	}
+	if err := <-secondDone; err != nil || !second.Load() {
+		t.Errorf("the transaction after the release: %v", err)
+	}
+	if err := s.HoldItem(e.ctx, seven, func(context.Context) error { return errors.New("fn failed") }); err == nil || err.Error() != "fn failed" {
+		t.Errorf("HoldItem = %v, want the error of fn", err)
+	}
+	// A failed fn released the lock too.
+	if err := s.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return s.LockItem(ctx, tx, seven) }); err != nil {
+		t.Errorf("lock after a failed hold: %v", err)
+	}
+}
+
 func TestListenWakesOnEveryNewEvent(t *testing.T) {
 	e := newEnv(t)
 	wakes := make(chan struct{}, 10)

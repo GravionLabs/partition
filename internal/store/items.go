@@ -111,6 +111,36 @@ func (s *Store) LockItem(ctx context.Context, tx Tx, ref ItemRef) error {
 	return err
 }
 
+// HoldItem takes the advisory lock of an item on a connection of its own and
+// holds it while fn runs, outside any transaction: fn is bounded by ctx only,
+// not by the query timeout, so it may call a slow service and record each
+// outcome in a transaction of its own. The lock holds off LockItem of the same
+// item. Only taking and releasing the lock are bounded by the query timeout.
+func (s *Store) HoldItem(ctx context.Context, ref ItemRef, fn func(ctx context.Context) error) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	key := "item:" + ref.String()
+	lockCtx, cancel := s.bound(ctx)
+	_, err = conn.Exec(lockCtx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, key)
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// The lock is released even when ctx has ended; a connection that
+		// cannot release it is closed, which releases it too.
+		unlockCtx, cancel := s.bound(context.WithoutCancel(ctx))
+		defer cancel()
+		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key); err != nil {
+			_ = conn.Conn().Close(unlockCtx)
+		}
+	}()
+	return fn(ctx)
+}
+
 // ItemsBehind returns the items with an event after their processed
 // position, also those with events and no state yet, oldest event first.
 func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {

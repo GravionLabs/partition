@@ -293,6 +293,90 @@ func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) 
 	}
 }
 
+// slowTracker takes longer than the query timeout for a handover, then hands
+// it to the fake or fails it.
+type slowTracker struct {
+	*fake.Tracker
+	delay time.Duration
+	fail  error
+}
+
+func (s slowTracker) Handover(ctx context.Context, item store.ItemRef, reason string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(s.delay):
+	}
+	if s.fail != nil {
+		return s.fail
+	}
+	return s.Tracker.Handover(ctx, item, reason)
+}
+
+// slowEnv is a reaction loop on a store with a query timeout of 250 ms and a
+// tracker that takes 750 ms for a handover. It runs an item to its handover.
+func slowEnv(t *testing.T, fail error) *reactEnv {
+	t.Helper()
+	e := newReactEnv(t, ReactorOptions{})
+	fast, err := store.New(e.pool, store.Options{Now: e.clock.Now, QueryTimeout: 250 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor.store = fast
+	e.reactor.tracker = slowTracker{Tracker: e.tracker, delay: 750 * time.Millisecond, fail: fail}
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	for range 5 {
+		e.take()
+		e.clock.Advance(2 * time.Minute)
+		if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+	}
+	if item := e.itemState(7); item.Step != "handover" {
+		t.Fatalf("item %+v, want the handover", item)
+	}
+	return e
+}
+
+func TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce(t *testing.T) {
+	e := slowEnv(t, nil)
+	// More events of the item: a recorded handover is never written again.
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	var handovers int
+	for _, w := range e.tracker.Writes() {
+		if w.Kind == fake.WriteHandover {
+			handovers++
+		}
+	}
+	if handovers != 1 {
+		t.Errorf("%d handover writes, want 1", handovers)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 1 {
+		t.Errorf("%d recorded handovers, want 1", n)
+	}
+}
+
+func TestATrackerFailureAfterTheQueryTimeoutIsRecorded(t *testing.T) {
+	e := slowEnv(t, errors.New("GitHub is slow and down"))
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is slow and down'`, EventTrackerWriteFailed); n != 1 {
+		t.Errorf("%d recorded failures, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 0 {
+		t.Errorf("%d recorded handovers, want none", n)
+	}
+}
+
 func TestWithoutATrackerEveryWriteIsRecordedAsFailed(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	e.reactor.tracker = nil

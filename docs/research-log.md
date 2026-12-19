@@ -101,3 +101,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the decision that asks for a write also appends `item.step_changed` and `tracker.write`, and the failure is an event of the item too. Retrying after each handled event tried one write three times in one pass; retrying after a failure event would loop while the tracker is down.
 - Consequence: the loop does the due writes once per pass, after the item has caught up, and a pass of failure events alone does none ([flow.md](flow.md)).
 - Issues: #46
+
+## 2026-12-19 A tracker call inside a transaction can undo the record of its own write
+
+- Hypothesis: baseline
+- Source: review of #46, `TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce`
+- Observation: the tracker writes ran in one transaction with the query timeout of 10 s, which also recorded their outcomes. A GitHub call takes up to 20 s and may wait for a rate-limit reset; past the timeout, or when a later record failed, the rollback removed the `tracker.write_done` of a comment GitHub had accepted, and the next event posted the handover comment again. A failure past the timeout could not be recorded at all.
+- Consequence: the loop holds the item's lock on a connection of its own (`HoldItem`), calls the tracker with no open transaction and records each outcome in its own transaction right after the call, with a context that has not run out. A crash between a call and its record still repeats that one write; only an idempotent tracker write would close that gap.
+- Issues: #46
