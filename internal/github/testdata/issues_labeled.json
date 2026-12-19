@@ -1,0 +1,12 @@
+{
+  "action": "labeled",
+  "issue": {
+    "number": 7,
+    "title": "[PBI] feat(x): something",
+    "state": "open",
+    "labels": [{ "name": "ready" }]
+  },
+  "label": { "name": "ready" },
+  "repository": { "full_name": "gravionlabs/Sandbox" },
+  "sender": { "login": "owner" }
+}

@@ -1,0 +1,182 @@
+package github
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+)
+
+// CountsEvery is the interval of the counts in the log.
+const CountsEvery = 10 * time.Minute
+
+// Reconcile reads every repository once: the open issues labeled ready with
+// the standing acceptances, and the open pull requests with those the log
+// still holds as open. A failure of one item does not stop the others; a rate
+// limit stops the whole read.
+func (s *Source) Reconcile(ctx context.Context) error {
+	var failures []error
+	for _, repo := range s.list {
+		for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls} {
+			err := read(ctx, repo)
+			var limit *RateLimitError
+			if errors.As(err, &limit) {
+				return limit
+			}
+			if err != nil {
+				failures = append(failures, fmt.Errorf("%s: %w", repo, err))
+			}
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// each runs fn for every number and collects the failures; a rate limit ends
+// it at once.
+func each(numbers []int, fn func(int) error) error {
+	var failures []error
+	for _, n := range numbers {
+		err := fn(n)
+		var limit *RateLimitError
+		if errors.As(err, &limit) {
+			return limit
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("#%d: %w", n, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func (s *Source) reconcileItems(ctx context.Context, repo string) error {
+	ready, err := list[issue](ctx, s.client, repo, "/issues",
+		"/issues?state=open&labels="+readyLabel+"&per_page=100")
+	if err != nil {
+		return err
+	}
+	standing, err := s.accepted(ctx, repo)
+	if err != nil {
+		return err
+	}
+	numbers := map[int]bool{}
+	for _, i := range ready {
+		if i.PullRequest == nil {
+			numbers[i.Number] = true
+		}
+	}
+	for n := range standing {
+		numbers[n] = true
+	}
+	return each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
+		return s.ObserveItem(ctx, ViaReader, repo, n)
+	})
+}
+
+func (s *Source) reconcilePulls(ctx context.Context, repo string) error {
+	open, err := list[pull](ctx, s.client, repo, "/pulls", "/pulls?state=open&per_page=100")
+	if err != nil {
+		return err
+	}
+	logged, err := s.log.LatestPerSubject(ctx, events.SourceGitHub, repo,
+		events.PullOpened, events.PullHeadChanged, events.PullMerged, events.PullClosed)
+	if err != nil {
+		return err
+	}
+	listed := map[int]pull{}
+	for _, p := range open {
+		listed[p.Number] = p
+	}
+	// Gone are the pull requests seen open, by the log or the last list, that
+	// the list no longer holds.
+	gone := map[int]bool{}
+	for n, ev := range logged {
+		if ev.Type == events.PullOpened || ev.Type == events.PullHeadChanged {
+			gone[n] = true
+		}
+	}
+	s.mu.Lock()
+	for n := range s.open[repo] {
+		gone[n] = true
+	}
+	s.mu.Unlock()
+	for n := range listed {
+		delete(gone, n)
+	}
+
+	still := map[int]bool{}
+	headsErr := each(slices.Sorted(maps.Keys(listed)), func(n int) error {
+		still[n] = true
+		p := listed[n]
+		if err := s.observeHead(ctx, ViaReader, repo, p); err != nil {
+			return err
+		}
+		return s.observeChecks(ctx, ViaReader, repo, n, p.Head.SHA)
+	})
+	goneErr := each(slices.Sorted(maps.Keys(gone)), func(n int) error {
+		var p pull
+		err := s.client.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(n), &p)
+		if err == nil && p.State == "closed" {
+			err = s.observeClosed(ctx, ViaReader, repo, p)
+		}
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			still[n] = true
+		}
+		return err
+	})
+	s.mu.Lock()
+	s.open[repo] = still
+	s.mu.Unlock()
+	return errors.Join(headsErr, goneErr)
+}
+
+// wait is the time to the next reconcile: the interval, or after a rate limit
+// the time to its reset.
+func (s *Source) wait(err error, interval time.Duration) time.Duration {
+	var limit *RateLimitError
+	if errors.As(err, &limit) {
+		return max(limit.Reset.Sub(s.client.now()), 0)
+	}
+	return interval
+}
+
+// Run reconciles at once and then every interval until ctx ends, and writes
+// the counts every CountsEvery. A failed reconcile is logged and the next one
+// runs as usual.
+func (s *Source) Run(ctx context.Context, interval time.Duration) {
+	counts := time.NewTicker(CountsEvery)
+	defer counts.Stop()
+	next := time.NewTimer(0)
+	defer next.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			s.LogCounts()
+			return
+		case <-counts.C:
+			s.LogCounts()
+		case <-next.C:
+			err := s.Reconcile(ctx)
+			wait := s.wait(err, interval)
+			if err != nil && ctx.Err() == nil {
+				s.logger.Error("reconcile failed", "error", err, "next_in", wait.Round(time.Second))
+			}
+			next.Reset(wait)
+		}
+	}
+}
+
+// LogCounts writes the counts since the last call: one line per route and
+// token, one per path.
+func (s *Source) LogCounts() {
+	for _, n := range s.client.TakeCounts() {
+		s.logger.Info("github calls", "route", n.Route, "token", n.Token, "calls", n.Calls, "not_modified", n.NotModified)
+	}
+	for via, n := range s.TakeCounts() {
+		s.logger.Info("github events", "via", string(via), "new", n.New, "duplicate", n.Duplicate)
+	}
+}

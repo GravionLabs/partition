@@ -254,7 +254,8 @@ partition dispatch --listen 192.168.1.10:8443 --config dispatch.json --cert disp
 
 - **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
-- **Configuration.** `--config` is a JSON file with `request_timeout` (a duration such as `"30s"`, default 30 s). An unknown field is refused. The database URL stays in `PARTITION_DATABASE_URL`.
+- **Configuration.** `--config` is a JSON file with `request_timeout` (a duration such as `"30s"`, default 30 s) and the optional `github` section ([github-app.md](github-app.md)). An unknown field is refused. The database URL stays in `PARTITION_DATABASE_URL`.
+- **GitHub.** With a `github` section it is also the event source of GitHub: the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.

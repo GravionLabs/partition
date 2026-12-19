@@ -53,8 +53,8 @@ Commands:
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
-                                 serve the worker protocol over HTTPS
-                                 until SIGINT or SIGTERM
+    [--reconcile <interval>]     serve the worker protocol over HTTPS and
+                                 read GitHub until SIGINT or SIGTERM
 
 The db, user, token and dispatch commands use the database of
 PARTITION_DATABASE_URL.`

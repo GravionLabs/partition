@@ -116,6 +116,48 @@ func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64,
 	return position, false, nil
 }
 
+// LatestPerSubject reads the keys that start with <repo>#<n>/ and returns for
+// each n the last event of the source among the types.
+func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	prefix := repo + "#"
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (subject) subject, position, key, type, item_repo, item_number, payload, created_at
+		FROM (
+			SELECT substring(substr(key, length($2::text) + 1) FROM '^([0-9]+)/') AS subject, *
+			FROM events
+			WHERE source = $1 AND starts_with(key, $2::text) AND type = ANY($3::text[])
+		) e
+		WHERE subject IS NOT NULL
+		ORDER BY subject, position DESC`, source, prefix, types)
+	if err != nil {
+		return nil, fmt.Errorf("store: latest events: %w", err)
+	}
+	defer rows.Close()
+	latest := map[int]Event{}
+	for rows.Next() {
+		var ev Event
+		var subject string
+		var itemRepo *string
+		var number *int
+		var payload []byte
+		if err := rows.Scan(&subject, &ev.Position, &ev.Key, &ev.Type, &itemRepo, &number, &payload, &ev.Time); err != nil {
+			return nil, err
+		}
+		n, err := strconv.Atoi(subject)
+		if err != nil {
+			return nil, fmt.Errorf("store: key %q: %w", ev.Key, err)
+		}
+		if itemRepo != nil && number != nil {
+			ev.Item = &ItemRef{Repo: *itemRepo, Number: *number}
+		}
+		ev.Source, ev.Payload = source, payload
+		latest[n] = ev
+	}
+	return latest, rows.Err()
+}
+
 // EventsAfter returns the events of an item after a position, in order.
 func (s *Store) EventsAfter(ctx context.Context, item ItemRef, position int64) ([]Event, error) {
 	ctx, cancel := s.bound(ctx)

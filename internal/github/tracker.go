@@ -1,0 +1,392 @@
+package github
+
+// The tracker questions: whether an item is accepted (the ready mark of ADR
+// 0022 of GravionLabs/skills, as planner/scripts/ready-mark.mts verifies it),
+// what holds it back and which tags it requires. The text of an issue is data.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	readyLabel = "ready"
+	needsLabel = "needs:"
+)
+
+type label struct {
+	Name string `json:"name"`
+}
+
+type issue struct {
+	Number        int        `json:"number"`
+	Title         string     `json:"title"`
+	Body          string     `json:"body"`
+	State         string     `json:"state"`
+	StateReason   string     `json:"state_reason"`
+	ClosedAt      *time.Time `json:"closed_at"`
+	Labels        []label    `json:"labels"`
+	RepositoryURL string     `json:"repository_url"`
+	PullRequest   *struct{}  `json:"pull_request"`
+	Milestone     *struct {
+		Title string `json:"title"`
+	} `json:"milestone"`
+}
+
+func (i issue) repo() string {
+	_, repo, _ := strings.Cut(i.RepositoryURL, "/repos/")
+	return repo
+}
+
+func (i issue) hasLabel(name string) bool {
+	return slices.ContainsFunc(i.Labels, func(l label) bool { return strings.EqualFold(l.Name, name) })
+}
+
+// requiredTags are the tags of the needs:<tag> labels.
+func (i issue) requiredTags() []string {
+	var tags []string
+	for _, l := range i.Labels {
+		if tag, ok := strings.CutPrefix(l.Name, needsLabel); ok && tag != "" {
+			tags = append(tags, tag)
+		}
+	}
+	slices.Sort(tags)
+	return tags
+}
+
+func (i issue) isKind(kind string) bool {
+	return strings.HasPrefix(strings.ToLower(i.Title), "["+kind+"]") || i.hasLabel(kind)
+}
+
+// completed: closed as not planned or as a duplicate shipped nothing.
+func (i issue) completed() bool {
+	return i.State == "closed" && i.StateReason != "not_planned" && i.StateReason != "duplicate"
+}
+
+// bodyHash is the SHA-256 of the body with LF line endings.
+func bodyHash(body string) string {
+	sum := sha256.Sum256([]byte(strings.ReplaceAll(body, "\r\n", "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+var (
+	marker  = regexp.MustCompile(`^<!-- ready: sha256=([0-9a-f]{64}) -->`)
+	trusted = []string{"OWNER", "MEMBER", "COLLABORATOR"}
+)
+
+// markHolds reports whether the last ready marker of an author with write
+// access holds the hash. A failed read is an error, never "no mark": a
+// withdrawal cannot be taken back.
+func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string) (bool, error) {
+	type comment struct {
+		Body        string `json:"body"`
+		Association string `json:"author_association"`
+		User        *struct {
+			Login string `json:"login"`
+		} `json:"user"`
+	}
+	comments, err := list[comment](ctx, c, repo, "/issues/{n}/comments",
+		"/issues/"+strconv.Itoa(number)+"/comments?per_page=100")
+	if err != nil {
+		return false, err
+	}
+	for _, co := range slices.Backward(comments) {
+		match := marker.FindStringSubmatch(co.Body)
+		if match == nil || !slices.Contains(trusted, co.Association) || co.User == nil || co.User.Login == "" {
+			continue
+		}
+		var answer struct {
+			Permission string `json:"permission"`
+		}
+		err := c.get(ctx, repo, "/collaborators/{login}/permission",
+			"/collaborators/"+url.PathEscape(co.User.Login)+"/permission", &answer)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if answer.Permission == "write" || answer.Permission == "admin" {
+			return match[1] == hash, nil
+		}
+	}
+	return false, nil
+}
+
+func (c *Client) issue(ctx context.Context, repo string, number int) (issue, error) {
+	var i issue
+	err := c.get(ctx, repo, "/issues/{n}", "/issues/"+strconv.Itoa(number), &i)
+	return i, err
+}
+
+// hasOpenBlocker reports whether the item has an open blocked-by link.
+func (c *Client) hasOpenBlocker(ctx context.Context, repo string, number int) (bool, error) {
+	blockers, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocked_by",
+		"/issues/"+strconv.Itoa(number)+"/dependencies/blocked_by?per_page=100")
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(blockers, func(b issue) bool { return b.State == "open" }), nil
+}
+
+// The Requires: lines, as deliver/scripts/loop/requires.mts reads them.
+var (
+	examples     = regexp.MustCompile("(?m)<!--[\\s\\S]*?-->|^[ \t]*```[\\s\\S]*?^[ \t]*```")
+	requiresLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Requires:(.*)$`)
+	requirementR = regexp.MustCompile(`^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:@(M\d+(?:\.\d+)*)[ \t]+(?:released|rc)|#([1-9]\d*))$`)
+	milestoneR   = regexp.MustCompile(`(?i)^M(\d+(?:\.\d+)*)(?:\s|$)`)
+	versionR     = regexp.MustCompile(`\((v?\d+\.\d+\.\d+[^()\s]*)\)\s*$`)
+	releaseTagR  = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
+)
+
+// requirement names a closed milestone or a released Feature of a repository.
+type requirement struct {
+	repo      string
+	milestone string
+	feature   int
+}
+
+// parseRequires drops a line that is neither form or names no repository.
+func parseRequires(body string) []requirement {
+	var out []requirement
+	for _, line := range requiresLine.FindAllStringSubmatch(examples.ReplaceAllString(body, ""), -1) {
+		m := requirementR.FindStringSubmatch(strings.TrimSpace(strings.ReplaceAll(line[1], "`", "")))
+		if m == nil || m[1] == "." || m[1] == ".." || m[2] == "." || m[2] == ".." {
+			continue
+		}
+		r := requirement{repo: m[1] + "/" + m[2], milestone: m[3]}
+		if m[4] != "" {
+			n, err := strconv.Atoi(m[4])
+			if err != nil {
+				continue
+			}
+			r.feature = n
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// milestoneKey makes M013, M13 Topic (1.2.0) and M013 (1.2.0) the same.
+func milestoneKey(title string) string {
+	m := milestoneR.FindStringSubmatch(title)
+	if m == nil {
+		return ""
+	}
+	parts := strings.Split(m[1], ".")
+	for i, p := range parts {
+		if parts[i] = strings.TrimLeft(p, "0"); parts[i] == "" {
+			parts[i] = "0"
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+// requiresMet checks the Requires: lines of the item and of its Feature.
+func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
+	requirements := parseRequires(i.Body)
+	var parent issue
+	err := c.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		return false, err
+	case parent.isKind("feature"):
+		requirements = append(requirements, parseRequires(parent.Body)...)
+	}
+	for _, r := range requirements {
+		met, err := c.met(ctx, r)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil
+		}
+		if err != nil || !met {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+func (c *Client) met(ctx context.Context, r requirement) (bool, error) {
+	if r.feature == 0 {
+		type milestone struct {
+			Title string `json:"title"`
+			State string `json:"state"`
+		}
+		milestones, err := list[milestone](ctx, c, r.repo, "/milestones", "/milestones?state=all&per_page=100")
+		if err != nil {
+			return false, err
+		}
+		return slices.ContainsFunc(milestones, func(m milestone) bool {
+			return m.State == "closed" && milestoneKey(m.Title) == milestoneKey(r.milestone)
+		}), nil
+	}
+	// A Feature is released when it is closed and a release holds its last PBI
+	// or Bug.
+	feature, err := c.issue(ctx, r.repo, r.feature)
+	if err != nil || !feature.completed() {
+		return false, err
+	}
+	below, err := list[issue](ctx, c, r.repo, "/issues/{n}/sub_issues",
+		"/issues/"+strconv.Itoa(r.feature)+"/sub_issues?per_page=100")
+	if err != nil {
+		return false, err
+	}
+	var last *issue
+	closedAt := func(i issue) time.Time {
+		if i.ClosedAt == nil {
+			return time.Time{}
+		}
+		return *i.ClosedAt
+	}
+	for _, i := range below {
+		if i.completed() && (i.isKind("pbi") || i.isKind("bug")) && (last == nil || !closedAt(i).Before(closedAt(*last))) {
+			last = &i
+		}
+	}
+	if last == nil {
+		return false, nil
+	}
+	repo := last.repo()
+	if repo == "" {
+		repo = r.repo
+	}
+	return c.shipped(ctx, repo, *last)
+}
+
+// shipped: the version of its milestone is tagged, or the newest release tag
+// holds a merge commit of it.
+func (c *Client) shipped(ctx context.Context, repo string, i issue) (bool, error) {
+	if i.Milestone != nil {
+		if m := versionR.FindStringSubmatch(i.Milestone.Title); m != nil {
+			version := strings.TrimPrefix(m[1], "v")
+			for _, tag := range []string{"v" + version, version} {
+				var ref struct{}
+				err := c.get(ctx, repo, "/git/ref/tags/{tag}", "/git/ref/tags/"+url.PathEscape(tag), &ref)
+				if err == nil {
+					return true, nil
+				}
+				if !errors.Is(err, ErrNotFound) {
+					return false, err
+				}
+			}
+		}
+	}
+	commits, err := c.mergeCommits(ctx, repo, i.Number)
+	if err != nil || len(commits) == 0 {
+		return false, err
+	}
+	tag, err := c.newestRelease(ctx, repo)
+	if err != nil || tag == "" {
+		return false, err
+	}
+	for _, sha := range commits {
+		var compare struct {
+			Status string `json:"status"`
+		}
+		err := c.get(ctx, repo, "/compare/{base}...{head}",
+			"/compare/"+url.PathEscape(tag)+"..."+url.PathEscape(sha)+"?per_page=1", &compare)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if compare.Status == "behind" || compare.Status == "identical" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+const mergeCommitsQuery = `query($owner:String!,$name:String!,$number:Int!,$search:String!){
+repository(owner:$owner,name:$name){issue(number:$number){closedByPullRequestsReferences(includeClosedPrs:true,first:50){nodes{merged mergeCommit{oid} repository{nameWithOwner}}}}}
+search(query:$search,type:ISSUE,first:100){nodes{... on PullRequest{title mergeCommit{oid}}}}}`
+
+// mergeCommits are those of the merged pull requests that closed the issue or
+// name it (#<n>) in their title.
+func (c *Client) mergeCommits(ctx context.Context, repo string, number int) ([]string, error) {
+	type pull struct {
+		Merged      bool   `json:"merged"`
+		Title       string `json:"title"`
+		MergeCommit *struct {
+			OID string `json:"oid"`
+		} `json:"mergeCommit"`
+		Repository *struct {
+			NameWithOwner string `json:"nameWithOwner"`
+		} `json:"repository"`
+	}
+	var data struct {
+		Repository struct {
+			Issue *struct {
+				Closing struct {
+					Nodes []pull `json:"nodes"`
+				} `json:"closedByPullRequestsReferences"`
+			} `json:"issue"`
+		} `json:"repository"`
+		Search struct {
+			Nodes []pull `json:"nodes"`
+		} `json:"search"`
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	err := c.graphql(ctx, repo, "mergeCommits", mergeCommitsQuery, map[string]any{
+		"owner": owner, "name": name, "number": number,
+		"search": fmt.Sprintf("repo:%s is:pr is:merged in:title %d", repo, number),
+	}, &data)
+	if err != nil {
+		return nil, err
+	}
+	var commits []string
+	add := func(p pull) {
+		if p.MergeCommit != nil && !slices.Contains(commits, p.MergeCommit.OID) {
+			commits = append(commits, p.MergeCommit.OID)
+		}
+	}
+	if data.Repository.Issue != nil {
+		for _, p := range data.Repository.Issue.Closing.Nodes {
+			if p.Merged && p.Repository != nil && strings.EqualFold(p.Repository.NameWithOwner, repo) {
+				add(p)
+			}
+		}
+	}
+	for _, p := range data.Search.Nodes {
+		if strings.Contains(p.Title, fmt.Sprintf("(#%d)", number)) {
+			add(p)
+		}
+	}
+	return commits, nil
+}
+
+// newestRelease is the highest v<x.y.z> tag; a pre-release is none.
+func (c *Client) newestRelease(ctx context.Context, repo string) (string, error) {
+	type tag struct {
+		Name string `json:"name"`
+	}
+	tags, err := list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+	if err != nil {
+		return "", err
+	}
+	newest, version := "", [3]int{-1}
+	for _, t := range tags {
+		m := releaseTagR.FindStringSubmatch(t.Name)
+		if m == nil {
+			continue
+		}
+		var v [3]int
+		for i := range v {
+			v[i], _ = strconv.Atoi(m[i+1])
+		}
+		if slices.Compare(v[:], version[:]) > 0 {
+			newest, version = t.Name, v
+		}
+	}
+	return newest, nil
+}

@@ -1,3 +1,7 @@
 {
-  "request_timeout": "30s"
+  "request_timeout": "30s",
+  "github": {
+    "repositories": ["GravionLabs/delivery-sandbox"],
+    "reconcile": "1m"
+  }
 }

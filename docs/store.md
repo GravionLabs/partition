@@ -42,6 +42,7 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 ## Guarantees
 
 - **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
+- **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
 - **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
 - **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
 - **No double take.** `ClaimJob` leases at most one job in one transaction with the River job state and a `job.leased` event. It matches the repository grant of the worker's user, the job's `needs` against the worker's tags, a free slot of the worker and an account of the job's harness that is not at its limit. A partial unique index allows one live lease per job and one per item; a claim that loses the race for an item retries without it.
