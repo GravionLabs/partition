@@ -1,0 +1,57 @@
+# Store
+
+The state store of the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)) in Postgres 18, package [`internal/store`](../internal/store/). It holds the event log, users and their workers, the generic state of each item, and jobs as River jobs with leases. Its API knows no GitHub types.
+
+## Running it on `server`
+
+By hand, never as a service:
+
+```sh
+cp deploy/.env.example deploy/.env    # set POSTGRES_PASSWORD, chmod 600
+docker compose --file deploy/compose.yaml up --detach
+export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/partition?sslmode=disable'
+partition db migrate
+```
+
+[`deploy/compose.yaml`](../deploy/compose.yaml) binds Postgres to `127.0.0.1`, keeps the data in the named volume `partition-data` and has `restart: "no"`. `deploy/.env` is not committed.
+
+## Commands
+
+| Command | Does |
+| :-- | :-- |
+| `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
+| `partition user create <name>` | adds a user |
+| `partition user grant <name> <owner/repo>` | lets the workers of the user take jobs of the repository |
+| `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
+| `partition token revoke <user> <worker>` | revokes the worker's token |
+
+All of them read the database URL from `PARTITION_DATABASE_URL`.
+
+## Tables
+
+| Table | Holds |
+| :-- | :-- |
+| `users` | name, creation time |
+| `user_repos` | the repositories a user's workers may take jobs of |
+| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen |
+| `events` | the append-only log: position, source, key, type, item or none, payload, time; unique on `(source, key)` |
+| `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON |
+| `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
+| `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
+
+## Guarantees
+
+- **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
+- **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
+- **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
+- **No double take.** `ClaimJob` leases at most one job in one transaction with the River job state and a `job.leased` event. It matches the repository grant of the worker's user, the job's `needs` against the worker's tags, a free slot of the worker and an account of the job's harness that is not at its limit. A partial unique index allows one live lease per job and one per item; a claim that loses the race for an item retries without it.
+- **Fencing.** Every lease gets a token from one growing sequence, so a new lease of a job has a larger token than every earlier one. `Heartbeat`, `Complete` and `AppendSessionEvents` refuse a lease of another worker, an old token, a released lease or an expired one with `ErrLeaseLost`.
+- **Expiry.** `ExpireLeases(now)` releases every expired lease, returns its job to the queue and appends `job.lease_lost`. It and `Complete` lock the lease row, so exactly one of them wins a race.
+- **Timeouts.** Every call is bounded by `Options.QueryTimeout`. A lost connection is an error, and the transaction leaves no lease behind.
+- **A fake clock.** All times come from `Options.Now` or the `now` argument of `ExpireLeases`, never from the database.
+
+No River client works the queue: River's job lock is not visible to remote workers, so leases are a table of their own and only `ClaimJob` hands out jobs.
+
+## Tests
+
+The tests of `internal/store` and of the commands run against Postgres when `PARTITION_TEST_DATABASE_URL` is set; each test gets a database of its own ([`storetest`](../internal/store/storetest/)). `scripts/verify.sh` provides the server.

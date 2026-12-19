@@ -9,10 +9,12 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `cmd/partition/`       | the binary and its commands                  |
 | `internal/`            | packages of the binary, see below            |
 | `internal/protocol/`   | worker protocol and event types              |
+| `internal/store/`      | Postgres: event log, items, jobs, leases     |
 | `schema/`              | JSON Schemas: protocol, pinned agent-events  |
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
 | `docs/protocol.md`     | the worker protocol                          |
+| `docs/store.md`        | the store and its guarantees                 |
 | `docs/adr/`            | decisions                                    |
 | `docs/research-log.md` | findings of the second study, one entry each |
 | `docs/study-1/`        | documents of the first study, read-only      |
@@ -21,7 +23,6 @@ Planned packages; each is created by the PBI that fills it:
 
 | Package               | What                                     |
 | :-------------------- | :--------------------------------------- |
-| `internal/store`      | Postgres: event log, state, jobs, leases |
 | `internal/events`     | the event log and its sources            |
 | `internal/dispatcher` | API, reactions, jobs, merge              |
 | `internal/github`     | GitHub adapters: tracker and code host   |

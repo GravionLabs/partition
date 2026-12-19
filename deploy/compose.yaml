@@ -1,0 +1,20 @@
+# The database of the dispatcher on `server`, started and stopped by hand:
+#   cp deploy/.env.example deploy/.env   # then set a password, chmod 600
+#   docker compose --file deploy/compose.yaml up --detach
+#   docker compose --file deploy/compose.yaml stop
+# No restart policy: it runs only while someone started it.
+services:
+  postgres:
+    image: postgres:18
+    restart: "no"
+    environment:
+      POSTGRES_USER: partition
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: partition
+    ports:
+      - "127.0.0.1:5432:5432" # loopback only
+    volumes:
+      - partition-data:/var/lib/postgresql
+
+volumes:
+  partition-data:

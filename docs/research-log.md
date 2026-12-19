@@ -37,3 +37,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the core identifies an event by `run` and `seq`; `id` inside an event is the id of an `attention`. An id per event, as the protocol needs it to store a resent batch once, has no place in the event without extending a core field.
 - Consequence: `events` wraps each event as `{id, event}` ([protocol.md](protocol.md)); events stay plain agent-events.
 - Issues: #42
+
+## 2026-12-19 `SKIP LOCKED` alone does not keep two jobs of one item apart
+
+- Hypothesis: H1
+- Source: `TestParallelClaimsNeverDoubleTake` in `internal/store` (8 workers, 12 items with 3 jobs each), run with the partial unique index `leases_live_item` removed
+- Observation: without the index, 30 of 36 jobs were leased at once, up to three per item. A claim's `NOT EXISTS` check on live leases sees only committed leases, and `FOR UPDATE SKIP LOCKED` lets concurrent claims take different jobs of the same item. With the index the test leases exactly one job per item; the losing claim gets a unique violation and retries.
+- Consequence: the no-double-take guarantee rests on the database constraint, not on the query; the store keeps one live lease per item and per job as unique indexes ([store.md](store.md)).
+- Issues: #43

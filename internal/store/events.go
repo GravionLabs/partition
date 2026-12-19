@@ -1,0 +1,143 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// NotifyChannel is the channel AppendEvent notifies with the position of a
+// new event once its transaction commits.
+const NotifyChannel = "partition_events"
+
+// Sources of the events the store writes itself.
+const (
+	SourceDispatcher = "dispatcher"
+	SourceSession    = "session"
+)
+
+// Types of the events the store writes itself.
+const (
+	EventJobLeased    = "job.leased"
+	EventJobCompleted = "job.completed"
+	EventJobLeaseLost = "job.lease_lost"
+)
+
+// ItemRef names an item: a repository (owner/name) and a number in it.
+type ItemRef struct {
+	Repo   string
+	Number int
+}
+
+func (r ItemRef) String() string { return r.Repo + "#" + strconv.Itoa(r.Number) }
+
+// NewEvent is an event to append. Item is nil for an event of no item.
+type NewEvent struct {
+	Source  string
+	Key     string
+	Type    string
+	Item    *ItemRef
+	Payload json.RawMessage
+}
+
+// Event is a stored event.
+type Event struct {
+	Position int64
+	Source   string
+	Key      string
+	Type     string
+	Item     *ItemRef
+	Payload  json.RawMessage
+	Time     time.Time
+}
+
+// AppendEvent stores an event once. A second append with the same source and
+// key stores nothing and returns the position of the first with duplicate
+// true. A new event notifies NotifyChannel after the commit.
+func (s *Store) AppendEvent(ctx context.Context, ev NewEvent) (position int64, duplicate bool, err error) {
+	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		position, duplicate, err = s.appendEvent(ctx, tx, ev)
+		return err
+	})
+	return position, duplicate, err
+}
+
+// AppendEventTx is AppendEvent in the caller's transaction. The notification
+// goes out when the caller commits.
+func (s *Store) AppendEventTx(ctx context.Context, tx Tx, ev NewEvent) (position int64, duplicate bool, err error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	return s.appendEvent(ctx, tx, ev)
+}
+
+func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64, bool, error) {
+	if ev.Source == "" || ev.Key == "" || ev.Type == "" {
+		return 0, false, errors.New("store: an event needs a source, a key and a type")
+	}
+	payload := ev.Payload
+	if len(payload) == 0 {
+		payload = json.RawMessage(`{}`)
+	}
+	if !json.Valid(payload) {
+		return 0, false, errors.New("store: the payload of an event is not JSON")
+	}
+	var repo *string
+	var number *int
+	if ev.Item != nil {
+		repo, number = &ev.Item.Repo, &ev.Item.Number
+	}
+	var position int64
+	err := tx.QueryRow(ctx, `
+		INSERT INTO events (source, key, type, item_repo, item_number, payload, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (source, key) DO NOTHING
+		RETURNING position`,
+		ev.Source, ev.Key, ev.Type, repo, number, []byte(payload), utc(s.now())).Scan(&position)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `SELECT position FROM events WHERE source = $1 AND key = $2`, ev.Source, ev.Key).Scan(&position)
+		if err != nil {
+			return 0, false, fmt.Errorf("store: event %s/%s: %w", ev.Source, ev.Key, err)
+		}
+		return position, true, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("store: append event: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, NotifyChannel, strconv.FormatInt(position, 10)); err != nil {
+		return 0, false, err
+	}
+	return position, false, nil
+}
+
+// EventsAfter returns the events of an item after a position, in order.
+func (s *Store) EventsAfter(ctx context.Context, item ItemRef, position int64) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE item_repo = $1 AND item_number = $2 AND position > $3
+		ORDER BY position`, item.Repo, item.Number, position)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
+		var ev Event
+		var repo *string
+		var number *int
+		var payload []byte
+		if err := row.Scan(&ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time); err != nil {
+			return Event{}, err
+		}
+		if repo != nil && number != nil {
+			ev.Item = &ItemRef{Repo: *repo, Number: *number}
+		}
+		ev.Payload = payload
+		return ev, nil
+	})
+}
