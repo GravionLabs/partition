@@ -109,3 +109,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the tracker writes ran in one transaction with the query timeout of 10 s, which also recorded their outcomes. A GitHub call takes up to 20 s and may wait for a rate-limit reset; past the timeout, or when a later record failed, the rollback removed the `tracker.write_done` of a comment GitHub had accepted, and the next event posted the handover comment again. A failure past the timeout could not be recorded at all.
 - Consequence: the loop holds the item's lock on a connection of its own (`HoldItem`), calls the tracker with no open transaction and records each outcome in its own transaction right after the call, with a context that has not run out. A crash between a call and its record still repeats that one write; only an idempotent tracker write would close that gap.
 - Issues: #46
+
+## 2026-12-19 A lock held on one connection deadlocks a small pool when its holder needs a second
+
+- Hypothesis: baseline
+- Source: CI of #46 on a 4-core runner, `TestOneItemIsDecidedByOneGoroutineAtATime` and `TestATrackerFailureAfterTheQueryTimeoutIsRecorded`
+- Observation: pgxpool defaults to max(4, cores) connections. Four goroutines on one item: one held the item's lock on a connection (`HoldItem`) and read and recorded on further pool connections, while three waited in `LockItem` on the rest of the pool. No connection came free until every query timeout ran out. The same run showed that the `tracker.write_done` of a mirror counted as a new event and tried a failed handover of the same pass a second time.
+- Consequence: everything under `HoldItem` runs on the held connection (`Held.InTx`), and the outcomes of writes never make writes due. The concurrency test now runs on a pool with one connection per goroutine, so it fails the same way on every machine.
+- Issues: #46

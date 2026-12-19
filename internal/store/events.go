@@ -160,9 +160,20 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 
 // EventsAfter returns the events of an item after a position, in order.
 func (s *Store) EventsAfter(ctx context.Context, item ItemRef, position int64) ([]Event, error) {
+	return s.eventsAfter(ctx, s.pool, item, position)
+}
+
+// EventsAfterTx is EventsAfter in the caller's transaction.
+func (s *Store) EventsAfterTx(ctx context.Context, tx Tx, item ItemRef, position int64) ([]Event, error) {
+	return s.eventsAfter(ctx, tx, item, position)
+}
+
+func (s *Store) eventsAfter(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, item ItemRef, position int64) ([]Event, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
-	rows, err := s.pool.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, payload, created_at
 		FROM events
 		WHERE item_repo = $1 AND item_number = $2 AND position > $3

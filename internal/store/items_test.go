@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
 func (e *env) append(source, key, typ string, item *ItemRef) int64 {
@@ -153,7 +156,7 @@ func TestHoldItemHoldsOffLockItemBeyondTheQueryTimeout(t *testing.T) {
 	seven := ItemRef{Repo: repo, Number: 7}
 	var second atomic.Bool
 	secondDone := make(chan error, 1)
-	err = s.HoldItem(e.ctx, seven, func(ctx context.Context) error {
+	err = s.HoldItem(e.ctx, seven, func(ctx context.Context, held Held) error {
 		go func() {
 			// The default store waits longer than the fast one holds.
 			secondDone <- e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
@@ -168,8 +171,10 @@ func TestHoldItemHoldsOffLockItemBeyondTheQueryTimeout(t *testing.T) {
 			t.Error("a transaction took the lock of a held item")
 		}
 		// The call may record in a transaction of its own meanwhile.
-		_, _, err := s.AppendEvent(ctx, NewEvent{Source: SourceDispatcher, Key: "held", Type: "t", Item: &seven})
-		return err
+		return held.InTx(ctx, func(ctx context.Context, tx Tx) error {
+			_, _, err := s.AppendEventTx(ctx, tx, NewEvent{Source: SourceDispatcher, Key: "held", Type: "t", Item: &seven})
+			return err
+		})
 	})
 	if err != nil {
 		t.Fatalf("HoldItem = %v", err)
@@ -177,12 +182,57 @@ func TestHoldItemHoldsOffLockItemBeyondTheQueryTimeout(t *testing.T) {
 	if err := <-secondDone; err != nil || !second.Load() {
 		t.Errorf("the transaction after the release: %v", err)
 	}
-	if err := s.HoldItem(e.ctx, seven, func(context.Context) error { return errors.New("fn failed") }); err == nil || err.Error() != "fn failed" {
+	if err := s.HoldItem(e.ctx, seven, func(context.Context, Held) error { return errors.New("fn failed") }); err == nil || err.Error() != "fn failed" {
 		t.Errorf("HoldItem = %v, want the error of fn", err)
 	}
 	// A failed fn released the lock too.
 	if err := s.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return s.LockItem(ctx, tx, seven) }); err != nil {
 		t.Errorf("lock after a failed hold: %v", err)
+	}
+}
+
+func TestHoldItemNeedsNoSecondConnection(t *testing.T) {
+	u, err := url.Parse(storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("pool_max_conns", "1")
+	u.RawQuery = q.Encode()
+	ctx := context.Background()
+	pool, err := Connect(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(pool, Options{QueryTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven := ItemRef{Repo: repo, Number: 7}
+	var found []Event
+	err = s.HoldItem(ctx, seven, func(ctx context.Context, held Held) error {
+		// The pool's only connection holds the lock: fn reads and records on it.
+		if err := held.InTx(ctx, func(ctx context.Context, tx Tx) error {
+			_, _, err := s.AppendEventTx(ctx, tx, NewEvent{Source: SourceDispatcher, Key: "held", Type: "t", Item: &seven})
+			return err
+		}); err != nil {
+			return err
+		}
+		return held.InTx(ctx, func(ctx context.Context, tx Tx) error {
+			var err error
+			found, err = s.EventsAfterTx(ctx, tx, seven, 0)
+			return err
+		})
+	})
+	if err != nil {
+		t.Fatalf("HoldItem = %v", err)
+	}
+	if len(found) != 1 || found[0].Key != "held" {
+		t.Errorf("events %+v, want the one recorded under the hold", found)
 	}
 }
 

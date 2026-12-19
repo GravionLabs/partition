@@ -174,8 +174,8 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 // ProcessItem decides every event of the item after its processed position,
 // one transaction per event. Once it has caught up, it does the tracker
 // writes that are due: those of this pass and those that failed before. A
-// pass that handled only recorded failures does no writes, so a tracker that
-// is down is tried again on the next event, not in a loop.
+// pass that handled only recorded outcomes of writes does no writes, so a
+// tracker that is down is tried again on the next event, not in a loop.
 func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
 	due, last := false, int64(0)
 	for {
@@ -184,7 +184,10 @@ func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
 			return err
 		}
 		if ev != nil {
-			due = due || ev.Type != EventTrackerWriteFailed
+			// The outcome of a write is no new event for the writes: a
+			// done write of one pass would else try the failed write of
+			// the same pass again.
+			due = due || (ev.Type != EventTrackerWriteFailed && ev.Type != EventTrackerWriteDone)
 			last = ev.Position
 			continue
 		}
@@ -192,7 +195,7 @@ func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
 			return nil
 		}
 		// The outcomes of the writes are events of the item: the loop
-		// handles them, and a done write makes another pass find nothing.
+		// handles them without writing again.
 		due = false
 		if err := r.writes(ctx, ref, last); err != nil {
 			return err
@@ -334,8 +337,13 @@ type write struct {
 // a tracker call: a slow tracker does not run into the query timeout, and a
 // recorded outcome is never rolled back by a later one.
 func (r *Reactor) writes(ctx context.Context, ref store.ItemRef, after int64) error {
-	return r.store.HoldItem(ctx, ref, func(ctx context.Context) error {
-		pending, err := r.pendingWrites(ctx, ref)
+	return r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
+		var pending []write
+		err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+			var err error
+			pending, err = r.pendingWrites(ctx, tx, ref)
+			return err
+		})
 		if err != nil {
 			return err
 		}
@@ -355,9 +363,13 @@ func (r *Reactor) writes(ctx context.Context, ref store.ItemRef, after int64) er
 				return err
 			}
 			// A write that ran out of time is recorded all the same.
-			if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
-				Source: store.SourceDispatcher, Key: key, Type: typ, Item: &ref, Payload: payload,
-			}); err != nil {
+			err = held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
+				_, _, err := r.store.AppendEventTx(ctx, tx, store.NewEvent{
+					Source: store.SourceDispatcher, Key: key, Type: typ, Item: &ref, Payload: payload,
+				})
+				return err
+			})
+			if err != nil {
 				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
 			}
 		}
@@ -368,8 +380,8 @@ func (r *Reactor) writes(ctx context.Context, ref store.ItemRef, after int64) er
 // pendingWrites returns the requested writes of the item without a
 // tracker.write_done, in order. The caller holds the item's lock; whatever an
 // earlier holder appended is committed.
-func (r *Reactor) pendingWrites(ctx context.Context, ref store.ItemRef) ([]write, error) {
-	all, err := r.store.EventsAfter(ctx, ref, 0)
+func (r *Reactor) pendingWrites(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, error) {
+	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 	if err != nil {
 		return nil, err
 	}

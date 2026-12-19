@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -418,6 +420,27 @@ func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := newReactEnv(t, ReactorOptions{Flows: flows})
+	// A pool with one connection per goroutine: while one holds the item for
+	// its writes, the others wait in LockItem on the rest of the pool, so the
+	// holder must not need a second connection.
+	const goroutines = 4
+	u, err := url.Parse(e.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("pool_max_conns", strconv.Itoa(goroutines))
+	u.RawQuery = q.Encode()
+	pool, err := store.Connect(e.ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	small, err := store.New(pool, store.Options{Now: e.clock.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor.store = small
 	var want []int64
 	for i := range 40 {
 		pos, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
@@ -429,7 +452,7 @@ func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
 		want = append(want, pos)
 	}
 	var wg sync.WaitGroup
-	for range 4 {
+	for range goroutines {
 		wg.Go(func() {
 			if err := e.reactor.ProcessItem(e.ctx, ref(7)); err != nil {
 				t.Error(err)

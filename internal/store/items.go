@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Item is the generic state of an item, kept with the flow and the flow
@@ -111,12 +112,30 @@ func (s *Store) LockItem(ctx context.Context, tx Tx, ref ItemRef) error {
 	return err
 }
 
+// Held is the connection HoldItem holds an item's lock on. fn runs its
+// queries on it, never on another connection of the pool: the callers waiting
+// in LockItem for the same item each hold a connection of the pool, and with
+// a small pool a second connection for fn would never come.
+type Held struct {
+	s    *Store
+	conn *pgxpool.Conn
+}
+
+// InTx runs fn in a transaction on the held connection, bounded by the query
+// timeout.
+func (h Held) InTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error {
+	ctx, cancel := h.s.bound(ctx)
+	defer cancel()
+	return pgx.BeginFunc(ctx, h.conn, func(tx pgx.Tx) error { return fn(ctx, tx) })
+}
+
 // HoldItem takes the advisory lock of an item on a connection of its own and
 // holds it while fn runs, outside any transaction: fn is bounded by ctx only,
 // not by the query timeout, so it may call a slow service and record each
-// outcome in a transaction of its own. The lock holds off LockItem of the same
-// item. Only taking and releasing the lock are bounded by the query timeout.
-func (s *Store) HoldItem(ctx context.Context, ref ItemRef, fn func(ctx context.Context) error) error {
+// outcome in a transaction of its own through held. The lock holds off
+// LockItem of the same item. Only taking and releasing the lock are bounded
+// by the query timeout.
+func (s *Store) HoldItem(ctx context.Context, ref ItemRef, fn func(ctx context.Context, held Held) error) error {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
@@ -138,7 +157,7 @@ func (s *Store) HoldItem(ctx context.Context, ref ItemRef, fn func(ctx context.C
 			_ = conn.Conn().Close(unlockCtx)
 		}
 	}()
-	return fn(ctx)
+	return fn(ctx, Held{s: s, conn: conn})
 }
 
 // ItemsBehind returns the items with an event after their processed
