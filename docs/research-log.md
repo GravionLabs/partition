@@ -53,3 +53,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: after an expiry the same job runs under a new lease with a larger fencing token. A result of the old lease, also one with the old token on the new lease, is refused; the job keeps running under the new lease. Until #44 the protocol answered such a result with status 200 and `lease_lost`, like `heartbeat` and `events`, and the store kept no trace of it.
 - Consequence: `result` answers a refusal with 409 and the body `lease_lost`, and the store appends it as `job.result_refused`, so a double take that fencing stopped is visible in the log ([protocol.md](protocol.md)). `heartbeat` and `events` keep status 200.
 - Issues: #44
+
+## 2026-12-19 A job names neither a time limit nor an account
+
+- Hypothesis: baseline
+- Source: `schema/protocol/pull.schema.json` and `register.schema.json`; acceptance criteria of #49
+- Observation: a session of a job has no time limit, and no account although `register` lets a harness list several. The headless worker takes the limit from its own configuration (`time_limit`, default 1 h) and allows one account per harness.
+- Consequence: a flow cannot bound a session per job or choose an account. Both would be new optional fields if the flow or poimen-server needs them ([worker.md](worker.md)).
+- Issues: #49
+
+## 2026-12-19 A forwarded session run needs the partition profile
+
+- Hypothesis: baseline
+- Source: `schema/protocol/partition-profile.schema.json`, checked by `events` for every event of a batch
+- Observation: every `run.started` must declare `partition@1`, also that of a run a session writes to `AGENT_EVENTS_DIR`, which knows nothing of partition.
+- Consequence: the headless worker adds the profile to those lines before it forwards them ([worker.md](worker.md)); a second worker has to do the same.
+- Issues: #49
