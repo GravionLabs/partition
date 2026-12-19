@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-commits.schema.json",
+  "title": "result shape commits",
+  "type": "object",
+  "required": ["branch", "head_commit"],
+  "properties": {
+    "branch": { "$ref": "common.schema.json#/$defs/name" },
+    "head_commit": { "$ref": "common.schema.json#/$defs/commit" }
+  }
+}

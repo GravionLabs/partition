@@ -29,3 +29,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the measurement of 2026-12-19 shows the deliver loop itself as the main caller: about 1,000 calls an hour in one run, about 30 % answered 304.
 - Consequence: a caching proxy would save little and is parked (#51). The dispatcher is built first. ADR 0003 is rewritten with new hypotheses; H2 in the entry above meant the proxy's call log and no longer applies.
 - Issues: #32, #51, #54
+
+## 2026-12-19 An agent-events event has no free field for an event id
+
+- Hypothesis: baseline
+- Source: `schema/v0/core.schema.json` of GravionLabs/agent-events at v0.4.2 (commit 4a58fb6)
+- Observation: the core identifies an event by `run` and `seq`; `id` inside an event is the id of an `attention`. An id per event, as the protocol needs it to store a resent batch once, has no place in the event without extending a core field.
+- Consequence: `events` wraps each event as `{id, event}` ([protocol.md](protocol.md)); events stay plain agent-events.
+- Issues: #42
