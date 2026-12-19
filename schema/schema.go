@@ -4,7 +4,8 @@ package schema
 
 import "embed"
 
-// FS holds protocol/*.schema.json and the pinned agent-events core schema.
+// FS holds protocol/*.schema.json, flow/*.schema.json and the pinned
+// agent-events core schema.
 //
-//go:embed protocol/*.schema.json agent-events/core.schema.json agent-events/VERSION
+//go:embed protocol/*.schema.json flow/*.schema.json agent-events/core.schema.json agent-events/VERSION
 var FS embed.FS

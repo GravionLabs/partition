@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/flow/common.schema.json",
+  "title": "Definitions shared by the inputs and outputs of a flow",
+  "$defs": {
+    "name": { "type": "string", "minLength": 1 },
+    "repo": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
+    "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
+    "position": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "commit": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+    "object": { "type": "object" },
+    "tags": { "type": "array", "items": { "$ref": "#/$defs/name" } }
+  }
+}

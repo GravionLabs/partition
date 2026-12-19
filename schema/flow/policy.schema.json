@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/flow/policy.schema.json",
+  "title": "policy: the configuration a flow decides with",
+  "type": "object",
+  "required": ["user", "base", "harness", "tier", "strong_tier", "budget", "strong_from", "prompts"],
+  "properties": {
+    "user": { "$ref": "common.schema.json#/$defs/name", "description": "the user whose workers take the jobs" },
+    "base": { "$ref": "common.schema.json#/$defs/name", "description": "the branch the work is meant for" },
+    "harness": { "$ref": "common.schema.json#/$defs/name" },
+    "tier": { "$ref": "common.schema.json#/$defs/name", "description": "the tier of a session before strong_from" },
+    "strong_tier": { "$ref": "common.schema.json#/$defs/name" },
+    "budget": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "worker sessions per item" },
+    "strong_from": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "the first session on the strong tier" },
+    "prompts": {
+      "type": "object",
+      "description": "the prompt text per role",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/name" }
+    }
+  }
+}

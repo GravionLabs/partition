@@ -17,6 +17,18 @@ type Config struct {
 	RequestTimeout Duration `json:"request_timeout"`
 	// GitHub makes GitHub an event source; nil leaves it out.
 	GitHub *config.GitHub `json:"github"`
+	// Flow starts the reaction loop; nil leaves it out.
+	Flow *FlowConfig `json:"flow"`
+}
+
+// FlowConfig is what the reaction loop needs until the policy comes from
+// configuration (#47): the user whose workers take the jobs and the base
+// branch. Everything else is the default policy of the flow.
+type FlowConfig struct {
+	// Name is the flow new items start on; empty is DefaultFlow.
+	Name string `json:"name"`
+	User string `json:"user"`
+	Base string `json:"base"`
 }
 
 // Duration is a time.Duration written as a Go duration string, "30s".
@@ -42,6 +54,9 @@ func LoadConfig(path string) (Config, error) {
 		if err := c.GitHub.Validate(); err != nil {
 			return Config{}, fmt.Errorf("config %s: %w", path, err)
 		}
+	}
+	if c.Flow != nil && (c.Flow.User == "" || c.Flow.Base == "") {
+		return Config{}, fmt.Errorf("config %s: flow needs a user and a base", path)
 	}
 	return c, nil
 }

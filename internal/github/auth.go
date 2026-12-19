@@ -62,12 +62,23 @@ func (c *Client) jwt() (string, error) {
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
+// tokenKey names the token of a repository: one to read, one to write
+// issues.
+func tokenKey(repo string, write bool) string {
+	key := strings.ToLower(repo)
+	if write {
+		key += " issues:write"
+	}
+	return key
+}
+
 // token returns an installation token limited to the repository and to read
-// permissions, and mints a new one before the held one expires.
-func (c *Client) token(ctx context.Context, repo string) (string, error) {
+// permissions, or with write only to its issues, and mints a new one before
+// the held one expires.
+func (c *Client) token(ctx context.Context, repo string, write bool) (string, error) {
 	c.mintMu.Lock()
 	defer c.mintMu.Unlock()
-	key := strings.ToLower(repo)
+	key := tokenKey(repo, write)
 	if held, ok := c.tokens[key]; ok && c.now().Before(held.expires.Add(-renewBefore)) {
 		return held.value, nil
 	}
@@ -92,6 +103,12 @@ func (c *Client) token(ctx context.Context, repo string) (string, error) {
 		if _, ok := installation.Permissions[p]; ok {
 			permissions[p] = "read"
 		}
+	}
+	if write {
+		if installation.Permissions["issues"] != "write" {
+			return "", fmt.Errorf("github: the app may not write the issues of %s", repo)
+		}
+		permissions = map[string]string{"issues": "write"}
 	}
 	body, err := json.Marshal(map[string]any{"repositories": []string{name}, "permissions": permissions})
 	if err != nil {
@@ -133,9 +150,9 @@ func (c *Client) app(ctx context.Context, jwt string, r request, out any) error 
 	return nil
 }
 
-// forget drops the token of a repository after GitHub refused it.
-func (c *Client) forget(repo string) {
+// forget drops a token of a repository after GitHub refused it.
+func (c *Client) forget(repo string, write bool) {
 	c.mintMu.Lock()
 	defer c.mintMu.Unlock()
-	delete(c.tokens, strings.ToLower(repo))
+	delete(c.tokens, tokenKey(repo, write))
 }

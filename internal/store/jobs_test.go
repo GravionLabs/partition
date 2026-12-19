@@ -230,9 +230,11 @@ func TestFencingTokensGrowAndStaleTokensAreRefused(t *testing.T) {
 	if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
+	// The flow enqueues the session again as a new job.
+	e.enqueue(repo, 1)
 	second := e.claim(w, free(1))
-	if second == nil || second.JobID != first.JobID {
-		t.Fatalf("the job did not come back: %+v", second)
+	if second == nil || second.JobID == first.JobID {
+		t.Fatalf("the session did not come back as a new job: %+v", second)
 	}
 	if second.LeaseRef.FencingToken <= first.LeaseRef.FencingToken {
 		t.Errorf("token %d after %d, want a larger one", second.LeaseRef.FencingToken, first.LeaseRef.FencingToken)
@@ -441,7 +443,7 @@ func TestLeaseNamesTheJobOfTheWorker(t *testing.T) {
 	}
 }
 
-func TestExpireLeasesReturnsJobsToTheQueue(t *testing.T) {
+func TestExpireLeasesDiscardsTheJobs(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(2))
 	e.enqueue(repo, 1)
@@ -460,8 +462,11 @@ func TestExpireLeasesReturnsJobsToTheQueue(t *testing.T) {
 	if !reflect.DeepEqual(jobs, []int64{old.JobID}) {
 		t.Errorf("expired jobs = %v, want [%d]", jobs, old.JobID)
 	}
-	if got := e.jobState(old.JobID); got != "available" {
-		t.Errorf("River state of the expired job = %s, want available", got)
+	if got := e.jobState(old.JobID); got != "discarded" {
+		t.Errorf("River state of the expired job = %s, want discarded", got)
+	}
+	if job, err := e.store.ClaimJob(e.ctx, w.WorkerID, free(2)); err != nil || job != nil {
+		t.Errorf("claim after the expiry = %+v, %v; want none: the flow enqueues again", job, err)
 	}
 	if got := e.jobState(young.JobID); got != "running" {
 		t.Errorf("River state of the live job = %s, want running", got)
@@ -511,16 +516,10 @@ func TestExpireLeasesAndCompleteRaceWithOneWinner(t *testing.T) {
 		}
 		want, state := "completed", "completed"
 		if !completed {
-			want, state = "expired", "available"
+			want, state = "expired", "discarded"
 		}
 		if release != want || e.jobState(job.JobID) != state {
 			t.Fatalf("round %d: lease %s, job %s; want %s, %s", round, release, e.jobState(job.JobID), want, state)
-		}
-		if !completed {
-			// Take the returned job out of the way of the next round.
-			if _, err := e.pool.Exec(e.ctx, `UPDATE river_job SET state = 'cancelled', finalized_at = now() WHERE id = $1`, job.JobID); err != nil {
-				t.Fatal(err)
-			}
 		}
 	}
 }

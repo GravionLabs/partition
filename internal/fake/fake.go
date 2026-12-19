@@ -1,0 +1,191 @@
+// Package fake holds a tracker and a code host in memory, so the dispatcher
+// and its flows run end to end in tests without GitHub (ADR 0004). Both write
+// the events GitHub would give, with the same types and keys, to an event log.
+package fake
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"sync"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+func appendEvent(ctx context.Context, log events.Log, typ, key string, item *store.ItemRef, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, _, err = log.AppendEvent(ctx, store.NewEvent{Source: events.SourceGitHub, Key: key, Type: typ, Item: item, Payload: data})
+	return err
+}
+
+// Kinds of a Write.
+const (
+	WriteHandover = "handover"
+	WriteMirror   = "mirror"
+)
+
+// Write is one write to the tracker.
+type Write struct {
+	Item store.ItemRef
+	Kind string
+	// Text is the reason of a handover or the step of a mirror.
+	Text string
+}
+
+// Tracker accepts items and records the writes of the dispatcher.
+type Tracker struct {
+	log events.Log
+
+	mu     sync.Mutex
+	writes []Write
+	labels map[store.ItemRef][]string
+	fail   error
+}
+
+// NewTracker returns a tracker that appends to the log.
+func NewTracker(log events.Log) *Tracker {
+	return &Tracker{log: log, labels: map[store.ItemRef][]string{}}
+}
+
+// Accept appends item.accepted for the item with its required tags.
+func (t *Tracker) Accept(ctx context.Context, item store.ItemRef, tags ...string) error {
+	hash := "fake-" + strconv.Itoa(item.Number)
+	return appendEvent(ctx, t.log, events.ItemAccepted, events.AcceptedKey(item.Repo, item.Number, hash), &item,
+		events.Item{Number: item.Number, BodySHA256: hash, RequiredTags: tags})
+}
+
+// Fail makes every write fail with err until it is called with nil.
+func (t *Tracker) Fail(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.fail = err
+}
+
+// Handover adds the label agent:handover and records the reason.
+func (t *Tracker) Handover(_ context.Context, item store.ItemRef, reason string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !slices.Contains(t.labels[item], "agent:handover") {
+		t.labels[item] = append(t.labels[item], "agent:handover")
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteHandover, Text: reason})
+	return nil
+}
+
+// Mirror records the step as the status of the item.
+func (t *Tracker) Mirror(_ context.Context, item store.ItemRef, step string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteMirror, Text: step})
+	return nil
+}
+
+// Writes returns the writes so far, in order.
+func (t *Tracker) Writes() []Write {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.writes)
+}
+
+// Labels returns the labels the dispatcher added to an item.
+func (t *Tracker) Labels(item store.ItemRef) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.labels[item])
+}
+
+// pull is a pull request of the code host.
+type pull struct {
+	item   store.ItemRef
+	head   string
+	branch string
+	closed bool
+}
+
+// CodeHost holds pull requests and appends their events.
+type CodeHost struct {
+	log events.Log
+
+	mu    sync.Mutex
+	pulls map[string]*pull
+}
+
+// NewCodeHost returns a code host that appends to the log.
+func NewCodeHost(log events.Log) *CodeHost {
+	return &CodeHost{log: log, pulls: map[string]*pull{}}
+}
+
+func pullKey(repo string, number int) string { return repo + "#" + strconv.Itoa(number) }
+
+// Push sets the head of a pull request of the item, opening it first:
+// pull_request.opened for the first head, pull_request.head_changed after.
+func (h *CodeHost) Push(ctx context.Context, item store.ItemRef, number int, head, branch string) error {
+	h.mu.Lock()
+	p, seen := h.pulls[pullKey(item.Repo, number)]
+	if !seen {
+		p = &pull{item: item}
+		h.pulls[pullKey(item.Repo, number)] = p
+	}
+	p.head, p.branch = head, branch
+	h.mu.Unlock()
+	typ := events.PullHeadChanged
+	if !seen {
+		typ = events.PullOpened
+	}
+	return appendEvent(ctx, h.log, typ, events.HeadKey(item.Repo, number, head), &item,
+		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"})
+}
+
+func (h *CodeHost) get(repo string, number int) (pull, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return pull{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return *p, nil
+}
+
+// Checks completes the checks of the head of a pull request.
+func (h *CodeHost) Checks(ctx context.Context, repo string, number int, conclusion string) error {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return err
+	}
+	return appendEvent(ctx, h.log, events.ChecksCompleted, events.ChecksKey(repo, number, p.head, conclusion), &p.item,
+		events.Checks{Pull: number, Head: p.head, Conclusion: conclusion})
+}
+
+// Close closes a pull request without a merge.
+func (h *CodeHost) Close(ctx context.Context, repo string, number int) error {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.pulls[pullKey(repo, number)].closed = true
+	h.mu.Unlock()
+	return appendEvent(ctx, h.log, events.PullClosed, events.ClosedKey(repo, number, p.head), &p.item,
+		events.Pull{Pull: number, Head: p.head, HeadRef: p.branch, BaseRef: "main"})
+}
+
+// Head returns the head of a pull request and whether it is open.
+func (h *CodeHost) Head(repo string, number int) (head string, open bool) {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return "", false
+	}
+	return p.head, !p.closed
+}

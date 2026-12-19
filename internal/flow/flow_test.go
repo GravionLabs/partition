@@ -1,0 +1,245 @@
+package flow_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+const commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// TestTheTypesRoundTripThroughTheirSchemas encodes a value of each type,
+// validates it against its schema and decodes it to the same value.
+func TestTheTypesRoundTripThroughTheirSchemas(t *testing.T) {
+	values := []struct {
+		schema string
+		value  any
+	}{
+		{flow.SchemaItem, &flow.Item{Repo: "GravionLabs/sandbox", Number: 7, Owner: "owner", Step: "review", SessionsUsed: 2,
+			State: json.RawMessage(`{"pull":12}`)}},
+		{flow.SchemaEvent, &flow.Event{Position: 9, Source: "github", Key: "k", Type: "checks.completed",
+			Time: time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC), Payload: json.RawMessage(`{"pull":12}`)}},
+		{flow.SchemaPolicy, ptr(flow.DefaultPolicy("owner", "main"))},
+		{flow.SchemaDecision, &flow.Decision{
+			Step: "merge", State: json.RawMessage(`{"approved":"` + commitA + `"}`),
+			Jobs: []flow.Job{{Role: "review", Prompt: "p", Ref: commitA, Base: "main", Tier: "strong", Harness: "claude",
+				Model: "m", ResultSchema: "verdict", RequiredTags: []string{"gpu"}, User: "owner"}},
+			Actions: []flow.Action{
+				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}},
+				{Kind: flow.ActionHandover, Reason: "r"},
+				{Kind: flow.ActionMirror, Step: "merge"},
+			},
+			Events: []flow.NewEvent{{Type: "item.step_changed", Key: "step_changed", Payload: json.RawMessage(`{"to":"merge"}`)}},
+		}},
+	}
+	for _, v := range values {
+		data, err := json.Marshal(v.value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := flow.Validate(v.schema, data); err != nil {
+			t.Errorf("%s: %v", v.schema, err)
+		}
+		back := reflect.New(reflect.TypeOf(v.value).Elem()).Interface()
+		if err := json.Unmarshal(data, back); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(back, v.value) {
+			t.Errorf("%s: round trip gives %+v, want %+v", v.schema, back, v.value)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestTheSchemasRefuseWhatAFlowMustNotGive(t *testing.T) {
+	for _, c := range []struct{ schema, doc string }{
+		{flow.SchemaDecision, `{}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"merge","pull":1}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"handover"}]}`},
+		{flow.SchemaDecision, `{"step":"x","actions":[{"kind":"rebase"}]}`},
+		{flow.SchemaDecision, `{"step":"x","jobs":[{"role":"implement"}]}`},
+		{flow.SchemaItem, `{"repo":"no-slash","number":1,"step":"new","sessions_used":0}`},
+		{flow.SchemaEvent, `{"position":1,"source":"s","key":"k","type":"t","time":"yesterday","payload":{}}`},
+		{flow.SchemaPolicy, `{"user":"u","base":"b","harness":"h","tier":"t","strong_tier":"s","budget":0,"strong_from":1,"prompts":{}}`},
+	} {
+		if err := flow.Validate(c.schema, []byte(c.doc)); err == nil {
+			t.Errorf("%s accepts %s", c.schema, c.doc)
+		}
+	}
+	if err := flow.Validate("workflow", []byte(`{}`)); err == nil {
+		t.Error("an unknown schema name is accepted")
+	}
+}
+
+func TestTheEventTypesOfTheDefaultFlowAreThoseOfTheLog(t *testing.T) {
+	pairs := [][2]string{
+		{flow.EventItemAccepted, events.ItemAccepted},
+		{flow.EventJobResult, store.EventJobResult},
+		{flow.EventJobLeaseLost, store.EventJobLeaseLost},
+		{flow.EventPullHeadChanged, events.PullHeadChanged},
+		{flow.EventChecksCompleted, events.ChecksCompleted},
+		{flow.EventPullClosed, events.PullClosed},
+	}
+	for _, p := range pairs {
+		if p[0] != p[1] {
+			t.Errorf("flow type %q, log type %q", p[0], p[1])
+		}
+	}
+}
+
+func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
+	policy := flow.DefaultPolicy("owner", "main")
+	job := flow.Job{Role: "fix", Prompt: "p", Ref: "b", Base: "main", Tier: "standard", Harness: "claude",
+		ResultSchema: "commits", User: "owner", Counted: true}
+	item := flow.Item{Repo: "GravionLabs/sandbox", Number: 7, Step: "fix", SessionsUsed: 4}
+	if err := flow.Check(item, policy, flow.Decision{Step: "fix", Jobs: []flow.Job{job}}); err != nil {
+		t.Errorf("the fifth session: %v", err)
+	}
+	cases := map[string]flow.Decision{
+		"no step":                {},
+		"two jobs":               {Step: "fix", Jobs: []flow.Job{{}, {}}},
+		"the sixth session":      {Step: "fix", Jobs: []flow.Job{job}},
+		"a job without a prompt": {Step: "fix", Jobs: []flow.Job{{Role: "fix", Counted: false}}},
+		"an unknown gate": {Step: "merge", Actions: []flow.Action{
+			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{"looks-fine"}}}},
+		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover}}},
+		"an unknown action":           {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
+		"a state that is no object":   {Step: "x", State: json.RawMessage(`[1]`)},
+		"one event key twice": {Step: "x", Events: []flow.NewEvent{
+			{Type: "a", Key: "k", Payload: json.RawMessage(`{}`)}, {Type: "b", Key: "k", Payload: json.RawMessage(`{}`)}}},
+	}
+	item.SessionsUsed = 5
+	for name, d := range cases {
+		if err := flow.Check(item, policy, d); err == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+}
+
+func TestApplyMovesStepStateAndCountsOnlyCountedSessions(t *testing.T) {
+	item := flow.Item{Step: "review", SessionsUsed: 2, State: json.RawMessage(`{"a":1}`)}
+	got := flow.Apply(item, flow.Decision{Step: "review", Jobs: []flow.Job{{Counted: false}}})
+	if got.SessionsUsed != 2 || string(got.State) != `{"a":1}` {
+		t.Errorf("a review: %+v", got)
+	}
+	got = flow.Apply(item, flow.Decision{Step: "fix", State: json.RawMessage(`{"b":2}`), Jobs: []flow.Job{{Counted: true}}})
+	if got.Step != "fix" || got.SessionsUsed != 3 || string(got.State) != `{"b":2}` {
+		t.Errorf("a fix: %+v", got)
+	}
+}
+
+type named struct {
+	name    string
+	version int
+}
+
+func (n named) Name() string                                          { return n.name }
+func (n named) Version() int                                          { return n.version }
+func (named) Subscribes() []string                                    { return nil }
+func (named) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision { return flow.Decision{} }
+
+func TestTheRegistryKeepsEveryVersion(t *testing.T) {
+	r, err := flow.NewRegistry(named{"b", 1}, named{"a", 2}, named{"a", 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := r.Get("a", 1); !ok || f.Version() != 1 {
+		t.Errorf("a v1: %v %v", f, ok)
+	}
+	if _, ok := r.Get("a", 3); ok {
+		t.Error("a v3 is found")
+	}
+	if f, ok := r.Latest("a"); !ok || f.Version() != 2 {
+		t.Errorf("latest a: %v %v", f, ok)
+	}
+	if _, ok := r.Latest("c"); ok {
+		t.Error("an unknown flow has a latest version")
+	}
+	var order []string
+	for _, f := range r.All() {
+		order = append(order, f.Name()+string(rune('0'+f.Version())))
+	}
+	if !slices.Equal(order, []string{"a1", "a2", "b1"}) {
+		t.Errorf("All = %v", order)
+	}
+	if _, err := flow.NewRegistry(named{"a", 1}, named{"a", 1}); err == nil {
+		t.Error("a version twice is accepted")
+	}
+	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
+		t.Error("version 0 is accepted")
+	}
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 1 {
+		t.Errorf("the builtin default flow: %v %v", f, ok)
+	}
+}
+
+func TestGatesAreFoundByName(t *testing.T) {
+	if got := flow.GateNames(); !slices.Equal(got, []string{"approved-commit", "checks-green"}) {
+		t.Errorf("GateNames = %v", got)
+	}
+	cases := []struct {
+		names []string
+		facts flow.Facts
+		ok    bool
+		why   string
+	}{
+		{[]string{"checks-green", "approved-commit"}, flow.Facts{Head: "h", Checks: "success", Approved: "h"}, true, ""},
+		{[]string{"checks-green"}, flow.Facts{Head: "h"}, false, "checks-green: the checks of h have not completed"},
+		{[]string{"checks-green"}, flow.Facts{Head: "h", Checks: "failure"}, false, "checks-green: the checks of h ended failure"},
+		{[]string{"approved-commit"}, flow.Facts{Head: "h"}, false, "approved-commit: no review approved a commit"},
+		{[]string{"checks-green", "approved-commit"}, flow.Facts{Head: "h", Checks: "success", Approved: "g"}, false,
+			"approved-commit: the review approved g, the head is h"},
+	}
+	for _, c := range cases {
+		ok, why, err := flow.CheckGates(c.names, c.facts)
+		if err != nil || ok != c.ok || why != c.why {
+			t.Errorf("%v on %+v = %v %q %v; want %v %q", c.names, c.facts, ok, why, err, c.ok, c.why)
+		}
+	}
+	if _, _, err := flow.CheckGates([]string{"looks-fine"}, flow.Facts{}); err == nil {
+		t.Error("an unknown gate is no error")
+	}
+}
+
+func TestTheDefaultPromptsNameTheItem(t *testing.T) {
+	p := flow.DefaultPolicy("owner", "release/next")
+	if err := flow.Validate(flow.SchemaPolicy, must(json.Marshal(p))); err != nil {
+		t.Fatal(err)
+	}
+	d := flow.Default{}.Decide(flow.Item{Repo: "GravionLabs/sandbox", Number: 7, Step: flow.StepNew},
+		flow.Event{Position: 1, Type: flow.EventItemAccepted, Payload: json.RawMessage(`{"number":7}`)}, p)
+	if len(d.Jobs) != 1 {
+		t.Fatalf("jobs: %+v", d.Jobs)
+	}
+	prompt := d.Jobs[0].Prompt
+	for _, want := range []string{"issue #7 of GravionLabs/sandbox", "into release/next", "agent/7-delivery", "Closes #7"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the implement prompt lacks %q:\n%s", want, prompt)
+		}
+	}
+}
+
+func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
+	p := flow.DefaultPolicy("owner", "main")
+	delete(p.Prompts, flow.RoleImplement)
+	d := flow.Default{}.Decide(flow.Item{Repo: "GravionLabs/sandbox", Number: 7, Step: flow.StepNew},
+		flow.Event{Position: 1, Type: flow.EventItemAccepted, Payload: json.RawMessage(`{"number":7}`)}, p)
+	if h := d.Handover(); h == nil || h.Reason != "the policy has no prompt for the implement session" || len(d.Jobs) != 0 {
+		t.Errorf("decision %+v", d)
+	}
+}
+
+func must(data []byte, err error) []byte {
+	if err != nil {
+		panic(err)
+	}
+	return data
+}

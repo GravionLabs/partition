@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
 func TestDispatchChecksItsArguments(t *testing.T) {
@@ -136,5 +137,27 @@ func TestCertInit(t *testing.T) {
 		if code := run(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage: partition cert init --host <name>") {
 			t.Errorf("%q = %d, stderr %q", args, code, stderr.String())
 		}
+	}
+}
+
+func TestDispatchRefusesAnUnknownFlow(t *testing.T) {
+	t.Setenv(envDatabaseURL, storetest.NewDatabase(t))
+	dir := t.TempDir()
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, errOut.String())
+	}
+	cfg := filepath.Join(dir, "dispatch.json")
+	if err := os.WriteFile(cfg, []byte(`{"flow":{"name":"waterfall","user":"owner","base":"main"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"dispatch", "--listen", "127.0.0.1:0", "--config", cfg, "--cert", crt, "--key", key}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), `no flow "waterfall"`) {
+		t.Errorf("dispatch = %d, stderr %q; want 1 and the unknown flow", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "Dispatching") {
+		t.Errorf("it listened before the flow was checked: %q", stdout.String())
 	}
 }

@@ -1,0 +1,177 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func (e *env) append(source, key, typ string, item *ItemRef) int64 {
+	e.t.Helper()
+	pos, _, err := e.store.AppendEvent(e.ctx, NewEvent{Source: source, Key: key, Type: typ, Item: item})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return pos
+}
+
+func TestItemsBehindListsItemsWithUnprocessedEvents(t *testing.T) {
+	e := newEnv(t)
+	seven, eight := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8}
+	e.append("github", "a", "item.accepted", &eight)
+	first := e.append("github", "b", "item.accepted", &seven)
+	e.append("github", "none", "repo.event", nil)
+	got, err := e.store.ItemsBehind(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, []ItemRef{eight, seven}) {
+		t.Errorf("behind = %v, want 8 then 7 (oldest event first), no event without an item", got)
+	}
+	err = e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		if err := e.store.PutItem(ctx, tx, Item{Ref: seven, FlowName: "default", FlowVersion: 1, Step: "new"}); err != nil {
+			return err
+		}
+		return e.store.MarkProcessed(ctx, tx, seven, first)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err = e.store.ItemsBehind(e.ctx); err != nil || !reflect.DeepEqual(got, []ItemRef{eight}) {
+		t.Errorf("behind after 7 is processed = %v, %v", got, err)
+	}
+	e.append("github", "c", "checks.completed", &seven)
+	if got, err = e.store.ItemsBehind(e.ctx); err != nil || !reflect.DeepEqual(got, []ItemRef{eight, seven}) {
+		t.Errorf("behind after a new event of 7 = %v, %v", got, err)
+	}
+}
+
+func TestNextEventTxReturnsTheFirstEventAfterAPosition(t *testing.T) {
+	e := newEnv(t)
+	seven, eight := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8}
+	p1 := e.append("github", "a", "item.accepted", &seven)
+	e.append("github", "b", "item.accepted", &eight)
+	p3 := e.append("github", "c", "checks.completed", &seven)
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		ev, err := e.store.NextEventTx(ctx, tx, seven, 0)
+		if err != nil || ev == nil || ev.Position != p1 || ev.Type != "item.accepted" || *ev.Item != seven {
+			t.Errorf("first = %+v, %v", ev, err)
+		}
+		ev, err = e.store.NextEventTx(ctx, tx, seven, p1)
+		if err != nil || ev == nil || ev.Position != p3 || !ev.Time.Equal(start) || string(ev.Payload) != `{}` {
+			t.Errorf("after %d = %+v, %v", p1, ev, err)
+		}
+		ev, err = e.store.NextEventTx(ctx, tx, seven, p3)
+		if err != nil || ev != nil {
+			t.Errorf("after the last = %+v, %v; want none", ev, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGetItemTxSeesTheCallersWrites(t *testing.T) {
+	e := newEnv(t)
+	ref := ItemRef{Repo: repo, Number: 7}
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		if _, err := e.store.GetItemTx(ctx, tx, ref); !errors.Is(err, ErrNotFound) {
+			t.Errorf("unknown item: %v, want ErrNotFound", err)
+		}
+		if err := e.store.PutItem(ctx, tx, Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: "review",
+			SessionsUsed: 2, State: json.RawMessage(`{"pull": 12}`)}); err != nil {
+			return err
+		}
+		item, err := e.store.GetItemTx(ctx, tx, ref)
+		if err != nil || item.Step != "review" || item.SessionsUsed != 2 || string(item.State) != `{"pull": 12}` {
+			t.Errorf("item in the transaction = %+v, %v", item, err)
+		}
+		return errors.New("roll back")
+	})
+	if err == nil {
+		t.Fatal("the transaction committed")
+	}
+	if _, err := e.store.GetItem(e.ctx, ref); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after the rollback: %v, want ErrNotFound", err)
+	}
+}
+
+func TestLockItemHoldsOffASecondTransactionOfTheSameItem(t *testing.T) {
+	e := newEnv(t)
+	seven, eight := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8}
+	locked := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+			if err := e.store.LockItem(ctx, tx, seven); err != nil {
+				return err
+			}
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	<-locked
+	// Another item is not held off.
+	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return e.store.LockItem(ctx, tx, eight) }); err != nil {
+		t.Fatalf("lock of another item: %v", err)
+	}
+	var second atomic.Bool
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+			err := e.store.LockItem(ctx, tx, seven)
+			second.Store(true)
+			return err
+		})
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if second.Load() {
+		t.Fatal("a second transaction took the lock of a held item")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-secondDone; err != nil || !second.Load() {
+		t.Errorf("the second transaction after the release: %v", err)
+	}
+}
+
+func TestListenWakesOnEveryNewEvent(t *testing.T) {
+	e := newEnv(t)
+	wakes := make(chan struct{}, 10)
+	ctx, cancel := context.WithCancel(e.ctx)
+	done := make(chan error, 1)
+	go func() { done <- e.store.Listen(ctx, func() { wakes <- struct{}{} }) }()
+	wait := func(what string) {
+		t.Helper()
+		select {
+		case <-wakes:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no wake %s", what)
+		}
+	}
+	wait("once listening")
+	seven := ItemRef{Repo: repo, Number: 7}
+	e.append("github", "a", "item.accepted", &seven)
+	wait("after an event")
+	e.append("github", "a", "item.accepted", &seven) // a duplicate notifies nothing
+	e.append("github", "b", "checks.completed", &seven)
+	wait("after a second event")
+	select {
+	case <-wakes:
+		t.Error("a duplicate woke the listener")
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("Listen after the end of its context = %v", err)
+	}
+}

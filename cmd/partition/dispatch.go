@@ -16,6 +16,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -119,6 +120,21 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
 		}
 	}
+	var reactor *dispatcher.Reactor
+	if settings.Flow != nil {
+		var tracker dispatcher.Tracker
+		if gh != nil {
+			tracker = gh.client
+		}
+		reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
+			Store: s, Flow: settings.Flow.Name, Policy: flow.DefaultPolicy(settings.Flow.User, settings.Flow.Base),
+			Tracker: tracker, Logger: logger,
+		})
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -140,7 +156,20 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
 	}
+	stopReactor := func() {}
+	if reactor != nil {
+		reactorCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			reactor.Run(reactorCtx)
+		}()
+		stopReactor = func() { cancel(); <-done }
+		fmt.Fprintf(stdout, "Reacting to events with flow %s for %s into %s.\n",
+			reactor.FlowName(), settings.Flow.User, settings.Flow.Base)
+	}
 	err = server.Serve(ctx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+	stopReactor()
 	stopReader()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

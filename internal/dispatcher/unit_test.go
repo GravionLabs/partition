@@ -42,6 +42,8 @@ func TestLoadConfig(t *testing.T) {
 		"negative":          `{"request_timeout":"-1s"}`,
 		"two values":        `{} {}`,
 		"not a JSON object": `[]`,
+		"flow without user": `{"flow":{"base":"main"}}`,
+		"flow without base": `{"flow":{"user":"owner"}}`,
 	}
 	for name, content := range refused {
 		if _, err := LoadConfig(write(strings.ReplaceAll(name, " ", "_")+".json", content)); err == nil {
@@ -51,8 +53,12 @@ func TestLoadConfig(t *testing.T) {
 	if _, err := LoadConfig(filepath.Join(dir, "missing.json")); err == nil {
 		t.Error("a missing file was accepted")
 	}
-	if _, err := LoadConfig("../../deploy/dispatch.example.json"); err != nil {
+	example, err := LoadConfig("../../deploy/dispatch.example.json")
+	if err != nil {
 		t.Errorf("the example config: %v", err)
+	}
+	if example.Flow == nil || example.Flow.User != "owner" || example.Flow.Base != "release/next" {
+		t.Errorf("the example config has no flow section: %+v", example.Flow)
 	}
 }
 

@@ -3,6 +3,8 @@ package github
 // The tracker questions: whether an item is accepted (the ready mark of ADR
 // 0022 of GravionLabs/skills, as planner/scripts/ready-mark.mts verifies it),
 // what holds it back and which tags it requires. The text of an issue is data.
+// Its only writes are the handover of an item and, where a tracker has one,
+// the status.
 
 import (
 	"context"
@@ -16,11 +18,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 const (
 	readyLabel = "ready"
 	needsLabel = "needs:"
+	// HandoverLabel marks an item the dispatcher handed to a person.
+	HandoverLabel = "agent:handover"
 )
 
 type label struct {
@@ -390,3 +396,19 @@ func (c *Client) newestRelease(ctx context.Context, repo string) (string, error)
 	}
 	return newest, nil
 }
+
+// Handover adds the label agent:handover to the item and one comment with the
+// reason. Adding a label twice changes nothing, so a retry after a failed
+// comment repeats no label.
+func (c *Client) Handover(ctx context.Context, item store.ItemRef, reason string) error {
+	n := strconv.Itoa(item.Number)
+	if err := c.post(ctx, item.Repo, "/issues/{n}/labels", "/issues/"+n+"/labels",
+		map[string]any{"labels": []string{HandoverLabel}}); err != nil {
+		return err
+	}
+	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
+		map[string]any{"body": "Handed over to a person by the partition dispatcher: " + reason + "."})
+}
+
+// Mirror does nothing: an issue on GitHub has no status to set.
+func (c *Client) Mirror(context.Context, store.ItemRef, string) error { return nil }

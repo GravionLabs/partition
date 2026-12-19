@@ -170,18 +170,64 @@ func (s *Store) EventsAfter(ctx context.Context, item ItemRef, position int64) (
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
-		var ev Event
-		var repo *string
-		var number *int
-		var payload []byte
-		if err := row.Scan(&ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time); err != nil {
-			return Event{}, err
+	return pgx.CollectRows(rows, scanEvent)
+}
+
+// NextEventTx returns the first event of an item after a position in the
+// caller's transaction, or nil.
+func (s *Store) NextEventTx(ctx context.Context, tx Tx, item ItemRef, position int64) (*Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE item_repo = $1 AND item_number = $2 AND position > $3
+		ORDER BY position LIMIT 1`, item.Repo, item.Number, position)
+	if err != nil {
+		return nil, err
+	}
+	events, err := pgx.CollectRows(rows, scanEvent)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return &events[0], nil
+}
+
+func scanEvent(row pgx.CollectableRow) (Event, error) {
+	var ev Event
+	var repo *string
+	var number *int
+	var payload []byte
+	if err := row.Scan(&ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time); err != nil {
+		return Event{}, err
+	}
+	if repo != nil && number != nil {
+		ev.Item = &ItemRef{Repo: *repo, Number: *number}
+	}
+	ev.Payload = payload
+	return ev, nil
+}
+
+// Listen waits for notifications of NotifyChannel on a connection of its own
+// and calls wake once it listens and after each notification, until ctx ends
+// or the connection fails. A caller sweeps as well: a notification sent while
+// no one listened is lost.
+func (s *Store) Listen(ctx context.Context, wake func()) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("store: listen: %w", err)
+	}
+	// The connection leaves the pool: it is in LISTEN state.
+	pg := conn.Hijack()
+	defer pg.Close(context.Background())
+	if _, err := pg.Exec(ctx, "LISTEN "+NotifyChannel); err != nil {
+		return fmt.Errorf("store: listen: %w", err)
+	}
+	wake()
+	for {
+		if _, err := pg.WaitForNotification(ctx); err != nil {
+			return fmt.Errorf("store: listen: %w", err)
 		}
-		if repo != nil && number != nil {
-			ev.Item = &ItemRef{Repo: *repo, Number: *number}
-		}
-		ev.Payload = payload
-		return ev, nil
-	})
+		wake()
+	}
 }

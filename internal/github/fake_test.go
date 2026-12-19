@@ -53,6 +53,7 @@ type fake struct {
 	graphql  string
 	override func(w http.ResponseWriter, r *http.Request) bool
 	calls    []string
+	asked    []string
 	tokens   int
 	expires  time.Duration
 	now      time.Time
@@ -91,9 +92,17 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	case uri == "/app/installations/5/access_tokens":
 		body, _ := io.ReadAll(r.Body)
-		if strings.Contains(string(body), "write") || strings.Contains(string(body), "members") {
-			f.t.Errorf("the token asks for %s", body)
+		var asked struct {
+			Permissions map[string]string `json:"permissions"`
 		}
+		_ = json.Unmarshal(body, &asked)
+		writeIssues := len(asked.Permissions) == 1 && asked.Permissions["issues"] == "write"
+		for p, level := range asked.Permissions {
+			if p == "members" || (level != "read" && !writeIssues) {
+				f.t.Errorf("the token asks for %s", body)
+			}
+		}
+		f.asked = append(f.asked, string(body))
 		f.tokens++
 		w.WriteHeader(http.StatusCreated)
 		fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":%q}`, f.tokens, f.now.Add(f.expires).Format(time.RFC3339))
