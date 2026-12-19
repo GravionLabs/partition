@@ -25,16 +25,18 @@ The answer this study tries: **everything that happens is an event in one log**.
 
 ## The parts
 
+Two machines take part: `server`, a Linux machine that runs the dispatcher, the store and a worker, and `mac`, a Mac that runs a worker (and takes the jobs that need macOS).
+
 | Part | Where | What it does |
 | :-- | :-- | :-- |
-| `partition dispatch` | ergon | Takes in webhooks and other events, runs the flow of each item, hands out jobs with leases, merges approved commits |
-| Postgres + River | ergon (Docker) | Event log, state of items, jobs, leases, users, workers |
-| `partition worker` | M01, ergon | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result |
-| poimen-server | M01, ergon (week 2) | A second worker of the same protocol: sessions run as worktree agents in poimen |
+| `partition dispatch` | server | Takes in webhooks and other events, runs the flow of each item, hands out jobs with leases, merges approved commits |
+| Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers |
+| `partition worker` | mac, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result |
+| poimen-server | mac, server (week 2) | A second worker of the same protocol: sessions run as worktree agents in poimen |
 
-Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. M01 takes part while it is at home. During the study only [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) is delivered.
+Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The mac takes part while it is at home. During the study only [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) is delivered.
 
-Webhooks need an endpoint GitHub can reach, which the home LAN is not. How they get in (a relay that ergon pulls from, or a tunnel) is decided in ADR 0004; until then one reader with the app token and ETags turns GitHub changes into the same events.
+Webhooks need an endpoint GitHub can reach, which the home LAN is not. How they get in (a relay that the server pulls from, or a tunnel) is decided in ADR 0004; until then one reader with the app token and ETags turns GitHub changes into the same events.
 
 ## Architecture
 
@@ -45,14 +47,14 @@ flowchart LR
     C[(Pull requests<br/>checks, merge)]
   end
 
-  subgraph ergon
+  subgraph server["server (Linux)"]
     I[event ingress<br/>webhooks or reader]
     D[partition dispatch<br/>flows]
     DB[(Postgres + River<br/>event log, items, jobs,<br/>users, workers)]
     WE[partition worker<br/>user A]
   end
 
-  subgraph M01
+  subgraph mac["mac (macOS)"]
     WM[partition worker<br/>user A]
     P[poimen-server<br/>week 2]
   end
@@ -131,7 +133,7 @@ sequenceDiagram
     D->>S: Complete + Flow.OnResult
   end
 
-  Note over W,D: Lease lost (M01 asleep for > 2 min)
+  Note over W,D: Lease lost (mac asleep for > 2 min)
   D->>S: ExpireLeases → job back in the queue
   W->>D: heartbeat(old fencing token)
   D-->>W: lease_lost → stop the session, send nothing
