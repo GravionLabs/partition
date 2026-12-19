@@ -30,6 +30,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "db", "user", "token":
 		return storeCommand(args, stdout, stderr)
+	case "dispatch":
+		return dispatchCommand(args[1:], stdout, stderr)
+	case "cert":
+		return certCommand(args, stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "partition: unknown command %q\n\n%s\n", args[0], usage)
 		return 2
@@ -46,5 +50,11 @@ Commands:
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
+  cert init --host <name>        make a self-signed certificate and key,
+    [--cert <file>] [--key <file>] print the fingerprint workers pin
+  dispatch --listen <addr> --config <file> --cert <file> --key <file>
+                                 serve the worker protocol over HTTPS
+                                 until SIGINT or SIGTERM
 
-The db, user and token commands use the database of PARTITION_DATABASE_URL.`
+The db, user, token and dispatch commands use the database of
+PARTITION_DATABASE_URL.`

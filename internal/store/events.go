@@ -15,17 +15,19 @@ import (
 // new event once its transaction commits.
 const NotifyChannel = "partition_events"
 
-// Sources of the events the store writes itself.
-const (
-	SourceDispatcher = "dispatcher"
-	SourceSession    = "session"
-)
+// SourceDispatcher is the source of the events the dispatcher writes itself.
+const SourceDispatcher = "dispatcher"
+
+// WorkerSource is the source of the session events a worker delivers:
+// worker:<user>/<worker>.
+func WorkerSource(user, worker string) string { return "worker:" + user + "/" + worker }
 
 // Types of the events the store writes itself.
 const (
-	EventJobLeased    = "job.leased"
-	EventJobCompleted = "job.completed"
-	EventJobLeaseLost = "job.lease_lost"
+	EventJobLeased        = "job.leased"
+	EventJobResult        = "job.result"
+	EventJobResultRefused = "job.result_refused"
+	EventJobLeaseLost     = "job.lease_lost"
 )
 
 // ItemRef names an item: a repository (owner/name) and a number in it.

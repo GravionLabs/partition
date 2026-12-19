@@ -10,6 +10,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `internal/`            | packages of the binary, see below            |
 | `internal/protocol/`   | worker protocol and event types              |
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
+| `internal/dispatcher/` | API, lease expiry; later reactions, merge    |
 | `schema/`              | JSON Schemas: protocol, pinned agent-events  |
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
@@ -24,7 +25,6 @@ Planned packages; each is created by the PBI that fills it:
 | Package               | What                                     |
 | :-------------------- | :--------------------------------------- |
 | `internal/events`     | the event log and its sources            |
-| `internal/dispatcher` | API, reactions, jobs, merge              |
 | `internal/github`     | GitHub adapters: tracker and code host   |
 | `internal/flow`       | the flow interface and the flows         |
 | `internal/config`     | configuration and policy                 |
