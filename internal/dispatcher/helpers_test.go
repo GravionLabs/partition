@@ -79,6 +79,7 @@ func (b *logBuffer) lines(parts ...string) []string {
 type env struct {
 	t      *testing.T
 	ctx    context.Context
+	url    string
 	pool   *pgxpool.Pool
 	store  *store.Store
 	clock  *fakeClock
@@ -114,7 +115,7 @@ func newEnv(t *testing.T, opts Options) *env {
 	}
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
-	return &env{t: t, ctx: ctx, pool: pool, store: s, clock: clock, server: server, http: ts, log: logs}
+	return &env{t: t, ctx: ctx, url: url, pool: pool, store: s, clock: clock, server: server, http: ts, log: logs}
 }
 
 // token creates a user (if new) with grants and a token of a worker.

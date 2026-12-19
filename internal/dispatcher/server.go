@@ -2,6 +2,8 @@
 // (docs/protocol.md) on server in the home LAN. It authenticates each worker by
 // its token, answers the five exchanges from the store, turns results and
 // session events into events of the log and expires leases in the background.
+// Its reaction loop (docs/flow.md) hands the events of each item to the item's
+// flow and stores the decisions.
 package dispatcher
 
 import (

@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Item is the generic state of an item, kept with the flow and the flow
@@ -65,10 +66,26 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 func (s *Store) GetItem(ctx context.Context, ref ItemRef) (Item, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
+	return getItem(ctx, s.pool, ref)
+}
+
+// GetItemTx is GetItem in the caller's transaction.
+func (s *Store) GetItemTx(ctx context.Context, tx Tx, ref ItemRef) (Item, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	return getItem(ctx, tx, ref)
+}
+
+// rowQuerier is a pool or a transaction.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func getItem(ctx context.Context, q rowQuerier, ref ItemRef) (Item, error) {
 	item := Item{Ref: ref}
 	var owner *string
 	var state []byte
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT u.name, i.flow_name, i.flow_version, i.step, i.sessions_used, i.processed_position, i.state
 		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 		WHERE i.repo = $1 AND i.number = $2`, ref.Repo, ref.Number).
@@ -84,6 +101,84 @@ func (s *Store) GetItem(ctx context.Context, ref ItemRef) (Item, error) {
 	}
 	item.State = state
 	return item, nil
+}
+
+// LockItem takes the advisory lock of an item until the caller's transaction
+// ends, so one item is decided by one goroutine at a time.
+func (s *Store) LockItem(ctx context.Context, tx Tx, ref ItemRef) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "item:"+ref.String())
+	return err
+}
+
+// Held is the connection HoldItem holds an item's lock on. fn runs its
+// queries on it, never on another connection of the pool: the callers waiting
+// in LockItem for the same item each hold a connection of the pool, and with
+// a small pool a second connection for fn would never come.
+type Held struct {
+	s    *Store
+	conn *pgxpool.Conn
+}
+
+// InTx runs fn in a transaction on the held connection, bounded by the query
+// timeout.
+func (h Held) InTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error {
+	ctx, cancel := h.s.bound(ctx)
+	defer cancel()
+	return pgx.BeginFunc(ctx, h.conn, func(tx pgx.Tx) error { return fn(ctx, tx) })
+}
+
+// HoldItem takes the advisory lock of an item on a connection of its own and
+// holds it while fn runs, outside any transaction: fn is bounded by ctx only,
+// not by the query timeout, so it may call a slow service and record each
+// outcome in a transaction of its own through held. The lock holds off
+// LockItem of the same item. Only taking and releasing the lock are bounded
+// by the query timeout.
+func (s *Store) HoldItem(ctx context.Context, ref ItemRef, fn func(ctx context.Context, held Held) error) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	key := "item:" + ref.String()
+	lockCtx, cancel := s.bound(ctx)
+	_, err = conn.Exec(lockCtx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, key)
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// The lock is released even when ctx has ended; a connection that
+		// cannot release it is closed, which releases it too.
+		unlockCtx, cancel := s.bound(context.WithoutCancel(ctx))
+		defer cancel()
+		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key); err != nil {
+			_ = conn.Conn().Close(unlockCtx)
+		}
+	}()
+	return fn(ctx, Held{s: s, conn: conn})
+}
+
+// ItemsBehind returns the items with an event after their processed
+// position, also those with events and no state yet, oldest event first.
+func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT e.item_repo, e.item_number
+		FROM events e LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
+		WHERE e.item_repo IS NOT NULL AND e.position > coalesce(i.processed_position, 0)
+		GROUP BY e.item_repo, e.item_number
+		ORDER BY min(e.position)`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemRef, error) {
+		var ref ItemRef
+		err := row.Scan(&ref.Repo, &ref.Number)
+		return ref, err
+	})
 }
 
 // MarkProcessed advances the processed position of an item in the caller's

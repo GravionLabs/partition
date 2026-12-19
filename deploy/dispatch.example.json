@@ -3,5 +3,9 @@
   "github": {
     "repositories": ["GravionLabs/delivery-sandbox"],
     "reconcile": "1m"
+  },
+  "flow": {
+    "user": "owner",
+    "base": "release/next"
   }
 }

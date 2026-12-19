@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/flow/event.schema.json",
+  "title": "event: one event of the log of an item, handed to a flow",
+  "type": "object",
+  "required": ["position", "source", "key", "type", "time", "payload"],
+  "properties": {
+    "position": { "$ref": "common.schema.json#/$defs/position" },
+    "source": { "$ref": "common.schema.json#/$defs/name" },
+    "key": { "$ref": "common.schema.json#/$defs/name" },
+    "type": { "$ref": "common.schema.json#/$defs/name" },
+    "time": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "payload": { "$ref": "common.schema.json#/$defs/object" }
+  }
+}

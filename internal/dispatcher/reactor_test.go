@@ -1,0 +1,553 @@
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/fake"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+const (
+	headA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	headB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// reactEnv is a store with a reaction loop, a fake tracker and code host and
+// one registered worker.
+type reactEnv struct {
+	*env
+	reactor *Reactor
+	tracker *fake.Tracker
+	host    *fake.CodeHost
+	worker  int64
+}
+
+func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
+	t.Helper()
+	e := newEnv(t, Options{})
+	tracker := fake.NewTracker(e.store)
+	opts.Store = e.store
+	if opts.Policy.User == "" {
+		opts.Policy = flow.DefaultPolicy("owner", "main")
+	}
+	if opts.Tracker == nil {
+		opts.Tracker = tracker
+	}
+	r, err := NewReactor(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := e.token("owner", "mac", repo)
+	id, err := e.store.Authenticate(e.ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, store.Registration{
+		Tags: tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}}, Slots: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return &reactEnv{env: e, reactor: r, tracker: tracker, host: fake.NewCodeHost(e.store), worker: id.WorkerID}
+}
+
+func ref(number int) store.ItemRef { return store.ItemRef{Repo: repo, Number: number} }
+
+func (e *reactEnv) react() {
+	e.t.Helper()
+	if err := e.reactor.ProcessAll(e.ctx); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// take claims the next job; it must be there.
+func (e *reactEnv) take() *store.ClaimedJob {
+	e.t.Helper()
+	job, err := e.store.ClaimJob(e.ctx, e.worker, store.Capabilities{FreeSlots: 1})
+	if err != nil || job == nil {
+		e.t.Fatalf("claim: %+v, %v", job, err)
+	}
+	return job
+}
+
+func (e *reactEnv) none() {
+	e.t.Helper()
+	if job, err := e.store.ClaimJob(e.ctx, e.worker, store.Capabilities{FreeSlots: 1}); err != nil || job != nil {
+		e.t.Fatalf("claim: %+v, %v; want no job", job, err)
+	}
+}
+
+func (e *reactEnv) finish(job *store.ClaimedJob, result string) {
+	e.t.Helper()
+	if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{
+		Outcome: protocol.OutcomeSucceeded, Result: json.RawMessage(result), Summary: "done",
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *reactEnv) itemState(number int) store.Item {
+	e.t.Helper()
+	item, err := e.store.GetItem(e.ctx, ref(number))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return item
+}
+
+func (e *reactEnv) writes() []string {
+	var out []string
+	for _, w := range e.tracker.Writes() {
+		out = append(out, w.Kind+" "+w.Text)
+	}
+	return out
+}
+
+func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{}, "gpu")
+	if err := e.tracker.Accept(e.ctx, ref(7), "gpu"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+
+	implement := e.take()
+	s := implement.Session
+	if s.Role != "implement" || s.Ref != "agent/7-delivery" || s.Base != "main" || s.Tier != "standard" ||
+		s.ResultSchema != protocol.ResultPullRequest || implement.User != "owner" || !strings.Contains(s.Prompt, "issue #7") {
+		t.Errorf("implement session %+v", s)
+	}
+	if n := e.count(`SELECT count(*) FROM river_job WHERE args->'needs' = '["gpu"]'`); n != 1 {
+		t.Errorf("the job does not need the item's required tag")
+	}
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+	e.react()
+
+	review := e.take()
+	if review.Session.Role != "review" || review.Session.Ref != headA || review.Session.Tier != "strong" ||
+		review.Session.ResultSchema != protocol.ResultVerdict {
+		t.Errorf("review session %+v", review.Session)
+	}
+	e.finish(review, `{"verdict":"changes","commit":"`+headA+`","findings":[{"text":"add a test"}]}`)
+	e.react()
+
+	fix := e.take()
+	if fix.Session.Role != "fix" || fix.Session.Ref != "agent/7-delivery" || !strings.Contains(fix.Session.Prompt, "- add a test") {
+		t.Errorf("fix session %+v", fix.Session)
+	}
+	if err := e.host.Push(e.ctx, ref(7), 12, headB, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(fix, `{"branch":"agent/7-delivery","head_commit":"`+headB+`"}`)
+	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+
+	again := e.take()
+	if again.Session.Role != "review" || again.Session.Ref != headB {
+		t.Errorf("second review %+v", again.Session)
+	}
+	e.finish(again, `{"verdict":"approve","commit":"`+headB+`","findings":[]}`)
+	e.react()
+	e.none()
+
+	item := e.itemState(7)
+	if item.Step != "merge" || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 1 {
+		t.Errorf("item %+v", item)
+	}
+	all := e.item(7)
+	if last := all[len(all)-1].Position; item.ProcessedPosition != last {
+		t.Errorf("processed %d, last event %d", item.ProcessedPosition, last)
+	}
+	var merge []store.Event
+	for _, ev := range all {
+		if ev.Type == EventMergeRequested {
+			merge = append(merge, ev)
+		}
+	}
+	if len(merge) != 1 || !strings.Contains(string(merge[0].Payload), headB) || !strings.Contains(string(merge[0].Payload), "checks-green") {
+		t.Errorf("merge requests %+v", merge)
+	}
+	want := []string{"mirror implement", "mirror review", "mirror fix", "mirror review", "mirror merge"}
+	if got := e.writes(); !reflect.DeepEqual(got, want) {
+		t.Errorf("tracker writes %q, want %q", got, want)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventStepChanged); n != 5 {
+		t.Errorf("%d step changes, want 5", n)
+	}
+}
+
+func TestLostLeasesCountAndTheSixthSessionIsNeverStarted(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	var tiers []string
+	for range 5 {
+		job := e.take()
+		tiers = append(tiers, job.Session.Tier)
+		e.clock.Advance(2 * time.Minute)
+		if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+	}
+	e.none()
+	if want := []string{"standard", "standard", "standard", "strong", "strong"}; !slices.Equal(tiers, want) {
+		t.Errorf("tiers %v, want %v", tiers, want)
+	}
+	if n := e.count(`SELECT count(*) FROM river_job`); n != 5 {
+		t.Errorf("%d jobs, want 5", n)
+	}
+	item := e.itemState(7)
+	if item.Step != "handover" || item.SessionsUsed != 5 {
+		t.Errorf("item %+v", item)
+	}
+	if got := e.tracker.Labels(ref(7)); !slices.Equal(got, []string{"agent:handover"}) {
+		t.Errorf("labels %v", got)
+	}
+	var handovers []string
+	for _, w := range e.tracker.Writes() {
+		if w.Kind == fake.WriteHandover {
+			handovers = append(handovers, w.Text)
+		}
+	}
+	if len(handovers) != 1 || !strings.Contains(handovers[0], "budget of 5") {
+		t.Errorf("handovers %q, want one with the reason", handovers)
+	}
+}
+
+func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	e.reactor.fault = func(context.Context, store.Tx) error { return errors.New("injected") }
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.reactor.ProcessAll(e.ctx); err == nil || !strings.Contains(err.Error(), "injected") {
+		t.Fatalf("ProcessAll = %v, want the injected error", err)
+	}
+	if n := e.count(`SELECT count(*) FROM river_job`); n != 0 {
+		t.Errorf("%d jobs after the failed decision", n)
+	}
+	if n := e.count(`SELECT count(*) FROM items`); n != 0 {
+		t.Errorf("the item was stored")
+	}
+	if got := types(e.item(7)); !slices.Equal(got, []string{events.ItemAccepted}) {
+		t.Errorf("events %v, want the acceptance alone", got)
+	}
+	if len(e.tracker.Writes()) != 0 {
+		t.Errorf("tracker writes %v", e.tracker.Writes())
+	}
+
+	e.reactor.fault = nil
+	e.react()
+	if n := e.count(`SELECT count(*) FROM river_job`); n != 1 {
+		t.Errorf("%d jobs after the retry, want 1", n)
+	}
+	if item := e.itemState(7); item.Step != "implement" || item.SessionsUsed != 1 {
+		t.Errorf("item %+v", item)
+	}
+}
+
+func TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	e.tracker.Fail(errors.New("GitHub is down"))
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is down'`, EventTrackerWriteFailed); n != 1 {
+		t.Errorf("%d recorded failures, want 1", n)
+	}
+	e.tracker.Fail(nil)
+	e.react()
+	if got := e.writes(); len(got) != 0 {
+		t.Errorf("a write without a new event: %v", got)
+	}
+	e.take() // job.leased is the next event of the item
+	e.react()
+	if got := e.writes(); !slices.Equal(got, []string{"mirror implement"}) {
+		t.Errorf("writes %q, want the mirror once", got)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventTrackerWriteDone); n != 1 {
+		t.Errorf("%d done events, want 1", n)
+	}
+	e.react()
+	if got := e.writes(); len(got) != 1 {
+		t.Errorf("writes %q after another pass, want no repeat", got)
+	}
+}
+
+// slowTracker takes longer than the query timeout for a handover, then hands
+// it to the fake or fails it.
+type slowTracker struct {
+	*fake.Tracker
+	delay time.Duration
+	fail  error
+}
+
+func (s slowTracker) Handover(ctx context.Context, item store.ItemRef, reason string) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(s.delay):
+	}
+	if s.fail != nil {
+		return s.fail
+	}
+	return s.Tracker.Handover(ctx, item, reason)
+}
+
+// slowEnv is a reaction loop on a store with a query timeout of 250 ms and a
+// tracker that takes 750 ms for a handover. It runs an item to its handover.
+func slowEnv(t *testing.T, fail error) *reactEnv {
+	t.Helper()
+	e := newReactEnv(t, ReactorOptions{})
+	fast, err := store.New(e.pool, store.Options{Now: e.clock.Now, QueryTimeout: 250 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor.store = fast
+	e.reactor.tracker = slowTracker{Tracker: e.tracker, delay: 750 * time.Millisecond, fail: fail}
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	for range 5 {
+		e.take()
+		e.clock.Advance(2 * time.Minute)
+		if _, err := e.store.ExpireLeases(e.ctx, e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+	}
+	if item := e.itemState(7); item.Step != "handover" {
+		t.Fatalf("item %+v, want the handover", item)
+	}
+	return e
+}
+
+func TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce(t *testing.T) {
+	e := slowEnv(t, nil)
+	// More events of the item: a recorded handover is never written again.
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if err := e.host.Checks(e.ctx, repo, 12, events.ConclusionSuccess); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	var handovers int
+	for _, w := range e.tracker.Writes() {
+		if w.Kind == fake.WriteHandover {
+			handovers++
+		}
+	}
+	if handovers != 1 {
+		t.Errorf("%d handover writes, want 1", handovers)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 1 {
+		t.Errorf("%d recorded handovers, want 1", n)
+	}
+}
+
+func TestATrackerFailureAfterTheQueryTimeoutIsRecorded(t *testing.T) {
+	e := slowEnv(t, errors.New("GitHub is slow and down"))
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = 'GitHub is slow and down'`, EventTrackerWriteFailed); n != 1 {
+		t.Errorf("%d recorded failures, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'kind' = $2`, EventTrackerWriteDone, flow.ActionHandover); n != 0 {
+		t.Errorf("%d recorded handovers, want none", n)
+	}
+}
+
+func TestWithoutATrackerEveryWriteIsRecordedAsFailed(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	e.reactor.tracker = nil
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' = $2`,
+		EventTrackerWriteFailed, errNoTracker.Error()); n != 1 {
+		t.Errorf("%d recorded failures, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM river_job`); n != 1 {
+		t.Errorf("the job depends on the tracker: %d jobs", n)
+	}
+}
+
+// recorder is a flow that records the position of every event it decides.
+type recorder struct {
+	version int
+	mu      *sync.Mutex
+	seen    *[]int64
+}
+
+func (recorder) Name() string         { return "default" }
+func (r recorder) Version() int       { return r.version }
+func (recorder) Subscribes() []string { return []string{"tick", events.ItemAccepted} }
+func (r recorder) Decide(item flow.Item, ev flow.Event, _ flow.Policy) flow.Decision {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	*r.seen = append(*r.seen, ev.Position)
+	return flow.Decision{Step: "v" + string(rune('0'+r.version))}
+}
+
+func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
+	var mu sync.Mutex
+	var seen []int64
+	flows, err := flow.NewRegistry(recorder{version: 1, mu: &mu, seen: &seen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newReactEnv(t, ReactorOptions{Flows: flows})
+	// A pool with one connection per goroutine: while one holds the item for
+	// its writes, the others wait in LockItem on the rest of the pool, so the
+	// holder must not need a second connection.
+	const goroutines = 4
+	u, err := url.Parse(e.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("pool_max_conns", strconv.Itoa(goroutines))
+	u.RawQuery = q.Encode()
+	pool, err := store.Connect(e.ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	small, err := store.New(pool, store.Options{Now: e.clock.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor.store = small
+	var want []int64
+	for i := range 40 {
+		pos, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+			Source: "test", Key: "tick/" + string(rune('A'+i)), Type: "tick", Item: new(ref(7)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, pos)
+	}
+	var wg sync.WaitGroup
+	for range goroutines {
+		wg.Go(func() {
+			if err := e.reactor.ProcessItem(e.ctx, ref(7)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if !slices.Equal(seen, want) {
+		t.Errorf("decided %v, want each event once and in order %v", seen, want)
+	}
+}
+
+func TestAnItemFinishesOnTheFlowVersionItStartedWith(t *testing.T) {
+	var mu sync.Mutex
+	var seen []int64
+	flows, err := flow.NewRegistry(recorder{version: 1, mu: &mu, seen: &seen}, recorder{version: 2, mu: &mu, seen: &seen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newReactEnv(t, ReactorOptions{Flows: flows})
+	err = e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(7), FlowName: "default", FlowVersion: 1, Step: flow.StepNew})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{7, 8} {
+		if err := e.tracker.Accept(e.ctx, ref(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.react()
+	if got := e.itemState(7); got.FlowVersion != 1 || got.Step != "v1" {
+		t.Errorf("the item that started on v1: %+v", got)
+	}
+	if got := e.itemState(8); got.FlowVersion != 2 || got.Step != "v2" {
+		t.Errorf("a new item: %+v", got)
+	}
+
+	err = e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		return e.store.PutItem(ctx, tx, store.Item{Ref: ref(9), FlowName: "default", FlowVersion: 3, Step: flow.StepNew})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tracker.Accept(e.ctx, ref(9)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.reactor.ProcessAll(e.ctx); err == nil || !strings.Contains(err.Error(), "v3, which is not registered") {
+		t.Errorf("ProcessAll = %v, want the unregistered version refused", err)
+	}
+	if got := e.itemState(9); got.ProcessedPosition != 0 {
+		t.Errorf("the item on an unknown version advanced: %+v", got)
+	}
+}
+
+func TestRunReactsToANotificationWithoutPolling(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{Sweep: time.Hour})
+	ctx, cancel := context.WithCancel(e.ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.reactor.Run(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	// Give the listener its connection; an earlier event would be found by
+	// the first wake anyway.
+	time.Sleep(200 * time.Millisecond)
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for e.count(`SELECT count(*) FROM river_job`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no job 10 s after the acceptance, with a sweep of an hour")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestNewReactorRefusesAnUnknownFlowAndAnInvalidPolicy(t *testing.T) {
+	e := newEnv(t, Options{})
+	if _, err := NewReactor(ReactorOptions{Store: e.store, Flow: "waterfall", Policy: flow.DefaultPolicy("owner", "main")}); err == nil {
+		t.Error("an unknown flow is accepted")
+	}
+	if _, err := NewReactor(ReactorOptions{Store: e.store, Policy: flow.Policy{}}); err == nil {
+		t.Error("an empty policy is accepted")
+	}
+	if _, err := NewReactor(ReactorOptions{Policy: flow.DefaultPolicy("owner", "main")}); err == nil {
+		t.Error("a reactor without a store is accepted")
+	}
+}
+
+// The GitHub client and the fake are trackers of the reaction loop.
+var (
+	_ Tracker = (*github.Client)(nil)
+	_ Tracker = (*fake.Tracker)(nil)
+)

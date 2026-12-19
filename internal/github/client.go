@@ -1,7 +1,8 @@
 // Package github is the GitHub adapter of the dispatcher: the event source
-// (webhooks and a reconciling reader) and the reads of the tracker and the
-// code host. It reads with installation tokens of a GitHub App only and never
-// writes.
+// (webhooks and a reconciling reader), the reads of the tracker and the code
+// host, and the handover of an item. It uses installation tokens of a GitHub
+// App only: read tokens, and for the handover a token that may write issues
+// and nothing else.
 package github
 
 import (
@@ -126,6 +127,8 @@ type request struct {
 	method, route, url       string
 	body                     []byte
 	bearer, tokenName, quota string
+	// write asks for the token that may write issues.
+	write bool
 }
 
 type answer struct {
@@ -148,6 +151,9 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 	req.Header.Set("Authorization", "Bearer "+r.bearer)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "partition-dispatcher")
+	if r.body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	conditional := have && r.method == http.MethodGet && r.tokenName != "app"
 	if conditional {
 		req.Header.Set("If-None-Match", held.etag)
@@ -258,16 +264,16 @@ func (c *Client) TakeCounts() []CallCount {
 // with a new token when GitHub refuses the held one.
 func (c *Client) installation(ctx context.Context, repo, resource string, r request) (answer, error) {
 	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
-	r.tokenName, r.quota = "installation:"+strings.ToLower(repo), owner+"/"+resource
+	r.tokenName, r.quota = "installation:"+tokenKey(repo, r.write), owner+"/"+resource
 	for attempt := 0; ; attempt++ {
-		token, err := c.token(ctx, repo)
+		token, err := c.token(ctx, repo, r.write)
 		if err != nil {
 			return answer{}, err
 		}
 		r.bearer = token
 		a, err := c.send(ctx, r)
 		if errors.Is(err, errUnauthorized) && attempt == 0 {
-			c.forget(repo)
+			c.forget(repo, r.write)
 			continue
 		}
 		return a, err
@@ -287,6 +293,20 @@ func (c *Client) get(ctx context.Context, repo, route, path string, out any) err
 		return fmt.Errorf("github: /repos/{repo}%s: %w", route, err)
 	}
 	return nil
+}
+
+// post writes to a resource of a repository with the token that may write
+// issues. path follows /repos/<repo>, route is its template.
+func (c *Client) post(ctx context.Context, repo, route, path string, body any) error {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	_, err = c.installation(ctx, repo, "core", request{
+		method: http.MethodPost, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
+		body: data, write: true,
+	})
+	return err
 }
 
 // pages reads every page of a resource and hands each body to decode.

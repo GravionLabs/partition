@@ -85,3 +85,35 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: a check run or suite that completes does not say that the others have. GitHub creates a check suite for every app that may write checks, and one without check runs never completes. The open pull request list carries no check state.
 - Consequence: `checks.completed` waits for every suite of the head that has check runs, and the reader spends one conditional request per open pull request and interval. A suite that appears late gives a second event with another conclusion at most; the flow confirms with `PullState` before a merge.
 - Issues: #45
+
+## 2026-12-19 A lease expiry that requeues the job bypasses the flow's budget
+
+- Hypothesis: baseline
+- Source: `ExpireLeases` in `internal/store` at #43, and the budget of the default flow in #46
+- Observation: the store returned an expired job to the queue. The flow of the item counts a lost lease as a new session and may hand the item over instead; with the job back in the queue, a sixth session would start anyway, and a requeue next to the flow's own would give two jobs of one item.
+- Consequence: an expiry discards the job, and only the flow enqueues the session again ([flow.md](flow.md)). Whatever decides the budget has to own every enqueue.
+- Issues: #43, #46
+
+## 2026-12-19 A failed tracker write retried after every event of its item loops on its own events
+
+- Hypothesis: baseline
+- Source: the reaction loop of #46, `TestAFailedTrackerWriteIsRecordedAndTriedAgainOnTheNextEvent`
+- Observation: the decision that asks for a write also appends `item.step_changed` and `tracker.write`, and the failure is an event of the item too. Retrying after each handled event tried one write three times in one pass; retrying after a failure event would loop while the tracker is down.
+- Consequence: the loop does the due writes once per pass, after the item has caught up, and a pass of failure events alone does none ([flow.md](flow.md)).
+- Issues: #46
+
+## 2026-12-19 A tracker call inside a transaction can undo the record of its own write
+
+- Hypothesis: baseline
+- Source: review of #46, `TestATrackerSlowerThanTheQueryTimeoutHandsOverOnce`
+- Observation: the tracker writes ran in one transaction with the query timeout of 10 s, which also recorded their outcomes. A GitHub call takes up to 20 s and may wait for a rate-limit reset; past the timeout, or when a later record failed, the rollback removed the `tracker.write_done` of a comment GitHub had accepted, and the next event posted the handover comment again. A failure past the timeout could not be recorded at all.
+- Consequence: the loop holds the item's lock on a connection of its own (`HoldItem`), calls the tracker with no open transaction and records each outcome in its own transaction right after the call, with a context that has not run out. A crash between a call and its record still repeats that one write; only an idempotent tracker write would close that gap.
+- Issues: #46
+
+## 2026-12-19 A lock held on one connection deadlocks a small pool when its holder needs a second
+
+- Hypothesis: baseline
+- Source: CI of #46 on a 4-core runner, `TestOneItemIsDecidedByOneGoroutineAtATime` and `TestATrackerFailureAfterTheQueryTimeoutIsRecorded`
+- Observation: pgxpool defaults to max(4, cores) connections. Four goroutines on one item: one held the item's lock on a connection (`HoldItem`) and read and recorded on further pool connections, while three waited in `LockItem` on the rest of the pool. No connection came free until every query timeout ran out. The same run showed that the `tracker.write_done` of a mirror counted as a new event and tried a failed handover of the same pass a second time.
+- Consequence: everything under `HoldItem` runs on the held connection (`Held.InTx`), and the outcomes of writes never make writes due. The concurrency test now runs on a pool with one connection per goroutine, so it fails the same way on every machine.
+- Issues: #46

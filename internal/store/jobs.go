@@ -455,9 +455,11 @@ func (s *Store) AppendSessionEvents(ctx context.Context, workerID int64, ref Lea
 	return accepted, nil
 }
 
-// ExpireLeases releases every lease that expired at now, returns its job to
-// the queue and appends a job.lease_lost event. It returns the job ids. A
-// lease completed concurrently is left alone: the row lock decides.
+// ExpireLeases releases every lease that expired at now, discards its job and
+// appends a job.lease_lost event. It returns the job ids. The job does not go
+// back to the queue: the flow of the item decides whether the session runs
+// again, as a new job that counts against the budget. A lease completed
+// concurrently is left alone: the row lock decides.
 func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error) {
 	now = utc(now)
 	var jobs []int64
@@ -486,7 +488,7 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 			if _, err := tx.Exec(ctx, `UPDATE leases SET released_at = $2, release = 'expired' WHERE id = $1`, e.lease, now); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE river_job SET state = 'available' WHERE id = $1 AND state = 'running'`, e.job); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE river_job SET state = 'discarded', finalized_at = $2 WHERE id = $1 AND state = 'running'`, e.job, now); err != nil {
 				return err
 			}
 			payload, err := json.Marshal(map[string]any{

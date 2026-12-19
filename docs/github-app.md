@@ -1,12 +1,13 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver` and writes nothing. The owner's login is never used.
+`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only write is the handover of an item ([flow.md](flow.md)). The owner's login is never used.
 
 ## Settings of the app
 
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
+| Repository permissions, write | Issues, for the handover |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -14,7 +15,7 @@
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover uses a second token of the repository that may write issues and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
 
 ```json
 { "app": { "appId": "123456", "keyFile": "~/.config/gravionlabs/deliver-app.pem" } }
@@ -67,6 +68,10 @@ Source `github` for both paths, so the same change is one event.
 - **Reader**: once at start and every interval it lists the open issues labeled `ready` and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
+
+## The handover
+
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Mirror` writes nothing: an issue has no status.
 
 ## The code host
 
