@@ -1,0 +1,356 @@
+package worker
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+const testToken = "worker-token-of-the-test"
+
+// fakeDispatcher answers the protocol and keeps what it was sent. Every
+// message of the worker is decoded, so it is checked against the schemas.
+type fakeDispatcher struct {
+	t      *testing.T
+	server *httptest.Server
+
+	mu         sync.Mutex
+	jobs       []protocol.Job
+	pulls      []protocol.PullRequest
+	heartbeats []protocol.HeartbeatRequest
+	batches    []protocol.EventsRequest
+	results    []protocol.ResultRequest
+	bodies     []string
+	// lose answers heartbeats with lease_lost; failBatches refuses that many
+	// event batches with status 500.
+	lose        bool
+	failBatches int
+	// afterLoss counts the requests that came after a lease_lost answer.
+	lost      bool
+	afterLoss int
+}
+
+func newFakeDispatcher(t *testing.T) *fakeDispatcher {
+	d := &fakeDispatcher{t: t}
+	d.server = httptest.NewTLSServer(http.HandlerFunc(d.serve))
+	t.Cleanup(d.server.Close)
+	return d
+}
+
+func (d *fakeDispatcher) fingerprint() string {
+	sum := sha256.Sum256(d.server.Certificate().Raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.bodies = append(d.bodies, string(body))
+	if r.Header.Get("Authorization") != "Bearer "+testToken {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	decode := func(m protocol.Message) bool {
+		if err := protocol.Decode(body, m); err != nil {
+			d.t.Errorf("%s: invalid message: %v\n%s", r.URL.Path, err, body)
+			w.WriteHeader(http.StatusBadRequest)
+			return false
+		}
+		return true
+	}
+	reply := func(m protocol.Message) {
+		data, err := protocol.Encode(m)
+		if err != nil {
+			d.t.Error(err)
+		}
+		_, _ = w.Write(data)
+	}
+	if d.lost && r.URL.Path != protocol.PathPull {
+		d.afterLoss++
+	}
+	switch r.URL.Path {
+	case protocol.PathRegister:
+		if decode(&protocol.RegisterRequest{}) {
+			reply(&protocol.RegisterResponse{Header: header, Accepted: true, User: "owner", Worker: "server"})
+		}
+	case protocol.PathPull:
+		var req protocol.PullRequest
+		if !decode(&req) {
+			return
+		}
+		d.pulls = append(d.pulls, req)
+		resp := &protocol.PullResponse{Header: header}
+		if len(d.jobs) > 0 {
+			resp.Job, d.jobs = &d.jobs[0], d.jobs[1:]
+		}
+		reply(resp)
+	case protocol.PathHeartbeat:
+		var req protocol.HeartbeatRequest
+		if !decode(&req) {
+			return
+		}
+		d.heartbeats = append(d.heartbeats, req)
+		if d.lose {
+			d.lost = true
+			reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusLeaseLost})
+			return
+		}
+		expires := time.Now().Add(2 * time.Minute)
+		reply(&protocol.HeartbeatResponse{Header: header, Status: protocol.StatusOK, LeaseExpiresAt: &expires})
+	case protocol.PathEvents:
+		var req protocol.EventsRequest
+		if !decode(&req) {
+			return
+		}
+		d.batches = append(d.batches, req)
+		if d.failBatches > 0 {
+			d.failBatches--
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		reply(&protocol.EventsResponse{Header: header, Status: protocol.StatusOK, Accepted: ids(req.Events)})
+	case protocol.PathResult:
+		var req protocol.ResultRequest
+		if !decode(&req) {
+			return
+		}
+		d.results = append(d.results, req)
+		reply(&protocol.ResultResponse{Header: header, Status: protocol.StatusOK})
+	}
+}
+
+// snapshot runs fn while no request is handled.
+func (d *fakeDispatcher) snapshot(fn func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	fn()
+}
+
+// events returns the events of every batch, once per id.
+func (d *fakeDispatcher) events() []map[string]any {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	seen := map[string]bool{}
+	var out []map[string]any
+	for _, batch := range d.batches {
+		for _, entry := range batch.Events {
+			key := batch.LeaseID + "/" + entry.ID
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			var event map[string]any
+			if err := json.Unmarshal(entry.Event, &event); err != nil {
+				d.t.Fatal(err)
+			}
+			out = append(out, event)
+		}
+	}
+	return out
+}
+
+// fakeHarness stands for claude: the prompt says what it does.
+const fakeHarness = `#!/bin/sh
+prompt=$(cat)
+printf '%s\n' "$@" > "$TRACE/args"
+env > "$TRACE/env"
+pwd > "$TRACE/pwd"
+git rev-parse HEAD > "$TRACE/head"
+git rev-parse --abbrev-ref HEAD > "$TRACE/branch"
+result() { echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789","summary":"Done."}' > "$PARTITION_RESULT"; }
+case "$prompt" in
+ok)
+  echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}'
+  echo '{"v":1,"seq":1,"ts":"2026-12-19T10:00:00Z","run":"inner","type":"run.started","tone":"neutral","profiles":[],"host":{}}' > "$AGENT_EVENTS_DIR/inner.jsonl"
+  echo 'not an event' >> "$AGENT_EVENTS_DIR/inner.jsonl"
+  result ;;
+commit)
+  git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m local
+  result ;;
+noresult) ;;
+invalid) echo '{"branch":"b"}' > "$PARTITION_RESULT" ;;
+exit) result; exit 1 ;;
+limit)
+  echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|4102444800"}'
+  exit 1 ;;
+hang)
+  trap 'echo term > "$TRACE/term"' TERM
+  echo started > "$TRACE/started"
+  while true; do sleep 0.05; done ;;
+slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
+esac
+`
+
+// fixture is a worker with a clone of a repository owner/repo whose origin is
+// a local bare repository.
+type fixture struct {
+	t          *testing.T
+	dispatcher *fakeDispatcher
+	worker     *Worker
+	origin     string
+	clone      string
+	trace      string
+	logs       *strings.Builder
+	logsMu     sync.Mutex
+}
+
+func (f *fixture) Write(p []byte) (int, error) {
+	f.logsMu.Lock()
+	defer f.logsMu.Unlock()
+	return f.logs.Write(p)
+}
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func script(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	f := &fixture{
+		t: t, dispatcher: newFakeDispatcher(t), logs: &strings.Builder{},
+		origin: filepath.Join(root, "origin.git"),
+		clone:  filepath.Join(root, "Source", "owner", "repo"),
+		trace:  filepath.Join(root, "trace"),
+	}
+	t.Setenv("TRACE", f.trace)
+	if err := os.Mkdir(f.trace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(root, "seed")
+	git(t, root, "init", "-q", "--bare", "-b", "main", f.origin)
+	git(t, root, "init", "-q", "-b", "main", seed)
+	git(t, seed, "commit", "-q", "--allow-empty", "-m", "first")
+	git(t, seed, "push", "-q", f.origin, "main")
+	git(t, seed, "switch", "-q", "-c", "feat/pr")
+	git(t, seed, "commit", "-q", "--allow-empty", "-m", "on the pull request")
+	git(t, seed, "push", "-q", f.origin, "feat/pr")
+
+	harness := filepath.Join(root, "claude")
+	script(t, harness, fakeHarness)
+	gh := filepath.Join(root, "gh")
+	script(t, gh, "#!/bin/sh\n[ \"$1 $2 $3\" = \"repo clone owner/repo\" ] && git clone -q '"+f.origin+"' \"$4\"\n")
+
+	config := Config{
+		Name: "server", Slots: 1, Repositories: filepath.Join(root, "Source", "{owner}", "{repo}"),
+		Fingerprint: f.dispatcher.fingerprint(),
+		Harnesses: []Harness{{Harness: "claude", Accounts: []string{"personal"}, Command: harness,
+			Args: []string{"--permission-mode", "auto"}, Tiers: map[string]Tier{"standard": {Model: "tier-model"}}}},
+	}
+	if err := config.complete(); err != nil {
+		t.Fatal(err)
+	}
+	f.worker, err = New(Options{Dispatcher: f.dispatcher.server.URL, Token: testToken, Config: config,
+		Logger: slog.New(slog.NewTextHandler(f, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.worker.repos.gh = gh
+	f.worker.timing = timing{
+		heartbeat: 20 * time.Millisecond, leaseTimeout: 5 * time.Second, killAfter: 200 * time.Millisecond,
+		pull: 10 * time.Millisecond, retry: 10 * time.Millisecond,
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			f.logsMu.Lock()
+			defer f.logsMu.Unlock()
+			t.Log(f.logs.String())
+		}
+	})
+	return f
+}
+
+func job(prompt string) protocol.Job {
+	return protocol.Job{
+		JobID: "job-17", LeaseID: "lease-31", FencingToken: 31,
+		LeaseExpiresAt: time.Now().Add(2 * time.Minute), User: "owner",
+		Session: protocol.Session{
+			Repo: "owner/repo", Item: "42", Role: "writer", Prompt: prompt, Ref: "feat/new", Base: "main",
+			Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultCommits,
+		},
+	}
+}
+
+// run runs one job to its end.
+func (f *fixture) run(j protocol.Job) {
+	f.t.Helper()
+	f.worker.runJob(context.Background(), j)
+}
+
+func (f *fixture) result() protocol.ResultRequest {
+	f.t.Helper()
+	var out protocol.ResultRequest
+	f.dispatcher.snapshot(func() {
+		if len(f.dispatcher.results) != 1 {
+			f.t.Fatalf("%d results, want 1", len(f.dispatcher.results))
+		}
+		out = f.dispatcher.results[0]
+	})
+	return out
+}
+
+func (f *fixture) traced(name string) string {
+	f.t.Helper()
+	data, err := os.ReadFile(filepath.Join(f.trace, name))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return strings.TrimSpace(string(data))
+}
+
+func (f *fixture) worktrees() []string {
+	f.t.Helper()
+	found, err := filepath.Glob(filepath.Join(f.clone, ".worktrees", "partition-*"))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return found
+}
+
+func waitFor(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("no %s", what)
+		}
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}

@@ -1,0 +1,493 @@
+package worker
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+func TestJobRunsTheSessionAndSendsResultAndEvents(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("PARTITION_DATABASE_URL", "postgres://secret")
+	f.run(job("ok"))
+
+	r := f.result()
+	if r.Outcome != protocol.OutcomeSucceeded || r.LeaseID != "lease-31" || r.FencingToken != 31 || r.Summary != "Done." {
+		t.Errorf("result: %+v", r)
+	}
+	if strings.Contains(string(r.Result), "summary") {
+		t.Errorf("the summary stayed in the result: %s", r.Result)
+	}
+	args := strings.Split(f.traced("args"), "\n")
+	for _, want := range []string{"-p", "tier-model", "--permission-mode"} {
+		if !slices.Contains(args, want) {
+			t.Errorf("args lack %q: %v", want, args)
+		}
+	}
+	env := f.traced("env")
+	if !strings.Contains(env, "PARTITION_TIER=standard") || strings.Contains(env, "postgres://secret") {
+		t.Errorf("environment of the session:\n%s", env)
+	}
+	if got := f.traced("pwd"); got != filepath.Join(f.clone, ".worktrees", "partition-job-17-lease-31") {
+		t.Errorf("session ran in %s", got)
+	}
+	if got := f.traced("branch"); got != "feat/new" {
+		t.Errorf("branch %s", got)
+	}
+	if left := f.worktrees(); len(left) != 0 {
+		t.Errorf("left over: %v", left)
+	}
+
+	var types []string
+	runs := map[string]int{}
+	for _, e := range f.dispatcher.events() {
+		types = append(types, e["type"].(string))
+		run := e["run"].(string)
+		runs[run]++
+		if run != "inner" && int(e["seq"].(float64)) != runs[run] {
+			t.Errorf("seq %v of %s is not gapless", e["seq"], e["type"])
+		}
+		if run == "inner" && !slices.Contains(e["profiles"].([]any), "partition@1") {
+			t.Errorf("forwarded run.started lacks the profile: %v", e)
+		}
+	}
+	for _, want := range []string{"run.started", "partition.job", "progress", "step.started", "run.finished"} {
+		if !slices.Contains(types, want) {
+			t.Errorf("no %s in %v", want, types)
+		}
+	}
+	if len(runs) != 2 || runs["inner"] != 1 {
+		t.Errorf("runs: %v", runs)
+	}
+}
+
+func TestModelOfTheJobWins(t *testing.T) {
+	f := newFixture(t)
+	j := job("ok")
+	j.Session.Model = "job-model"
+	f.run(j)
+	args := f.traced("args")
+	if !strings.Contains(args, "job-model") || strings.Contains(args, "tier-model") {
+		t.Errorf("args: %s", args)
+	}
+}
+
+func TestWorktreeFollowsTheRef(t *testing.T) {
+	t.Run("pull request branch", func(t *testing.T) {
+		f := newFixture(t)
+		j := job("ok")
+		j.Session.Ref = "feat/pr"
+		f.run(j)
+		if got, want := f.traced("head"), git(t, f.origin, "rev-parse", "feat/pr"); got != want {
+			t.Errorf("head %s, want %s", got, want)
+		}
+		if got := f.traced("branch"); got != "feat/pr" {
+			t.Errorf("branch %s", got)
+		}
+	})
+	t.Run("commit", func(t *testing.T) {
+		f := newFixture(t)
+		j := job("ok")
+		j.Session.Ref = git(t, f.origin, "rev-parse", "feat/pr")
+		f.run(j)
+		if got := f.traced("head"); got != j.Session.Ref {
+			t.Errorf("head %s", got)
+		}
+		if got := f.traced("branch"); got != "HEAD" {
+			t.Errorf("not detached: %s", got)
+		}
+	})
+	t.Run("new branch from base", func(t *testing.T) {
+		f := newFixture(t)
+		f.run(job("ok"))
+		if got, want := f.traced("head"), git(t, f.origin, "rev-parse", "main"); got != want {
+			t.Errorf("head %s, want %s", got, want)
+		}
+	})
+}
+
+func TestUnpushedCommitsKeepTheWorktreeAndTheBranch(t *testing.T) {
+	f := newFixture(t)
+	f.run(job("commit"))
+	if len(f.worktrees()) != 1 {
+		t.Fatalf("worktrees: %v", f.worktrees())
+	}
+	head := git(t, f.clone, "rev-parse", "feat/new")
+
+	// The next job on the branch must not reset it.
+	j := job("ok")
+	j.LeaseID, j.JobID = "lease-32", "job-18"
+	f.run(j)
+	f.dispatcher.snapshot(func() {
+		if got := f.dispatcher.results[1].Outcome; got != protocol.OutcomeFailed {
+			t.Errorf("outcome %s", got)
+		}
+	})
+	if got := git(t, f.clone, "rev-parse", "feat/new"); got != head {
+		t.Errorf("the branch moved from %s to %s", head, got)
+	}
+}
+
+func TestSessionFailures(t *testing.T) {
+	for prompt, summary := range map[string]string{
+		"noresult": "The session wrote no valid result file.",
+		"invalid":  "The session wrote no valid result file.",
+		"exit":     "The session ended with an error.",
+	} {
+		t.Run(prompt, func(t *testing.T) {
+			f := newFixture(t)
+			f.run(job(prompt))
+			r := f.result()
+			if r.Outcome != protocol.OutcomeFailed || r.Summary != summary || r.Result != nil {
+				t.Errorf("result: %+v", r)
+			}
+			if len(f.worktrees()) != 0 {
+				t.Errorf("left over: %v", f.worktrees())
+			}
+		})
+	}
+}
+
+func TestJobsTheWorkerCannotRunFail(t *testing.T) {
+	for name, change := range map[string]func(*protocol.Session){
+		"harness":       func(s *protocol.Session) { s.Harness = "other" },
+		"result schema": func(s *protocol.Session) { s.ResultSchema = "other" },
+		"repository":    func(s *protocol.Session) { s.Repo = "owner/.." },
+		"ref":           func(s *protocol.Session) { s.Ref = "--upload-pack=x" },
+		"base":          func(s *protocol.Session) { s.Base = "a..b" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			j := job("ok")
+			change(&j.Session)
+			f.run(j)
+			if r := f.result(); r.Outcome != protocol.OutcomeFailed {
+				t.Errorf("result: %+v", r)
+			}
+			if exists(filepath.Join(f.trace, "args")) {
+				t.Error("the harness ran")
+			}
+		})
+	}
+}
+
+func TestAHungSessionIsStoppedAtTheTimeLimit(t *testing.T) {
+	f := newFixture(t)
+	f.worker.config.TimeLimit = Duration(500 * time.Millisecond)
+	f.run(job("hang"))
+	r := f.result()
+	if r.Outcome != protocol.OutcomeFailed || !strings.Contains(r.Summary, "time limit") {
+		t.Errorf("result: %+v", r)
+	}
+	// SIGTERM came first; the session ignored it and was killed.
+	if f.traced("term") != "term" {
+		t.Error("no SIGTERM")
+	}
+}
+
+func TestLeaseLostStopsTheSessionAndSendsNothingMore(t *testing.T) {
+	f := newFixture(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(job("hang"))
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	f.dispatcher.snapshot(func() { f.dispatcher.lose = true })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session was not stopped")
+	}
+	f.dispatcher.snapshot(func() {
+		if len(f.dispatcher.results) != 0 || f.dispatcher.afterLoss != 0 {
+			t.Errorf("sent after lease_lost: %d requests, results %v", f.dispatcher.afterLoss, f.dispatcher.results)
+		}
+	})
+	if f.traced("term") != "term" {
+		t.Error("no SIGTERM")
+	}
+}
+
+func TestHeartbeatsCarryTheFencingToken(t *testing.T) {
+	f := newFixture(t)
+	f.run(job("slow"))
+	f.dispatcher.snapshot(func() {
+		if len(f.dispatcher.heartbeats) < 3 {
+			t.Errorf("%d heartbeats", len(f.dispatcher.heartbeats))
+		}
+		for _, h := range f.dispatcher.heartbeats {
+			if h.LeaseID != "lease-31" || h.FencingToken != 31 {
+				t.Errorf("heartbeat: %+v", h)
+			}
+		}
+		for _, b := range f.dispatcher.batches {
+			if b.LeaseID != "lease-31" || b.FencingToken != 31 {
+				t.Errorf("batch: %+v", b.Lease)
+			}
+		}
+	})
+}
+
+func TestAnUnansweredLeaseIsGivenUp(t *testing.T) {
+	f := newFixture(t)
+	f.worker.timing.leaseTimeout = 500 * time.Millisecond
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.run(job("hang"))
+	}()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	f.dispatcher.server.Close()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session outlived its lease")
+	}
+}
+
+func TestARefusedBatchIsSentAgainWithTheSameIDs(t *testing.T) {
+	f := newFixture(t)
+	f.dispatcher.failBatches = 1
+	f.run(job("ok"))
+	f.dispatcher.snapshot(func() {
+		first, second := f.dispatcher.batches[0], f.dispatcher.batches[1]
+		if len(second.Events) < len(first.Events) {
+			t.Fatalf("batches: %v then %v", ids(first.Events), ids(second.Events))
+		}
+		for i, e := range first.Events {
+			if second.Events[i].ID != e.ID || string(second.Events[i].Event) != string(e.Event) {
+				t.Errorf("entry %d changed: %s then %s", i, e.Event, second.Events[i].Event)
+			}
+		}
+	})
+}
+
+func TestTheLimitOfAnAccountIsReportedWithPull(t *testing.T) {
+	f := newFixture(t)
+	before := f.worker.limits.accounts(f.worker.config.Harnesses, time.Now())
+	if len(before) != 1 || before[0].AtLimit {
+		t.Fatalf("unknown is not available: %+v", before)
+	}
+	f.run(job("limit"))
+	if r := f.result(); r.Outcome != protocol.OutcomeFailed || !strings.Contains(r.Summary, "limit") {
+		t.Errorf("result: %+v", r)
+	}
+	if _, err := f.worker.pull(1); err != nil {
+		t.Fatal(err)
+	}
+	f.dispatcher.snapshot(func() {
+		a := f.dispatcher.pulls[0].Accounts
+		if len(a) != 1 || !a[0].AtLimit || a[0].ResetsAt.Unix() != 4102444800 {
+			t.Errorf("accounts: %+v", a)
+		}
+	})
+}
+
+func TestOnlyTheWorkerTokenLeavesTheMachine(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("GH_TOKEN", "github-secret")
+	f.run(job("ok"))
+	f.dispatcher.snapshot(func() {
+		for _, body := range f.dispatcher.bodies {
+			if strings.Contains(body, "github-secret") {
+				t.Errorf("sent: %s", body)
+			}
+		}
+	})
+}
+
+// start runs the worker with one job until the session is running.
+func start(t *testing.T, f *fixture, prompt string) (stop context.CancelFunc, now chan struct{}, done chan error) {
+	t.Helper()
+	f.dispatcher.jobs = []protocol.Job{job(prompt)}
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	now, done = make(chan struct{}), make(chan error, 1)
+	go func() { done <- f.worker.Run(ctx, now) }()
+	waitFor(t, "session", func() bool { return exists(filepath.Join(f.trace, "started")) })
+	return stop, now, done
+}
+
+func finish(t *testing.T, done chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the worker did not stop")
+	}
+}
+
+func TestStopLetsARunningSessionFinish(t *testing.T) {
+	f := newFixture(t)
+	stop, _, done := start(t, f, "slow")
+	stop()
+	finish(t, done)
+	if r := f.result(); r.Outcome != protocol.OutcomeSucceeded {
+		t.Errorf("result: %+v", r)
+	}
+}
+
+func TestStopEndsASessionAfterTheGraceTime(t *testing.T) {
+	for name, grace := range map[string]time.Duration{"grace": 100 * time.Millisecond, "second signal": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.worker.config.Grace = Duration(grace)
+			stop, now, done := start(t, f, "hang")
+			stop()
+			if grace == time.Hour {
+				close(now)
+			}
+			finish(t, done)
+			if r := f.result(); r.Outcome != protocol.OutcomeCancelled {
+				t.Errorf("result: %+v", r)
+			}
+		})
+	}
+}
+
+func TestOnlyFreeSlotsArePulled(t *testing.T) {
+	f := newFixture(t)
+	f.worker.config.Slots = 2
+	stop, now, done := start(t, f, "hang")
+	waitFor(t, "second pull", func() bool {
+		n := 0
+		f.dispatcher.snapshot(func() { n = len(f.dispatcher.pulls) })
+		return n >= 2
+	})
+	stop()
+	close(now)
+	finish(t, done)
+	f.dispatcher.snapshot(func() {
+		if first, second := f.dispatcher.pulls[0].FreeSlots, f.dispatcher.pulls[1].FreeSlots; first != 2 || second != 1 {
+			t.Errorf("free slots %d then %d", first, second)
+		}
+	})
+}
+
+func TestAFailedCleanupIsTriedAgainAtTheNextStart(t *testing.T) {
+	f := newFixture(t)
+	tree, err := f.worker.repos.prepare(context.Background(), job("ok"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A locked worktree is not removed with one --force.
+	git(t, f.clone, "worktree", "lock", tree.Path)
+	f.worker.repos.remove(context.Background(), tree)
+	if !exists(tree.Path) || !exists(tree.Path+markerSuffix) {
+		t.Fatal("the worktree or its marker is gone")
+	}
+	// It does not block another job.
+	j := job("ok")
+	j.JobID, j.LeaseID, j.Session.Ref = "job-18", "lease-32", "feat/other"
+	f.run(j)
+	if r := f.result(); r.Outcome != protocol.OutcomeSucceeded {
+		t.Errorf("result: %+v", r)
+	}
+	git(t, f.clone, "worktree", "unlock", tree.Path)
+	f.worker.repos.sweep(context.Background())
+	if exists(tree.Path) || exists(tree.Path+markerSuffix) {
+		t.Error("not cleaned up")
+	}
+}
+
+func TestAnotherCertificateIsRefused(t *testing.T) {
+	f := newFixture(t)
+	c, err := newClient(f.dispatcher.server.URL, testToken, "sha256:"+strings.Repeat("0", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resp protocol.PullResponse
+	err = c.call(context.Background(), protocol.PathPull, &protocol.PullRequest{Header: header, Accounts: []protocol.Account{}}, &resp)
+	if err == nil || !strings.Contains(err.Error(), "pinned") {
+		t.Errorf("err: %v", err)
+	}
+	f.dispatcher.snapshot(func() {
+		if len(f.dispatcher.bodies) != 0 {
+			t.Error("the request reached the server")
+		}
+	})
+}
+
+func TestTheTokenNeedsMode0600(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte("abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := ReadToken(path); err != nil || token != "abc" {
+		t.Errorf("%q, %v", token, err)
+	}
+	for _, mode := range []os.FileMode{0o644, 0o640, 0o400} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReadToken(path); err == nil {
+			t.Errorf("mode %o accepted", mode)
+		}
+	}
+}
+
+func TestConfig(t *testing.T) {
+	example, err := LoadConfig("../../deploy/worker.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if example.Slots != 2 || example.Harnesses[0].Command != "claude" || time.Duration(example.TimeLimit) != time.Hour {
+		t.Errorf("%+v", example)
+	}
+	if strings.HasPrefix(example.Repositories, "~") {
+		t.Errorf("repositories: %s", example.Repositories)
+	}
+	valid, err := os.ReadFile("../../deploy/worker.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string][2]string{
+		"unknown field": {"slots:", "slot:"},
+		"no slots":      {"slots: 2", "slots: 0"},
+		"placeholders":  {"{owner}/{repo}", "x"},
+		"fingerprint":   {"sha256:0", "sha1:0"},
+		"other harness": {"harness: claude", "harness: other"},
+		"two accounts":  {"[personal]", "[personal, work]"},
+		"duration":      {"time_limit: 1h", "time_limit: -1h"},
+	} {
+		path := filepath.Join(t.TempDir(), "worker.yaml")
+		if err := os.WriteFile(path, []byte(strings.Replace(string(valid), change[0], change[1], 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadConfig(path); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestLimitMessages(t *testing.T) {
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	for text, want := range map[string]string{
+		"Claude AI usage limit reached|1797681600":                      "2026-12-19T12:00:00Z",
+		"You've hit your session limit · resets 3pm (Europe/Zurich)":    "2026-12-19T14:00:00Z",
+		"You've hit your session limit · resets 9:30am (UTC)":           "2026-12-20T09:30:00Z",
+		"You've hit your weekly limit · resets Jan 2, 5pm (UTC)":        "2027-01-02T17:00:00Z",
+		"5-hour limit reached ∙ resets 12pm (UTC)":                      "2026-12-19T12:00:00Z",
+		"You've hit your session limit":                                 "2026-12-19T11:00:00Z",
+		"the test expects the rate limit to be reached and then resets": "",
+	} {
+		reset, ok := parseLimit(text, now)
+		got := ""
+		if ok {
+			got = reset.Format(time.RFC3339)
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}

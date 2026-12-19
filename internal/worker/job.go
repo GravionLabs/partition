@@ -1,0 +1,275 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+const (
+	maxResultBytes = 1 << 20
+	// eventAttempts bounds how long events hold back a result.
+	eventAttempts = 5
+)
+
+var (
+	errTimeLimit = errors.New("the session reached its time limit")
+	errShutdown  = errors.New("the worker stops")
+)
+
+// ending is what a job reports.
+type ending struct {
+	outcome protocol.Outcome
+	result  json.RawMessage
+	summary string
+}
+
+func failed(summary string) ending {
+	return ending{outcome: protocol.OutcomeFailed, summary: summary}
+}
+
+// runJob runs one leased job from the worktree to the result. ctx ends when
+// the worker stops its sessions.
+func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
+	log := w.log.With("job", job.JobID, "lease", job.LeaseID)
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	l := &lease{
+		client: w.client,
+		ref:    protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
+		onLost: func() {
+			log.Warn("lease lost, the session is stopped and nothing more is sent")
+			cancel(errLeaseLost)
+		},
+	}
+	events := newEventLog(l, log)
+	note := &progressNote{text: "preparing the worktree"}
+
+	stop := make(chan struct{})
+	var keeper sync.WaitGroup
+	keeper.Go(func() {
+		l.keep(stop, w.timing.heartbeat, w.timing.leaseTimeout, note.get, func() { events.flush() })
+	})
+	defer func() {
+		close(stop)
+		keeper.Wait()
+	}()
+
+	s := job.Session
+	events.emit("run.started", "neutral", map[string]any{
+		"profiles": []string{profile},
+		"host":     map[string]string{"partition.worker": w.config.Name},
+		"agent":    map[string]string{"harness": s.Harness, "model": s.Model},
+		"subject":  map[string]string{"kind": "issue", "id": s.Item, "title": s.Repo + "#" + s.Item},
+		"origin":   map[string]string{"repo": s.Repo},
+	})
+	events.emit("partition.job", "neutral", map[string]any{
+		"partition": map[string]string{"job": job.JobID, "lease": job.LeaseID, "item": s.Item},
+	})
+
+	end, tree := w.session(ctx, job, events, note)
+	if tree != nil {
+		// The result goes first, so a slow cleanup does not hold the lease.
+		defer w.repos.remove(context.Background(), tree)
+	}
+	if l.lost.Load() {
+		return
+	}
+
+	tone := "success"
+	switch end.outcome {
+	case protocol.OutcomeFailed:
+		tone = "danger"
+	case protocol.OutcomeCancelled:
+		tone = "warning"
+	}
+	events.emit("progress", "info", map[string]any{"done": 2, "total": 2, "label": "session ended"})
+	events.emit("run.finished", tone, map[string]any{"outcome": end.outcome, "text": end.summary})
+	note.set("sending the result")
+	for range eventAttempts {
+		if events.flush() || l.lost.Load() {
+			break
+		}
+		time.Sleep(w.timing.retry)
+	}
+	w.report(ctx, l, job, end)
+}
+
+// session prepares the worktree, runs the harness and reads the result. The
+// worktree is nil when none was made.
+func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog, note *progressNote) (ending, *worktree) {
+	s := job.Session
+	log := w.log.With("job", job.JobID)
+	harness, ok := w.harness(s.Harness)
+	if !ok {
+		return failed("The worker does not have the harness of the job."), nil
+	}
+	if _, ok := shapes[s.ResultSchema]; !ok {
+		return failed("The worker does not know the result schema of the job."), nil
+	}
+	tree, err := w.repos.prepare(ctx, job)
+	if err != nil {
+		if errors.Is(context.Cause(ctx), errShutdown) {
+			return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped before the session started."}, nil
+		}
+		// The details stay on this machine: they may hold paths or URLs.
+		log.Error("worktree not prepared", "error", err)
+		return failed("The worker could not prepare the worktree."), nil
+	}
+
+	temp, err := os.MkdirTemp("", "partition-session-")
+	if err != nil {
+		log.Error("no temporary directory", "error", err)
+		return failed("The worker could not prepare the session."), tree
+	}
+	defer os.RemoveAll(temp)
+	run := harnessRun{
+		harness: harness, session: s, dir: tree.Path, temp: temp,
+		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
+		killAfter: w.timing.killAfter,
+	}
+	if err := os.Mkdir(run.eventsDir, 0o700); err != nil {
+		log.Error("no events directory", "error", err)
+		return failed("The worker could not prepare the session."), tree
+	}
+	events.mu.Lock()
+	events.dir = run.eventsDir
+	events.mu.Unlock()
+	// The last events are read before the directory goes.
+	defer func() {
+		events.collect()
+		events.mu.Lock()
+		events.dir = ""
+		events.mu.Unlock()
+	}()
+
+	tools := 0
+	run.onTool = func(name string) {
+		tools++
+		if len(name) > 100 {
+			name = name[:100]
+		}
+		events.emit("step.started", "info", map[string]any{"step": map[string]any{"name": name, "n": tools}})
+		note.set(fmt.Sprintf("tool call %d: %s", tools, name))
+	}
+	note.set("session running")
+	events.emit("progress", "info", map[string]any{"done": 1, "total": 2, "label": "session running"})
+	events.flush()
+
+	limited, stop := context.WithTimeoutCause(ctx, time.Duration(w.config.TimeLimit), errTimeLimit)
+	defer stop()
+	end := run.run(limited)
+	w.limits.set(harness, end.resetsAt, end.err == nil)
+
+	switch {
+	case errors.Is(end.err, errTimeLimit):
+		return failed("The session reached its time limit and was stopped."), tree
+	case errors.Is(end.err, errShutdown):
+		return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped the session."}, tree
+	case !end.resetsAt.IsZero() && end.err != nil:
+		return failed("The account of the harness is at its limit."), tree
+	case end.err != nil:
+		log.Error("session failed", "error", end.err)
+		return failed("The session ended with an error."), tree
+	}
+	result, summary, err := readResult(run.resultFile, s.ResultSchema)
+	if err != nil {
+		log.Error("no valid result", "error", err)
+		return failed("The session wrote no valid result file."), tree
+	}
+	return ending{outcome: protocol.OutcomeSucceeded, result: result, summary: summary}, tree
+}
+
+// readResult reads the result file of a session and splits off its summary.
+func readResult(path, schema string) (json.RawMessage, string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, "", err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, "", errors.New("the result file is not a regular file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, "", err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxResultBytes+1))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) > maxResultBytes {
+		return nil, "", errors.New("the result file is too large")
+	}
+	if err := protocol.ValidateResult(schema, data); err != nil {
+		return nil, "", err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, "", err
+	}
+	var summary string
+	_ = json.Unmarshal(object["summary"], &summary)
+	delete(object, "summary")
+	result, err := json.Marshal(object)
+	return result, summary, err
+}
+
+// report sends the result until the dispatcher takes or refuses it or the
+// lease is lost. When the worker stops, it gives up after a few attempts.
+func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end ending) {
+	req := &protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: end.outcome, Result: end.result, Summary: end.summary}
+	// A summary the protocol refuses, such as a long one, is replaced.
+	if _, err := protocol.Encode(req); err != nil {
+		req.Summary = "The session wrote its result."
+		if end.outcome != protocol.OutcomeSucceeded {
+			req.Summary = "The session did not succeed."
+		}
+	}
+	for attempt := 1; ; attempt++ {
+		var resp protocol.ResultResponse
+		err := l.send(protocol.PathResult, req, &resp, func() protocol.LeaseStatus { return resp.Status })
+		switch {
+		case err == nil:
+			w.log.Info("result sent", "job", job.JobID, "outcome", req.Outcome)
+			return
+		case errors.Is(err, errLeaseLost):
+			return
+		case hasStatus(err, http.StatusBadRequest):
+			w.log.Error("result refused as invalid", "job", job.JobID, "error", err)
+			return
+		}
+		w.log.Warn("result not sent, sent again", "job", job.JobID, "error", err)
+		if errors.Is(context.Cause(ctx), errShutdown) && attempt >= eventAttempts {
+			return
+		}
+		time.Sleep(w.timing.retry)
+	}
+}
+
+// progressNote is the note of the next heartbeat.
+type progressNote struct {
+	mu   sync.Mutex
+	text string
+}
+
+func (n *progressNote) set(text string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.text = text
+}
+
+func (n *progressNote) get() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.text
+}

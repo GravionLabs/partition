@@ -1,0 +1,30 @@
+# partition worker --dispatcher <url> --token-file <file> --config <file>
+# See docs/worker.md. This file holds no secret.
+
+# Sent with register; name the machine by its role.
+name: server
+# Matched against the needs:<tag> labels of an item.
+tags: [linux]
+# Sessions at once.
+slots: 2
+# Where clones live; a missing one is cloned with gh.
+repositories: ~/Source/{owner}/{repo}
+# The fingerprint `partition cert init` printed.
+dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+# A session running longer is stopped and reported failed.
+time_limit: 1h
+# How long running sessions may finish after Ctrl-C.
+grace: 10m
+
+harnesses:
+  - harness: claude
+    accounts: [personal]
+    # A session is unattended: without a permission mode claude denies what it
+    # would ask about.
+    args: [--permission-mode, auto]
+    # The model of a tier, used when a job names none.
+    tiers:
+      standard:
+        model: sonnet
+      strong:
+        model: opus
