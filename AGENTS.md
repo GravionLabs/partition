@@ -1,43 +1,40 @@
 # AGENTS.md
 
-partition is a research repository for [Objective #1](https://github.com/GravionLabs/partition/issues/1): can the GravionLabs delivery flow be declared in a repo-owned `WORKFLOW.md`, and does a neutral runner of it beat the workflow skills? The answer is a decision ADR (#7). Scope and exit criteria: [ADR 0001](docs/adr/0001-scope-and-exit-criteria-of-the-research.md). No work in GravionLabs/skills depends on this repository.
+partition is a research repository. The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) asks whether a GitHub proxy, and later a coordinator with leases in Postgres, lets several machines deliver issues without using up the owner's GitHub quota. Scope, hypotheses and exit criteria: [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
-| Path                       | What                                                              |
-| :------------------------- | :---------------------------------------------------------------- |
-| `schema/`                  | JSON Schema of the `WORKFLOW.md` frontmatter, the source of truth |
-| `src/`                     | TypeScript: loader and prompt rendering                           |
-| `test/`                    | tests; language-neutral cases under `test/fixtures/`              |
-| `examples/`                | the GravionLabs delivery written as `WORKFLOW.md` (#15)           |
-| `docs/adr/`                | decisions                                                         |
-| `docs/research-log.md`     | findings, one entry each                                          |
-| `docs/measurement-plan.md` | the four measures of ADR 0001                                     |
-| `docs/conformance.md`      | test profiles Core, Extension, Real Integration                   |
+| Path                   | What                                         |
+| :--------------------- | :------------------------------------------- |
+| `cmd/partition/`       | the binary and its commands                  |
+| `internal/`            | packages of the binary (added per PBI)       |
+| `scripts/verify.sh`    | the gate                                     |
+| `docs/adr/`            | decisions                                    |
+| `docs/research-log.md` | findings of the second study, one entry each |
+| `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
 
-Node.js 26 or newer and pnpm.
+Go 1.26 or newer.
 
-| Command                           | Does                                                      |
-| :-------------------------------- | :-------------------------------------------------------- |
-| `pnpm install`                    | install                                                   |
-| `pnpm verify`                     | the gate: format and lint check, type check, tests        |
-| `pnpm test`                       | Core and Extension tests; live tests are reported skipped |
-| `PARTITION_LIVE=1 pnpm test:live` | only the live tests; fails when there is none             |
-| `pnpm run format`                 | format with oxfmt                                         |
+| Command                               | Does                                              |
+| :------------------------------------ | :------------------------------------------------ |
+| `scripts/verify.sh`                   | the gate: `gofmt -l` empty, `go vet`, `go test`   |
+| `go test ./...`                       | tests; live tests are skipped                     |
+| `PARTITION_LIVE=1 go test ./...`      | also the live tests against GitHub                |
+| `go build -o partition ./cmd/partition` | build the binary                                |
 
-CI is local only (`pnpm verify`, the gate in `.agents/config.json`) until the repository is public.
+CI is local only (`scripts/verify.sh`, the gate in `.agents/config.json`) while the repository is private.
 
 ## Rules
 
 - Write everything in US English.
-- Every code change ships with tests. Pick a profile for each suite ([docs/conformance.md](docs/conformance.md)).
-- Run `pnpm verify` before a commit. Never use `--no-verify`.
-- A rule the schema can express goes into `schema/`, not into code. A rule in code instead is listed in the header comment of the file.
-- Test cases of the loader and the templates are fixtures that name no TypeScript or library detail. Do not format `test/fixtures/`: the bytes are the case.
+- Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set.
+- Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
+- Standard library first. A new dependency is named and justified in the pull request.
+- Never log or store a token. Key files are written with mode 0600.
 - An ADR stays `Proposed` until the owner accepts it.
 - Every finding goes into the [research log](docs/research-log.md).
-- GravionLabs/skills is read-only from here: read it at a ref, call its gate scripts, never copy them.
+- GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed by this study.
 - Issue levels as in GravionLabs: `[Objective]`, `[Feature]`, `[PBI]`; there is no Task level.
 - Work on a branch from `release/next`; a pull request targets `release/next`.

@@ -9,7 +9,7 @@
 
 ADR 0001 stops the research when more than two gates of [ADR 0012 of GravionLabs/skills](https://github.com/GravionLabs/skills/blob/release/next/docs/adr/0012-delivery-runs-as-host-neutral-workflow-skills-next-to-the-loop-with-gates-in-scripts.md) need a code escape hatch. This criterion is checked first.
 
-The flow of `deliver-loop` at GravionLabs/skills@`26dea9f` was written as [`WORKFLOW.md`](../../examples/gravionlabs/WORKFLOW.md) against the [schema](../../schema/workflow.schema.json). The [gap list](../gaps.md) counts four gates with an escape hatch: `guard`, `merge-approved`, `verify-verdict` and `release-gate`. A review by a second agent found the same four firm and three more borderline.
+The flow of `deliver-loop` at GravionLabs/skills@`26dea9f` was written as [`WORKFLOW.md`](https://github.com/GravionLabs/partition/blob/study-1/examples/gravionlabs/WORKFLOW.md) against the [schema](https://github.com/GravionLabs/partition/blob/study-1/schema/workflow.schema.json). The [gap list](../study-1/gaps.md) counts four gates with an escape hatch: `guard`, `merge-approved`, `verify-verdict` and `release-gate`. A review by a second agent found the same four firm and three more borderline.
 
 What the file declares is the static policy: stages, roles, limits, gates, human gates, triage triggers and concurrency. What stays in code is mostly control flow: the reaction to a session that ends without a result or to a failed merge, resume, and the steps of a whole run.
 
@@ -28,12 +28,12 @@ We **stop** the research.
 
 | Criterion of Objective #1                                                       | Result                                                                                                                     |
 | :------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------- |
-| The flow is written as `WORKFLOW.md` against a JSON Schema, or the gaps listed  | met: [example](../../examples/gravionlabs/WORKFLOW.md), [mapping](../workflow/delivery-mapping.md), [gap list](../gaps.md) |
+| The flow is written as `WORKFLOW.md` against a JSON Schema, or the gaps listed  | met: [example](https://github.com/GravionLabs/partition/blob/study-1/examples/gravionlabs/WORKFLOW.md), [mapping](../study-1/workflow/delivery-mapping.md), [gap list](../study-1/gaps.md) |
 | A spike shows whether `deliver-loop` can read its stages and limits from it     | not run: the research stopped before                                                                                       |
 | A runner prototype ran the same sandbox issues as the workflow skills, compared | not run: the research stopped before                                                                                       |
 | A decision ADR is accepted by the owner                                         | met: this ADR (2026-11-28)                                                                                                 |
 
-Further results: the [comparison with Symphony](../comparison-symphony.md), the [measurement plan](../measurement-plan.md) (never used) and the [research log](../research-log.md). One defect of `deliver-loop` was found: GravionLabs/skills#1191.
+Further results: the [comparison with Symphony](../study-1/comparison-symphony.md), the [measurement plan](../study-1/measurement-plan.md) (never used) and the [research log](../study-1/research-log.md). One defect of `deliver-loop` was found: GravionLabs/skills#1191.
 
 **Limits of the result.** The gate scripts (GravionLabs/skills#1155–#1166) were judged by the text of their issues, not by code. Whether a larger schema or wider scripts would bring the count to two or less was not tried. Nothing was measured about a runner in operation, so this ADR does not say that a runner would be worse.
 
