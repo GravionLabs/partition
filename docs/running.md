@@ -49,10 +49,11 @@ partition cert init --host <server name>
 ```sh
 partition user create owner
 partition user grant owner GravionLabs/delivery-sandbox
-partition token create owner server > server.token
-partition token create owner mac > mac.token
-chmod 600 server.token mac.token
+(umask 077; partition token create owner server > server.token)
+(umask 077; partition token create owner mac > mac.token)
 ```
+
+The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
 `partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `mac.token` to `mac` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
 
