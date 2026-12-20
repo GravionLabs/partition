@@ -36,6 +36,8 @@ type Item struct {
 	BodySHA256 string `json:"body_sha256"`
 	// RequiredTags are the needs:<tag> labels, required of the item's jobs.
 	RequiredTags []string `json:"required_tags,omitempty"`
+	// Labels are all labels of the issue at acceptance, as GitHub names them.
+	Labels []string `json:"labels,omitempty"`
 }
 
 // Pull is the payload of the pull request events.

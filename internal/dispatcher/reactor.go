@@ -68,10 +68,10 @@ type ReactorOptions struct {
 	Store *store.Store
 	// Flows are the flows items are decided by; nil is flow.Builtin().
 	Flows *flow.Registry
-	// Route gives the flow and the policy of the items of a repository. It is
-	// asked until an item is accepted; the item keeps the policy of then.
-	// Required.
-	Route func(repo string) (flowName string, policy flow.Policy, err error)
+	// Route gives the flow and the policy of the items of a repository whose
+	// issue has the labels at its acceptance. It is asked until an item is
+	// accepted; the item keeps the policy of then. Required.
+	Route func(repo string, labels []string) (flowName string, policy flow.Policy, err error)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -92,7 +92,7 @@ type ReactorOptions struct {
 type Reactor struct {
 	store   *store.Store
 	flows   *flow.Registry
-	route   func(repo string) (string, flow.Policy, error)
+	route   func(repo string, labels []string) (string, flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
 	now     func() time.Time
@@ -249,7 +249,11 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		if err != nil || ev == nil {
 			return err
 		}
-		policy, err := r.policyOf(&item, ev.Type)
+		labels, err := acceptedLabels(ev)
+		if err != nil {
+			return fmt.Errorf("item %s: %w", ref, err)
+		}
+		policy, err := r.policyOf(&item, ev.Type, labels)
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
@@ -279,12 +283,26 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 	return handled, err
 }
 
+// acceptedLabels returns the labels of an item.accepted event, nil for any
+// other event. An item accepted before the event carried labels has none.
+func acceptedLabels(ev *store.Event) ([]string, error) {
+	if ev.Type != events.ItemAccepted {
+		return nil, nil
+	}
+	var item events.Item
+	if err := json.Unmarshal(ev.Payload, &item); err != nil {
+		return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+	}
+	return item.Labels, nil
+}
+
 // policyOf returns the policy of an item: the stored one, else that of its
-// route. It is stored with the item, which it then owns, at its item.accepted
-// event; an item that moved before it had one stored gets it at its next
-// event. An item no event has moved yet also takes the flow of its route, at
-// the latest version unless it is on that flow already.
-func (r *Reactor) policyOf(item *store.Item, eventType string) (flow.Policy, error) {
+// route for the labels of its acceptance. It is stored with the item, which it
+// then owns, at its item.accepted event; an item that moved before it had one
+// stored gets it at its next event. An item no event has moved yet also takes
+// the flow of its route, at the latest version unless it is on that flow
+// already.
+func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) (flow.Policy, error) {
 	var policy flow.Policy
 	if len(item.Policy) > 0 {
 		if err := json.Unmarshal(item.Policy, &policy); err != nil {
@@ -292,7 +310,7 @@ func (r *Reactor) policyOf(item *store.Item, eventType string) (flow.Policy, err
 		}
 		return policy, nil
 	}
-	name, policy, err := r.route(item.Ref.Repo)
+	name, policy, err := r.route(item.Ref.Repo, labels)
 	if err != nil {
 		return policy, err
 	}

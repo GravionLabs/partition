@@ -53,6 +53,9 @@ func TestWebhookAndReaderGiveOneEvent(t *testing.T) {
 	if err := json.Unmarshal(log.events[0].Payload, &item); err != nil || !slices.Equal(item.RequiredTags, []string{"docker", "macos"}) {
 		t.Errorf("item = %+v, %v", item, err)
 	}
+	if want := []string{"ready", "needs:macos", "needs:docker"}; !slices.Equal(item.Labels, want) {
+		t.Errorf("labels = %v, want all labels of the issue %v", item.Labels, want)
+	}
 	for _, ev := range log.events {
 		if ev.Item == nil || ev.Item.Number != 7 || ev.Item.Repo != repo {
 			t.Errorf("%s belongs to %v", ev.Key, ev.Item)

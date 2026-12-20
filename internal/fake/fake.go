@@ -55,9 +55,15 @@ func NewTracker(log events.Log) *Tracker {
 
 // Accept appends item.accepted for the item with its required tags.
 func (t *Tracker) Accept(ctx context.Context, item store.ItemRef, tags ...string) error {
+	return t.AcceptLabeled(ctx, item, nil, tags...)
+}
+
+// AcceptLabeled appends item.accepted for the item with its labels and its
+// required tags.
+func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels []string, tags ...string) error {
 	hash := "fake-" + strconv.Itoa(item.Number)
 	return appendEvent(ctx, t.log, events.ItemAccepted, events.AcceptedKey(item.Repo, item.Number, hash), &item,
-		events.Item{Number: item.Number, BodySHA256: hash, RequiredTags: tags})
+		events.Item{Number: item.Number, BodySHA256: hash, RequiredTags: tags, Labels: labels})
 }
 
 // Fail makes every write fail with err until it is called with nil.
