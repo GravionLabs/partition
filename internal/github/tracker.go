@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	readyLabel = "ready"
 	needsLabel = "needs:"
 	// HandoverLabel marks an item the dispatcher handed to a person.
 	HandoverLabel = "agent:handover"

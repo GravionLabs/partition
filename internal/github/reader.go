@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -15,8 +16,8 @@ import (
 // CountsEvery is the interval of the counts in the log.
 const CountsEvery = 10 * time.Minute
 
-// Reconcile reads every repository once: the open issues labeled ready with
-// the standing acceptances, and the open pull requests with those the log
+// Reconcile reads every repository once: the open issues with its accept label
+// and the standing acceptances, and the open pull requests with those the log
 // still holds as open. A failure of one item does not stop the others; a rate
 // limit stops the whole read.
 func (s *Source) Reconcile(ctx context.Context) error {
@@ -90,10 +91,11 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 	})
 }
 
-// listCandidates reads the open issues labeled ready with REST.
+// listCandidates reads the open issues with the accept label of the repository
+// with REST.
 func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
 	ready, err := list[issue](ctx, s.client, repo, "/issues",
-		"/issues?state=open&labels="+readyLabel+"&per_page=100")
+		"/issues?state=open&labels="+url.QueryEscape(s.labels(repo).Accept)+"&per_page=100")
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,12 @@ request_timeout: 30s
 
 github:
   reconcile: 1m
+  # The label that makes an issue work for partition, default ready. With
+  # agent:auto, ready stays with people and the deliver loop. The ready mark is
+  # required with any label.
+  # accept_label: agent:auto
+  # Labels that keep an issue from being accepted; this is the default.
+  # skip_labels: [interactive, needs-decision]
   # Where the reader takes its candidate issues from: rest (default) or pinax,
   # which needs pinax 0.13.0 or newer on PATH.
   # reader: rest
@@ -19,6 +25,9 @@ repos:
   - repo: GravionLabs/delivery-sandbox
     base: release/next
     user: owner
+    # Override the values of the github section for this repository.
+    # accept_label: ready
+    # skip_labels: [interactive]
 
 flows:
   standard:

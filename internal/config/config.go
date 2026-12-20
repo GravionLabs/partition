@@ -49,6 +49,28 @@ type GitHub struct {
 	// Reader is where the reconciling reader takes its candidate issues from,
 	// ReaderREST or ReaderPinax; Load sets ReaderREST when it is empty.
 	Reader string `yaml:"reader"`
+	// AcceptLabel is the label that makes an issue work for partition; nil is
+	// DefaultAcceptLabel.
+	AcceptLabel *string `yaml:"accept_label"`
+	// SkipLabels keep an issue from being accepted; nil is DefaultSkipLabels,
+	// an empty list names none.
+	SkipLabels []string `yaml:"skip_labels"`
+}
+
+// DefaultAcceptLabel is the accept label when partition.yaml names none.
+const DefaultAcceptLabel = "ready"
+
+// Labels say which issues of a repository are work for partition.
+type Labels struct {
+	// Accept is the label an accepted issue has.
+	Accept string
+	// Skip are the labels an accepted issue has none of.
+	Skip []string
+}
+
+// DefaultLabels are the labels when partition.yaml names none.
+func DefaultLabels() Labels {
+	return Labels{Accept: DefaultAcceptLabel, Skip: []string{"interactive", "needs-decision"}}
 }
 
 // The values of github.reader.

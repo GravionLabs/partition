@@ -50,6 +50,10 @@ type Repo struct {
 	// User owns the items of the repository: the user whose workers take
 	// their jobs.
 	User string `yaml:"user"`
+	// AcceptLabel overrides github.accept_label.
+	AcceptLabel *string `yaml:"accept_label"`
+	// SkipLabels replaces github.skip_labels.
+	SkipLabels []string `yaml:"skip_labels"`
 }
 
 // FlowSpec is one named policy of flows.
@@ -173,6 +177,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 	if len(f.Repos) == 0 {
 		return nil, errors.New("repos: names no repository")
 	}
+	if f.GitHub != nil && emptyLabel(f.GitHub.AcceptLabel) {
+		return nil, errors.New("github.accept_label: is empty")
+	}
 	listed := map[string]bool{}
 	for i, r := range f.Repos {
 		key := fmt.Sprintf("repos[%d]", i)
@@ -185,10 +192,47 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.base: is required", key)
 		case r.User == "":
 			return nil, fmt.Errorf("%s.user: is required", key)
+		case emptyLabel(r.AcceptLabel):
+			return nil, fmt.Errorf("%s.accept_label: is empty", key)
+		}
+		labels := f.labels(r)
+		if slices.ContainsFunc(labels.Skip, func(l string) bool { return strings.EqualFold(l, labels.Accept) }) {
+			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
 		}
 		listed[strings.ToLower(r.Repo)] = true
 	}
 	return listed, nil
+}
+
+func emptyLabel(l *string) bool { return l != nil && strings.TrimSpace(*l) == "" }
+
+// Labels returns the accept and skip labels of a repository: those of its repos
+// entry, else those of the github section, else the defaults.
+func (f *File) Labels(repo string) Labels {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return f.labels(Repo{})
+	}
+	return f.labels(f.Repos[i])
+}
+
+func (f *File) labels(r Repo) Labels {
+	l := DefaultLabels()
+	if g := f.GitHub; g != nil {
+		if g.AcceptLabel != nil {
+			l.Accept = *g.AcceptLabel
+		}
+		if g.SkipLabels != nil {
+			l.Skip = g.SkipLabels
+		}
+	}
+	if r.AcceptLabel != nil {
+		l.Accept = *r.AcceptLabel
+	}
+	if r.SkipLabels != nil {
+		l.Skip = r.SkipLabels
+	}
+	return l
 }
 
 // resolve checks a flows entry and builds its policy from the defaults of the

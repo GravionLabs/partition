@@ -63,6 +63,20 @@ flows:
     steps: { review: off }
 ```
 
+An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto`, `ready` stays with people and the deliver loop:
+
+```yaml
+github:
+  accept_label: agent:auto                    # instance-wide, default ready
+  skip_labels: [interactive, needs-decision]  # default
+
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+    accept_label: ready                       # overrides the instance value
+```
+
 The user must exist before the dispatcher starts:
 
 ```sh
@@ -81,6 +95,10 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
 | `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax) 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
+| `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
+| `github.skip_labels` | labels that keep an issue from being accepted and withdraw an accepted one, default `[interactive, needs-decision]`, compared without case; `[]` names none |
+| `repos[].accept_label` | overrides `github.accept_label` for the repository |
+| `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
 | `repos[].repo` | `owner/repo` |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |

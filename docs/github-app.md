@@ -43,6 +43,8 @@ repos:
 | `github.app_config` | the file with the `app` above, instead of the one of the deliver loop |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
+| `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
+| `github.skip_labels`, `repos[].skip_labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
 
 ## Events
 
@@ -50,14 +52,15 @@ Source `github` for both paths, so the same change is one event.
 
 | Type | Key | When |
 | :-- | :-- | :-- |
-| `item.accepted` | `<repo>#<n>/ready/<body sha256>` | open, labeled `ready`, the ready mark holds, no open blocker, every `Requires:` line met |
-| `item.withdrawn` | `<repo>#<n>/withdrawn/<body sha256 of the acceptance>` | an accepted item is closed, loses the label or its mark no longer holds the body |
+| `item.accepted` | `<repo>#<n>/ready/<body sha256>` | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `item.withdrawn` | `<repo>#<n>/withdrawn/<body sha256 of the acceptance>` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
 | `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
 
+- **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
 - **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
@@ -69,13 +72,13 @@ Source `github` for both paths, so the same change is one event.
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues labeled `ready` and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues labeled `ready`. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
-- every listed issue with the label `ready` (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
+- every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
 - every standing acceptance, whatever the copy shows.
 
 The copy only rules candidates out: each `item.accepted` and `item.withdrawn` follows a live read of the issue, its mark, its blockers and `Requires:`, as with `rest`. A stale or wrong copy can only delay an acceptance. Webhooks and the pull requests are read as before.
