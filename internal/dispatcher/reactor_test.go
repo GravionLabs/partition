@@ -631,6 +631,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 
 	changed := flow.DefaultPolicy("owner", "release/next")
 	changed.Tier = "cheap"
+	changed.StepsOff = []string{flow.StepReview}
 	r, err := NewReactor(ReactorOptions{
 		Store: e.store, Route: fixedRoute("default", changed), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
 	})

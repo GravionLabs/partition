@@ -254,6 +254,37 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 	}
 }
 
+// With review off no decision merges or starts a review or fix session,
+// whatever step the item is in.
+func TestReviewOffNeverMergesOrReviews(t *testing.T) {
+	s := loadSuite(t, flow.Default{})
+	policy := s.policy
+	policy.StepsOff = []string{flow.StepReview}
+	items := slices.Clone(s.contract.Items)
+	for _, seq := range s.sequences {
+		item := seq.Item
+		for _, st := range seq.Steps {
+			items = append(items, item)
+			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
+		}
+	}
+	for i, item := range items {
+		for _, ev := range s.contract.Events {
+			d := flow.Default{}.Decide(item, ev, policy)
+			for _, j := range d.Jobs {
+				if j.Role != flow.RoleImplement {
+					t.Errorf("item %d (%s), %s at %d: a %s session", i, item.Step, ev.Type, ev.Position, j.Role)
+				}
+			}
+			for _, a := range d.Actions {
+				if a.Kind == flow.ActionMerge {
+					t.Errorf("item %d (%s), %s at %d: a merge", i, item.Step, ev.Type, ev.Position)
+				}
+			}
+		}
+	}
+}
+
 func must(data []byte, err error) []byte {
 	if err != nil {
 		panic(err)

@@ -21,6 +21,7 @@ type Flow interface {
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, and whether it counts against the budget.
 - Actions: `merge` (pull request, head, gates, method), `handover` (reason), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
+- A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
 
@@ -71,6 +72,21 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
+
+### Review switched off
+
+`review` is the only optional step of `default`. With it off (`steps_off: ["review"]`) the dispatcher never merges and starts no review or fix session; a person merges.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `implement` | result with a pull request | `checks`, waiting for those of the head: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
+| `implement` | result, the checks of its head completed already | `handover` |
+| `checks` | `checks.completed` of the head | `handover`, the reason says the checks are green or red |
+| `checks` | `timer.fired` of `checks` | `handover`, the reason says the checks timed out |
+| `checks` | `pull_request.head_changed` | `checks` of the new head, until the same time |
+| `checks` | `pull_request.merged` or `pull_request.closed` | `merged` or `handover` |
+
+Checks may complete before the implement session ends, when the flow does not know its pull request yet. With review off it keeps those conclusions by head.
 
 ## The reaction loop
 
