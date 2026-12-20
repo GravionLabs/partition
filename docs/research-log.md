@@ -165,3 +165,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: accepted by the reader at 18:47:47 UTC, implement session from 18:47:55 (17 s), review session approved at 18:48:30, checks completed and pull request merged by the dispatcher at 18:49:54; one counted session. Events 1–46 by source: 9 from the reader (for #74: `item.accepted`, `pull_request.opened`, `checks.completed`, `pull_request.merged`, later `item.withdrawn` when the issue was closed; 4 of pull requests #76 and #77 there), 16 from the worker (two runs of `run.started`, `partition.job`, `progress`, three `step.started`, `progress`, `run.finished`), 19 from the dispatcher (`item.step_changed`, `tracker.write`, `timer.set`, `job.leased`, `job.result`, `item.merge_*`). The issue stayed open: `Closes #74` closes only on the default branch, and the sandbox had no workflow that closes issues merged into `release/next` (added there in PR #76). The release PR `release/next` → `main` (#77 there, body `Closes #3` … `Closes #74`) created an item `delivery-sandbox#3` in step `new` that was never accepted.
 - Consequence: the path accepted → implement → review → merge works on `server` with the reader alone; the acceptance criterion "smoke test" of #40 is met. A repository needs the release-branch workflow of GravionLabs/ci so a merged issue closes. A pull request into another branch must not create an item (#78). A display needs a read side instead of `psql` (#79).
 - Issues: #40, #78, #79
+
+## 2026-12-20 A release pull request created an item that was never accepted
+
+- Hypothesis: baseline
+- Source: the release pull request `release/next` → `main` of `GravionLabs/delivery-sandbox` (#77 there), whose body closes many issues
+- Observation: it gave the item `delivery-sandbox#3` in step `new`, an issue closed in November that was never accepted. The event source mapped a pull request to an item whatever its base, and the reaction loop stored a row for every item with an event.
+- Consequence: a pull request delivers an item only into the base of its repository, and an item row exists only once the item has an `item.accepted`; rows stored before stay.
+- Issues: #78

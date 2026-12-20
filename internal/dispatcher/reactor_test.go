@@ -441,6 +441,9 @@ func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := newReactEnv(t, ReactorOptions{Flows: flows})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
 	// A pool with one connection per goroutine: while one holds the item for
 	// its writes, the others wait in LockItem on the rest of the pool, so the
 	// holder must not need a second connection.
@@ -462,7 +465,7 @@ func TestOneItemIsDecidedByOneGoroutineAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.reactor.store = small
-	var want []int64
+	want := []int64{e.item(7)[0].Position}
 	for i := range 40 {
 		pos, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
 			Source: "test", Key: "tick/" + string(rune('A'+i)), Type: "tick", Item: new(ref(7)),
@@ -666,6 +669,37 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	}
 }
 
+// The events of an item that was never accepted create no row and advance
+// nothing; once it is accepted it starts in new and handles them all.
+func TestAnItemRowExistsOnlyOnceTheItemIsAccepted(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	for _, typ := range []string{events.PullOpened, events.ChecksCompleted, events.PullMerged} {
+		if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+			Source: events.SourceGitHub, Key: typ, Type: typ, Item: new(ref(7)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.react()
+	if n := e.count(`SELECT count(*) FROM items`); n != 0 {
+		t.Errorf("%d items before the acceptance", n)
+	}
+	e.none()
+
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	item := e.itemState(7)
+	all := e.item(7)
+	if last := all[len(all)-1].Position; item.Step != "implement" || item.ProcessedPosition != last {
+		t.Errorf("step %s processed %d, last event %d", item.Step, item.ProcessedPosition, last)
+	}
+	if s := e.take().Session; s.Role != "implement" {
+		t.Errorf("session %+v", s)
+	}
+}
+
 // The policy is stored at the acceptance, not at an earlier event of the item.
 func TestThePolicyIsResolvedAtTheAcceptance(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
@@ -675,9 +709,6 @@ func TestThePolicyIsResolvedAtTheAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.react()
-	if got := e.itemState(7).Policy; got != nil {
-		t.Errorf("policy stored before the acceptance: %s", got)
-	}
 	e.reactor.route = fixedRoute("default", flow.DefaultPolicy("owner", "release/next"))
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)

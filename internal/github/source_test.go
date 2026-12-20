@@ -235,6 +235,40 @@ func TestAForkPullRequestBelongsToNoItem(t *testing.T) {
 	}
 }
 
+// A pull request into another branch than the base of its repository, such as
+// a release pull request, delivers no item, whatever its body and branch say.
+func TestAPullRequestIntoAnotherBranchBelongsToNoItem(t *testing.T) {
+	for base, delivers := range map[string]bool{"release/next": true, "main": false} {
+		t.Run(base, func(t *testing.T) {
+			f := newFake(t)
+			f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": []m{
+				{"status": "completed", "conclusion": "success", "latest_check_runs_count": 1},
+			}})
+			s, log := newSource(t, f)
+			s.UseBases(func(string) string { return "release/next" })
+			pr := pullJSON(9, "open", sha1)
+			pr["base"] = m{"ref": base}
+			deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliver(t, s, "check_suite", "check_suite_completed.json", secret)
+			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			pr["merged"] = true
+			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+
+			equal(t, log.keys(),
+				"pull_request.opened "+repo+"#9/head/"+sha1,
+				"checks.completed "+repo+"#9/checks/"+sha1+"/success",
+				"pull_request.closed "+repo+"#9/closed/"+sha1,
+				"pull_request.merged "+repo+"#9/merged",
+			)
+			for _, ev := range log.events {
+				if (ev.Item != nil) != delivers {
+					t.Errorf("%s belongs to %v", ev.Key, ev.Item)
+				}
+			}
+		})
+	}
+}
+
 func TestChecksCompleted(t *testing.T) {
 	suite := func(status, conclusion string, runs int) m {
 		return m{"status": status, "conclusion": conclusion, "latest_check_runs_count": runs}

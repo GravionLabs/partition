@@ -231,7 +231,8 @@ func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
 // step decides the next event of an item. The step change, the appended
 // events, the enqueued jobs and the processed position are one transaction,
 // held under the advisory lock of the item. It returns the event, or nil
-// when there is none.
+// when there is none. An item without a row and without an item.accepted has
+// none: its events wait until it is accepted.
 func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, error) {
 	var handled *store.Event
 	err := r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
@@ -240,6 +241,7 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 			return err
 		}
 		item, err := r.store.GetItemTx(ctx, tx, ref)
+		stored := err == nil
 		if errors.Is(err, store.ErrNotFound) {
 			item = store.Item{Ref: ref, Step: flow.StepNew}
 		} else if err != nil {
@@ -248,6 +250,12 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		ev, err := r.store.NextEventTx(ctx, tx, ref, item.ProcessedPosition)
 		if err != nil || ev == nil {
 			return err
+		}
+		if !stored {
+			all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
+			if err != nil || !slices.ContainsFunc(all, func(e store.Event) bool { return e.Type == events.ItemAccepted }) {
+				return err
+			}
 		}
 		labels, err := acceptedLabels(ev)
 		if err != nil {
