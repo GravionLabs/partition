@@ -18,7 +18,6 @@ import (
 
 // Defaults of ReactorOptions.
 const (
-	DefaultFlow  = "default"
 	DefaultSweep = 30 * time.Second
 	// listenRetry is the pause before a lost listen connection is opened
 	// again; the sweep covers the gap.
@@ -69,11 +68,10 @@ type ReactorOptions struct {
 	Store *store.Store
 	// Flows are the flows items are decided by; nil is flow.Builtin().
 	Flows *flow.Registry
-	// Flow is the name of the flow a new item starts on, at its latest
-	// version; empty is DefaultFlow.
-	Flow string
-	// Policy is the policy every decision is made with. Required.
-	Policy flow.Policy
+	// Route gives the flow and the policy of the items of a repository. It is
+	// asked until an item is accepted; the item keeps the policy of then.
+	// Required.
+	Route func(repo string) (flowName string, policy flow.Policy, err error)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -94,8 +92,7 @@ type ReactorOptions struct {
 type Reactor struct {
 	store   *store.Store
 	flows   *flow.Registry
-	flow    flow.Flow
-	policy  flow.Policy
+	route   func(repo string) (string, flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
 	now     func() time.Time
@@ -113,30 +110,17 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		return nil, errors.New("dispatcher: a reaction loop needs a store")
 	}
 	r := &Reactor{
-		store: opts.Store, flows: opts.Flows, policy: opts.Policy, tracker: opts.Tracker, host: opts.CodeHost,
+		store: opts.Store, flows: opts.Flows, route: opts.Route, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, log: opts.Logger,
+	}
+	if r.route == nil {
+		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
 	}
 	if r.now == nil {
 		r.now = time.Now
 	}
 	if r.flows == nil {
 		r.flows = flow.Builtin()
-	}
-	name := opts.Flow
-	if name == "" {
-		name = DefaultFlow
-	}
-	f, ok := r.flows.Latest(name)
-	if !ok {
-		return nil, fmt.Errorf("dispatcher: no flow %q", name)
-	}
-	r.flow = f
-	data, err := json.Marshal(opts.Policy)
-	if err != nil {
-		return nil, err
-	}
-	if err := flow.Validate(flow.SchemaPolicy, data); err != nil {
-		return nil, fmt.Errorf("dispatcher: policy: %w", err)
 	}
 	if r.sweep <= 0 {
 		r.sweep = DefaultSweep
@@ -146,9 +130,6 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	return r, nil
 }
-
-// FlowName names the flow new items start on, with its version.
-func (r *Reactor) FlowName() string { return r.flow.Name() + " v" + strconv.Itoa(r.flow.Version()) }
 
 // Run reacts until ctx ends: after each notification of a new event, and
 // every Sweep in case a notification was lost.
@@ -260,20 +241,24 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		}
 		item, err := r.store.GetItemTx(ctx, tx, ref)
 		if errors.Is(err, store.ErrNotFound) {
-			item = store.Item{Ref: ref, FlowName: r.flow.Name(), FlowVersion: r.flow.Version(), Step: flow.StepNew}
+			item = store.Item{Ref: ref, Step: flow.StepNew}
 		} else if err != nil {
 			return err
-		}
-		f, ok := r.flows.Get(item.FlowName, item.FlowVersion)
-		if !ok {
-			return fmt.Errorf("item %s is on flow %s v%d, which is not registered", ref, item.FlowName, item.FlowVersion)
 		}
 		ev, err := r.store.NextEventTx(ctx, tx, ref, item.ProcessedPosition)
 		if err != nil || ev == nil {
 			return err
 		}
+		policy, err := r.policyOf(&item, ev.Type)
+		if err != nil {
+			return fmt.Errorf("item %s: %w", ref, err)
+		}
+		f, ok := r.flows.Get(item.FlowName, item.FlowVersion)
+		if !ok {
+			return fmt.Errorf("item %s is on flow %s v%d, which is not registered", ref, item.FlowName, item.FlowVersion)
+		}
 		if flow.Subscribed(f, ev.Type) {
-			if err := r.decide(ctx, tx, f, &item, ev); err != nil {
+			if err := r.decide(ctx, tx, f, policy, &item, ev); err != nil {
 				return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
 			}
 		}
@@ -294,9 +279,49 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 	return handled, err
 }
 
+// policyOf returns the policy of an item: the stored one, else that of its
+// route. It is stored with the item, which it then owns, at its item.accepted
+// event; an item that moved before it had one stored gets it at its next
+// event. An item no event has moved yet also takes the flow of its route, at
+// the latest version unless it is on that flow already.
+func (r *Reactor) policyOf(item *store.Item, eventType string) (flow.Policy, error) {
+	var policy flow.Policy
+	if len(item.Policy) > 0 {
+		if err := json.Unmarshal(item.Policy, &policy); err != nil {
+			return policy, fmt.Errorf("the stored policy: %w", err)
+		}
+		return policy, nil
+	}
+	name, policy, err := r.route(item.Ref.Repo)
+	if err != nil {
+		return policy, err
+	}
+	if item.Step == flow.StepNew && item.FlowName != name {
+		f, ok := r.flows.Latest(name)
+		if !ok {
+			return policy, fmt.Errorf("no flow %q", name)
+		}
+		item.FlowName, item.FlowVersion = f.Name(), f.Version()
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		return policy, err
+	}
+	if err := flow.Validate(flow.SchemaPolicy, data); err != nil {
+		return policy, fmt.Errorf("policy: %w", err)
+	}
+	if eventType == flow.EventItemAccepted || item.Step != flow.StepNew {
+		item.Policy = data
+		if item.Owner == "" {
+			item.Owner = policy.User
+		}
+	}
+	return policy, nil
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
-func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, item *store.Item, ev *store.Event) error {
+func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
 	in := flow.Item{
 		Repo: item.Ref.Repo, Number: item.Ref.Number, Owner: item.Owner,
 		Step: item.Step, SessionsUsed: item.SessionsUsed, State: item.State,
@@ -307,8 +332,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, item *st
 	}
 	d := f.Decide(in, flow.Event{
 		Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Time: ev.Time, Payload: payload,
-	}, r.policy)
-	if err := flow.Check(in, r.policy, d); err != nil {
+	}, policy)
+	if err := flow.Check(in, policy, d); err != nil {
 		return err
 	}
 	out := flow.Apply(in, d)

@@ -25,21 +25,24 @@ A token is limited to one repository and to read permissions, and is replaced 10
 
 ## Configuration
 
-```json
-{
-  "github": {
-    "repositories": ["GravionLabs/delivery-sandbox"],
-    "webhook_secret_file": "/home/me/.config/gravionlabs/webhook.secret",
-    "reconcile": "5m"
-  }
-}
+The `github` section of `partition.yaml` ([configuration.md](configuration.md)):
+
+```yaml
+github:
+  webhook_secret_file: ~/.config/gravionlabs/webhook.secret
+  reconcile: 5m
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
 ```
 
 | Field | Meaning |
 | :-- | :-- |
-| `repositories` | the repositories read; a delivery of another one is acknowledged and ignored |
-| `webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
-| `reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
+| `repos` | the repositories read; a delivery of another one is acknowledged and ignored |
+| `github.app_config` | the file with the `app` above, instead of the one of the deliver loop |
+| `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
+| `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 
 ## Events
 

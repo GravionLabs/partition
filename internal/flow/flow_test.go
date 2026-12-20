@@ -159,6 +159,7 @@ type named struct {
 
 func (n named) Name() string                                          { return n.name }
 func (n named) Version() int                                          { return n.version }
+func (named) Roles() []string                                         { return nil }
 func (named) Subscribes() []string                                    { return nil }
 func (named) Decide(flow.Item, flow.Event, flow.Policy) flow.Decision { return flow.Decision{} }
 
@@ -258,4 +259,21 @@ func must(data []byte, err error) []byte {
 		panic(err)
 	}
 	return data
+}
+
+func TestAPolicyMayAddNoSecondCopyOfAGate(t *testing.T) {
+	p := flow.DefaultPolicy("owner", "main")
+	p.Gates = []string{flow.GateChecksGreen}
+	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	item := flow.Item{
+		Repo: "o/r", Number: 7, Step: flow.StepMerge,
+		State: json.RawMessage(`{"pull":12,"head":"` + head + `","approved":"` + head + `"}`),
+	}
+	d := flow.Default{}.Decide(item, flow.Event{
+		Position: 2, Type: flow.EventChecksCompleted,
+		Payload: json.RawMessage(`{"pull":12,"head":"` + head + `","conclusion":"success"}`),
+	}, p)
+	if len(d.Actions) != 1 || !slices.Equal(d.Actions[0].Gates, []string{flow.GateChecksGreen, flow.GateApprovedCommit}) {
+		t.Errorf("actions %+v", d.Actions)
+	}
 }

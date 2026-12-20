@@ -41,8 +41,8 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 	e := newEnv(t, Options{})
 	tracker := fake.NewTracker(e.store)
 	opts.Store = e.store
-	if opts.Policy.User == "" {
-		opts.Policy = flow.DefaultPolicy("owner", "main")
+	if opts.Route == nil {
+		opts.Route = fixedRoute("default", flow.DefaultPolicy("owner", "main"))
 	}
 	if opts.Tracker == nil {
 		opts.Tracker = tracker
@@ -69,6 +69,11 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 		t.Fatal(err)
 	}
 	return &reactEnv{env: e, reactor: r, tracker: tracker, host: host, worker: id.WorkerID}
+}
+
+// fixedRoute routes every repository to one flow and policy.
+func fixedRoute(name string, policy flow.Policy) func(string) (string, flow.Policy, error) {
+	return func(string) (string, flow.Policy, error) { return name, policy, nil }
 }
 
 func ref(number int) store.ItemRef { return store.ItemRef{Repo: repo, Number: number} }
@@ -419,6 +424,7 @@ type recorder struct {
 
 func (recorder) Name() string         { return "default" }
 func (r recorder) Version() int       { return r.version }
+func (recorder) Roles() []string      { return nil }
 func (recorder) Subscribes() []string { return []string{"tick", events.ItemAccepted} }
 func (r recorder) Decide(item flow.Item, ev flow.Event, _ flow.Policy) flow.Decision {
 	r.mu.Lock()
@@ -548,16 +554,104 @@ func TestRunReactsToANotificationWithoutPolling(t *testing.T) {
 	}
 }
 
-func TestNewReactorRefusesAnUnknownFlowAndAnInvalidPolicy(t *testing.T) {
+func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
 	e := newEnv(t, Options{})
-	if _, err := NewReactor(ReactorOptions{Store: e.store, Flow: "waterfall", Policy: flow.DefaultPolicy("owner", "main")}); err == nil {
-		t.Error("an unknown flow is accepted")
+	if _, err := NewReactor(ReactorOptions{Store: e.store}); err == nil {
+		t.Error("a reactor without a route is accepted")
 	}
-	if _, err := NewReactor(ReactorOptions{Store: e.store, Policy: flow.Policy{}}); err == nil {
-		t.Error("an empty policy is accepted")
-	}
-	if _, err := NewReactor(ReactorOptions{Policy: flow.DefaultPolicy("owner", "main")}); err == nil {
+	if _, err := NewReactor(ReactorOptions{Route: fixedRoute("default", flow.DefaultPolicy("owner", "main"))}); err == nil {
 		t.Error("a reactor without a store is accepted")
+	}
+}
+
+func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
+	for name, route := range map[string]func(string) (string, flow.Policy, error){
+		"unknown flow":   fixedRoute("waterfall", flow.DefaultPolicy("owner", "main")),
+		"invalid policy": fixedRoute("default", flow.Policy{}),
+		"no route":       func(string) (string, flow.Policy, error) { return "", flow.Policy{}, errors.New("not listed") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newReactEnv(t, ReactorOptions{Route: route})
+			if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.reactor.ProcessAll(e.ctx); err == nil {
+				t.Error("the item was decided")
+			}
+			if n := e.count(`SELECT count(*) FROM items`); n != 0 {
+				t.Errorf("%d items stored", n)
+			}
+		})
+	}
+}
+
+// An item keeps the policy of its acceptance; a later change of the file, here
+// a new reactor with another route, affects only new items.
+func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
+	old := flow.DefaultPolicy("owner", "main")
+	old.Roles = map[string]flow.RoleOverride{flow.RoleReview: {Tier: "careful"}}
+	e := newReactEnv(t, ReactorOptions{Route: fixedRoute("default", old)})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	implement := e.take()
+
+	changed := flow.DefaultPolicy("owner", "release/next")
+	changed.Tier = "cheap"
+	r, err := NewReactor(ReactorOptions{
+		Store: e.store, Route: fixedRoute("default", changed), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reactor = r
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+	e.react()
+	review := e.take()
+	if review.Session.Base != "main" || review.Session.Tier != "careful" {
+		t.Errorf("review of the accepted item %+v, want the policy of its acceptance", review.Session)
+	}
+	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[]}`)
+
+	if err := e.tracker.Accept(e.ctx, ref(8)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if s := e.take().Session; s.Base != "release/next" || s.Tier != "cheap" {
+		t.Errorf("session of a new item %+v, want the new policy", s)
+	}
+	var stored flow.Policy
+	if err := json.Unmarshal(e.itemState(7).Policy, &stored); err != nil || stored.Base != "main" {
+		t.Errorf("stored policy %+v, %v", stored, err)
+	}
+	if owner := e.itemState(8).Owner; owner != "owner" {
+		t.Errorf("owner %q", owner)
+	}
+}
+
+// The policy is stored at the acceptance, not at an earlier event of the item.
+func TestThePolicyIsResolvedAtTheAcceptance(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
+		Source: "test", Key: "early", Type: "pull_request.head_changed", Item: new(ref(7)),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if got := e.itemState(7).Policy; got != nil {
+		t.Errorf("policy stored before the acceptance: %s", got)
+	}
+	e.reactor.route = fixedRoute("default", flow.DefaultPolicy("owner", "release/next"))
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if s := e.take().Session; s.Base != "release/next" {
+		t.Errorf("session %+v, want the policy of the acceptance", s)
 	}
 }
 

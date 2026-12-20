@@ -8,71 +8,12 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
-
-func TestLoadConfig(t *testing.T) {
-	dir := t.TempDir()
-	write := func(name, content string) string {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	c, err := LoadConfig(write("ok.json", `{"request_timeout":"45s"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if time.Duration(c.RequestTimeout) != 45*time.Second {
-		t.Errorf("request_timeout = %v", time.Duration(c.RequestTimeout))
-	}
-	if c, err := LoadConfig(write("empty.json", `{}`)); err != nil || c.RequestTimeout != 0 {
-		t.Errorf("empty config = %+v, %v", c, err)
-	}
-	refused := map[string]string{
-		"unknown field":     `{"request_timeot":"45s"}`,
-		"number":            `{"request_timeout":45}`,
-		"not a duration":    `{"request_timeout":"soon"}`,
-		"negative":          `{"request_timeout":"-1s"}`,
-		"two values":        `{} {}`,
-		"not a JSON object": `[]`,
-		"flow without user": `{"flow":{"base":"main"}}`,
-		"flow without base": `{"flow":{"user":"owner"}}`,
-		"unknown merge":     `{"flow":{"user":"owner","base":"main","merge_method":"octopus"}}`,
-		"negative timeout":  `{"flow":{"user":"owner","base":"main","checks_timeout_minutes":-1}}`,
-	}
-	for name, content := range refused {
-		if _, err := LoadConfig(write(strings.ReplaceAll(name, " ", "_")+".json", content)); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-	if _, err := LoadConfig(filepath.Join(dir, "missing.json")); err == nil {
-		t.Error("a missing file was accepted")
-	}
-	example, err := LoadConfig("../../deploy/dispatch.example.json")
-	if err != nil {
-		t.Errorf("the example config: %v", err)
-	}
-	if example.Flow == nil || example.Flow.User != "owner" || example.Flow.Base != "release/next" {
-		t.Errorf("the example config has no flow section: %+v", example.Flow)
-	}
-	if p := example.Flow.Policy(); p.MergeMethod != "squash" || p.ChecksTimeoutMinutes != 60 {
-		t.Errorf("the example policy merges with %q after %d minutes", p.MergeMethod, p.ChecksTimeoutMinutes)
-	}
-	set, err := LoadConfig(write("merge.json", `{"flow":{"user":"owner","base":"main","merge_method":"rebase","checks_timeout_minutes":15}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := set.Flow.Policy(); p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 || p.MergeAttempts != 3 {
-		t.Errorf("policy %+v", p)
-	}
-}
 
 func TestGenerateCertIsSelfSignedForTheHost(t *testing.T) {
 	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)

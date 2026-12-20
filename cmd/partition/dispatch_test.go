@@ -21,13 +21,16 @@ import (
 func TestDispatchChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
-	config := filepath.Join(dir, "dispatch.json")
-	if err := os.WriteFile(config, []byte(`{}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bad := filepath.Join(dir, "bad.json")
-	if err := os.WriteFile(bad, []byte(`{"nope":1}`), 0o600); err != nil {
-		t.Fatal(err)
+	const valid = `repos: [{repo: a/b, base: main, user: owner}]
+flows: {standard: {flow: default}}
+routes: [{policy: standard}]
+`
+	config := filepath.Join(dir, "partition.yaml")
+	bad := filepath.Join(dir, "bad.yaml")
+	for path, content := range map[string]string{config: valid, bad: valid + "nope: 1\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var out, errOut bytes.Buffer
 	if code := run([]string{"cert", "init", "--host", "server.lan", "--cert", filepath.Join(dir, "d.crt"), "--key", filepath.Join(dir, "d.key")}, &out, &errOut); code != 0 {
@@ -41,8 +44,8 @@ func TestDispatchChecksItsArguments(t *testing.T) {
 		}
 		return path
 	}
-	noRepos := write("norepos.json", `{"github":{"repositories":[]}}`, 0o600)
-	github := write("github.json", `{"github":{"repositories":["a/b"]}}`, 0o600)
+	noRepos := write("norepos.yaml", "repos: []\n", 0o600)
+	github := write("github.yaml", valid+"github: {}\n", 0o600)
 	t.Setenv("DELIVER_APP_ID", "1")
 	t.Setenv("DELIVER_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
 	full := func(listen, cfg string) []string {
@@ -61,8 +64,8 @@ func TestDispatchChecksItsArguments(t *testing.T) {
 		{"every interface v6", full("[::]:8443", config), 2, "listens on every interface"},
 		{"no host", full(":8443", config), 2, "names no host"},
 		{"no port", full("192.168.1.10", config), 2, "missing port"},
-		{"bad config", full("192.168.1.10:8443", bad), 1, "unknown field"},
-		{"missing config", full("192.168.1.10:8443", filepath.Join(dir, "none.json")), 1, "config:"},
+		{"bad config", full("192.168.1.10:8443", bad), 1, "field nope not found"},
+		{"missing config", full("192.168.1.10:8443", filepath.Join(dir, "none.yaml")), 1, "config:"},
 		{"no database", full("192.168.1.10:8443", config), 1, "PARTITION_DATABASE_URL is not set"},
 		{"no repository", full("192.168.1.10:8443", noRepos), 1, "names no repository"},
 		{"bad app key", full("192.168.1.10:8443", github), 1, "not a PEM file"},
@@ -100,18 +103,17 @@ func TestLoadGitHub(t *testing.T) {
 	t.Setenv("DELIVER_APP_KEY_FILE", keyFile)
 	logger := slog.New(slog.DiscardHandler)
 
-	g, err := loadGitHub(config.GitHub{Repositories: []string{"a/b"}}, logger)
+	g, err := loadGitHub(config.GitHub{}, logger)
 	if err != nil || g.secret != nil || g.interval != 5*time.Minute {
 		t.Fatalf("reader only: %+v, %v", g, err)
 	}
-	g, err = loadGitHub(config.GitHub{
-		Repositories: []string{"a/b"}, WebhookSecretFile: secretFile, Reconcile: config.Duration(time.Minute),
-	}, logger)
+	g, err = loadGitHub(config.GitHub{WebhookSecretFile: secretFile, Reconcile: config.Duration(time.Minute)}, logger)
 	if err != nil || string(g.secret) != "hook" || g.interval != time.Minute {
 		t.Fatalf("with webhooks: %+v, %v", g, err)
 	}
-	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil {
-		t.Error("a missing secret file was accepted")
+	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil ||
+		!strings.Contains(err.Error(), "github.webhook_secret_file") {
+		t.Errorf("a missing secret file: %v", err)
 	}
 }
 
@@ -140,24 +142,81 @@ func TestCertInit(t *testing.T) {
 	}
 }
 
-func TestDispatchRefusesAnUnknownFlow(t *testing.T) {
-	t.Setenv(envDatabaseURL, storetest.NewDatabase(t))
+func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
 	dir := t.TempDir()
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	var out, errOut bytes.Buffer
-	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
-		t.Fatalf("cert init = %d: %s", code, errOut.String())
+	for _, args := range [][]string{{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, {"db", "migrate"}} {
+		if code := run(args, &out, &errOut); code != 0 {
+			t.Fatalf("%q = %d: %s", args, code, errOut.String())
+		}
 	}
-	cfg := filepath.Join(dir, "dispatch.json")
-	if err := os.WriteFile(cfg, []byte(`{"flow":{"name":"waterfall","user":"owner","base":"main"}}`), 0o600); err != nil {
+	for flowName, want := range map[string]string{
+		"waterfall": `flows.standard.flow: no flow "waterfall"`,
+		"default":   `repos[0].user: there is no user "owner"`,
+	} {
+		cfg := filepath.Join(dir, flowName+".yaml")
+		content := "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: " + flowName + "}}\nroutes: [{policy: standard}]\n"
+		if err := os.WriteFile(cfg, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"dispatch", "--listen", "127.0.0.1:0", "--config", cfg, "--cert", crt, "--key", key}, &stdout, &stderr)
+		if code != 1 || !strings.Contains(stderr.String(), want) || !strings.Contains(stderr.String(), cfg) {
+			t.Errorf("dispatch = %d, stderr %q; want 1 and %q", code, stderr.String(), want)
+		}
+		if strings.Contains(stdout.String(), "Dispatching") {
+			t.Errorf("it listened before the file was checked: %q", stdout.String())
+		}
+	}
+}
+
+func TestConfigCheck(t *testing.T) {
+	t.Setenv(envDatabaseURL, "")
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "partition.yaml")
+	const valid = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	if err := os.WriteFile(cfg, []byte(valid), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var stdout, stderr bytes.Buffer
-	code := run([]string{"dispatch", "--listen", "127.0.0.1:0", "--config", cfg, "--cert", crt, "--key", key}, &stdout, &stderr)
-	if code != 1 || !strings.Contains(stderr.String(), `no flow "waterfall"`) {
-		t.Errorf("dispatch = %d, stderr %q; want 1 and the unknown flow", code, stderr.String())
+	check := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"config"}, args...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
 	}
-	if strings.Contains(stdout.String(), "Dispatching") {
-		t.Errorf("it listened before the flow was checked: %q", stdout.String())
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the user check") {
+		t.Errorf("without a database: %d %q %q", code, stdout, stderr)
+	}
+	for _, args := range [][]string{nil, {"check"}, {"show", cfg}, {"check", cfg, "x"}} {
+		if code, _, stderr := check(args...); code != 2 || !strings.Contains(stderr, "usage: partition config check") {
+			t.Errorf("%q = %d %q", args, code, stderr)
+		}
+	}
+	broken := filepath.Join(dir, "broken.yaml")
+	if err := os.WriteFile(broken, []byte(valid+"github: {webhook_secret_file: none}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", filepath.Join(dir, "none.pem"))
+	if code, _, stderr := check("check", broken); code != 1 || !strings.Contains(stderr, "github.app_config") {
+		t.Errorf("a missing app key: %d %q", code, stderr)
+	}
+
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	var out, errOut bytes.Buffer
+	if code := run([]string{"db", "migrate"}, &out, &errOut); code != 0 {
+		t.Fatalf("db migrate = %d: %s", code, errOut.String())
+	}
+	if code, _, stderr := check("check", cfg); code != 1 || !strings.Contains(stderr, `repos[0].user: there is no user "owner"`) {
+		t.Errorf("an unknown user: %d %q", code, stderr)
+	}
+	if code := run([]string{"user", "create", "owner"}, &out, &errOut); code != 0 {
+		t.Fatalf("user create = %d: %s", code, errOut.String())
+	}
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "passes all checks") {
+		t.Errorf("with the user: %d %q %q", code, stdout, stderr)
 	}
 }

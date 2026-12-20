@@ -15,6 +15,19 @@
     "merge_method": { "enum": ["merge", "squash", "rebase"], "description": "how a pull request is merged; absent is squash" },
     "checks_timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "the wait for the checks of an approved head before a handover" },
     "merge_attempts": { "type": "integer", "minimum": 1, "maximum": 100, "description": "the merge calls that may fail before a handover" },
+    "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "gates a merge must pass on top of those of the flow" },
+    "roles": {
+      "type": "object",
+      "description": "per role, what replaces the tier and harness",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tier": { "$ref": "common.schema.json#/$defs/name", "description": "the tier before strong_from, for a review instead of the strong tier" },
+          "harness": { "$ref": "common.schema.json#/$defs/name" }
+        }
+      }
+    },
     "prompts": {
       "type": "object",
       "description": "the prompt text per role",

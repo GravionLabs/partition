@@ -247,15 +247,15 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint
-cp deploy/dispatch.example.json dispatch.json
+cp deploy/partition.example.yaml partition.yaml
 export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/partition?sslmode=disable'
-partition dispatch --listen 192.168.1.10:8443 --config dispatch.json --cert dispatcher.crt --key dispatcher.key
+partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
 - **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
-- **Configuration.** `--config` is a JSON file with `request_timeout` (a duration such as `"30s"`, default 30 s) and the optional `github` section ([github-app.md](github-app.md)). An unknown field is refused. The database URL stays in `PARTITION_DATABASE_URL`.
-- **GitHub.** With a `github` section it is also the event source of GitHub: the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
+- **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the repositories and their users, the flows and policies, `request_timeout` (default 30 s) and the optional `github` section. An unknown key, or an unknown name of a flow, role, gate, prompt file or user, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
+- **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
 - **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.

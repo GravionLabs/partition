@@ -30,6 +30,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "db", "user", "token":
 		return storeCommand(args, stdout, stderr)
+	case "config":
+		return configCommand(args, stdout, stderr)
 	case "dispatch":
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
@@ -57,8 +59,10 @@ Commands:
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
                                  read GitHub until SIGINT or SIGTERM
+  config check <file>            run the checks of dispatch on a
+                                 partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>
                                  run the jobs of the dispatcher until SIGINT
 
 The db, user, token and dispatch commands use the database of
-PARTITION_DATABASE_URL.`
+PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

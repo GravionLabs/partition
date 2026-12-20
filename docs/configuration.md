@@ -1,0 +1,89 @@
+# Configuration of the dispatcher
+
+`partition dispatch --config partition.yaml` reads one YAML file: which repositories the dispatcher works on, for which user, and per repository which flow runs with which policy. Package [`internal/config`](../internal/config/file.go).
+
+```sh
+partition config check partition.yaml
+partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
+```
+
+## Example
+
+The repository `GravionLabs/delivery-sandbox` with the owner as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
+
+```yaml
+request_timeout: 30s
+
+github:
+  reconcile: 1m
+  webhook_secret_file: webhook.secret
+
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+
+flows:
+  standard:
+    flow: default
+    budget: 5
+    merge_method: squash
+    checks_timeout_minutes: 60
+    roles:
+      implement:
+        prompt: prompts/implement.md
+        tier: standard
+      review:
+        tier: strong
+        harness: claude
+
+routes:
+  - policy: standard
+```
+
+The user must exist before the dispatcher starts:
+
+```sh
+partition db migrate
+partition user create owner
+partition user grant owner GravionLabs/delivery-sandbox
+```
+
+## Keys
+
+| Key | Meaning |
+| :-- | :-- |
+| `request_timeout` | bounds every request, default `30s` |
+| `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
+| `github.app_config` | the file with the `app` of the GitHub App, default `gravionlabs/deliver.json`; `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first ([github-app.md](github-app.md)) |
+| `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
+| `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
+| `repos[].repo` | `owner/repo` |
+| `repos[].base` | the branch the work is meant for |
+| `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
+| `flows.<name>.flow` | a registered flow (`default`); a new item starts on its latest version |
+| `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
+| `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` the strong tier |
+| `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
+| `flows.<name>.budget` | worker sessions per item, default 5 |
+| `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away |
+| `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
+| `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, default 60 |
+| `routes[].repo` | a repository of `repos`; a route without it is the default, which is required |
+| `routes[].policy` | the entry of `flows` that applies |
+
+The roles of the `default` flow are `implement`, `review` and `fix`. The first route that matches wins, so the default goes last.
+
+A relative path (`prompt`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
+
+Not supported yet, and refused: `steps` in a flow (the order of the steps belongs to the flow) and `label` in a route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Checks
+
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+
+## Changes
+
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+
+`partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.
