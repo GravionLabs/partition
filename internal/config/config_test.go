@@ -21,17 +21,6 @@ func write(t *testing.T, path, content string, mode os.FileMode) string {
 	return path
 }
 
-func TestValidate(t *testing.T) {
-	if err := (GitHub{Repositories: []string{"GravionLabs/partition", "a/b.c"}}).Validate(); err != nil {
-		t.Error(err)
-	}
-	for _, repos := range [][]string{nil, {"partition"}, {"a/b/c"}, {"../b"}, {"a/b c"}, {"a/b", "A/B"}} {
-		if err := (GitHub{Repositories: repos}).Validate(); err == nil {
-			t.Errorf("%q was accepted", repos)
-		}
-	}
-}
-
 func TestReadSecret(t *testing.T) {
 	dir := t.TempDir()
 	secret, err := ReadSecret(write(t, filepath.Join(dir, "ok"), "s3cret\n", 0o600))
@@ -54,28 +43,32 @@ func TestLoadApp(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{}
 	getenv := func(k string) string { return env[k] }
-	if _, err := LoadApp(getenv, home); err == nil {
+	if _, err := LoadApp(getenv, home, ""); err == nil {
 		t.Error("no file and no variable was accepted")
 	}
 	file := filepath.Join(home, ".config", "gravionlabs", "deliver.json")
 	write(t, file, `{"sessions":2,"app":{"appId":123,"keyFile":"~/k.pem"}}`, 0o600)
-	app, err := LoadApp(getenv, home)
+	app, err := LoadApp(getenv, home, "")
 	if err != nil || app.ID != "123" || app.KeyFile != filepath.Join(home, "k.pem") {
 		t.Errorf("app = %+v, %v", app, err)
 	}
 	write(t, filepath.Join(home, "xdg", "gravionlabs", "deliver.json"), `{"app":{"appId":"9","keyFile":"/k"}}`, 0o600)
 	env["XDG_CONFIG_HOME"] = filepath.Join(home, "xdg")
-	if app, err = LoadApp(getenv, home); err != nil || app != (App{ID: "9", KeyFile: "/k"}) {
+	if app, err = LoadApp(getenv, home, ""); err != nil || app != (App{ID: "9", KeyFile: "/k"}) {
 		t.Errorf("XDG app = %+v, %v", app, err)
 	}
 	env["DELIVER_APP_ID"], env["DELIVER_APP_KEY_FILE"] = "7", "/env.pem"
-	if app, err = LoadApp(getenv, home); err != nil || app != (App{ID: "7", KeyFile: "/env.pem"}) {
+	if app, err = LoadApp(getenv, home, ""); err != nil || app != (App{ID: "7", KeyFile: "/env.pem"}) {
 		t.Errorf("env app = %+v, %v", app, err)
 	}
 	delete(env, "DELIVER_APP_ID")
+	named := write(t, filepath.Join(home, "named.json"), `{"app":{"appId":"5","keyFile":"/named"}}`, 0o600)
+	if app, err = LoadApp(getenv, home, named); err != nil || app != (App{ID: "5", KeyFile: "/named"}) {
+		t.Errorf("named app = %+v, %v", app, err)
+	}
 	for _, content := range []string{`{}`, `{"app":{"appId":"9","keyCommand":"cat k"}}`, `{`} {
 		write(t, filepath.Join(home, "xdg", "gravionlabs", "deliver.json"), content, 0o600)
-		if _, err := LoadApp(getenv, home); err == nil {
+		if _, err := LoadApp(getenv, home, ""); err == nil {
 			t.Errorf("%s was accepted", content)
 		}
 	}

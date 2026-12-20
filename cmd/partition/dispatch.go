@@ -11,11 +11,13 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -41,7 +43,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("dispatch", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	listen := flags.String("listen", "", "the LAN address to listen on, host:port (required)")
-	configPath := flags.String("config", "", "the configuration file (required)")
+	configPath := flags.String("config", "", "partition.yaml (required)")
 	certPath := flags.String("cert", "", "the TLS certificate in PEM (required)")
 	keyPath := flags.String("key", "", "the key of the certificate in PEM (required)")
 	reconcile := flags.Duration("reconcile", 0, "the interval of the GitHub reader (default 5m, or github.reconcile)")
@@ -62,26 +64,19 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
-	settings, err := dispatcher.LoadConfig(*configPath)
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	settings, gh, err := loadSettings(*configPath, logger)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	if gh != nil && reconcileSet {
+		gh.interval = *reconcile
 	}
 	pair, err := tls.LoadX509KeyPair(*certPath, *keyPath)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: certificate: %v\n", err)
 		return 1
-	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
-	var gh *githubSettings
-	if settings.GitHub != nil {
-		if gh, err = loadGitHub(*settings.GitHub, logger); err != nil {
-			fmt.Fprintf(stderr, "partition: %v\n", err)
-			return 1
-		}
-		if reconcileSet {
-			gh.interval = *reconcile
-		}
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
@@ -102,6 +97,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	if err := settings.CheckUsers(ctx, s.UserExists); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
 	server, err := dispatcher.New(dispatcher.Options{
 		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger,
 	})
@@ -111,7 +110,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	var source *github.Source
 	if gh != nil {
-		if source, err = github.NewSource(gh.client, s, gh.repositories, logger); err != nil {
+		if source, err = github.NewSource(gh.client, s, settings.Repositories(), logger); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
@@ -119,21 +118,17 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
 		}
 	}
-	var reactor *dispatcher.Reactor
-	if settings.Flow != nil {
-		var tracker dispatcher.Tracker
-		var host dispatcher.CodeHost
-		if gh != nil {
-			tracker, host = gh.client, gh.client
-		}
-		reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
-			Store: s, Flow: settings.Flow.Name, Policy: settings.Flow.Policy(),
-			Tracker: tracker, CodeHost: host, Logger: logger,
-		})
-		if err != nil {
-			fmt.Fprintf(stderr, "partition: %v\n", err)
-			return 1
-		}
+	var tracker dispatcher.Tracker
+	var host dispatcher.CodeHost
+	if gh != nil {
+		tracker, host = gh.client, gh.client
+	}
+	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
+		Store: s, Route: settings.Route, Tracker: tracker, CodeHost: host, Logger: logger,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -156,20 +151,17 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
 	}
-	stopReactor := func() {}
-	if reactor != nil {
-		reactorCtx, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			reactor.Run(reactorCtx)
-		}()
-		stopReactor = func() { cancel(); <-done }
-		fmt.Fprintf(stdout, "Reacting to events with flow %s for %s into %s.\n",
-			reactor.FlowName(), settings.Flow.User, settings.Flow.Base)
-	}
+	reactorCtx, stopReacting := context.WithCancel(ctx)
+	reacted := make(chan struct{})
+	go func() {
+		defer close(reacted)
+		reactor.Run(reactorCtx)
+	}()
+	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
+		strings.Join(settings.Repositories(), ", "), *configPath)
 	err = server.Serve(ctx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
-	stopReactor()
+	stopReacting()
+	<-reacted
 	stopReader()
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -181,42 +173,97 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 
 // githubSettings is what the files of the GitHub section give.
 type githubSettings struct {
-	client       *github.Client
-	repositories []string
+	client *github.Client
 	// secret is nil in reader-only operation.
 	secret   []byte
 	interval time.Duration
 }
 
-// loadGitHub reads the app of the machine, its key and the webhook secret. No
-// message repeats the content of a key or secret.
+// loadSettings runs the checks of partition.yaml that need no database: the
+// file itself and, with a github section, the files it names.
+func loadSettings(path string, logger *slog.Logger) (*config.File, *githubSettings, error) {
+	settings, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		return nil, nil, err
+	}
+	if settings.GitHub == nil {
+		return settings, nil, nil
+	}
+	gh, err := loadGitHub(*settings.GitHub, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	return settings, gh, nil
+}
+
+// loadGitHub reads the app of the machine, its key and the webhook secret. An
+// error names the key of the github section. No message repeats the content of
+// a key or secret.
 func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	app, err := config.LoadApp(os.Getenv, home)
+	app, err := config.LoadApp(os.Getenv, home, c.AppConfig)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("github.app_config: %w", err)
 	}
 	key, err := os.ReadFile(app.KeyFile)
 	if err != nil {
-		return nil, fmt.Errorf("GitHub App key: %w", err)
+		return nil, fmt.Errorf("github.app_config: GitHub App key: %w", err)
 	}
 	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("github.app_config: %w", err)
 	}
-	g := &githubSettings{client: client, repositories: c.Repositories, interval: time.Duration(c.Reconcile)}
+	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
 	if g.interval == 0 {
 		g.interval = config.DefaultReconcile
 	}
 	if c.WebhookSecretFile != "" {
 		if g.secret, err = config.ReadSecret(c.WebhookSecretFile); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("github.webhook_secret_file: %w", err)
 		}
 	}
 	return g, nil
+}
+
+// configCommand runs partition config check: the checks of dispatch without
+// starting it.
+func configCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 3 || args[1] != "check" {
+		fmt.Fprintln(stderr, "partition: usage: partition config check <file>")
+		return 2
+	}
+	path := args[2]
+	settings, _, err := loadSettings(path, slog.New(slog.DiscardHandler))
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		fmt.Fprintf(stdout, "Skipped the user check: %s is not set.\n", envDatabaseURL)
+		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
+		return 0
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err == nil {
+		err = settings.CheckUsers(ctx, s.UserExists)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
+	return 0
 }
 
 // certCommand runs partition cert init.

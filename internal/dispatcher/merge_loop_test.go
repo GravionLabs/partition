@@ -92,7 +92,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	e.clock.Advance(time.Minute)
 	// A second reaction loop on the same store is a restart.
 	again, err := NewReactor(ReactorOptions{
-		Store: e.store, Policy: flow.DefaultPolicy("owner", "main"), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
 	})
 	if err != nil {
 		t.Fatal(err)

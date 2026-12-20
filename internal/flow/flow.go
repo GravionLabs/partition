@@ -40,6 +40,8 @@ type Flow interface {
 	// Version is stored with every item; an item finishes on the version it
 	// started with.
 	Version() int
+	// Roles lists the roles of the sessions the flow starts.
+	Roles() []string
 	// Subscribes lists the event types the flow reacts to; the other events
 	// of an item are skipped.
 	Subscribes() []string
@@ -96,6 +98,18 @@ type Policy struct {
 	// MergeAttempts is the number of merge calls that may fail before the
 	// item is handed over; zero is the default of the flow.
 	MergeAttempts int `json:"merge_attempts,omitempty"`
+	// Roles overrides the tier and harness of the sessions of a role.
+	Roles map[string]RoleOverride `json:"roles,omitempty"`
+	// Gates are gates a merge must pass on top of those of the flow.
+	Gates []string `json:"gates,omitempty"`
+}
+
+// RoleOverride is what a policy sets for the sessions of one role; an empty
+// field leaves it as the flow has it.
+type RoleOverride struct {
+	// Tier replaces the tier before StrongFrom, for a review the strong tier.
+	Tier    string `json:"tier,omitempty"`
+	Harness string `json:"harness,omitempty"`
 }
 
 // Decision is what a flow decides for one event.

@@ -23,10 +23,13 @@ type Item struct {
 	// does not change it; MarkProcessed does.
 	ProcessedPosition int64
 	State             json.RawMessage
+	// Policy is the policy the item was accepted with; nil until then.
+	Policy json.RawMessage
 }
 
 // PutItem creates or replaces the state of an item in the caller's
-// transaction, all but its processed position.
+// transaction, all but its processed position. A nil Policy keeps the stored
+// one.
 func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 	if item.FlowName == "" || item.Step == "" {
 		return errors.New("store: an item needs a flow name and a step")
@@ -37,6 +40,9 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 	}
 	if !json.Valid(state) {
 		return errors.New("store: the state of an item is not JSON")
+	}
+	if len(item.Policy) > 0 && !json.Valid(item.Policy) {
+		return errors.New("store: the policy of an item is not JSON")
 	}
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
@@ -52,13 +58,14 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 		owner = &id
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO items (repo, number, owner_user_id, flow_name, flow_version, step, sessions_used, state)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO items (repo, number, owner_user_id, flow_name, flow_version, step, sessions_used, state, policy)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (repo, number) DO UPDATE SET
 			owner_user_id = excluded.owner_user_id, flow_name = excluded.flow_name,
 			flow_version = excluded.flow_version, step = excluded.step,
-			sessions_used = excluded.sessions_used, state = excluded.state`,
-		item.Ref.Repo, item.Ref.Number, owner, item.FlowName, item.FlowVersion, item.Step, item.SessionsUsed, []byte(state))
+			sessions_used = excluded.sessions_used, state = excluded.state,
+			policy = coalesce(excluded.policy, items.policy)`,
+		item.Ref.Repo, item.Ref.Number, owner, item.FlowName, item.FlowVersion, item.Step, item.SessionsUsed, []byte(state), []byte(item.Policy))
 	return err
 }
 
@@ -84,12 +91,12 @@ type rowQuerier interface {
 func getItem(ctx context.Context, q rowQuerier, ref ItemRef) (Item, error) {
 	item := Item{Ref: ref}
 	var owner *string
-	var state []byte
+	var state, policy []byte
 	err := q.QueryRow(ctx, `
-		SELECT u.name, i.flow_name, i.flow_version, i.step, i.sessions_used, i.processed_position, i.state
+		SELECT u.name, i.flow_name, i.flow_version, i.step, i.sessions_used, i.processed_position, i.state, i.policy
 		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 		WHERE i.repo = $1 AND i.number = $2`, ref.Repo, ref.Number).
-		Scan(&owner, &item.FlowName, &item.FlowVersion, &item.Step, &item.SessionsUsed, &item.ProcessedPosition, &state)
+		Scan(&owner, &item.FlowName, &item.FlowVersion, &item.Step, &item.SessionsUsed, &item.ProcessedPosition, &state, &policy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Item{}, fmt.Errorf("item %s: %w", ref, ErrNotFound)
 	}
@@ -99,7 +106,7 @@ func getItem(ctx context.Context, q rowQuerier, ref ItemRef) (Item, error) {
 	if owner != nil {
 		item.Owner = *owner
 	}
-	item.State = state
+	item.State, item.Policy = state, policy
 	return item, nil
 }
 

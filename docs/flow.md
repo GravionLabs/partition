@@ -8,11 +8,13 @@ A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-disp
 type Flow interface {
 	Name() string
 	Version() int
+	Roles() []string
 	Subscribes() []string
 	Decide(Item, Event, Policy) Decision
 }
 ```
 
+- `Roles` lists the roles of its sessions; a policy may only set these.
 - `Subscribes` lists the event types the flow reacts to. The other events of an item are skipped: its position advances, nothing else changes.
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
@@ -24,7 +26,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1. A new item starts on the latest version of the configured flow. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -99,21 +101,9 @@ The tracker adapter of GitHub adds the label `agent:handover` and one comment wi
 
 ## Configuration
 
-Until the policy comes from configuration (#47), the `flow` section of the dispatcher's configuration starts the loop with the default policy:
+`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the tier and the harness of the sessions (`roles`): the role's tier replaces `tier`, for `review` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
 
-```json
-{ "flow": { "user": "owner", "base": "release/next", "merge_method": "squash", "checks_timeout_minutes": 60 } }
-```
-
-| Field | Meaning |
-| :-- | :-- |
-| `name` | the flow new items start on, default `default` |
-| `user` | the user whose workers take the jobs |
-| `base` | the branch the work is meant for |
-| `merge_method` | `merge`, `squash` or `rebase`, default `squash` |
-| `checks_timeout_minutes` | the wait for the checks of an approved head, default 60 |
-
-Without the section, events are stored and nothing reacts. Without a `github` section, every tracker write and every merge is recorded as failed.
+Without a `github` section, every tracker write and every merge is recorded as failed.
 
 ## Fixtures
 
@@ -123,7 +113,7 @@ The contract tests and the table tests read JSON from [`testdata/flow/<name>-v<v
 | :-- | :-- |
 | `policy.json` | the policy of every test |
 | `contract.json` | items in every step, at and below the budget, and a sample of every subscribed event |
-| `sequences.json` | an item and events, each with the decision it gives |
+| `sequences.json` | an item and events, each with the decision it gives; a sequence may bring its own `policy` |
 
 Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
 

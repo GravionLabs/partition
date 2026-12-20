@@ -131,7 +131,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range []string{RoleImplement, RoleReview, RoleFix} {
+	for _, role := range (Default{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -163,6 +163,9 @@ func (Default) Name() string { return "default" }
 
 // Version implements Flow.
 func (Default) Version() int { return 1 }
+
+// Roles implements Flow.
+func (Default) Roles() []string { return []string{RoleImplement, RoleReview, RoleFix} }
 
 // Subscribes implements Flow.
 func (Default) Subscribes() []string {
@@ -320,13 +323,33 @@ func (d *decider) session(step string, job Job) Decision {
 			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
 				d.policy.Budget, job.Role))
 		}
-		job.Tier = d.policy.Tier
+		job.Tier = d.tier(job.Role)
 		if d.item.SessionsUsed+1 >= d.policy.StrongFrom {
 			job.Tier = d.policy.StrongTier
 		}
 	}
 	d.st.Job = &job
 	return d.to(step, []Job{job})
+}
+
+// tier is the tier of a session of a role before StrongFrom: that of the role,
+// else the strong tier for a review and the policy's tier for the others.
+func (d *decider) tier(role string) string {
+	if t := d.policy.Roles[role].Tier; t != "" {
+		return t
+	}
+	if role == RoleReview {
+		return d.policy.StrongTier
+	}
+	return d.policy.Tier
+}
+
+// harness is the harness of the sessions of a role.
+func (d *decider) harness(role string) string {
+	if h := d.policy.Roles[role].Harness; h != "" {
+		return h
+	}
+	return d.policy.Harness
 }
 
 // job builds a session of a role with the prompt of the policy.
@@ -344,8 +367,8 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
 	).Replace(text)
 	return Job{
-		Role: role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.policy.Tier,
-		Harness: d.policy.Harness, ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
+		Role: role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
+		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
 		User: d.user(), Counted: role != RoleReview,
 	}, true
 }
@@ -356,9 +379,6 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 	job, ok := d.job(role, ref, resultSchema, findings)
 	if !ok {
 		return d.handover("the policy has no prompt for the " + role + " session")
-	}
-	if role == RoleReview {
-		job.Tier = d.policy.StrongTier
 	}
 	return d.session(step, job)
 }
@@ -501,8 +521,14 @@ func (d *decider) requestMerge() Decision {
 		method = DefaultMergeMethod
 	}
 	d.st.Request, d.st.RetryAt = d.ev.Position, time.Time{}
+	gates := slices.Clone(mergeGates)
+	for _, gate := range d.policy.Gates {
+		if !slices.Contains(gates, gate) {
+			gates = append(gates, gate)
+		}
+	}
 	return d.to(StepMerge, nil, Action{
-		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: slices.Clone(mergeGates), Method: method,
+		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
 	})
 }
 

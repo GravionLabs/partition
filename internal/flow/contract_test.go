@@ -26,9 +26,11 @@ type contract struct {
 // sequence is one entry of sequences.json: an item and the events that
 // follow, each with the decision it gives.
 type sequence struct {
-	Name  string    `json:"name"`
-	Item  flow.Item `json:"item"`
-	Steps []struct {
+	Name string    `json:"name"`
+	Item flow.Item `json:"item"`
+	// Policy replaces the policy of policy.json for this sequence.
+	Policy *flow.Policy `json:"policy"`
+	Steps  []struct {
 		Event    flow.Event      `json:"event"`
 		Decision json.RawMessage `json:"decision"`
 	} `json:"steps"`
@@ -86,6 +88,9 @@ func loadSuite(t *testing.T, f flow.Flow) suite {
 	}
 	for _, seq := range s.sequences {
 		validate(t, flow.SchemaItem, seq.Item, seq.Name)
+		if seq.Policy != nil {
+			validate(t, flow.SchemaPolicy, seq.Policy, seq.Name)
+		}
 		for i, st := range seq.Steps {
 			validate(t, flow.SchemaEvent, st.Event, fmt.Sprintf("%s, event %d", seq.Name, i))
 			if err := flow.Validate(flow.SchemaDecision, st.Decision); err != nil {
@@ -226,20 +231,24 @@ func replay(t *testing.T, f flow.Flow, s suite) {
 	}
 	for _, seq := range s.sequences {
 		t.Run(seq.Name, func(t *testing.T) {
+			policy := s.policy
+			if seq.Policy != nil {
+				policy = *seq.Policy
+			}
 			var runs [2][]flow.Decision
 			for run := range runs {
 				item := seq.Item
 				for i, st := range seq.Steps {
-					d := decide(f, item, st.Event, s.policy)
-					checkDecision(t, item, s.policy, d, fmt.Sprintf("step %d", i))
+					d := decide(f, item, st.Event, policy)
+					checkDecision(t, item, policy, d, fmt.Sprintf("step %d", i))
 					if run == 0 && !reflect.DeepEqual(asJSON(t, d), asJSON(t, st.Decision)) {
 						got, _ := json.MarshalIndent(d, "", "  ")
 						t.Errorf("step %d (%s): got\n%s\nwant\n%s", i, st.Event.Type, got, st.Decision)
 					}
 					runs[run] = append(runs[run], d)
 					item = flow.Apply(item, d)
-					if item.SessionsUsed > s.policy.Budget {
-						t.Errorf("step %d: %d sessions used, budget %d", i, item.SessionsUsed, s.policy.Budget)
+					if item.SessionsUsed > policy.Budget {
+						t.Errorf("step %d: %d sessions used, budget %d", i, item.SessionsUsed, policy.Budget)
 					}
 				}
 			}

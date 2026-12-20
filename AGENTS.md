@@ -13,7 +13,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `internal/dispatcher/` | API, lease expiry, reactions; later merge    |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
-| `internal/config/`     | configuration read from files; later policy  |
+| `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/fake/`       | fake tracker and code host for tests         |
@@ -26,6 +26,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
 | `docs/flow.md`         | flows and the reaction loop                  |
+| `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
 | `docs/research-log.md` | findings of the second study, one entry each |
 | `docs/study-1/`        | documents of the first study, read-only      |

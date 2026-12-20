@@ -42,6 +42,15 @@ func (s *Store) CreateUser(ctx context.Context, name string) error {
 	return err
 }
 
+// UserExists reports whether there is a user with the name.
+func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var exists bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, name).Scan(&exists)
+	return exists, err
+}
+
 // GrantRepo lets the workers of a user take jobs of a repository (owner/name).
 // Granting twice is no error.
 func (s *Store) GrantRepo(ctx context.Context, user, repo string) error {

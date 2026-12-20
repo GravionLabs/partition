@@ -493,5 +493,32 @@
         "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "fix"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T22:05:00Z"}}]}
       }
     ]
+  },
+  {
+    "name": "a role replaces the tier and harness of its sessions; the strong tier from the fourth session on stays",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "roles": {"implement": {"tier": "light", "harness": "codex"}, "review": {"tier": "careful"}, "fix": {"tier": "light"}}, "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "codex", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "codex", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T10:01:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "careful", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "careful", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}], "actions": [{"kind": "mirror", "step": "review"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "review", "at": "2030-01-02T10:01:00Z"}}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T10:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{"text": "add a test"}]}, "summary": "one finding"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "fix"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T10:02:00Z"}}]}
+      },
+      {
+        "event": {"position": 4, "source": "dispatcher", "key": "lease_lost/3", "type": "job.lease_lost", "time": "2030-01-02T10:03:00Z", "payload": {"job": 3, "lease": 3}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}]}
+      },
+      {
+        "event": {"position": 5, "source": "dispatcher", "key": "lease_lost/4", "type": "job.lease_lost", "time": "2030-01-02T10:04:00Z", "payload": {"job": 4, "lease": 4}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}]}
+      }
+    ]
   }
 ]

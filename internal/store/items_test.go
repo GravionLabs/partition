@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/url"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -265,5 +266,41 @@ func TestListenWakesOnEveryNewEvent(t *testing.T) {
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("Listen after the end of its context = %v", err)
+	}
+}
+
+func TestPutItemKeepsTheStoredPolicyAndUserExists(t *testing.T) {
+	e := newEnv(t)
+	ref := ItemRef{Repo: repo, Number: 7}
+	put := func(policy string) Item {
+		t.Helper()
+		item := Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: "new"}
+		if policy != "" {
+			item.Policy = json.RawMessage(policy)
+		}
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error { return e.store.PutItem(ctx, tx, item) }); err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.store.GetItem(e.ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := put(""); got.Policy != nil {
+		t.Errorf("policy %s of an item without one", got.Policy)
+	}
+	put(`{"base":"main"}`)
+	if got := put(""); !strings.Contains(string(got.Policy), "main") {
+		t.Errorf("policy %s, want the stored one kept", got.Policy)
+	}
+	if ok, err := e.store.UserExists(e.ctx, "nobody"); err != nil || ok {
+		t.Errorf("nobody exists: %v, %v", ok, err)
+	}
+	if err := e.store.CreateUser(e.ctx, "somebody"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.store.UserExists(e.ctx, "somebody"); err != nil || !ok {
+		t.Errorf("somebody does not exist: %v, %v", ok, err)
 	}
 }

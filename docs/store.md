@@ -35,7 +35,7 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 | `user_repos` | the repositories a user's workers may take jobs of |
 | `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen |
 | `events` | the append-only log: position, source, key, type, item or none, payload, time; unique on `(source, key)` |
-| `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON |
+| `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
 | `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
 | `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
 
