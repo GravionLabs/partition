@@ -38,6 +38,9 @@ type Source struct {
 	pinax *Pinax
 	// labels gives the accept and skip labels of a repository, see UseLabels.
 	labels func(repo string) config.Labels
+	// base gives the base branch of a repository, see UseBases; nil lets a
+	// pull request into any branch deliver an item.
+	base func(repo string) string
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
@@ -74,6 +77,12 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 // observation.
 func (s *Source) UseLabels(of func(repo string) config.Labels) {
 	s.labels = of
+}
+
+// UseBases makes only a pull request into the base branch of returns for its
+// repository deliver an item. It is called before the first observation.
+func (s *Source) UseBases(of func(repo string) string) {
+	s.base = of
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -232,6 +241,15 @@ func (p pull) fork(repo string) bool {
 	return p.Head.Repo == nil || !strings.EqualFold(p.Head.Repo.FullName, repo)
 }
 
+// itemOf is the item of a pull request: none when its base is not that of the
+// repository, as with a release pull request, else what pull.item finds.
+func (s *Source) itemOf(repo string, p pull) *store.ItemRef {
+	if s.base != nil && p.Base.Ref != s.base(repo) {
+		return nil
+	}
+	return p.item(repo)
+}
+
 // item is the item a pull request delivers: Closes #<n> in its body or a
 // branch <type>/<n>-<slug>. A head of another repository delivers none: anyone
 // can open one and write its body.
@@ -277,7 +295,7 @@ func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) 
 	if _, seen := heads[p.Number]; seen {
 		typ = events.PullHeadChanged
 	}
-	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), p.item(repo), p.payload(repo))
+	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
 }
 
 func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
@@ -286,9 +304,9 @@ func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull
 	}
 	defer s.lock(repo, p.Number)()
 	if p.Merged || p.MergedAt != nil {
-		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), p.item(repo), p.payload(repo))
+		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), s.itemOf(repo, p), p.payload(repo))
 	}
-	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), p.item(repo), p.payload(repo))
+	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
 }
 
 // passing are the conclusions of a check suite that do not fail it.

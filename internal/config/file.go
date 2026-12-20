@@ -341,6 +341,16 @@ func (f *File) Repositories() []string {
 	return names
 }
 
+// Base returns the base branch of a repository, empty for one that is not
+// listed.
+func (f *File) Base(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return ""
+	}
+	return f.Repos[i].Base
+}
+
 // Route returns the flow and the policy of an item of a repository, whose issue
 // has the labels at its acceptance: the named policy of the first route that
 // matches, with the user and base of the repository.

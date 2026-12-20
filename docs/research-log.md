@@ -157,3 +157,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   Both readers appended the same number of events (0, 2, 13). In `GravionLabs/skills` pinax ruled out two blocked candidates: 9 calls less (the list, and per candidate the issue, comments, permission and blockers). `rest_calls` includes the requests answered `304`; pinax does not say how many were. The first reconcile of `GravionLabs/skills` took 59 calls with `rest`, and 50 calls plus a full refresh of 33 REST calls and 44 GraphQL points with `pinax`.
 - Consequence: with an unchanged repository neither reader costs REST quota in partition, and pinax adds requests, a first copy and, once a day, a full resync. The gain is in candidates that would be read without a `304`: after a restart or a change. `rest` stays the default.
 - Issues: #69, #70
+
+## 2026-12-20 A release pull request created an item that was never accepted
+
+- Hypothesis: baseline
+- Source: the release pull request `release/next` → `main` of `GravionLabs/delivery-sandbox` (#77 there), whose body closes many issues
+- Observation: it gave the item `delivery-sandbox#3` in step `new`, an issue closed in November that was never accepted. The event source mapped a pull request to an item whatever its base, and the reaction loop stored a row for every item with an event.
+- Consequence: a pull request delivers an item only into the base of its repository, and an item row exists only once the item has an `item.accepted`; rows stored before stay.
+- Issues: #78
