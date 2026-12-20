@@ -155,6 +155,13 @@ func (f *File) check(flows *flow.Registry) error {
 		return errors.New("routes: a default, a route without repo or label, is required")
 	}
 	if f.GitHub != nil {
+		switch f.GitHub.Reader {
+		case "":
+			f.GitHub.Reader = ReaderREST
+		case ReaderREST, ReaderPinax:
+		default:
+			return fmt.Errorf("github.reader: %q is not %s or %s", f.GitHub.Reader, ReaderREST, ReaderPinax)
+		}
 		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
 		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
 	}

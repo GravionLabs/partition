@@ -53,21 +53,34 @@ func each(numbers []int, fn func(int) error) error {
 	return errors.Join(failures...)
 }
 
+// reconcileItems observes the candidates of a repository and every standing
+// acceptance. With pinax the candidates come from its copy, and from REST when
+// pinax fails.
 func (s *Source) reconcileItems(ctx context.Context, repo string) error {
-	ready, err := list[issue](ctx, s.client, repo, "/issues",
-		"/issues?state=open&labels="+readyLabel+"&per_page=100")
-	if err != nil {
-		return err
+	var numbers map[int]bool
+	if s.pinax != nil {
+		var err error
+		numbers, err = s.copyCandidates(ctx, repo)
+		var limit *RateLimitError
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.As(err, &limit):
+			return limit
+		case err != nil:
+			s.logger.Warn("pinax failed, reading with REST", "repo", repo, "error", err)
+			numbers = nil
+		}
+	}
+	if numbers == nil {
+		var err error
+		if numbers, err = s.listCandidates(ctx, repo); err != nil {
+			return err
+		}
 	}
 	standing, err := s.accepted(ctx, repo)
 	if err != nil {
 		return err
-	}
-	numbers := map[int]bool{}
-	for _, i := range ready {
-		if i.PullRequest == nil {
-			numbers[i.Number] = true
-		}
 	}
 	for n := range standing {
 		numbers[n] = true
@@ -75,6 +88,22 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 	return each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		return s.ObserveItem(ctx, ViaReader, repo, n)
 	})
+}
+
+// listCandidates reads the open issues labeled ready with REST.
+func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
+	ready, err := list[issue](ctx, s.client, repo, "/issues",
+		"/issues?state=open&labels="+readyLabel+"&per_page=100")
+	if err != nil {
+		return nil, err
+	}
+	numbers := map[int]bool{}
+	for _, i := range ready {
+		if i.PullRequest == nil {
+			numbers[i.Number] = true
+		}
+	}
+	return numbers, nil
 }
 
 func (s *Source) reconcilePulls(ctx context.Context, repo string) error {

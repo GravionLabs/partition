@@ -141,3 +141,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the event source gives `checks.completed` to the item as soon as the pull request is open, which can be before the implement session ends. The flow skips it, since it learns the pull request from the result, and the event is not delivered again. With review on, the read before the merge finds the checks later; without a merge there is no such read, and green checks would be reported as timed out.
 - Consequence: with review off the default flow keeps the conclusions that arrive before the result, by head.
 - Issues: #66
+
+## 2026-12-20 The pinax reader saves calls of partition, not quota, and sends more requests in total
+
+- Hypothesis: baseline
+- Source: the branch of #70 with pinax v0.15.0, `Source.Reconcile` with each reader against GitHub with an installation token and an event log in memory, 2026-12-20; four reconciles in a row per repository, the fourth counted (issues and pull requests)
+- Observation: an unchanged reconcile:
+
+  | Repository | `rest`: calls of partition (304) | `pinax`: calls of partition (304) | `pinax`: `rest_calls` / `graphql_points` |
+  | :-- | :-- | :-- | :-- |
+  | `GravionLabs/delivery-sandbox` | 2 (2) | 1 (1) | 4 / 0 |
+  | `GravionLabs/partition` | 8 (8) | 7 (7) | 7 / 0 |
+  | `GravionLabs/skills` | 39 (39) | 30 (30) | 12 / 0 |
+
+  Both readers appended the same number of events (0, 2, 13). In `GravionLabs/skills` pinax ruled out two blocked candidates: 9 calls less (the list, and per candidate the issue, comments, permission and blockers). `rest_calls` includes the requests answered `304`; pinax does not say how many were. The first reconcile of `GravionLabs/skills` took 59 calls with `rest`, and 50 calls plus a full refresh of 33 REST calls and 44 GraphQL points with `pinax`.
+- Consequence: with an unchanged repository neither reader costs REST quota in partition, and pinax adds requests, a first copy and, once a day, a full resync. The gain is in candidates that would be read without a `304`: after a restart or a change. `rest` stays the default.
+- Issues: #69, #70

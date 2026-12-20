@@ -6,6 +6,9 @@ request_timeout: 30s
 
 github:
   reconcile: 1m
+  # Where the reader takes its candidate issues from: rest (default) or pinax,
+  # which needs pinax 0.13.0 or newer on PATH.
+  # reader: rest
   # The file with the GitHub App; without it gravionlabs/deliver.json of the
   # machine.
   # app_config: ~/.config/gravionlabs/deliver.json

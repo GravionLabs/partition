@@ -80,6 +80,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `github.app_config` | the file with the `app` of the GitHub App, default `gravionlabs/deliver.json`; `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first ([github-app.md](github-app.md)) |
 | `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
+| `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax) 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `repos[].repo` | `owner/repo` |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |

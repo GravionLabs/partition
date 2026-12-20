@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -114,6 +115,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
+		if gh.pinaxDir != "" {
+			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+		}
 		if gh.secret != nil {
 			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
 		}
@@ -177,6 +184,9 @@ type githubSettings struct {
 	// secret is nil in reader-only operation.
 	secret   []byte
 	interval time.Duration
+	// pinaxDir is the directory of the pinax of github.reader: pinax; empty
+	// with the REST reader.
+	pinaxDir string
 }
 
 // loadSettings runs the checks of partition.yaml that need no database: the
@@ -219,6 +229,13 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
 	if g.interval == 0 {
 		g.interval = config.DefaultReconcile
+	}
+	if c.Reader == config.ReaderPinax {
+		cache, err := os.UserCacheDir()
+		if err != nil {
+			return nil, fmt.Errorf("github.reader: %w", err)
+		}
+		g.pinaxDir = filepath.Join(cache, "partition", "pinax")
 	}
 	if c.WebhookSecretFile != "" {
 		if g.secret, err = config.ReadSecret(c.WebhookSecretFile); err != nil {

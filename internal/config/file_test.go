@@ -91,6 +91,22 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestGitHubReader(t *testing.T) {
+	for value, want := range map[string]string{"": "rest", "rest": "rest", "pinax": "pinax"} {
+		content := validFile
+		if value != "" {
+			content = strings.Replace(validFile, "  reconcile: 1m\n", "  reconcile: 1m\n  reader: "+value+"\n", 1)
+		}
+		f, err := Load(writeFile(t, content), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.GitHub.Reader != want {
+			t.Errorf("reader %q gives %q, want %q", value, f.GitHub.Reader, want)
+		}
+	}
+}
+
 func TestStepsOff(t *testing.T) {
 	for value, want := range map[string][]string{"off": {"review"}, "on": nil} {
 		content := strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {review: "+value+"}\n", 1)
@@ -162,6 +178,7 @@ func TestLoadRefuses(t *testing.T) {
 	}{
 		{"unknown field", "request_timeout", "request_timeot", "field request_timeot not found"},
 		{"duration", "45s", "soon", "a duration is a string"},
+		{"unknown reader", "reconcile: 1m", "reader: graphql", `github.reader: "graphql" is not rest or pinax`},
 		{"negative duration", "45s", "-1s", "is not positive"},
 		{"two documents", "request_timeout: 45s", "request_timeout: 45s\n---", "more than one YAML document"},
 		{"steps as a list", "    flow: default\n    roles", "    flow: default\n    steps: [review]\n    roles", "cannot unmarshal"},

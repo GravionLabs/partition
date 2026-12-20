@@ -32,6 +32,8 @@ type Source struct {
 	repos  map[string]string
 	list   []string
 	logger *slog.Logger
+	// pinax is nil with the REST reader, see UsePinax.
+	pinax *Pinax
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
