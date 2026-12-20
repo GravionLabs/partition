@@ -46,7 +46,16 @@ type GitHub struct {
 	WebhookSecretFile string `yaml:"webhook_secret_file"`
 	// Reconcile is the interval of the reader; zero is DefaultReconcile.
 	Reconcile Duration `yaml:"reconcile"`
+	// Reader is where the reconciling reader takes its candidate issues from,
+	// ReaderREST or ReaderPinax; Load sets ReaderREST when it is empty.
+	Reader string `yaml:"reader"`
 }
+
+// The values of github.reader.
+const (
+	ReaderREST  = "rest"
+	ReaderPinax = "pinax"
+)
 
 var repository = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 

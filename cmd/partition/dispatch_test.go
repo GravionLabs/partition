@@ -111,6 +111,16 @@ func TestLoadGitHub(t *testing.T) {
 	if err != nil || string(g.secret) != "hook" || g.interval != time.Minute {
 		t.Fatalf("with webhooks: %+v, %v", g, err)
 	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for reader, want := range map[string]string{"": "", "rest": "", "pinax": filepath.Join(cache, "partition", "pinax")} {
+		g, err := loadGitHub(config.GitHub{Reader: reader}, logger)
+		if err != nil || g.pinaxDir != want {
+			t.Errorf("reader %q: %+v, %v; want directory %q", reader, g, err, want)
+		}
+	}
 	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil ||
 		!strings.Contains(err.Error(), "github.webhook_secret_file") {
 		t.Errorf("a missing secret file: %v", err)

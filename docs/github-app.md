@@ -71,6 +71,19 @@ Source `github` for both paths, so the same change is one event.
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
 - **Reader**: once at start and every interval it lists the open issues labeled `ready` and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
+### The candidates from pinax
+
+With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues labeled `ready`. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+
+- every listed issue with the label `ready` (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
+- every standing acceptance, whatever the copy shows.
+
+The copy only rules candidates out: each `item.accepted` and `item.withdrawn` follows a live read of the issue, its mark, its blockers and `Requires:`, as with `rest`. A stale or wrong copy can only delay an acceptance. Webhooks and the pull requests are read as before.
+
+The child gets the read token of the repository in `GH_TOKEN`, never in an argument or a file of partition. Its `XDG_STATE_HOME` and `XDG_CONFIG_HOME` are below `partition/pinax` in the cache directory of the user (`~/.cache` on Linux), so the copy and the accounts of the person on the machine are neither used nor changed. Of the other variables it gets only `PATH`, the home and temporary directories, the certificate and the proxy variables. A call ends after 2 minutes, and its output is bounded.
+
+When `pinax` is missing, exits with an error, takes too long or answers something else, the reader logs `pinax failed, reading with REST` with the reason and reads this repository with REST. Each refresh is logged as `pinax refresh` with `outcome`, `rest_calls` and `graphql_points`; `rest_calls` counts the requests pinax sent, those answered `304` included.
+
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
 
 ## The handover

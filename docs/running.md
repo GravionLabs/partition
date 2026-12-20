@@ -11,6 +11,8 @@ This guide takes the owner from nothing to a running dispatcher on `server` with
 | `server` (Linux) | Docker with Compose, the `partition` binary, `git`, `gh` logged in, `claude` logged in |
 | `mac` | the `partition` binary, `git`, `gh` logged in, `claude` logged in |
 
+Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
+
 Build the binary once on each machine from the repository (Go 1.26 or newer):
 
 ```sh
