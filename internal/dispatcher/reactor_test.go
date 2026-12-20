@@ -72,8 +72,8 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 }
 
 // fixedRoute routes every repository to one flow and policy.
-func fixedRoute(name string, policy flow.Policy) func(string) (string, flow.Policy, error) {
-	return func(string) (string, flow.Policy, error) { return name, policy, nil }
+func fixedRoute(name string, policy flow.Policy) func(string, []string) (string, flow.Policy, error) {
+	return func(string, []string) (string, flow.Policy, error) { return name, policy, nil }
 }
 
 func ref(number int) store.ItemRef { return store.ItemRef{Repo: repo, Number: number} }
@@ -565,10 +565,12 @@ func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
 }
 
 func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
-	for name, route := range map[string]func(string) (string, flow.Policy, error){
+	for name, route := range map[string]func(string, []string) (string, flow.Policy, error){
 		"unknown flow":   fixedRoute("waterfall", flow.DefaultPolicy("owner", "main")),
 		"invalid policy": fixedRoute("default", flow.Policy{}),
-		"no route":       func(string) (string, flow.Policy, error) { return "", flow.Policy{}, errors.New("not listed") },
+		"no route": func(string, []string) (string, flow.Policy, error) {
+			return "", flow.Policy{}, errors.New("not listed")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newReactEnv(t, ReactorOptions{Route: route})
@@ -580,6 +582,36 @@ func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
 			}
 			if n := e.count(`SELECT count(*) FROM items`); n != 0 {
 				t.Errorf("%d items stored", n)
+			}
+		})
+	}
+}
+
+// A route by label applies to the item whose acceptance carries the label; the
+// others get the default route.
+func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
+	route := func(_ string, labels []string) (string, flow.Policy, error) {
+		p := flow.DefaultPolicy("owner", "main")
+		if slices.Contains(labels, "bug") {
+			p.Base = "release/next"
+		}
+		return "default", p, nil
+	}
+	for name, tc := range map[string]struct {
+		labels []string
+		base   string
+	}{
+		"labelled":   {labels: []string{"ready", "bug"}, base: "release/next"},
+		"unlabelled": {labels: []string{"ready"}, base: "main"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newReactEnv(t, ReactorOptions{Route: route})
+			if err := e.tracker.AcceptLabeled(e.ctx, ref(7), tc.labels); err != nil {
+				t.Fatal(err)
+			}
+			e.react()
+			if job := e.take(); job.Session.Base != tc.base {
+				t.Errorf("base %q, want %q", job.Session.Base, tc.base)
 			}
 		})
 	}

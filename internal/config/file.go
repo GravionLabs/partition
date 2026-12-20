@@ -86,8 +86,9 @@ type Route struct {
 	Repo string `yaml:"repo"`
 	// Policy is the name of an entry of flows.
 	Policy string `yaml:"policy"`
-	// Label is refused: routes by label are not supported.
-	Label yaml.Node `yaml:"label"`
+	// Label matches an item whose issue has this label at acceptance, compared
+	// without case; empty matches every label.
+	Label string `yaml:"label"`
 }
 
 // resolved is a flows entry with its prompt files read, without the user and
@@ -138,11 +139,10 @@ func (f *File) check(flows *flow.Registry) error {
 	hasDefault := false
 	for i, route := range f.Routes {
 		key := fmt.Sprintf("routes[%d]", i)
-		if route.Label.Kind != 0 {
-			return fmt.Errorf("%s.label: routes by label are not supported yet", key)
-		}
 		if route.Repo == "" {
-			hasDefault = true
+			if route.Label == "" {
+				hasDefault = true
+			}
 		} else if !listed[strings.ToLower(route.Repo)] {
 			return fmt.Errorf("%s.repo: %q is not listed in repos", key, route.Repo)
 		}
@@ -151,7 +151,7 @@ func (f *File) check(flows *flow.Registry) error {
 		}
 	}
 	if !hasDefault {
-		return errors.New("routes: a default, a route without repo, is required")
+		return errors.New("routes: a default, a route without repo or label, is required")
 	}
 	if f.GitHub != nil {
 		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
@@ -275,21 +275,25 @@ func (f *File) Repositories() []string {
 	return names
 }
 
-// Route returns the flow and the policy of the items of a repository: the
-// named policy of the first route that matches, with the user and base of the
-// repository.
-func (f *File) Route(repo string) (string, flow.Policy, error) {
+// Route returns the flow and the policy of an item of a repository, whose issue
+// has the labels at its acceptance: the named policy of the first route that
+// matches, with the user and base of the repository.
+func (f *File) Route(repo string, labels []string) (string, flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 {
 		return "", flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed in repos", f.path, repo)
 	}
 	for _, route := range f.Routes {
-		if route.Repo == "" || strings.EqualFold(route.Repo, repo) {
-			r := f.policies[route.Policy]
-			p := r.policy
-			p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
-			return r.flow, p, nil
+		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
+			continue
 		}
+		if route.Label != "" && !slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, route.Label) }) {
+			continue
+		}
+		r := f.policies[route.Policy]
+		p := r.policy
+		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
+		return r.flow, p, nil
 	}
 	return "", flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
 }

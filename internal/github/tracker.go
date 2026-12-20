@@ -69,6 +69,15 @@ func (i issue) requiredTags() []string {
 	return tags
 }
 
+// labelNames are the names of all labels of the issue, in their order.
+func (i issue) labelNames() []string {
+	names := make([]string, 0, len(i.Labels))
+	for _, l := range i.Labels {
+		names = append(names, l.Name)
+	}
+	return names
+}
+
 func (i issue) isKind(kind string) bool {
 	return strings.HasPrefix(strings.ToLower(i.Title), "["+kind+"]") || i.hasLabel(kind)
 }

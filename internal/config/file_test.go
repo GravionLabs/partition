@@ -68,7 +68,7 @@ func TestLoad(t *testing.T) {
 		t.Errorf("repositories %v", got)
 	}
 
-	name, p, err := f.Route("GravionLabs/delivery-sandbox")
+	name, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestLoad(t *testing.T) {
 		p.ChecksTimeoutMinutes != 60 || p.Roles != nil || p.Prompts["implement"] != flow.DefaultPrompts()["implement"] {
 		t.Errorf("default route %s %+v", name, p)
 	}
-	_, p, err = f.Route("GravionLabs/other")
+	_, p, err = f.Route("GravionLabs/other", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestLoad(t *testing.T) {
 		p.Roles["implement"] != (flow.RoleOverride{Tier: "strong"}) || p.Roles["review"] != (flow.RoleOverride{Harness: "codex"}) {
 		t.Errorf("first matching route %+v", p)
 	}
-	if _, _, err := f.Route("GravionLabs/unlisted"); err == nil {
+	if _, _, err := f.Route("GravionLabs/unlisted", nil); err == nil {
 		t.Error("an unlisted repository has a route")
 	}
 }
@@ -96,8 +96,45 @@ func TestTheFirstRouteWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, p, err := f.Route("GravionLabs/other"); err != nil || p.Budget != 5 {
+	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Budget != 5 {
 		t.Errorf("policy %+v, %v; want that of the first route", p, err)
+	}
+}
+
+// A route with a label applies to an item whose issue has the label at
+// acceptance, compared without case, and the first matching route wins.
+func TestRouteByLabel(t *testing.T) {
+	content := strings.Replace(validFile, "routes:\n", "routes:\n  - {policy: careful, label: Bug}\n", 1)
+	f, err := Load(writeFile(t, content), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name   string
+		repo   string
+		labels []string
+		budget int
+	}{
+		{"labelled", "GravionLabs/delivery-sandbox", []string{"ready", "bug"}, 3},
+		{"other case", "GravionLabs/delivery-sandbox", []string{"BUG"}, 3},
+		{"unlabelled", "GravionLabs/delivery-sandbox", []string{"ready"}, 5},
+		{"no labels", "GravionLabs/delivery-sandbox", nil, 5},
+		{"other repository without the label", "GravionLabs/other", nil, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, p, err := f.Route(tt.repo, tt.labels)
+			if err != nil || p.Budget != tt.budget {
+				t.Errorf("budget %d, %v; want %d", p.Budget, err, tt.budget)
+			}
+		})
+	}
+}
+
+func TestRouteByLabelNeedsADefault(t *testing.T) {
+	content := strings.Replace(validFile, "  - {policy: standard}\n", "  - {policy: standard, label: bug}\n", 1)
+	if _, err := Load(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), "a default") {
+		t.Errorf("err = %v, want the default route still required", err)
 	}
 }
 
@@ -112,7 +149,6 @@ func TestLoadRefuses(t *testing.T) {
 		{"two documents", "request_timeout: 45s", "request_timeout: 45s\n---", "more than one YAML document"},
 		{"steps", "    flow: default\n    roles", "    flow: default\n    steps: [implement]\n    roles", "flows.careful.steps: steps of a flow are not supported yet"},
 		{"empty steps", "    flow: default\n    roles", "    flow: default\n    steps:\n    roles", "flows.careful.steps: steps of a flow are not supported yet"},
-		{"label", "{policy: standard}", "{policy: standard, label: bug}", "routes[1].label: routes by label are not supported yet"},
 		{"unknown flow", "flow: default", "flow: waterfall", `.flow: no flow "waterfall"`},
 		{"no flow", "    flow: default\n  careful", "    budget: 1\n  careful", `flows.standard.flow: no flow ""`},
 		{"unknown role", "fix: {}", "deploy: {}", `flows.careful.roles.deploy: flow default has no role "deploy"`},
@@ -179,7 +215,7 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, p, err := f.Route("GravionLabs/delivery-sandbox")
+	name, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
 	if err != nil || name != "default" || p.User != "owner" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}

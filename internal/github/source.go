@@ -185,7 +185,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		return err
 	}
 	return s.emit(ctx, via, events.ItemAccepted, events.AcceptedKey(repo, number, current), item,
-		events.Item{Number: number, BodySHA256: current, RequiredTags: i.requiredTags()})
+		events.Item{Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames()})
 }
 
 // pull is a pull request as REST and the webhooks show it.

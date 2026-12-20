@@ -60,6 +60,7 @@ Source `github` for both paths, so the same change is one event.
 
 - **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
+- **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
 - **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item.
 - A blocker added after the acceptance does not withdraw it.
 - The same text accepted again after a withdrawal gives no new event ([research log](research-log.md)).
