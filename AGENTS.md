@@ -25,6 +25,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
+| `docs/running.md`      | running the dispatcher and workers by hand   |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
