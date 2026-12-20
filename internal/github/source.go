@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -34,6 +36,8 @@ type Source struct {
 	logger *slog.Logger
 	// pinax is nil with the REST reader, see UsePinax.
 	pinax *Pinax
+	// labels gives the accept and skip labels of a repository, see UseLabels.
+	labels func(repo string) config.Labels
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
@@ -57,11 +61,19 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		client: client, log: log, logger: logger, list: repositories,
 		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
+		labels: func(string) config.Labels { return config.DefaultLabels() },
 	}
 	for _, repo := range repositories {
 		s.repos[strings.ToLower(repo)] = repo
 	}
 	return s, nil
+}
+
+// UseLabels makes the source judge the issues of each repository by the labels
+// of returns, instead of config.DefaultLabels. It is called before the first
+// observation.
+func (s *Source) UseLabels(of func(repo string) config.Labels) {
+	s.labels = of
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -140,8 +152,8 @@ func (s *Source) accepted(ctx context.Context, repo string) (map[int]string, err
 }
 
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
-// standing acceptance no longer holds (closed, label gone, mark no longer for
-// the body), item.accepted when the mark holds and nothing holds it back. A
+// standing acceptance no longer holds (closed, accept label gone, a skip label,
+// mark no longer for the body), item.accepted when the mark holds and nothing holds it back. A
 // blocker that appears after the acceptance does not withdraw it.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
 	defer s.lock(repo, number)()
@@ -161,7 +173,8 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	hash, was := standing[number]
 	current := bodyHash(i.Body)
-	ready := !gone && i.State == "open" && i.hasLabel(readyLabel)
+	labels := s.labels(repo)
+	ready := !gone && i.State == "open" && i.hasLabel(labels.Accept) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
 	if ready {
 		if ready, err = s.client.markHolds(ctx, repo, number, current); err != nil {
 			return err

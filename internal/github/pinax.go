@@ -91,8 +91,8 @@ func (i listedIssue) held() bool {
 	return false
 }
 
-// copyCandidates refreshes the copy of repo and returns the open issues labeled
-// ready without an open blocker.
+// copyCandidates refreshes the copy of repo and returns the open issues with its
+// accept label and without an open blocker.
 func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool, error) {
 	token, err := s.client.token(ctx, repo, scopeRead)
 	if err != nil {
@@ -122,12 +122,13 @@ func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool,
 	if listed.Result == nil {
 		return nil, invalid
 	}
+	accept := s.labels(repo).Accept
 	numbers := map[int]bool{}
 	for _, i := range listed.Result {
 		if i.Number <= 0 || i.Labels == nil || i.BlockedBy == nil {
 			return nil, invalid
 		}
-		ready := slices.ContainsFunc(i.Labels, func(l string) bool { return strings.EqualFold(l, readyLabel) })
+		ready := slices.ContainsFunc(i.Labels, func(l string) bool { return strings.EqualFold(l, accept) })
 		if ready && !i.held() {
 			numbers[i.Number] = true
 		}
