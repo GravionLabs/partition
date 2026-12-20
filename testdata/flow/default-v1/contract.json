@@ -58,7 +58,8 @@
       "repo": "GravionLabs/sandbox", "number": 7, "step": "handover", "sessions_used": 5,
       "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": { "job": "not an object" } }
+    { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": { "job": "not an object" } },
+    { "repo": "GravionLabs/sandbox", "number": 7, "step": "checks", "sessions_used": 1, "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T11:00:00Z" } }
   ],
   "events": [
     { "position": 101, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": { "number": 7, "body_sha256": "h1", "required_tags": ["gpu"] } },

@@ -133,3 +133,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: a timed-out `PUT …/merge` or a stop between the call and its record leaves open whether the base changed. Trying again blindly cannot merge a second commit, since the call pins the head with `sha`, but it records a failure for a merge that happened, and a red check on the base is not visible in the events of the pull request at all.
 - Consequence: every merge starts with one read of the pull request and its base, and a failed call is followed by a second read before an outcome is recorded; a request without an outcome is done again after a restart, read first. Retries and the wait for checks are timers in the log, so a restart neither loses nor doubles them.
 - Issues: #48
+
+## 2026-12-20 Checks can complete before the flow knows the pull request
+
+- Hypothesis: baseline
+- Source: the review-off path of #66, the fixture "checks that completed before the implement result are not waited for again"
+- Observation: the event source gives `checks.completed` to the item as soon as the pull request is open, which can be before the implement session ends. The flow skips it, since it learns the pull request from the result, and the event is not delivered again. With review on, the read before the merge finds the checks later; without a merge there is no such read, and green checks would be reported as timed out.
+- Consequence: with review off the default flow keeps the conclusions that arrive before the result, by head.
+- Issues: #66

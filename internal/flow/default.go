@@ -90,8 +90,11 @@ const (
 	StepReview    = "review"
 	StepFix       = "fix"
 	StepMerge     = "merge"
-	StepMerged    = "merged"
-	StepHandover  = "handover"
+	// StepChecks is the wait for the checks before the handover of an item
+	// whose review is switched off.
+	StepChecks   = "checks"
+	StepMerged   = "merged"
+	StepHandover = "handover"
 )
 
 // Roles of the sessions of the default flow; the prompts are keyed by them.
@@ -156,6 +159,10 @@ func DefaultPolicy(user, base string) Policy {
 // once its checks are green. A worker session
 // counts against the budget, a review does not; a session the budget does not
 // allow is never started, the item is handed over instead.
+//
+// The step review is optional. With it off, the pull request of the implement
+// session waits for its checks and is handed over to a person: no review, no
+// fix and no merge.
 type Default struct{}
 
 // Name implements Flow.
@@ -166,6 +173,9 @@ func (Default) Version() int { return 1 }
 
 // Roles implements Flow.
 func (Default) Roles() []string { return []string{RoleImplement, RoleReview, RoleFix} }
+
+// OptionalSteps implements OptionalSteps.
+func (Default) OptionalSteps() []string { return []string{StepReview} }
 
 // Subscribes implements Flow.
 func (Default) Subscribes() []string {
@@ -202,6 +212,10 @@ type defaultState struct {
 	// the failed calls since the approval.
 	RetryAt       time.Time `json:"retry_at,omitzero"`
 	MergeFailures int       `json:"merge_failures,omitempty"`
+	// EarlyChecks holds, by head, the conclusions that arrived before the
+	// implement session named its pull request. Kept with review off only:
+	// no read before a merge would find them again.
+	EarlyChecks map[string]string `json:"early_checks,omitempty"`
 }
 
 // Payloads of the events the default flow reads.
@@ -266,6 +280,11 @@ func (Default) Decide(item Item, ev Event, policy Policy) Decision {
 			return d.leaseLost()
 		}
 		return d.pullEvent()
+	case StepChecks:
+		if ev.Type == EventTimerFired {
+			return d.timer()
+		}
+		return d.pullEvent()
 	case StepMerge:
 		switch ev.Type {
 		case EventMergeDone, EventMergeRefused, EventMergeFailed:
@@ -318,6 +337,9 @@ func (d *decider) user() string {
 // budget does not allow hands the item over instead; from StrongFrom on a
 // counted session runs on the strong tier.
 func (d *decider) session(step string, job Job) Decision {
+	if job.Role != RoleImplement && d.reviewOff() {
+		return d.handover("review is off; no " + job.Role + " session is started")
+	}
 	if job.Counted {
 		if d.item.SessionsUsed >= d.policy.Budget {
 			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
@@ -439,6 +461,9 @@ func (d *decider) result() Decision {
 		}
 		d.st.Pull = r.Number
 		d.moveHead(r.HeadCommit)
+		if d.reviewOff() {
+			return d.unreviewed()
+		}
 		return d.review()
 	case RoleFix:
 		if r.HeadCommit == "" {
@@ -483,7 +508,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 		}
 		d.leaveMerge()
 		if d.st.Checks == "" {
-			return d.waitForChecks()
+			return d.waitForChecks(StepMerge)
 		}
 		// Green checks are merged; red ones are judged by the read before
 		// the merge, which also reads the checks of the base.
@@ -501,21 +526,60 @@ func (d *decider) leaveMerge() {
 	d.st.RetryAt, d.st.MergeFailures = time.Time{}, 0
 }
 
-// waitForChecks moves to the merge step and sets the timer of the wait for
-// the checks of the approved head.
-func (d *decider) waitForChecks() Decision {
-	minutes := d.policy.ChecksTimeoutMinutes
-	if minutes <= 0 {
-		minutes = DefaultChecksTimeoutMinutes
+// waitForChecks moves to the step and sets the timer of the wait for the
+// checks of the head.
+func (d *decider) waitForChecks(step string) Decision {
+	d.st.Deadline = d.ev.Time.Add(time.Duration(d.checksTimeoutMinutes()) * time.Minute).UTC()
+	return d.to(step, nil, Action{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline})
+}
+
+// checksTimeoutMinutes is the wait for the checks of a head.
+func (d *decider) checksTimeoutMinutes() int {
+	if m := d.policy.ChecksTimeoutMinutes; m > 0 {
+		return m
 	}
-	d.st.Deadline = d.ev.Time.Add(time.Duration(minutes) * time.Minute).UTC()
-	return d.to(StepMerge, nil, Action{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline})
+	return DefaultChecksTimeoutMinutes
+}
+
+// reviewOff says whether the policy switches the review off.
+func (d *decider) reviewOff() bool { return slices.Contains(d.policy.StepsOff, StepReview) }
+
+// unreviewed follows the pull request of the implement session with review
+// off: a handover once the checks of its head are known, else the wait for
+// them.
+func (d *decider) unreviewed() Decision {
+	d.st.Checks = d.st.EarlyChecks[d.st.Head]
+	d.st.EarlyChecks = nil
+	if d.st.Checks != "" {
+		return d.handoverUnreviewed()
+	}
+	return d.waitForChecks(StepChecks)
+}
+
+// handoverUnreviewed hands the unreviewed pull request to a person, who
+// merges it or not. The reason names the state of the checks: green, red or,
+// while unknown, timed out.
+func (d *decider) handoverUnreviewed() Decision {
+	var checks string
+	switch d.st.Checks {
+	case "success":
+		checks = "are green"
+	case "":
+		checks = fmt.Sprintf("timed out after %d minutes", d.checksTimeoutMinutes())
+	default:
+		checks = "are red"
+	}
+	return d.handover(fmt.Sprintf("review is off, a person decides on the merge of #%d; the checks of %s %s",
+		d.st.Pull, d.st.Head, checks))
 }
 
 // requestMerge asks the dispatcher to merge the approved head. The dispatcher
 // reads the pull request once right before the merge and judges the gates by
 // that read; the flow learns the outcome as an event.
 func (d *decider) requestMerge() Decision {
+	if d.reviewOff() {
+		return d.handover("review is off; the dispatcher does not merge")
+	}
 	method := d.policy.MergeMethod
 	if method == "" {
 		method = DefaultMergeMethod
@@ -539,9 +603,10 @@ func (d *decider) merged() Decision {
 	return d.to(StepMerged, nil)
 }
 
-// timer follows a timer of the merge step: when the checks have not finished
-// by their deadline, one last read decides; a failed merge is asked for
-// again. A timer the state no longer holds is skipped.
+// timer follows a timer of the merge and checks steps: when the checks have
+// not finished by their deadline, one last read decides, with review off the
+// item is handed over; a failed merge is asked for again. A timer the state no
+// longer holds is skipped.
 func (d *decider) timer() Decision {
 	var t Timer
 	if err := json.Unmarshal(d.ev.Payload, &t); err != nil {
@@ -551,6 +616,9 @@ func (d *decider) timer() Decision {
 	case t.Name == TimerChecks && !d.st.Deadline.IsZero() && t.At.Equal(d.st.Deadline):
 		if d.st.Checks != "" {
 			return d.stay()
+		}
+		if d.item.Step == StepChecks {
+			return d.handoverUnreviewed()
 		}
 		d.st.Expired = true
 		return d.requestMerge()
@@ -588,14 +656,10 @@ func (d *decider) mergeOutcome() Decision {
 	case RefusedChecksPending:
 		d.st.Checks = ""
 		if d.st.Expired {
-			minutes := d.policy.ChecksTimeoutMinutes
-			if minutes <= 0 {
-				minutes = DefaultChecksTimeoutMinutes
-			}
-			return d.handover(fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, minutes))
+			return d.handover(fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, d.checksTimeoutMinutes()))
 		}
 		if d.st.Deadline.IsZero() {
-			return d.waitForChecks()
+			return d.waitForChecks(StepMerge)
 		}
 		return d.to(StepMerge, nil)
 	case RefusedChecksFailed:
@@ -645,7 +709,17 @@ func (d *decider) moveHead(head string) {
 // skipped.
 func (d *decider) pullEvent() Decision {
 	var p pullPayload
-	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || d.st.Pull == 0 || p.Pull != d.st.Pull {
+	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
+		return d.stay()
+	}
+	if d.st.Pull == 0 && d.reviewOff() && d.ev.Type == EventChecksCompleted && p.Head != "" && p.Conclusion != "" {
+		if d.st.EarlyChecks == nil {
+			d.st.EarlyChecks = map[string]string{}
+		}
+		d.st.EarlyChecks[p.Head] = p.Conclusion
+		return d.to(d.item.Step, nil)
+	}
+	if d.st.Pull == 0 || p.Pull != d.st.Pull {
 		return d.stay()
 	}
 	switch d.ev.Type {
@@ -670,6 +744,9 @@ func (d *decider) pullEvent() Decision {
 			return d.stay()
 		}
 		d.st.Checks = p.Conclusion
+		if d.item.Step == StepChecks && p.Conclusion != "" {
+			return d.handoverUnreviewed()
+		}
 		if d.item.Step == StepMerge {
 			// The read before the merge confirms the checks: green ones are
 			// merged, red ones are judged with those of the base.

@@ -67,8 +67,9 @@ type FlowSpec struct {
 	MergeMethod string `yaml:"merge_method"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
 	ChecksTimeoutMinutes *int `yaml:"checks_timeout_minutes"`
-	// Steps is refused: the order of the steps belongs to the flow.
-	Steps yaml.Node `yaml:"steps"`
+	// Steps switches optional steps of the flow on or off; the order of the
+	// steps belongs to the flow.
+	Steps map[string]string `yaml:"steps"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -187,14 +188,28 @@ func (f *File) checkRepos() (map[string]bool, error) {
 // flow.
 func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolved, error) {
 	none := resolved{}
-	if spec.Steps.Kind != 0 {
-		return none, fmt.Errorf("%s.steps: steps of a flow are not supported yet", key)
-	}
 	fl, ok := flows.Latest(spec.Flow)
 	if !ok {
 		return none, fmt.Errorf("%s.flow: no flow %q is registered", key, spec.Flow)
 	}
 	p := flow.DefaultPolicy("", "")
+	var optional []string
+	if o, ok := fl.(flow.OptionalSteps); ok {
+		optional = o.OptionalSteps()
+	}
+	for _, step := range slices.Sorted(maps.Keys(spec.Steps)) {
+		stepKey, value := key+".steps."+step, spec.Steps[step]
+		if !slices.Contains(optional, step) {
+			return none, fmt.Errorf("%s: flow %s has no optional step %q; its optional steps are %v", stepKey, spec.Flow, step, optional)
+		}
+		switch value {
+		case "on":
+		case "off":
+			p.StepsOff = append(p.StepsOff, step)
+		default:
+			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
+		}
+	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {
 			return none, fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *spec.Budget, maxBudget)

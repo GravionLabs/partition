@@ -67,6 +67,7 @@ Three paths were considered. The order is C:
 - Contract tests from JSON fixtures apply to every flow.
 - Policy (steps on or off, prompts, tier and harness per role, budget) is configuration, and configuration picks the flow per repository or label.
 - Gates are named; the policy refers to them by name.
+- Amendment (#66): optional steps are declared by the flow; switching off `review` hands the merge to a person.
 - The state of an item is stored generically, with the flow version. An item finishes on the version it started with.
 
 A flow is code, not a graph in a file. There is no workflow language: ADR 0002 stopped the first study because declaring delivery needed more escape hatches than allowed, as the control flow stayed in code.

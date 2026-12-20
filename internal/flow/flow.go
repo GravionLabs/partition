@@ -50,6 +50,12 @@ type Flow interface {
 	Decide(item Item, ev Event, policy Policy) Decision
 }
 
+// OptionalSteps is implemented by a flow with steps a policy may switch off,
+// see Policy.StepsOff. A flow without it has none.
+type OptionalSteps interface {
+	OptionalSteps() []string
+}
+
 // Item is the state of an item as a flow sees it.
 type Item struct {
 	Repo   string `json:"repo"`
@@ -102,6 +108,8 @@ type Policy struct {
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
 	// Gates are gates a merge must pass on top of those of the flow.
 	Gates []string `json:"gates,omitempty"`
+	// StepsOff are the optional steps of the flow that are switched off.
+	StepsOff []string `json:"steps_off,omitempty"`
 }
 
 // RoleOverride is what a policy sets for the sessions of one role; an empty
