@@ -86,7 +86,9 @@ An outcome of a merge names the position of the event whose decision asked for i
 | `checks` | `pull_request.head_changed` | `checks` of the new head, until the same time |
 | `checks` | `pull_request.merged` or `pull_request.closed` | `merged` or `handover` |
 
-Checks may complete before the implement session ends, when the flow does not know its pull request yet. With review off it keeps those conclusions by head.
+Checks may complete before the implement session ends, when the flow does not know its pull request yet. The flow keeps those conclusions by head, with review on and off. The result adopts the one of its own head and drops the others, so the conclusion of an older head is never used for a newer one. With review on, an approval of a head whose checks completed already asks for the merge at once, without a `checks` timer; red checks are refused by the read before the merge and give a `fix` that counts, as in the table above.
+
+This is a fix of `default` v1, not a v2: `early_checks` was already part of the stored state, and no stored state changes meaning. An item in flight on v1 finishes on v1; one that lost its early conclusion before the fix still waits for the `checks` timer.
 
 ## The reaction loop
 

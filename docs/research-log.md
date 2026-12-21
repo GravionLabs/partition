@@ -142,6 +142,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: with review off the default flow keeps the conclusions that arrive before the result, by head.
 - Issues: #66
 
+## 2026-12-21 Checks that completed before the implement result delayed the merge with review on
+
+- Hypothesis: baseline
+- Source: compare run partition-3, GravionLabs/compare-partition-3#6 (pull request #12 there), 2026-12-21; follow-up of "Checks can complete before the flow knows the pull request"
+- Observation: the entry above held that with review on the read before the merge finds the checks later. It does so only when a merge is asked for. The flow skipped the early `checks.completed` with review on, the approval at 04:43:01 UTC found no checks of the head, moved to `merge` and set the `checks` timer, and the merge came only when it fired at 05:43, an hour after the checks were green at 04:40:34.
+- Consequence: the default flow keeps early conclusions by head with review on too; the approval of a head whose checks completed asks for the merge at once (red ones are refused by the read and give a fix). A fix of `default` v1, no v2. The merge read stays the gate.
+- Issues: #84
+
 ## 2026-12-20 The pinax reader saves calls of partition, not quota, and sends more requests in total
 
 - Hypothesis: baseline
