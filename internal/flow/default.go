@@ -213,8 +213,8 @@ type defaultState struct {
 	RetryAt       time.Time `json:"retry_at,omitzero"`
 	MergeFailures int       `json:"merge_failures,omitempty"`
 	// EarlyChecks holds, by head, the conclusions that arrived before the
-	// implement session named its pull request. Kept with review off only:
-	// no read before a merge would find them again.
+	// implement session named its pull request. The reader writes each key
+	// once, so nothing would deliver them again.
 	EarlyChecks map[string]string `json:"early_checks,omitempty"`
 }
 
@@ -461,6 +461,7 @@ func (d *decider) result() Decision {
 		}
 		d.st.Pull = r.Number
 		d.moveHead(r.HeadCommit)
+		d.takeEarlyChecks()
 		if d.reviewOff() {
 			return d.unreviewed()
 		}
@@ -544,12 +545,19 @@ func (d *decider) checksTimeoutMinutes() int {
 // reviewOff says whether the policy switches the review off.
 func (d *decider) reviewOff() bool { return slices.Contains(d.policy.StepsOff, StepReview) }
 
+// takeEarlyChecks adopts the conclusion that arrived before the result for the
+// head the result names, and drops the conclusions of every other head.
+func (d *decider) takeEarlyChecks() {
+	if c := d.st.EarlyChecks[d.st.Head]; c != "" {
+		d.st.Checks = c
+	}
+	d.st.EarlyChecks = nil
+}
+
 // unreviewed follows the pull request of the implement session with review
 // off: a handover once the checks of its head are known, else the wait for
 // them.
 func (d *decider) unreviewed() Decision {
-	d.st.Checks = d.st.EarlyChecks[d.st.Head]
-	d.st.EarlyChecks = nil
 	if d.st.Checks != "" {
 		return d.handoverUnreviewed()
 	}
@@ -712,7 +720,7 @@ func (d *decider) pullEvent() Decision {
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
 		return d.stay()
 	}
-	if d.st.Pull == 0 && d.reviewOff() && d.ev.Type == EventChecksCompleted && p.Head != "" && p.Conclusion != "" {
+	if d.st.Pull == 0 && d.ev.Type == EventChecksCompleted && p.Head != "" && p.Conclusion != "" {
 		if d.st.EarlyChecks == nil {
 			d.st.EarlyChecks = map[string]string{}
 		}
