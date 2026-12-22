@@ -32,6 +32,8 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"report"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
+		{[]string{"report", "--since", "2026-12-22", "--compare-until", "2026-12-21"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "2026-12-22", "--compare", "before"}, 2, "is not a time"},
 		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
@@ -105,6 +107,18 @@ func TestStoreCommands(t *testing.T) {
 	}
 	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {
 		t.Errorf("report as JSON printed %q", out)
+	}
+	compare := []string{"report", "--since", "2026-12-22", "--until", "2026-12-23", "--repo", "acme/website", "--compare", "2026-12-21"}
+	if out, _ := cmd(0, compare...); !strings.Contains(out, "Before: 2026-12-21 00:00 to 2026-12-22 00:00 UTC") ||
+		!strings.Contains(out, "| Merged items | unknown | unknown | unknown |") || !strings.Contains(out, "say little") {
+		t.Errorf("comparison: %s", out)
+	}
+	if out, _ := cmd(0, append(compare, "--compare-until", "2026-12-21T12:00", "--format", "json")...); !json.Valid([]byte(out)) ||
+		!strings.Contains(out, `"until": "2026-12-21T12:00:00Z"`) || !strings.Contains(out, `"merged_items": null`) {
+		t.Errorf("comparison as JSON: %s", out)
+	}
+	if _, errOut := cmd(1, "report", "--since", "2026-12-22", "--until", "2026-12-23", "--compare", "2026-12-21T12:00"); !strings.Contains(errOut, "overlap") {
+		t.Errorf("overlapping periods: %s", errOut)
 	}
 	if _, errOut := cmd(1, "report", "--since", "2026-12-22", "--until", "2026-12-21"); !strings.Contains(errOut, "not after its start") {
 		t.Errorf("report of an empty period: stderr %q", errOut)
