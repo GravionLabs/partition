@@ -1,6 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import {
+  Dispatcher,
+  event,
+  FakeSession,
+  item,
+  origin,
+  state,
+  totals,
+} from '../../testing/dispatcher';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -8,6 +16,7 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import type { ReadState } from '../data/read';
 import { Follower, pollEvery } from '../data/follower';
+import { day, readEvery } from './today';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -26,7 +35,10 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
       { provide: FETCH, useValue: dispatcher.fetch },
-      { provide: BROWSER, useValue: { href: () => origin + path, assign: () => undefined } },
+      {
+        provide: BROWSER,
+        useValue: { href: () => origin + path, assign: () => undefined },
+      },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -79,7 +91,11 @@ const full = () =>
   state(10, {
     workers: [worker('mac', 5), worker('server', 180)],
     items: [
-      { ...item(1, 'handover'), title: 'Needs <img src=x>', handover_reason: '<b>Checks</b> red' },
+      {
+        ...item(1, 'handover'),
+        title: 'Needs <img src=x>',
+        handover_reason: '<b>Checks</b> red',
+      },
       { ...item(2, 'review'), title: 'Runs' },
       { ...item(3), title: 'Waits' },
       { ...item(4), repo: 'acme/app', title: 'Other' },
@@ -119,7 +135,7 @@ describe('ControlRoom', () => {
     const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
       h.textContent!.replace(/\s+/g, ' ').trim(),
     );
-    expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2']);
+    expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
     expect(section('needs')).toContain('<b>Checks</b> red');
     expect(section('running')).toContain('review on mac');
     expect(section('running')).toContain('4 min ago');
@@ -228,7 +244,11 @@ describe('ControlRoom', () => {
     focused.focus();
     // Another row leaves the list: the element stays.
     dispatcher.stream.send(event(11, 'job.dropped', { job: 1 }, 1));
-    dispatcher.snapshot = { ...many, position: 11, waiting_jobs: many.waiting_jobs.slice(1) };
+    dispatcher.snapshot = {
+      ...many,
+      position: 11,
+      waiting_jobs: many.waiting_jobs.slice(1),
+    };
     await settle(1);
     expect(element.querySelectorAll('app-rows a').length).toBe(199);
     expect(document.activeElement).toBe(focused);
@@ -258,5 +278,70 @@ describe('ControlRoom', () => {
     await render(state(1, { items: [item(1)], unread_repos: ['acme/app'] }));
 
     expect(section('waiting')).toContain('unknown: acme/app.');
+  });
+
+  const today = () => element.querySelector('app-today')!.textContent!.replace(/\s+/g, ' ').trim();
+  /** The lines of the figures, each as "name: value". */
+  const figures = () =>
+    [...element.querySelectorAll('app-today dt')].map(
+      (dt) => `${dt.textContent!.trim()}: ${dt.nextElementSibling!.textContent!.trim()}`,
+    );
+  const asked = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/totals');
+
+  it('shows the figures of the day of the browser', async () => {
+    dispatcher.figures = totals({
+      merged: 12,
+      merged_by_hand: 2,
+      handovers: 1,
+      median_lead_seconds: 1200,
+      cost: { usd: 9.1, sessions: 34, sessions_with_cost: 30 },
+    });
+    await render(full());
+
+    expect(figures()).toEqual([
+      'Merged: 12',
+      'Merged by hand: 2',
+      'Handed over: 1',
+      'Median to merge: 20 min',
+      'Cost, known for 30 of 34 sessions: $9.10',
+    ]);
+    expect(today()).toContain('Figures from now');
+    const query = asked()[0].url.searchParams;
+    expect(query.get('since')).toBe(new Date(2026, 11, 22).toISOString());
+    expect(query.get('until')).toBe(new Date(2026, 11, 23).toISOString());
+    expect(query.has('repo')).toBe(false);
+    expect(day(Date.now())).toEqual({
+      since: query.get('since'),
+      until: query.get('until'),
+    });
+  });
+
+  it('shows a figure without data as missing, not as 0', async () => {
+    dispatcher.figures = totals({
+      cost: { usd: null, sessions: 3, sessions_with_cost: 0 },
+    });
+    await render(full());
+
+    expect(figures()).toEqual([
+      'Merged: 0',
+      'Handed over: 0',
+      'Median to merge: missing',
+      'Cost, known for 0 of 3 sessions: missing',
+    ]);
+  });
+
+  it('reads the figures of the repository of the filter, and anew after a while', async () => {
+    await render(full(), '/?repo=acme%2Fapp');
+    expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/app');
+
+    const select = element.querySelector('select')!;
+    select.value = 'acme/shop';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/shop');
+
+    dispatcher.figures = totals({ merged: 7 });
+    await settle(readEvery);
+    expect(figures()).toContain('Merged: 7');
   });
 });

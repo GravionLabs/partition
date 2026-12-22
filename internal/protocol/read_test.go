@@ -53,10 +53,20 @@ func TestAStateOfTheFirstVersionIsStillRead(t *testing.T) {
 
 func TestTheDocumentedFindingsAreValid(t *testing.T) {
 	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindAllStringSubmatch(readSide(t), -1)
-	if len(found) != 2 {
+	if len(found) != 3 {
 		t.Fatal("no example of the findings")
 	}
 	if err := ValidateReadFindings([]byte(found[1][1])); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestTheDocumentedTotalsAreValid(t *testing.T) {
+	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindAllStringSubmatch(readSide(t), -1)
+	if len(found) != 3 {
+		t.Fatal("no example of the totals")
+	}
+	if err := ValidateReadTotals([]byte(found[2][1])); err != nil {
 		t.Error(err)
 	}
 }

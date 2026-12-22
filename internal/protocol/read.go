@@ -16,7 +16,12 @@ const (
 	PathStream = "/v1/events"
 	// PathFindings takes the query parameters repo and number.
 	PathFindings = "/v1/findings"
+	// PathTotals takes the query parameters since, until and repo.
+	PathTotals = "/v1/totals"
 )
+
+// MaxTotalsPeriod is the longest period of a ReadTotals.
+const MaxTotalsPeriod = 31 * 24 * time.Hour
 
 // WorkerSilentAfter is how long after it was last seen a worker counts as
 // silent.
@@ -144,6 +149,31 @@ type ReadReview struct {
 	Findings []Finding `json:"findings"`
 }
 
+// ReadTotals is the answer of GET /v1/totals: the figures of the period since
+// until, without until, of the items the reader may see.
+type ReadTotals struct {
+	Version int       `json:"version"`
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	Repo    string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt       time.Time `json:"read_at"`
+	Merged       int       `json:"merged"`
+	MergedByHand int       `json:"merged_by_hand"`
+	Handovers    int       `json:"handovers"`
+	// MedianLeadSeconds is null when partition merged no item in the period.
+	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
+	Cost              ReadCost `json:"cost"`
+}
+
+// ReadCost is the cost of the sessions of a period that ended.
+type ReadCost struct {
+	// USD is the sum of the known costs, null when none is known.
+	USD              *float64 `json:"usd"`
+	Sessions         int      `json:"sessions"`
+	SessionsWithCost int      `json:"sessions_with_cost"`
+}
+
 // ReadEvent is one message of the stream.
 type ReadEvent struct {
 	Version  int       `json:"version"`
@@ -181,6 +211,14 @@ func ValidateReadState(data []byte) error {
 func ValidateReadFindings(data []byte) error {
 	if _, err := check("read-findings.schema.json", data); err != nil {
 		return fmt.Errorf("read findings: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadTotals checks the totals of a period against their schema.
+func ValidateReadTotals(data []byte) error {
+	if _, err := check("read-totals.schema.json", data); err != nil {
+		return fmt.Errorf("read totals: %w", err)
 	}
 	return nil
 }

@@ -5,13 +5,14 @@ import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
 import { Rows } from './rows';
+import { Today } from './today';
 import { room } from './view';
 import { Workers } from './workers';
 
 /** The start page: what needs a person, what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
-  imports: [HelixPageHeader, KeepFocus, RepoFilter, Rows, Workers],
+  imports: [HelixPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -75,7 +76,9 @@ import { Workers } from './workers';
         <div class="columns">
           <div class="lists" appKeepFocus>
             <section class="needs" aria-labelledby="needs">
-              <h2 id="needs">Needs you <span>{{ lists.needs.length }}</span></h2>
+              <h2 id="needs">
+                Needs you <span>{{ lists.needs.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.needs"
                 empty="Nothing needs you."
@@ -84,7 +87,9 @@ import { Workers } from './workers';
               />
             </section>
             <section aria-labelledby="running">
-              <h2 id="running">Running <span>{{ lists.running.length }}</span></h2>
+              <h2 id="running">
+                Running <span>{{ lists.running.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.running"
                 empty="Nothing is running."
@@ -93,7 +98,9 @@ import { Workers } from './workers';
               />
             </section>
             <section aria-labelledby="waiting">
-              <h2 id="waiting">Waiting <span>{{ lists.waiting.length }}</span></h2>
+              <h2 id="waiting">
+                Waiting <span>{{ lists.waiting.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.waiting"
                 empty="Nothing is waiting."
@@ -101,13 +108,21 @@ import { Workers } from './workers';
                 [repos]="filter.named()"
               />
               @if (unread().length) {
-                <p>Not read yet, so what waits there is unknown: {{ unread().join(', ') }}.</p>
+                <p>
+                  Not read yet, so what waits there is unknown:
+                  {{ unread().join(', ') }}.
+                </p>
               }
             </section>
           </div>
-          <aside aria-labelledby="workers">
-            <h2 id="workers">Workers <span>{{ state.workers.length }}</span></h2>
-            <app-workers [workers]="state.workers" [now]="now()" />
+          <aside>
+            <section aria-labelledby="workers">
+              <h2 id="workers">
+                Workers <span>{{ state.workers.length }}</span>
+              </h2>
+              <app-workers [workers]="state.workers" [now]="now()" />
+            </section>
+            <app-today [repo]="filter.repo()" [now]="now()" />
           </aside>
         </div>
       }
