@@ -94,6 +94,8 @@ func TestTheEventTypesOfTheDefaultFlowAreThoseOfTheLog(t *testing.T) {
 		{flow.EventItemAccepted, events.ItemAccepted},
 		{flow.EventJobResult, store.EventJobResult},
 		{flow.EventJobLeaseLost, store.EventJobLeaseLost},
+		{flow.EventJobDropped, store.EventJobDropped},
+		{flow.EventItemWithdrawn, events.ItemWithdrawn},
 		{flow.EventPullHeadChanged, events.PullHeadChanged},
 		{flow.EventChecksCompleted, events.ChecksCompleted},
 		{flow.EventPullClosed, events.PullClosed},
@@ -242,8 +244,9 @@ func TestTheDefaultFlowV3DecidesLikeV2UntilAHandover(t *testing.T) {
 	}
 }
 
-// Version 4 differs from version 3 only in a session that failed and in red
-// checks on a red base.
+// Version 4 differs from version 3 only in a session that failed, in red checks
+// on a red base, in withdrawals, which v3 does not follow, and in that it
+// remembers a session that still runs at a handover.
 func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 	s := loadSuite(t, flow.DefaultV3{})
 	kinds := map[string]int{}
@@ -264,7 +267,11 @@ func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 			}
 		default:
 			kinds["same"]++
-			if !reflect.DeepEqual(asJSON(t, three), asJSON(t, four)) {
+			got := asJSON(t, four)
+			if state, ok := got.(map[string]any)["state"].(map[string]any); ok && h != nil {
+				delete(state, "running")
+			}
+			if !reflect.DeepEqual(asJSON(t, three), got) {
 				t.Errorf("%s: v3 decides %+v, v4 %+v", where, three, four)
 			}
 		}
@@ -357,6 +364,85 @@ func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
 		if item.Step != flow.StepHandover {
 			t.Errorf("seed %d: step %s, want a handover", seed, item.Step)
 		}
+	}
+}
+
+// TestAWithdrawnItemStartsNothing runs items through random orders of events,
+// with the sessions and merges they ask for in flight: while the issue is taken
+// back nothing is started, and never are two sessions in flight.
+func TestAWithdrawnItemStartsNothing(t *testing.T) {
+	const commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	f, policy := flow.DefaultV4{}, flow.DefaultPolicy("owner", "main")
+	restarts, merges := 0, 0
+	for seed := range uint64(2000) {
+		rnd := rand.New(rand.NewPCG(seed, 2))
+		pick := func(s ...string) string { return s[rnd.IntN(len(s))] }
+		item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}
+		role, withdrawn := "", false
+		var merge, read int64
+		for position := int64(1); position < 60 && item.Step != flow.StepMerged; position++ {
+			ev := flow.Event{Position: position, Source: flow.SourceDispatcher, Time: time.Date(2030, 1, 2, 10, int(position), 0, 0, time.UTC)}
+			head, payload := pick(commitA, commitA, commitB), ""
+			switch n := rnd.IntN(12); {
+			case position == 1 || (withdrawn && n < 2):
+				ev.Type, payload, withdrawn = flow.EventItemAccepted, `{"number":7}`, false
+			case !withdrawn && n == 0:
+				ev.Type, payload, withdrawn = flow.EventItemWithdrawn, `{"number":7}`, true
+			case n < 7 && role != "":
+				ev.Type = flow.EventJobResult
+				result := map[string]string{
+					flow.RoleImplement: `{"number":12,"head_commit":"` + head + `"}`,
+					flow.RoleFix:       `{"head_commit":"` + head + `"}`,
+					flow.RoleReview:    `{"verdict":"` + pick("approve", "approve", "changes") + `","commit":"` + head + `"}`,
+				}[role]
+				payload = `{"outcome":"` + pick("succeeded", "succeeded", "succeeded", "failed", "cancelled") + `","result":` + result + `}`
+				role = ""
+			case n < 7 && merge != 0:
+				o := flow.MergeOutcome{Request: merge, Pull: 12, Head: head}
+				ev.Type = flow.EventMergeRefused
+				if withdrawn {
+					o.Reason = flow.RefusedWithdrawn
+				} else if o.Reason = pick("", flow.RefusedConflict, flow.RefusedHeadChanged, flow.RefusedChecksPending); o.Reason == "" {
+					ev.Type = flow.EventMergeDone
+				}
+				merge, payload = 0, string(must(json.Marshal(o)))
+			case n < 7 && read != 0:
+				ev.Type, payload = flow.EventPullRead, string(must(json.Marshal(flow.PullRead{Request: read, Pull: 12, Head: head, Conflict: n == 3})))
+				read = 0
+			default:
+				ev.Type = pick(flow.EventPullHeadChanged, flow.EventChecksCompleted, flow.EventChecksCompleted)
+				payload = `{"pull":12,"head":"` + head + `","conclusion":"success"}`
+			}
+			ev.Payload = json.RawMessage(payload)
+			d := decide(f, item, ev, policy)
+			where := fmt.Sprintf("seed %d, %s at %d in %s", seed, ev.Type, position, item.Step)
+			checkDecision(t, item, policy, d, where)
+			for _, a := range d.Actions {
+				switch a.Kind {
+				case flow.ActionMerge:
+					merge = position
+					merges++
+				case flow.ActionReadPull:
+					read = position
+				}
+				if withdrawn && (a.Kind == flow.ActionMerge || a.Kind == flow.ActionReadPull || a.Kind == flow.ActionTimer || a.Kind == flow.ActionResume) {
+					t.Fatalf("%s: a withdrawn item gives %+v", where, a)
+				}
+			}
+			for _, j := range d.Jobs {
+				if withdrawn || role != "" {
+					t.Fatalf("%s: a %s session starts; withdrawn %t, in flight %q", where, j.Role, withdrawn, role)
+				}
+				role = j.Role
+			}
+			if d.ResetSessions {
+				restarts++
+			}
+			item = flow.Apply(item, d)
+		}
+	}
+	if restarts == 0 || merges == 0 {
+		t.Errorf("%d restarts and %d merges, want some of each", restarts, merges)
 	}
 }
 

@@ -161,12 +161,7 @@ func TestAResumeIsRefusedWithAReason(t *testing.T) {
 	t.Run("withdrawn", func(t *testing.T) {
 		e := newReactEnv(t, ReactorOptions{})
 		e.handOver(flow.RoleImplement)
-		item := ref(7)
-		if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-			Source: events.SourceGitHub, Key: events.WithdrawnKey(repo, 7, "x"), Type: events.ItemWithdrawn, Item: &item, Payload: []byte(`{"number":7}`),
-		}); err != nil {
-			t.Fatal(err)
-		}
+		e.withdraw()
 		e.refused("owner", "is withdrawn")
 	})
 	t.Run("a session still runs", func(t *testing.T) {

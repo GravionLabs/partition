@@ -14,8 +14,10 @@ import (
 // internal/events and internal/store; the flow does not import those.
 const (
 	EventItemAccepted    = "item.accepted"
+	EventItemWithdrawn   = "item.withdrawn"
 	EventJobResult       = "job.result"
 	EventJobLeaseLost    = "job.lease_lost"
+	EventJobDropped      = "job.dropped"
 	EventPullHeadChanged = "pull_request.head_changed"
 	EventChecksCompleted = "checks.completed"
 	EventPullClosed      = "pull_request.closed"
@@ -66,6 +68,8 @@ const (
 	RefusedChecksFailed  = "checks_failed"
 	RefusedConflict      = "conflict"
 	RefusedClosed        = "closed"
+	// RefusedWithdrawn: the issue was taken back after the merge was asked for.
+	RefusedWithdrawn = "withdrawn"
 )
 
 // MergeOutcome is the payload of the outcomes of a merge action.
@@ -276,13 +280,22 @@ func (f DefaultV3) Decide(item Item, ev Event, policy Policy) Decision {
 }
 
 // DefaultV4 is the flow "default" v4. It decides like v3, except that two
-// disturbances no longer end an item at once:
+// disturbances no longer end an item at once, and an issue that is taken back
+// stops its delivery:
 //   - red checks while those of the base are red too wait for the base. The
 //     merge is asked for again every BaseRetryDelay until the head is green, the
 //     base is, or the base timeout of the policy has passed;
 //   - a session that failed runs once more. The second failure without a
-//     success in between hands the item over.
+//     success in between hands the item over;
+//   - a withdrawal before the merge hands the item over and starts nothing any
+//     more. An acceptance after it starts the item anew, once the session or
+//     the merge in flight has ended.
 type DefaultV4 struct{ DefaultV3 }
+
+// Subscribes implements Flow.
+func (f DefaultV4) Subscribes() []string {
+	return append(f.DefaultV3.Subscribes(), EventItemWithdrawn, EventJobDropped)
+}
 
 // Version implements Flow.
 func (DefaultV4) Version() int { return 4 }
@@ -351,6 +364,15 @@ type defaultState struct {
 	BaseExpired  bool      `json:"base_expired,omitempty"`
 	// BaseAt is when the merge that waits for the base is asked for again.
 	BaseAt time.Time `json:"base_at,omitzero"`
+	// Running says that the item was handed over while a session was in flight:
+	// until it has ended no other is started, so its result is never taken for
+	// that of a later one.
+	Running bool `json:"running,omitempty"`
+	// Withdrawn says that the issue is taken back. Again says that it was
+	// accepted after that, and that the item starts anew once the session or the
+	// merge in flight has ended.
+	Withdrawn bool `json:"withdrawn,omitempty"`
+	Again     bool `json:"again,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -421,6 +443,9 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 			return d.handover("the state of the item cannot be read: " + err.Error())
 		}
 	}
+	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
+		return d.withdrawn()
+	}
 	switch item.Step {
 	case StepNew:
 		if ev.Type == EventItemAccepted {
@@ -442,6 +467,9 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 		}
 		return d.pullEvent()
 	case StepMerge:
+		if d.st.Withdrawn || d.st.Again {
+			return d.stopping()
+		}
 		switch ev.Type {
 		case EventMergeDone, EventMergeRefused, EventMergeFailed:
 			return d.mergeOutcome()
@@ -479,6 +507,9 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 
 // handover hands the item to a person: the final step.
 func (d *decider) handover(reason string) Decision {
+	if d.version >= 4 && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
+		d.st.Running = true
+	}
 	d.st.Job = nil
 	return d.to(StepHandover, nil, Action{Kind: ActionHandover, Reason: reason})
 }
@@ -1165,12 +1196,23 @@ func (d *decider) follow(p pullPayload) bool {
 // request, ends the item when the person merges it, and goes on when the
 // person gives it back. Nothing else moves it.
 func (d *decider) handedOver() Decision {
+	if d.version >= 4 {
+		switch d.ev.Type {
+		case EventItemAccepted:
+			return d.acceptedAgain()
+		case EventJobResult, EventJobLeaseLost, EventJobDropped:
+			return d.sessionEnded()
+		}
+	}
 	switch d.ev.Type {
 	case EventItemResumed:
 		if d.ev.Source != SourceDispatcher {
 			return d.stay()
 		}
-		return d.resumed()
+		if d.st.Withdrawn {
+			return d.stay()
+		}
+		return d.startAgain()
 	case EventMergeDone:
 		// A merge asked for before the handover may still have happened.
 		return d.mergeOutcome()
@@ -1207,9 +1249,128 @@ func (d *decider) handedOver() Decision {
 	return d.pullEvent()
 }
 
-// resumed goes on with an item a person gave back: with a review of the head
-// of its pull request, or from the start when none is open. The budgets start
-// anew, and what was approved before is reviewed in full.
+// withdrawn follows an issue that was taken back: the item is handed over, and
+// a session no worker has taken yet is dropped. A merge that was asked for may
+// have happened already: its outcome is waited for, and the dispatcher refuses
+// it when it has not. An item a person has already stays as it is.
+func (d *decider) withdrawn() Decision {
+	d.st.Withdrawn, d.st.Again = true, false
+	var dec Decision
+	switch {
+	case d.item.Step == StepHandover:
+		dec = d.to(StepHandover, nil)
+	case d.item.Step == StepMerge && d.st.Request != 0:
+		return d.to(StepMerge, nil)
+	default:
+		dec = d.handover(withdrawnReason)
+	}
+	if d.st.Running {
+		dec.Actions = append(dec.Actions, Action{Kind: ActionDropJob})
+	}
+	return dec
+}
+
+// withdrawnReason is the reason of a handover after a withdrawal. The event
+// does not say which of them it was.
+const withdrawnReason = "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. " +
+	"The branch and the pull request stay; accepting the issue again starts the item anew"
+
+// stopping follows an item in the merge step whose issue was taken back while
+// a merge was asked for. Only the outcome of that merge moves it.
+func (d *decider) stopping() Decision {
+	switch d.ev.Type {
+	case EventItemAccepted:
+		return d.acceptedAgain()
+	case EventMergeDone:
+		return d.merged()
+	case EventMergeRefused, EventMergeFailed:
+		var o MergeOutcome
+		if err := json.Unmarshal(d.ev.Payload, &o); err != nil || o.Request != d.st.Request {
+			return d.stay()
+		}
+		d.st.Request = 0
+		if d.st.Again {
+			return d.startAgain()
+		}
+		return d.handover(withdrawnReason)
+	}
+	var p pullPayload
+	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || d.st.Pull == 0 || p.Pull != d.st.Pull {
+		return d.stay()
+	}
+	switch d.ev.Type {
+	case EventPullMerged:
+		return d.merged()
+	case EventPullClosed:
+		d.forgetPull()
+	case EventPullHeadChanged:
+		if p.Head != "" {
+			d.moveHead(p.Head)
+		}
+		if p.HeadRef != "" {
+			d.st.Branch = p.HeadRef
+		}
+	case EventChecksCompleted:
+		if p.Head == d.st.Head {
+			d.st.Checks = p.Conclusion
+		}
+	default:
+		return d.stay()
+	}
+	return d.to(StepMerge, nil)
+}
+
+// acceptedAgain starts an item anew whose issue was accepted after it had been
+// taken back, whatever the item was handed over for.
+func (d *decider) acceptedAgain() Decision {
+	var p acceptedPayload
+	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || !d.st.Withdrawn {
+		return d.stay()
+	}
+	d.st.Withdrawn, d.st.RequiredTags = false, p.RequiredTags
+	return d.startAgain()
+}
+
+// sessionEnded follows the end of a session that was in flight at the
+// handover. Its result starts nothing by itself; what it pushed is kept, so an
+// item that starts anew reviews it.
+func (d *decider) sessionEnded() Decision {
+	if !d.st.Running || d.ev.Source != SourceDispatcher {
+		return d.stay()
+	}
+	d.st.Running = false
+	var p resultPayload
+	var r sessionResult
+	if json.Unmarshal(d.ev.Payload, &p) == nil && p.Outcome == "succeeded" &&
+		json.Unmarshal(p.Result, &r) == nil && r.HeadCommit != "" {
+		if d.st.Pull == 0 && r.Number > 0 {
+			d.st.Pull, d.st.Opened = r.Number, nil
+			d.moveHead(r.HeadCommit)
+			d.takeEarlyChecks()
+		} else if d.st.Pull != 0 && (r.Number == 0 || r.Number == d.st.Pull) {
+			d.moveHead(r.HeadCommit)
+		}
+	}
+	if d.st.Again {
+		return d.startAgain()
+	}
+	return d.to(StepHandover, nil)
+}
+
+// startAgain starts an item anew, or waits until the session or the merge in
+// flight has ended.
+func (d *decider) startAgain() Decision {
+	if d.st.Running || (d.item.Step == StepMerge && d.st.Request != 0) {
+		d.st.Again = true
+		return d.to(d.item.Step, nil)
+	}
+	d.st.Again = false
+	return d.resumed()
+}
+
+// resumed goes on with an item a person gave back or accepted again: with a
+// review of the head of its pull request, or from the start when none is open.
+// The budgets start anew, and what was approved before is reviewed in full.
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
@@ -1234,7 +1395,7 @@ func (d *decider) resumed() Decision {
 	default:
 		dec = d.review()
 	}
-	if dec.Step != StepHandover {
+	if dec.Step != StepHandover && d.item.Step == StepHandover {
 		dec.Actions = append(dec.Actions, Action{Kind: ActionResume})
 	}
 	return dec

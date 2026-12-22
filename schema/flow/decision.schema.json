@@ -36,7 +36,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },

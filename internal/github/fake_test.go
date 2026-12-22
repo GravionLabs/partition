@@ -218,12 +218,12 @@ func (l *memory) LatestPerSubject(_ context.Context, source, repo string, types 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	latest := map[int]store.Event{}
-	for _, ev := range l.events {
+	for i, ev := range l.events {
 		rest, ok := strings.CutPrefix(ev.Key, repo+"#")
 		number, _, _ := strings.Cut(rest, "/")
 		n, err := strconv.Atoi(number)
 		if ok && err == nil && ev.Source == source && slices.Contains(types, ev.Type) {
-			latest[n] = store.Event{Key: ev.Key, Type: ev.Type, Item: ev.Item, Payload: ev.Payload}
+			latest[n] = store.Event{Position: int64(i + 1), Key: ev.Key, Type: ev.Type, Item: ev.Item, Payload: ev.Payload}
 		}
 	}
 	return latest, nil

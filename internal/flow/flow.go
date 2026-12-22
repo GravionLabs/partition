@@ -33,6 +33,9 @@ const (
 	ActionReadPull = "read_pull"
 	// ActionResume takes back what a handover wrote to the tracker.
 	ActionResume = "resume"
+	// ActionDropJob drops the session of the item that no worker has taken yet;
+	// the event EventJobDropped follows. One that runs is left alone.
+	ActionDropJob = "drop_job"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -183,7 +186,8 @@ const (
 const PriorityStart = 3
 
 // Action is a step outside the store: a merge, a handover to a person or its
-// end, a mirror of the step to the tracker, a timer or a read of a pull request.
+// end, a mirror of the step to the tracker, a timer, a read of a pull request or
+// the end of a job that waits.
 type Action struct {
 	Kind string `json:"kind"`
 	// Reason says why a handover happens.
@@ -286,7 +290,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

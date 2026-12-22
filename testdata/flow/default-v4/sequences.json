@@ -6747,5 +6747,2624 @@
         }
       }
     ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 4,
+      "state": {
+        "branch": "agent/7-delivery",
+        "conflicts": 2,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": {
+          "base": "main",
+          "counted": false,
+          "harness": "claude",
+          "priority": 2,
+          "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result_schema": "verdict",
+          "role": "review",
+          "tier": "strong",
+          "user": "owner"
+        },
+        "pull": 12
+      },
+      "step": "review"
+    },
+    "name": "an issue that is taken back during a session hands the item over, and the result of the session starts nothing",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "review",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "job": 11,
+            "lease": 11,
+            "outcome": "succeeded",
+            "result": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [],
+              "verdict": "approve"
+            },
+            "summary": "fine"
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "conflicts": 2,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "conclusion": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T10:11:00Z",
+          "type": "checks.completed"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 4,
+      "state": {
+        "branch": "agent/7-delivery",
+        "conflicts": 2,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": {
+          "base": "main",
+          "counted": false,
+          "harness": "claude",
+          "priority": 2,
+          "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result_schema": "verdict",
+          "role": "review",
+          "tier": "strong",
+          "user": "owner"
+        },
+        "pull": 12
+      },
+      "step": "review"
+    },
+    "name": "an item whose text changed during its review waits for the session, whose verdict does not count, and starts anew with a full review",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "review",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "required_tags": [
+              "gpu"
+            ],
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7,
+            "required_tags": [
+              "gpu"
+            ]
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "read_pull",
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "review"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:10:00Z",
+                "from": "handover",
+                "to": "review"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "read": 12,
+            "required_tags": [
+              "gpu"
+            ]
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "job": 12,
+            "lease": 12,
+            "outcome": "succeeded",
+            "result": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [],
+              "verdict": "approve"
+            },
+            "summary": "fine"
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      },
+      {
+        "decision": {
+          "jobs": [
+            {
+              "base": "main",
+              "counted": false,
+              "harness": "claude",
+              "priority": 2,
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "required_tags": [
+                "gpu"
+              ],
+              "result_schema": "verdict",
+              "role": "review",
+              "tier": "strong",
+              "user": "owner"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "base": "main",
+              "counted": false,
+              "harness": "claude",
+              "priority": 2,
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "required_tags": [
+                "gpu"
+              ],
+              "result_schema": "verdict",
+              "role": "review",
+              "tier": "strong",
+              "user": "owner"
+            },
+            "pull": 12,
+            "required_tags": [
+              "gpu"
+            ]
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "conflict": false,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 12
+          },
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:01Z",
+          "type": "item.pull_read"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 3,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "base": "main",
+          "counted": true,
+          "harness": "claude",
+          "priority": 3,
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "result_schema": "pull_request",
+          "role": "implement",
+          "tier": "standard",
+          "user": "owner"
+        }
+      },
+      "step": "implement"
+    },
+    "name": "the pull request of a session that ends after the withdrawal is kept and reviewed when the issue is accepted again",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "implement",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "job": 11,
+            "lease": 11,
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "number": 12
+            },
+            "summary": "opened #12"
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "read_pull",
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "review"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T11:00:00Z",
+                "from": "handover",
+                "to": "review"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "read": 12
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T11:00:00Z",
+          "type": "item.accepted"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 5,
+      "state": {
+        "branch": "agent/7-delivery",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": {
+          "base": "main",
+          "counted": true,
+          "harness": "claude",
+          "priority": 1,
+          "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n",
+          "ref": "agent/7-delivery",
+          "result_schema": "commits",
+          "role": "fix",
+          "tier": "standard",
+          "user": "owner"
+        },
+        "pull": 12
+      },
+      "step": "fix"
+    },
+    "name": "what a fix pushes after the withdrawal is the head that is reviewed then",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "fix",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "kind": "read_pull",
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "review"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:10:00Z",
+                "from": "handover",
+                "to": "review"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 12,
+            "read": 12
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "job": 12,
+            "lease": 12,
+            "outcome": "succeeded",
+            "result": {
+              "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "summary": "fixed"
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 3,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "base": "main",
+          "counted": true,
+          "harness": "claude",
+          "priority": 3,
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "result_schema": "pull_request",
+          "role": "implement",
+          "tier": "standard",
+          "user": "owner"
+        }
+      },
+      "step": "implement"
+    },
+    "name": "a session no worker has taken is dropped, and the item starts anew without waiting for it",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "implement",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "branch": "agent/7-delivery",
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "implement"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "handover",
+                "to": "implement"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "jobs": [
+            {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          },
+          "step": "implement"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "job": 1
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "job.dropped"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 3,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "base": "main",
+          "counted": true,
+          "harness": "claude",
+          "priority": 3,
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "result_schema": "pull_request",
+          "role": "implement",
+          "tier": "standard",
+          "user": "owner"
+        }
+      },
+      "step": "implement"
+    },
+    "name": "a lost lease after the withdrawal ends the wait for the session and starts it no more",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "implement",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "fencing_token": 1,
+            "job": 1,
+            "lease": 1,
+            "worker_id": 1
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:05:00Z",
+          "type": "job.lease_lost"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "implement"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T11:00:00Z",
+                "from": "handover",
+                "to": "implement"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "jobs": [
+            {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          },
+          "step": "implement"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T11:00:00Z",
+          "type": "item.accepted"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 3,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "base": "main",
+          "counted": true,
+          "harness": "claude",
+          "priority": 3,
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "result_schema": "pull_request",
+          "role": "implement",
+          "tier": "standard",
+          "user": "owner"
+        }
+      },
+      "step": "implement"
+    },
+    "name": "an issue taken back again while its item waits for a session does not start",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            },
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "implement",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "branch": "agent/7-delivery",
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T10:02:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "job": 13,
+            "lease": 13,
+            "outcome": "failed",
+            "summary": "the build broke"
+          },
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "read": 9
+      },
+      "step": "review"
+    },
+    "name": "an issue taken back while the pull request is read is not reviewed",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "review",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "read": 9,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "conflict": false,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "item.pull_read"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a merge that was asked for and not done is refused after a withdrawal, and events of the pull request start nothing meanwhile",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "conclusion": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "checks.completed"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "base_ref": "main",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "head_ref": "agent/7-delivery",
+            "pull": 12
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T10:00:02Z",
+          "type": "pull_request.head_changed"
+        }
+      },
+      {
+        "decision": {
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "at": "2030-01-02T10:00:03Z",
+            "name": "checks"
+          },
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:03Z",
+          "type": "timer.fired"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:04Z",
+                "from": "merge",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/14",
+          "payload": {
+            "base_checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "reason": "withdrawn",
+            "request": 9
+          },
+          "position": 14,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:04Z",
+          "type": "item.merge_refused"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a merge that GitHub did before the withdrawal was read leaves the item merged, and the withdrawal after a merge is ignored",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "merged"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "merge",
+                "to": "merged"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "merged"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "item.merge_done"
+        }
+      },
+      {
+        "decision": {
+          "step": "merged"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T10:05:00Z",
+          "type": "item.withdrawn"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a merge event of GitHub after the withdrawal leaves the item merged",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "merged"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "merge",
+                "to": "merged"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "merged"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "base_ref": "main",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head_ref": "agent/7-delivery",
+            "pull": 12
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "pull_request.merged"
+        }
+      },
+      {
+        "decision": {
+          "step": "merged"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:02Z",
+          "type": "item.merge_done"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a merge that failed is not asked for again after a withdrawal",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "merge",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "error": "HTTP 502",
+            "pull": 12,
+            "request": 9
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "item.merge_failed"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a text that changed while a merge was asked for starts the item anew once the merge is refused",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "read_pull",
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "review"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "merge",
+                "to": "review"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "read": 12
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "base_checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "reason": "withdrawn",
+            "request": 9
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "item.merge_refused"
+        }
+      },
+      {
+        "decision": {
+          "step": "review"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "base_checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "reason": "withdrawn",
+            "request": 8
+          },
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:02Z",
+          "type": "item.merge_refused"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a text that changed although the merge was done leaves the item merged",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "merged"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:01Z",
+                "from": "merge",
+                "to": "merged"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "again": true,
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12
+          },
+          "step": "merged"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "item.merge_done"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "request": 9
+      },
+      "step": "merge"
+    },
+    "name": "a close of the pull request while the merge is refused is not lost",
+    "steps": [
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "branch": "agent/7-delivery",
+            "request": 9,
+            "withdrawn": true
+          },
+          "step": "merge"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "base_ref": "main",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head_ref": "agent/7-delivery",
+            "pull": 12
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:01Z",
+          "type": "pull_request.closed"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:02Z",
+                "from": "merge",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "base_checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "reason": "closed",
+            "request": 9
+          },
+          "position": 12,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:02Z",
+          "type": "item.merge_refused"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "implement"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T11:00:00Z",
+                "from": "handover",
+                "to": "implement"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "jobs": [
+            {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          },
+          "step": "implement"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 13,
+          "source": "github",
+          "time": "2030-01-02T11:00:00Z",
+          "type": "item.accepted"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "base_at": "2030-01-02T10:05:00Z",
+        "base_deadline": "2030-01-02T12:00:00Z",
+        "branch": "agent/7-delivery",
+        "checks": "failure",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12
+      },
+      "step": "merge"
+    },
+    "name": "a withdrawal ends the wait for the checks and for a red base",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "merge",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "base_at": "2030-01-02T10:05:00Z",
+            "base_deadline": "2030-01-02T12:00:00Z",
+            "branch": "agent/7-delivery",
+            "checks": "failure",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "at": "2030-01-02T10:05:00Z",
+            "name": "base"
+          },
+          "position": 11,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:05:00Z",
+          "type": "timer.fired"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 5,
+      "state": {
+        "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "branch": "agent/7-delivery",
+        "checks": "success",
+        "conflicts": 2,
+        "failure": "the fix session ended failed: x",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12
+      },
+      "step": "handover"
+    },
+    "name": "an item handed over for another reason starts anew when its text is changed and accepted, and not before",
+    "steps": [
+      {
+        "decision": {
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "conflicts": 2,
+            "failure": "the fix session ended failed: x",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T11:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "kind": "read_pull",
+              "pull": 12
+            },
+            {
+              "kind": "mirror",
+              "step": "review"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T11:00:00Z",
+                "from": "handover",
+                "to": "review"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "checks": "success",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "read": 12
+          },
+          "step": "review"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T11:00:00Z",
+          "type": "item.accepted"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 4,
+      "state": {
+        "branch": "agent/7-delivery",
+        "conflicts": 2,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": {
+          "base": "main",
+          "counted": false,
+          "harness": "claude",
+          "priority": 2,
+          "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result_schema": "verdict",
+          "role": "review",
+          "tier": "strong",
+          "user": "owner"
+        },
+        "pull": 12
+      },
+      "step": "review"
+    },
+    "name": "an item handed over during a session starts anew only after its end",
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "pull request #12 was closed without a merge"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "review",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "base_ref": "main",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "head_ref": "agent/7-delivery",
+            "pull": 12
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "pull_request.closed"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "drop_job"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "running": true,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:01:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "state": {
+            "again": true,
+            "branch": "agent/7-delivery",
+            "conflicts": 2,
+            "running": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/12",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 12,
+          "source": "github",
+          "time": "2030-01-02T10:01:00Z",
+          "type": "item.accepted"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "implement"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:10:00Z",
+                "from": "handover",
+                "to": "implement"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "jobs": [
+            {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "base": "main",
+              "counted": true,
+              "harness": "claude",
+              "priority": 3,
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "result_schema": "pull_request",
+              "role": "implement",
+              "tier": "standard",
+              "user": "owner"
+            }
+          },
+          "step": "implement"
+        },
+        "event": {
+          "key": "k/13",
+          "payload": {
+            "job": 13,
+            "lease": 13,
+            "outcome": "succeeded",
+            "result": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": [],
+              "verdict": "approve"
+            },
+            "summary": "fine"
+          },
+          "position": 13,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:10:00Z",
+          "type": "job.result"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12,
+        "withdrawn": true
+      },
+      "step": "handover"
+    },
+    "name": "a withdrawn item is not given back",
+    "steps": [
+      {
+        "decision": {
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "by": "owner"
+          },
+          "position": 10,
+          "source": "dispatcher",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.resumed"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "number": 7,
+      "repo": "GravionLabs/sandbox",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "deadline": "2030-01-02T11:00:00Z",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pull": 12
+      },
+      "step": "checks"
+    },
+    "name": "with review off an item accepted again waits for the checks",
+    "policy": {
+      "base": "main",
+      "budget": 5,
+      "conflict_budget": 2,
+      "harness": "claude",
+      "prompts": {
+        "fix": "Fix #{pull} on {branch}:\n{findings}",
+        "implement": "Implement {repo}#{item} on {branch}.",
+        "review": "Review #{pull} at {head}."
+      },
+      "steps_off": [
+        "review"
+      ],
+      "strong_from": 4,
+      "strong_tier": "strong",
+      "tier": "standard",
+      "user": "owner"
+    },
+    "steps": [
+      {
+        "decision": {
+          "actions": [
+            {
+              "kind": "handover",
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+            },
+            {
+              "kind": "mirror",
+              "step": "handover"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "checks",
+                "to": "handover"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "state": {
+            "branch": "agent/7-delivery",
+            "deadline": "2030-01-02T11:00:00Z",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12,
+            "withdrawn": true
+          },
+          "step": "handover"
+        },
+        "event": {
+          "key": "k/10",
+          "payload": {
+            "body_sha256": "h1",
+            "number": 7
+          },
+          "position": 10,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.withdrawn"
+        }
+      },
+      {
+        "decision": {
+          "actions": [
+            {
+              "at": "2030-01-02T11:00:00Z",
+              "kind": "timer",
+              "name": "checks"
+            },
+            {
+              "kind": "mirror",
+              "step": "checks"
+            },
+            {
+              "kind": "resume"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "handover",
+                "to": "checks"
+              },
+              "type": "item.step_changed"
+            }
+          ],
+          "reset_sessions": true,
+          "state": {
+            "branch": "agent/7-delivery",
+            "deadline": "2030-01-02T11:00:00Z",
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "pull": 12
+          },
+          "step": "checks"
+        },
+        "event": {
+          "key": "k/11",
+          "payload": {
+            "body_sha256": "h2",
+            "number": 7
+          },
+          "position": 11,
+          "source": "github",
+          "time": "2030-01-02T10:00:00Z",
+          "type": "item.accepted"
+        }
+      }
+    ]
   }
 ]

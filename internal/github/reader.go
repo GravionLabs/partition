@@ -131,12 +131,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 			return err
 		}
 	}
-	standing, err := s.accepted(ctx, repo)
+	all, err := s.acceptances(ctx, repo)
 	if err != nil {
 		return err
 	}
-	for n := range standing {
-		numbers[n] = true
+	for n, last := range all {
+		if last.standing {
+			numbers[n] = true
+		}
 	}
 	return each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		return s.ObserveItem(ctx, ViaReader, repo, n)
