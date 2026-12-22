@@ -120,19 +120,22 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 	answer := func(base, contexts string) string {
 		baseRef := `null`
 		if base != "" {
-			baseRef = `{"target":{"statusCheckRollup":{"state":"` + base + `"}}}`
+			// GitHub lists every state, those no check has with 0.
+			baseRef = `{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"TIMED_OUT","count":0},{"state":"QUEUED","count":0}` +
+				counts(base) + `],"statusContextCountsByState":null}}}}`
 		}
 		return `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"CONFLICTING","baseRef":` + baseRef + `,
 			"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":{"state":"PENDING","contexts":{"pageInfo":{"hasNextPage":false},
 			"nodes":[` + contexts + `]}}}}]}}}}}`
 	}
 	const (
-		green   = `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}`
-		skipped = `{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SKIPPED"}`
-		running = `{"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":null}`
-		red     = `{"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"FAILURE"}`
-		pending = `{"__typename":"StatusContext","context":"ci","state":"PENDING"}`
-		errored = `{"__typename":"StatusContext","context":"ci","state":"ERROR"}`
+		green     = `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}`
+		skipped   = `{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"SKIPPED"}`
+		running   = `{"__typename":"CheckRun","name":"e2e","status":"IN_PROGRESS","conclusion":null}`
+		red       = `{"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"FAILURE"}`
+		cancelled = `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"CANCELLED"}`
+		pending   = `{"__typename":"StatusContext","context":"ci","state":"PENDING"}`
+		errored   = `{"__typename":"StatusContext","context":"ci","state":"ERROR"}`
 	)
 	cases := []struct {
 		name, base, contexts, checks, baseChecks string
@@ -140,6 +143,7 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 		{"every check passed", "SUCCESS", green + "," + skipped, events.ConclusionSuccess, events.ConclusionSuccess},
 		{"one still runs", "SUCCESS", green + "," + running, "", events.ConclusionSuccess},
 		{"a status still pending", "", green + "," + pending, "", ""},
+		{"a cancelled check is not green", "SUCCESS", green + "," + cancelled, events.ConclusionFailure, events.ConclusionSuccess},
 		{"one failed while one runs", "FAILURE", running + "," + red, events.ConclusionFailure, events.ConclusionFailure},
 		{"a status errored", "ERROR", green + "," + errored, events.ConclusionFailure, events.ConclusionFailure},
 		{"no check at all", "PENDING", "", "", ""},
@@ -160,5 +164,56 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 				t.Errorf("%d queries, want one read", n)
 			}
 		})
+	}
+}
+
+// counts gives each of the states, separated by spaces, to one check run more.
+func counts(states string) string {
+	out := ""
+	for state := range strings.FieldsSeq(states) {
+		out += `,{"state":"` + state + `","count":1}`
+	}
+	return out
+}
+
+func TestOnlyAFailedCheckMakesTheBaseRed(t *testing.T) {
+	for states, want := range map[string]string{
+		"":                          "",
+		"CANCELLED":                 "",
+		"CANCELLED CANCELLED":       "",
+		"SKIPPED":                   "",
+		"CANCELLED SKIPPED":         "",
+		"SUCCESS CANCELLED":         "",
+		"SUCCESS STALE":             "",
+		"SUCCESS IN_PROGRESS":       "",
+		"SUCCESS QUEUED":            "",
+		"SUCCESS WAITING":           "",
+		"SUCCESS SOMETHING_NEW":     "",
+		"SUCCESS SKIPPED":           events.ConclusionSuccess,
+		"NEUTRAL":                   events.ConclusionSuccess,
+		"FAILURE":                   events.ConclusionFailure,
+		"FAILURE CANCELLED":         events.ConclusionFailure,
+		"SUCCESS FAILURE":           events.ConclusionFailure,
+		"IN_PROGRESS FAILURE":       events.ConclusionFailure,
+		"SUCCESS TIMED_OUT":         events.ConclusionFailure,
+		"CANCELLED STARTUP_FAILURE": events.ConclusionFailure,
+		"SUCCESS ACTION_REQUIRED":   events.ConclusionFailure,
+	} {
+		for _, kind := range []string{"checkRunCountsByState", "statusContextCountsByState"} {
+			f := newFake(t)
+			f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
+				"baseRef":{"target":{"statusCheckRollup":{"contexts":{"` + kind + `":[{"state":"FAILURE","count":0}` + counts(states) + `]}}}},
+				"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
+			got, err := newClient(t, f).PullFacts(context.Background(), repo, 12)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.BaseChecks != want {
+				t.Errorf("%s of %q: base %q, want %q", kind, states, got.BaseChecks, want)
+			}
+			if n := f.count("POST /graphql"); n != 1 {
+				t.Errorf("%d queries, want one", n)
+			}
+		}
 	}
 }

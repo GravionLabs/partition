@@ -300,3 +300,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the route lists the issues that wait directly, six for #210, with an ETag. Each issue in it, and the issue itself, has `issue_dependencies_summary` with the number it blocks, so an issue that blocks none needs no read, and a walk asks only the issues that block others.
 - Consequence: the reader counts once, right before the acceptance, at most 20 conditional reads, and the number goes with `item.accepted` into the job. The order is one of the queue, so no flow changes. The number is not counted again and may be old. Not measured yet: how much earlier waiting issues start in operation.
 - Issues: #120, #95
+
+## 2026-12-22 Most base commits that GitHub calls failed only had cancelled checks
+
+- Hypothesis: baseline
+- Source: the checks of the last 40 commits of `release/next` of GravionLabs/cartouche, read with GraphQL for #126; the handover of GravionLabs/cartouche#210 as given there
+- Observation: `statusCheckRollup.state` was `FAILURE` for 23 of the 40. In 18 of them no check had failed, some were `CANCELLED`, because the next merge came before they ended. In 5 a check had failed, in some of them beside a run of the same name that passed. The combined state does not tell these apart. The same query can count the checks by state (`checkRunCountsByState`, `statusContextCountsByState`), over all checks and at a cost of one point.
+- Consequence: the base is red only with a check that failed, timed out, could not start or requires action; cancelled, stale and skipped checks alone leave it unknown ([github-app.md](github-app.md)). A red head on such a base gets a fix session instead of a handover or a wait. The head keeps its rule: a cancelled check is not green.
+- Issues: #126, #117
