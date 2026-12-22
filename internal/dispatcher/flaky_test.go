@@ -118,6 +118,17 @@ func TestCasesFartherApartThanTwoWeeksGiveNoIssue(t *testing.T) {
 	e.expectFlaky()
 }
 
+func TestALoneCaseAfterTheWindowIsAddedToTheOpenIssue(t *testing.T) {
+	e, _ := flakyEnv(t, true)
+	e.flaky("test", "a")
+	e.flaky("test", "b")
+	e.react()
+	e.clock.Advance(30 * 24 * time.Hour)
+	e.flaky("test", "c")
+	e.react()
+	e.expectFlaky("flaky_issue test a b", "flaky_comment test c")
+}
+
 func TestAStopBetweenTheWriteAndItsRecordWritesNoSecondIssue(t *testing.T) {
 	e, issues := flakyEnv(t, true)
 	issues.cut = true

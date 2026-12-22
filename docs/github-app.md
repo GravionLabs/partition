@@ -125,7 +125,7 @@ It names the check, not the flaky test inside it, and runs nothing again by itse
 With `flaky_issues: true` for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
 
 - The body starts with a mark, `<!-- partition:flaky-check sha256=<of the name> -->`. Before it creates one, the dispatcher looks for an open issue of an app with that mark, so also a restart between the write and its record makes no second one. A person's issue with the mark does not count.
-- A further case, while it is at least the second within 14 days, adds a comment, at most one a day; cases that wait for it share one comment. A commit the issue or its comments name already is not told again.
+- While the issue is open, every further case adds a comment, at most one a day; cases that wait for it share one comment. Two commits within 14 days are needed only to create an issue. A commit the issue or its comments name already is not told again.
 - After the issue is closed, the next case that is the second within 14 days makes a new one.
 - A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
 
