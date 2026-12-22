@@ -389,3 +389,45 @@ func TestTheFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestHowOftenAndHowLongABaseWasRed(t *testing.T) {
+	w := newWorld(t)
+	base := func(m int, name, typ string) {
+		w.now = minute(m)
+		w.keys++
+		_, _, err := w.store.AppendEvent(w.ctx, store.NewEvent{
+			Source: events.SourceGitHub, Key: fmt.Sprintf("k/%d", w.keys), Type: typ, Payload: []byte(`{"repo":"` + name + `"}`),
+		})
+		w.must(err)
+	}
+	const other = "GravionLabs/other"
+	base(0, repo, events.BaseRed)
+	base(10, repo, events.BaseGreen)
+	base(20, other, events.BaseRed)
+	base(30, repo, events.BaseRed)
+	base(35, repo, events.BaseGreen)
+	base(70, repo, events.BaseRed)
+
+	// The first red began before the period, the last after it.
+	got := w.report(5, 60, "").Bases
+	want := []Base{
+		{Repo: other, Times: 1, Red: minutes(40), RedAtEnd: true},
+		{Repo: repo, Times: 2, Red: minutes(10)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("bases %+v, want %+v", got, want)
+	}
+	if got := w.report(5, 60, repo).Bases; !reflect.DeepEqual(got, want[1:]) {
+		t.Errorf("bases of one repository %+v", got)
+	}
+	if got := w.report(40, 60, repo).Bases; len(got) != 0 {
+		t.Errorf("a green period: %+v", got)
+	}
+	var b bytes.Buffer
+	w.must(w.report(5, 60, "").Markdown(&b))
+	for _, row := range []string{"| GravionLabs/other | 1 | 40m00s | red |", "| GravionLabs/sandbox | 2 | 10m00s | green |"} {
+		if !strings.Contains(b.String(), row) {
+			t.Errorf("no %q in\n%s", row, b.String())
+		}
+	}
+}

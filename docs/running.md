@@ -2,7 +2,7 @@
 
 This guide takes the owner from nothing to a running dispatcher on `server` with one worker on `server` and one on `mac`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) is `Proposed`, so the webhook ingress it proposes is not open. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the owner accepts the ingress, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) describes a webhook ingress; it is not built, and [ADR 0005](adr/0005-go-the-dispatcher-moves-from-study-to-operation.md) keeps the dispatcher in the home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
 
 ## Prerequisites
 
@@ -87,7 +87,7 @@ In its own terminal or poimen pane:
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. Nothing else on `server` is opened. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
+`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
 
 ## 6. Start the workers
 
@@ -114,6 +114,130 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 
 The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
 
+## Logs: Seq on server
+
+[Seq](https://datalust.co/docs) is the log viewer. The dispatcher and the workers [send their log lines](#send-the-log-lines) to it when asked to, and run the same without it. The free Individual license covers [one person](https://datalust.co/pricing) who uses the web interface; do not share the login.
+
+The UI is on port 8444 and the ingestion on port 45341, both over TLS, on one private IPv4 address of `server`. Plain HTTP is not published.
+
+### Certificate
+
+On `server`, outside the repository. `<server name>` is the name that browsers and workers will use:
+
+```sh
+mkdir -p ~/partition-seq && cd ~/partition-seq
+(umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
+  -keyout seq.key -out seq.crt -subj "/CN=<server name>" \
+  -addext "subjectAltName=DNS:<server name>,IP:<server LAN address>" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "extendedKeyUsage=serverAuth")
+openssl x509 -in seq.crt -noout -fingerprint -sha256
+```
+
+Keep the fingerprint. The certificate is self-signed, so each machine that opens the UI has to trust it once. Copy `seq.crt`, never `seq.key`, to that machine, compare the fingerprint, then:
+
+- **macOS** (Safari, Chrome): `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db seq.crt`
+- **Linux** (Chrome, Chromium; needs `certutil`): `certutil -d sql:$HOME/.pki/nssdb -A -t P,, -n partition-seq -i seq.crt`
+- **Firefox:** open the UI, compare the fingerprint the warning shows, and accept the exception.
+
+`curl` needs no trust store: `curl --cacert seq.crt https://<server name>:8444/`. After 825 days, or for another name, make a new certificate the same way, trust it again and restart Seq.
+
+### Start
+
+Read the [license terms](https://datalust.co/doc/eula-current.pdf) first. Then make the hash of an admin password that you choose; the password goes neither into the shell history nor into a file:
+
+```sh
+(printf 'Password: '; read -rs password; echo
+ printf '%s' "$password" | docker run --rm -i -e ACCEPT_EULA=Y datalust/seq:2026.2.17959 config hash)
+```
+
+Set these in `deploy/.env` (mode 0600, made in step 1):
+
+| Variable | Value |
+| :-- | :-- |
+| `SEQ_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
+| `SEQ_ACCEPT_EULA` | `Y`, when you accept the license terms |
+| `SEQ_ADMIN_PASSWORD_HASH` | the hash, in single quotes |
+| `SEQ_CERT_FILE` | the full path of `seq.crt` |
+| `SEQ_KEY_FILE` | the full path of `seq.key` |
+
+```sh
+docker compose -f deploy/compose.logs.yaml up -d
+docker compose -f deploy/compose.logs.yaml logs seq    # when something is wrong
+```
+
+Compose refuses to start while one of the values is missing.
+
+### First login
+
+Open `https://<server name>:8444/` and log in as `admin` with the password. The hash counts only for the first start of an empty volume; change the password later in the UI.
+
+Then set how long logs are kept: **Data → Storage → Add retention policy**, choose all events, delete them after **14 days**, and save. That policy is stored in the volume, and it is the one place where the 14 days are set. Until it exists Seq deletes nothing.
+
+### An API key that may only ingest
+
+Ingestion without a key is refused. In the UI: **Data → Ingestion → Add API key**, title `partition`, permission **Ingest** and no other. Seq shows the token once. Store it in a file of mode 0600 outside the repository, on each machine that will send:
+
+```sh
+(umask 077; read -rs key && printf '%s\n' "$key" > seq.key.txt)
+```
+
+To try it from `server`, in the directory of `seq.crt`; the event then shows in the UI:
+
+```sh
+printf 'X-Seq-ApiKey: %s\n' "$(cat seq.key.txt)" |
+  curl --cacert seq.crt -H @- -H 'Content-Type: application/vnd.serilog.clef' \
+    --data-binary "{\"@t\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"@m\":\"hello\"}" \
+    https://<server name>:45341/ingest/clef
+```
+
+### Send the log lines
+
+`partition dispatch` and `partition worker` take three flags. They go together; without them nothing is sent.
+
+| Flag | Value |
+| :-- | :-- |
+| `--logs-url` | the ingestion, `https://<server name>:45341` |
+| `--logs-key-file` | the file with the API key, mode 0600, or the command refuses to start |
+| `--logs-fingerprint` | the fingerprint of `seq.crt`, as `sha256:<64 hex>` |
+
+The fingerprint in that form, in the directory of `seq.crt`:
+
+```sh
+openssl x509 -in seq.crt -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f | sed 's/^/sha256:/'
+```
+
+Add the flags to the command of step 5 or 6, for example:
+
+```sh
+partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml \
+  --logs-url https://<server name>:45341 --logs-key-file seq.key.txt --logs-fingerprint sha256:<64 hex>
+```
+
+Only the certificate with that fingerprint is trusted, so `seq.crt` need not be copied to a machine that only sends, and after a new certificate every command needs the new value. No flag turns the check off.
+
+The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line.
+
+### Search for one item
+
+Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
+
+```text
+item = 'GravionLabs/partition#147'
+```
+
+shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
+
+### Stop and removal
+
+```sh
+docker compose -f deploy/compose.logs.yaml stop              # the logs stay
+docker compose -f deploy/compose.logs.yaml down              # containers only, the volume stays
+docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: logs, login, keys and policy are lost
+```
+
+Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
+
 ## Give a handed-over item back
 
 An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
@@ -134,6 +258,7 @@ partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/
 
 A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for the [research log](research-log.md); `--format json` gives the data.
 
+- **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge.
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
@@ -147,12 +272,13 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
 2. Ctrl-C in the dispatcher terminal.
 3. The database: `docker compose -f deploy/compose.yaml stop`. The data stays.
+4. The log viewer, if it runs: `docker compose -f deploy/compose.logs.yaml stop`.
 
 No ingress runs, so there is nothing else to stop. Once an ingress is opened by hand, its stop is part of this list.
 
 ## Remove
 
-Only when you no longer need the running setup:
+Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) first, while `deploy/.env` still exists.
 
 ```sh
 partition token revoke owner server

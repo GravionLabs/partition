@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -52,9 +53,26 @@ type worktree struct {
 	// Start is the commit the session started at.
 	Start string `json:"start"`
 	PID   int    `json:"pid"`
+	// Repo, Item, Role, Job and Lease name the job in the log, also for a
+	// cleanup of a later run. A marker of an earlier version has none.
+	Repo  string `json:"repo,omitempty"`
+	Item  string `json:"item,omitempty"`
+	Role  string `json:"role,omitempty"`
+	Job   string `json:"job,omitempty"`
+	Lease string `json:"lease,omitempty"`
 	// Kept is set before the commits of the session move to a kept branch.
 	// From then on the worktree is never removed.
 	Kept bool `json:"kept,omitempty"`
+}
+
+type logKey struct{}
+
+// logger is the log of the job ctx works for, else that of the repositories.
+func (r *repositories) logger(ctx context.Context) *slog.Logger {
+	if log, ok := ctx.Value(logKey{}).(*slog.Logger); ok {
+		return log
+	}
+	return r.log
 }
 
 // lock serializes the git commands of one clone.
@@ -106,6 +124,7 @@ func (r *repositories) has(ctx context.Context, clone, ref string) bool {
 // the job when the remote has it, else on a new branch from base.
 func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree, error) {
 	s := job.Session
+	ctx = context.WithValue(ctx, logKey{}, logs.Context(r.log, jobAttrs(job)...))
 	owner, repo, _ := strings.Cut(s.Repo, "/")
 	if !repoPattern.MatchString(s.Repo) || repo == "." || repo == ".." {
 		return nil, because("The repository of the job is not owner/name.", fmt.Errorf("%q", s.Repo))
@@ -146,7 +165,10 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree
 		return nil, because("The fetch from origin failed.", err)
 	}
 
-	w := &worktree{Clone: clone, Path: filepath.Join(clone, r.worktreeDir, name), PID: os.Getpid()}
+	w := &worktree{
+		Clone: clone, Path: filepath.Join(clone, r.worktreeDir, name), PID: os.Getpid(),
+		Repo: s.Repo, Item: s.Repo + "#" + s.Item, Role: s.Role, Job: job.JobID, Lease: job.LeaseID,
+	}
 	var add []string
 	var start string
 	if commit {
@@ -204,12 +226,16 @@ func (r *repositories) remove(ctx context.Context, w *worktree) {
 }
 
 func (r *repositories) removeLocked(ctx context.Context, w *worktree) {
+	log := logs.Context(r.log,
+		slog.String("repo", w.Repo), slog.String("item", w.Item), slog.String("role", w.Role),
+		slog.String("job", w.Job), slog.String("lease", w.Lease))
+	ctx = context.WithValue(ctx, logKey{}, log)
 	if err := r.tryRemove(ctx, w); err != nil {
-		r.log.Warn("worktree not removed, tried again later", "worktree", w.Path, "error", err)
+		log.Warn("worktree not removed, tried again later", "worktree", w.Path, "error", err)
 		return
 	}
 	if err := os.Remove(w.Path + markerSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		r.log.Warn("worktree marker not removed", "worktree", w.Path, "error", err)
+		log.Warn("worktree marker not removed", "worktree", w.Path, "error", err)
 	}
 }
 
@@ -245,7 +271,7 @@ func (r *repositories) tryRemove(ctx context.Context, w *worktree) error {
 	if err := r.detach(ctx, w.Clone, w.Path, w.Branch, name); err != nil {
 		return err
 	}
-	r.log.Warn("worktree kept: its session left unpushed commits", "worktree", w.Path)
+	r.logger(ctx).Warn("worktree kept: its session left unpushed commits", "worktree", w.Path)
 	return nil
 }
 

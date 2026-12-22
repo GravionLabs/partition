@@ -23,6 +23,10 @@ const (
 	PullMerged      = "pull_request.merged"
 	PullClosed      = "pull_request.closed"
 	ChecksCompleted = "checks.completed"
+	// BaseRed and BaseGreen are events of a repository, not of an item: a
+	// check of its base branch failed, and the base is green again.
+	BaseRed   = "base.red"
+	BaseGreen = "base.green"
 )
 
 // Conclusions of ChecksCompleted.
@@ -59,6 +63,43 @@ type Checks struct {
 	Pull       int    `json:"pull"`
 	Head       string `json:"head"`
 	Conclusion string `json:"conclusion"`
+}
+
+// RedBase is the payload of BaseRed.
+type RedBase struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	// Commit is the head of the base when it was seen red. The fault is in it
+	// or in one of Merges, not necessarily in the head.
+	Commit string        `json:"commit"`
+	Failed []FailedCheck `json:"failed_checks"`
+	// LastGreen is the last commit known to be green, empty with GreenUnknown.
+	LastGreen    string `json:"last_green,omitempty"`
+	GreenUnknown bool   `json:"green_unknown,omitempty"`
+	// Merges are the commits of the base after LastGreen up to Commit, the
+	// oldest first; with GreenUnknown those of the last 24 hours, at most 20.
+	Merges []BaseMerge `json:"merges"`
+}
+
+// FailedCheck is a check of the base that failed.
+type FailedCheck struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
+}
+
+// BaseMerge is one commit of the base. Pull is absent for a commit pushed
+// without a pull request, Item for a pull request of no item.
+type BaseMerge struct {
+	Commit string `json:"commit"`
+	Pull   int    `json:"pull,omitempty"`
+	Item   int    `json:"item,omitempty"`
+}
+
+// GreenBase is the payload of BaseGreen.
+type GreenBase struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
 }
 
 // States of a pull request in PullState.
@@ -131,6 +172,18 @@ func ClosedKey(repo string, pull int, head string) string {
 // ChecksKey is the key of ChecksCompleted.
 func ChecksKey(repo string, pull int, head, conclusion string) string {
 	return subject(repo, pull) + "checks/" + head + "/" + conclusion
+}
+
+// BaseKey is the key of BaseRed and BaseGreen. A repository has no number, so
+// its subject is 0, which no item or pull request has: LatestPerSubject finds
+// the last of the two there. after is the position of the one before, 0 for the
+// first: a commit whose checks run again can turn red or green a second time.
+func BaseKey(repo, typ, commit string, after int64) string {
+	key := subject(repo, 0) + typ + "/" + commit
+	if after != 0 {
+		key += "/" + strconv.FormatInt(after, 10)
+	}
+	return key
 }
 
 // Log is what a source needs of the event log; *store.Store is one.

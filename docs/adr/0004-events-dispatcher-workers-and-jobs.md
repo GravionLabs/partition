@@ -1,6 +1,6 @@
 # ADR 0004: Events, dispatcher, workers and jobs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Issues: #32, #33, #54
 - Scope: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md)
@@ -102,7 +102,7 @@ A fake tracker and a fake code host prove the seam in tests: the dispatcher and 
 
 ## Amendment: Read side
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Issues: #79, #80; implementation #81
 - Request and response shapes: [protocol.md](../protocol.md#read-side)

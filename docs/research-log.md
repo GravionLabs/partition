@@ -375,6 +375,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: H1 holds for a day in operation, except for the lease loss, which is shown in tests only. H2 is not settled: a `gh` command can send several requests, and the `X-RateLimit-*` headers were not recorded per hour. Both stay with #40. A count of `item.merge_done` is not a count of merges; it has to count items.
 - Issues: #40, #50
 
+## 2026-12-22 Seq serves TLS itself and is free for one person; its compose file has not run
+
+- Hypothesis: baseline
+- Source: #146; [HTTPS](https://datalust.co/docs/https-tlsssl), [raw events](https://datalust.co/docs/posting-raw-events), [retention](https://datalust.co/docs/retention-policies) and [pricing](https://datalust.co/pricing) of Datalust, read on 2026-12-22; the image `datalust/seq:2026.2.17959`, inspected but not started; `docker compose config` on `deploy/compose.logs.yaml`
+- Observation:
+  - The container serves HTTPS on 443 (UI and API) and 45341 (ingestion only) with certificates in `/data/Certificates`. The image exposes both ports.
+  - Events in compact JSON go to `POST /ingest/clef` with the header `X-Seq-ApiKey`. Without the first-run setting that requires authentication, ingestion takes events without a key.
+  - The Individual license costs nothing and permits one person to access the web interface. The license terms themselves (PDF) were not read.
+  - The pages read name no first-run setting for retention, so the 14 days are a step by hand in the UI.
+  - No Seq was started: the permission mode of the session refused it. Not shown: that Seq loads the PEM certificate and key, that the login and the refusal without a key work, that the address check passes inside the image, and the steps of the guide in the UI.
+- Consequence: the lookups of #146 hold on paper, so it is built as described. The first start by the owner on `server` is its first real test, before #147 sends to it.
+- Issues: #146, #147
+
 ## 2026-12-22 A log position does not say what a reader has already seen
 
 - Hypothesis: baseline
@@ -382,3 +395,21 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
 - Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
 - Issues: #80, #81
+
+## 2026-12-22 A conditional read of a base needs REST, and the reader judges other data than the merge
+
+- Hypothesis: baseline
+- Source: #139; `internal/github` against the fake API
+- Observation:
+  - The merge reads the checks of the base with GraphQL, a POST that has no ETag, so every read costs points. The check runs and statuses of a commit exist in REST with ETags, and the last green commit and the pull requests of the commits after it come with one GraphQL query over the history.
+  - The reader counts the REST answers by state and judges them with the function of the merge. After a re-run `checkRunCountsByState` matches the REST list with `filter=latest`, not `filter=all` ([entry below](#2026-12-22-after-a-re-run-the-counts-of-the-merge-match-filterlatest)). Not shown: that the REST reads answer 304 as long as the base is unchanged; tested against the fake only.
+- Consequence: three conditional REST reads per repository and interval, one query per change to red ([github-app.md](github-app.md#the-base)). The first red bases in operation are the check of the 304.
+- Issues: #139, #140
+
+## 2026-12-22 After a re-run the counts of the merge match filter=latest
+
+- Hypothesis: baseline
+- Source: #139, review of #180; live read of GravionLabs/skills commit da25476c7dd3a036e6361d34353addda76a9f20c (CI, attempt 2)
+- Observation: the REST list of check runs gave 3 failure, 15 skipped and 40 success with `filter=all`, and 11 skipped and 28 success with `filter=latest`. GraphQL `checkRunCountsByState` gave FAILURE 0, SKIPPED 11, SUCCESS 28. With `filter=all` a base whose flaky check passed on the re-run stayed red for the reader while the merge saw it green.
+- Consequence: the reader lists the check runs with `filter=latest`.
+- Issues: #139

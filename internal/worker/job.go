@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -39,10 +41,24 @@ func failed(summary string) ending {
 	return ending{outcome: protocol.OutcomeFailed, summary: summary}
 }
 
+// jobLog is the log of one job: its lines name the job, its item and its
+// lease in the viewer.
+func (w *Worker) jobLog(job protocol.Job) *slog.Logger {
+	return logs.Context(w.log, jobAttrs(job)...)
+}
+
+func jobAttrs(job protocol.Job) []slog.Attr {
+	s := job.Session
+	return []slog.Attr{
+		slog.String("repo", s.Repo), slog.String("item", s.Repo+"#"+s.Item), slog.String("role", s.Role),
+		slog.String("job", job.JobID), slog.String("lease", job.LeaseID),
+	}
+}
+
 // runJob runs one leased job from the worktree to the result. ctx ends when
 // the worker stops its sessions.
 func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
-	log := w.log.With("job", job.JobID, "lease", job.LeaseID)
+	log := w.jobLog(job).With("job", job.JobID, "lease", job.LeaseID)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	l := &lease{
@@ -110,7 +126,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 // worktree is nil when none was made.
 func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog, note *progressNote) (result ending, tree *worktree) {
 	s := job.Session
-	log := w.log.With("job", job.JobID)
+	log := w.jobLog(job).With("job", job.JobID)
 	harness, ok := w.harness(s.Harness)
 	if !ok {
 		return failed("The worker does not have the harness of the job."), nil
@@ -238,10 +254,11 @@ func readResult(path, schema string) (json.RawMessage, string, error) {
 // report sends the result until the dispatcher takes or refuses it or the
 // lease is lost. When the worker stops, it gives up after a few attempts.
 func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end ending) {
+	log := w.jobLog(job)
 	req := &protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: end.outcome, Result: end.result, Summary: end.summary, Usage: end.usage}
 	// The usage never costs a session its result.
 	if _, err := protocol.Encode(&protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: protocol.OutcomeFailed, Summary: "Usage.", Usage: end.usage}); err != nil {
-		w.log.Warn("usage dropped", "job", job.JobID, "error", err)
+		log.Warn("usage dropped", "job", job.JobID, "error", err)
 		req.Usage = nil
 	}
 	// A summary the protocol refuses, such as a long one, is replaced.
@@ -256,15 +273,15 @@ func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end end
 		err := l.send(protocol.PathResult, req, &resp, func() protocol.LeaseStatus { return resp.Status })
 		switch {
 		case err == nil:
-			w.log.Info("result sent", "job", job.JobID, "outcome", req.Outcome)
+			log.Info("result sent", "job", job.JobID, "outcome", req.Outcome)
 			return
 		case errors.Is(err, errLeaseLost):
 			return
 		case hasStatus(err, http.StatusBadRequest):
-			w.log.Error("result refused as invalid", "job", job.JobID, "error", err)
+			log.Error("result refused as invalid", "job", job.JobID, "error", err)
 			return
 		}
-		w.log.Warn("result not sent, sent again", "job", job.JobID, "error", err)
+		log.Warn("result not sent, sent again", "job", job.JobID, "error", err)
 		if errors.Is(context.Cause(ctx), errShutdown) && attempt >= eventAttempts {
 			return
 		}

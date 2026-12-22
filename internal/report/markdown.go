@@ -57,6 +57,17 @@ func (r Report) Markdown(w io.Writer) error {
 			length(i.Working), length(i.Waiting), sessions(i.Sessions), i.ReviewRounds, i.Conflicts, i.Cost)
 	}
 
+	if len(r.Bases) > 0 {
+		b.WriteString("\n| Red base | Times | Red for | At the end |\n| :-- | --: | --: | :-- |\n")
+		for _, k := range r.Bases {
+			end := "green"
+			if k.RedAtEnd {
+				end = "red"
+			}
+			fmt.Fprintf(&b, "| %s | %d | %s | %s |\n", k.Repo, k.Times, length(k.Red), end)
+		}
+	}
+
 	first := true
 	for _, i := range r.Items {
 		if i.Reason == "" || (i.handovers == 0 && i.Outcome != HandedOver) {

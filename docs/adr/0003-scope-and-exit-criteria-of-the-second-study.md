@@ -1,6 +1,6 @@
 # ADR 0003: Scope and exit criteria of the second study
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Issues: #32, #33, #34, #54
 - Follows: [ADR 0002](0002-stop-the-research-the-schema-criterion-is-met.md) (the first study stopped)
