@@ -463,6 +463,24 @@ web:
 
 A signed-in person reads the [state, the event stream and the findings](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
+### Open the app
+
+On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8444/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
+
+The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
+
+### What the views mean
+
+| View | Means | What helps |
+| :-- | :-- | :-- |
+| Sign in | you are not signed in | **Sign in** |
+| Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
+| Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
+| Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
+| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
+
+**Connection lost** in the top bar means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the words disappear by themselves.
+
 ## Certificates for browsers
 
 A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the one page of the web app and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
