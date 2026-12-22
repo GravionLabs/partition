@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
@@ -69,6 +70,13 @@ func (r Report) Markdown(w io.Writer) error {
 				end = "red"
 			}
 			fmt.Fprintf(&b, "| %s | %d | %s | %s |\n", k.Repo, k.Times, length(k.Red), end)
+		}
+	}
+
+	if len(r.Flaky) > 0 {
+		b.WriteString("\n| Flaky check | Repository | Commits | Fix sessions on a head that passed unchanged |\n| :-- | :-- | --: | --: |\n")
+		for _, k := range r.Flaky {
+			fmt.Fprintf(&b, "| %s | %s | %d | %d |\n", cell(events.Code(k.Check)), k.Repo, len(k.Commits), k.FixSessions)
 		}
 	}
 

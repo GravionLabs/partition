@@ -455,3 +455,35 @@ func TestConflictsPerMergedItemLeaveOutOpenItems(t *testing.T) {
 		t.Errorf("%d conflicts, %v per merged item; want 2 and 0.5", r.Totals.Conflicts, per)
 	}
 }
+
+func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
+	w := newWorld(t)
+	w.accept(0, ref(1))
+	w.end(4, w.start(1, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	w.end(9, w.start(6, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	w.end(19, w.start(16, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	flaky := func(m int, check, commit string, failed time.Time) {
+		w.now = minute(m)
+		data, err := json.Marshal(events.FlakyCheck{Repo: repo, Check: check, Commit: commit, Pull: 9, Item: 1, FailedAt: failed})
+		w.must(err)
+		_, _, err = w.store.AppendEvent(w.ctx, store.NewEvent{
+			Source: events.SourceGitHub, Key: events.FlakyKey(repo, commit, check), Type: events.CheckFlaky, Payload: data,
+		})
+		w.must(err)
+	}
+	flaky(12, "test", "a", minute(5))
+	flaky(30, "test", "b", minute(25))
+
+	r := w.report(0, 60, "")
+	want := []Flaky{{Repo: repo, Check: "test", Commits: []string{"a", "b"}, FixSessions: 1}}
+	if !reflect.DeepEqual(r.Flaky, want) {
+		t.Errorf("flaky %+v, want %+v", r.Flaky, want)
+	}
+	var md bytes.Buffer
+	if err := r.Markdown(&md); err != nil || !strings.Contains(md.String(), "| `test` | "+repo+" | 2 | 1 |") {
+		t.Errorf("markdown %v: %s", err, md.String())
+	}
+	if after := w.report(40, 60, "").Flaky; len(after) != 0 {
+		t.Errorf("flaky of another period %+v", after)
+	}
+}

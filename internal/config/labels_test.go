@@ -76,3 +76,18 @@ func TestCloseIssuesIsOffUnlessTheRepositorySetsIt(t *testing.T) {
 		t.Error("a value that is no boolean is accepted")
 	}
 }
+
+func TestFlakyIssuesAreOffByDefault(t *testing.T) {
+	f, err := Load(writeFile(t, withLabels("", ", flaky_issues: true")), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.Repositories() {
+		if got, want := f.FlakyIssues(r), r == "GravionLabs/other"; got != want {
+			t.Errorf("FlakyIssues(%s) = %v", r, got)
+		}
+	}
+	if f.FlakyIssues("GravionLabs/unlisted") {
+		t.Error("a repository that is not listed has flaky issues")
+	}
+}

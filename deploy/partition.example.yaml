@@ -36,6 +36,10 @@ repos:
     # Close the issue after a merge by the dispatcher. GitHub does it itself
     # only when base is the default branch.
     # close_issues: true
+    # Keep one issue, labeled bug, for each check that failed and then passed
+    # on the same commit, from the second commit within 14 days on. Only a
+    # check that somebody ran again shows this.
+    # flaky_issues: true
 
 flows:
   standard:

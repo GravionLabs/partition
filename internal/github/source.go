@@ -408,6 +408,56 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	if err != nil {
 		return err
 	}
-	return s.emit(ctx, via, events.ChecksCompleted, events.ChecksKey(repo, number, head, conclusion),
-		heads[number].Item, events.Checks{Pull: number, Head: head, Conclusion: conclusion})
+	checks := events.Checks{Pull: number, Head: head, Conclusion: conclusion}
+	// The names only say more about a failure: a failed read does not hold the
+	// event back, but a rate limit stops the read as everywhere.
+	var limit *RateLimitError
+	if conclusion == events.ConclusionFailure {
+		checks.Failed, err = s.client.failedChecks(ctx, repo, head)
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.As(err, &limit):
+		case err != nil:
+			s.logger.Warn("reading the failed checks failed", "repo", repo, "head", head, "error", err)
+		}
+	}
+	item := heads[number].Item
+	if err := s.emit(ctx, via, events.ChecksCompleted, events.ChecksKey(repo, number, head, conclusion),
+		item, checks); err != nil {
+		return err
+	}
+	if limit != nil {
+		return limit
+	}
+	if conclusion != events.ConclusionSuccess {
+		return nil
+	}
+	return s.observeFlaky(ctx, via, repo, number, head, item)
+}
+
+// observeFlaky appends check.flaky for each check the log says failed on the
+// head that has passed now.
+func (s *Source) observeFlaky(ctx context.Context, via Via, repo string, number int, head string, item *store.ItemRef) error {
+	failure, err := s.log.EventByKey(ctx, events.SourceGitHub,
+		events.ChecksKey(repo, number, head, events.ConclusionFailure))
+	if err != nil || failure == nil {
+		return err
+	}
+	var checks events.Checks
+	if err := json.Unmarshal(failure.Payload, &checks); err != nil {
+		return fmt.Errorf("github: event %s: %w", failure.Key, err)
+	}
+	for _, c := range checks.Failed {
+		flaky := events.FlakyCheck{
+			Repo: repo, Check: c.Name, URL: c.URL, Commit: head, Pull: number, FailedAt: failure.Time.UTC(),
+		}
+		if item != nil {
+			flaky.Item = item.Number
+		}
+		if err := s.emit(ctx, via, events.CheckFlaky, events.FlakyKey(repo, head, c.Name), nil, flaky); err != nil {
+			return err
+		}
+	}
+	return nil
 }

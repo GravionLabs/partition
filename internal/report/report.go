@@ -157,6 +157,18 @@ type Base struct {
 	RedAtEnd bool    `json:"red_at_end"`
 }
 
+// Flaky is a check that failed and later passed on the same commit in the
+// period.
+type Flaky struct {
+	Repo  string `json:"repo"`
+	Check string `json:"check"`
+	// Commits are those it did so on, in order.
+	Commits []string `json:"commits"`
+	// FixSessions are the fix sessions of the period that started for an item
+	// while its head, which later passed unchanged, was red.
+	FixSessions int `json:"fix_sessions"`
+}
+
 // Report is what happened between Since and Until, without Until.
 type Report struct {
 	Since   time.Time `json:"since"`
@@ -166,6 +178,7 @@ type Report struct {
 	Items   []Item    `json:"items"`
 	Workers []Worker  `json:"workers"`
 	Bases   []Base    `json:"bases"`
+	Flaky   []Flaky   `json:"flaky_checks"`
 	Measured
 }
 
@@ -176,7 +189,7 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen})
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky})
 	if err != nil {
 		return Report{}, err
 	}
@@ -231,6 +244,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Bases, err = buildBases(records.RepoEvents, period); err != nil {
+		return Report{}, err
+	}
+	if out.Flaky, err = buildFlaky(records, period); err != nil {
 		return Report{}, err
 	}
 	itemEvents := map[store.ItemRef][]store.Event{}
@@ -364,6 +380,44 @@ func buildBases(evs []store.Event, period span) ([]Base, error) {
 	for _, repo := range slices.Sorted(maps.Keys(bases)) {
 		out = append(out, *bases[repo])
 	}
+	return out, nil
+}
+
+// buildFlaky lists the flaky checks seen in the period, with the fix sessions
+// that ran between the failure of a head and its pass.
+func buildFlaky(records store.Records, period span) ([]Flaky, error) {
+	out := []Flaky{}
+	index := map[[2]string]int{}
+	// counted keeps a session from counting twice for a check.
+	counted := map[[2]string]map[int64]bool{}
+	for _, ev := range records.RepoEvents {
+		if ev.Type != events.CheckFlaky || ev.Time.Before(period.from) {
+			continue
+		}
+		var p events.FlakyCheck
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+		}
+		key := [2]string{p.Repo, p.Check}
+		i, ok := index[key]
+		if !ok {
+			i = len(out)
+			index[key], counted[key] = i, map[int64]bool{}
+			out = append(out, Flaky{Repo: p.Repo, Check: p.Check})
+		}
+		out[i].Commits = append(out[i].Commits, p.Commit)
+		for _, s := range records.Sessions {
+			if p.Item != 0 && s.Role == flow.RoleFix && s.Item == (store.ItemRef{Repo: p.Repo, Number: p.Item}) &&
+				!s.LeasedAt.Before(p.FailedAt) && !s.LeasedAt.After(ev.Time) && !s.LeasedAt.Before(period.from) &&
+				!counted[key][s.Lease] {
+				counted[key][s.Lease] = true
+				out[i].FixSessions++
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Flaky) int {
+		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Check, b.Check))
+	})
 	return out, nil
 }
 

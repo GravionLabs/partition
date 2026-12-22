@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
@@ -30,6 +32,10 @@ const (
 	WriteMirror   = "mirror"
 	WriteResume   = "resume"
 	WriteClose    = "close"
+	// WriteFlakyIssue and WriteFlakyComment are those of a flaky check; the
+	// item is the issue, the text the check and its commits.
+	WriteFlakyIssue   = "flaky_issue"
+	WriteFlakyComment = "flaky_comment"
 )
 
 // Write is one write to the tracker.
@@ -51,6 +57,10 @@ type Tracker struct {
 	closed map[store.ItemRef]bool
 	// waiting maps an item to the open one that blocks it.
 	waiting map[store.ItemRef]store.ItemRef
+	// flaky holds the open issue of each check of a repository.
+	flaky map[string]*flakyIssue
+	// flakyWait, when set, holds a comment back until then.
+	flakyWait time.Time
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
 	accepted   map[store.ItemRef]string
@@ -60,7 +70,7 @@ type Tracker struct {
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
-	return &Tracker{log: log, labels: map[store.ItemRef][]string{},
+	return &Tracker{flaky: map[string]*flakyIssue{}, log: log, labels: map[store.ItemRef][]string{},
 		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
@@ -195,6 +205,58 @@ func (t *Tracker) Close(_ context.Context, item store.ItemRef, pull int) error {
 		t.writes = append(t.writes, Write{Item: item, Kind: WriteClose, Text: "#" + strconv.Itoa(pull)})
 	}
 	return nil
+}
+
+type flakyIssue struct {
+	number  int
+	commits map[string]bool
+}
+
+// ReportFlaky keeps one open issue per check, which names each commit once.
+func (t *Tracker) ReportFlaky(_ context.Context, repo, check string, cases []events.FlakyCheck, create bool) (events.FlakyIssue, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var none events.FlakyIssue
+	if t.fail != nil {
+		return none, t.fail
+	}
+	key := repo + "/" + check
+	issue, kind := t.flaky[key], WriteFlakyComment
+	if issue == nil {
+		if !create {
+			return none, nil
+		}
+		issue, kind = &flakyIssue{number: 100 + len(t.flaky), commits: map[string]bool{}}, WriteFlakyIssue
+	}
+	var commits []string
+	for _, c := range cases {
+		if !issue.commits[c.Commit] {
+			commits = append(commits, c.Commit)
+		}
+	}
+	found := events.FlakyIssue{Number: issue.number}
+	if len(commits) == 0 {
+		return found, nil
+	}
+	if kind == WriteFlakyComment && !t.flakyWait.IsZero() {
+		found.Wait = t.flakyWait
+		return found, nil
+	}
+	for _, c := range commits {
+		issue.commits[c] = true
+	}
+	t.flaky[key] = issue
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: kind,
+		Text: check + " " + strings.Join(commits, " ")})
+	return found, nil
+}
+
+// HoldFlakyComments makes ReportFlaky ask to wait until then before it
+// comments; the zero time ends that.
+func (t *Tracker) HoldFlakyComments(until time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.flakyWait = until
 }
 
 // Mirror records the step as the status of the item.

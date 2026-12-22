@@ -136,6 +136,10 @@ type ReactorOptions struct {
 	// Closed is called after such a close with the repository, so that its
 	// reader can look for the issues that waited. It must not block. May be nil.
 	Closed func(repo string)
+	// FlakyIssues says whether a flaky check of this repository gets an issue,
+	// which Issues writes; nil, of either, creates none.
+	FlakyIssues func(repo string) bool
+	Issues      IssueTracker
 	// Now is the clock of the timers; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
@@ -167,6 +171,11 @@ type Reactor struct {
 	// retries holds the closes that failed in this process. After a restart
 	// each open close is tried at once.
 	retries map[store.ItemRef]retry
+	// flakyRetries holds the reports of flaky checks that wait, by repository
+	// and check.
+	flakyRetries map[flakyCheck]retry
+	flakyIssues  func(repo string) bool
+	issues       IssueTracker
 
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
@@ -188,6 +197,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
+		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -252,11 +262,12 @@ func (r *Reactor) Run(ctx context.Context) {
 	}
 }
 
-// ProcessAll fires the timers that are due, then processes every item with
-// an event after its processed position, a merge without an outcome or a close
-// that is not done and whose wait is over. An item that fails is logged and skipped; the others go on.
+// ProcessAll fires the timers that are due and reports the flaky checks, then
+// processes every item with an event after its processed position, a merge
+// without an outcome or a close that is not done and whose wait is over. An
+// item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := r.fireTimers(ctx)
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

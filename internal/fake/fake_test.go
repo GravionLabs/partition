@@ -32,6 +32,8 @@ func (m *memory) LatestPerSubject(context.Context, string, string, ...string) (m
 	return nil, nil
 }
 
+func (m *memory) EventByKey(context.Context, string, string) (*store.Event, error) { return nil, nil }
+
 const repo = "GravionLabs/sandbox"
 
 func TestTheFakesAppendTheEventsOfGitHub(t *testing.T) {
