@@ -50,5 +50,6 @@ Payloads are not carried whole, since those of a session can name paths and comm
 ## The stream stays open
 
 - The request timeout does not apply. While there is nothing to send, the dispatcher writes a comment every 15 s.
+- The dispatcher speaks HTTP/1.1 only, so each stream has its own connection.
 - A reader that does not take a write within 10 s is disconnected and resumes later. No database transaction is open while the dispatcher writes or waits.
 - A stream ends when its token stops holding, at the latest with the next comment, and when the dispatcher stops.

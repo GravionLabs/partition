@@ -155,7 +155,7 @@ func (s *Server) Handler() http.Handler { return s.handler }
 // reconnects with its last position.
 func (s *Server) StopStreams() { s.stop() }
 
-// Serve serves HTTPS on ln until ctx ends and runs the expiry loop meanwhile.
+// Serve serves HTTPS, HTTP/1.1 only, on ln until ctx ends and runs the expiry loop meanwhile.
 // When ctx ends, pull hands out no job any more, the open event streams end,
 // the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
 // dispatcher stays down, they expire when it runs again.
@@ -163,7 +163,13 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
 		return errors.New("dispatcher: serving needs a TLS certificate")
 	}
+	// No HTTP/2: the write deadline of a stream would not bound the write of
+	// the shared connection, and a reader that takes nothing would hold its
+	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
 	srv := &http.Server{
+		Protocols:         protocols,
 		Handler:           s.handler,
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 10 * time.Second,

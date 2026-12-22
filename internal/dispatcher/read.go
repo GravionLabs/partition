@@ -190,8 +190,8 @@ type streamWriter struct {
 	rc      *http.ResponseController
 	timeout time.Duration
 
-	// conn is the TCP connection of an HTTP/1 stream, which carries nothing
-	// else; nil for HTTP/2.
+	// conn is the TCP connection of the stream, which carries nothing else
+	// (Serve speaks HTTP/1.1 only); nil if Serve does not serve the request.
 	conn net.Conn
 
 	mu                     sync.Mutex
@@ -281,7 +281,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sw := &streamWriter{w: w, rc: http.NewResponseController(w), timeout: s.streamWrite}
-	if raw, ok := r.Context().Value(connKey{}).(*tls.Conn); ok && r.ProtoMajor == 1 {
+	if raw, ok := r.Context().Value(connKey{}).(*tls.Conn); ok {
 		sw.conn = raw.NetConn()
 	}
 	// The server's deadlines are those of a short request.

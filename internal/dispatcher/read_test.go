@@ -505,7 +505,8 @@ func TestAnOpenStreamEndsWhenItsTokenStopsHolding(t *testing.T) {
 
 // serve runs Serve on a port of its own and returns its address, a client and
 // the stop, which returns how long Serve took to return.
-func serve(t *testing.T, e *env, http2 bool) (string, *http.Client, *x509.CertPool, func() time.Duration) {
+// The client asks for HTTP/2, as a worker does.
+func serve(t *testing.T, e *env) (string, *http.Client, *x509.CertPool, func() time.Duration) {
 	t.Helper()
 	certPEM, keyPEM, err := GenerateCert("127.0.0.1", time.Now())
 	if err != nil {
@@ -517,7 +518,7 @@ func serve(t *testing.T, e *env, http2 bool) (string, *http.Client, *x509.CertPo
 	}
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(certPEM)
-	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: http2}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: true}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -550,35 +551,44 @@ func serve(t *testing.T, e *env, http2 bool) (string, *http.Client, *x509.CertPo
 }
 
 func TestAStreamOutlivesTheRequestTimeoutAndEndsWithTheDispatcher(t *testing.T) {
-	for _, http2 := range []bool{false, true} {
-		t.Run(fmt.Sprintf("http2=%v", http2), func(t *testing.T) {
-			t.Parallel()
-			opts := readOptions()
-			opts.RequestTimeout = 200 * time.Millisecond
-			e := newEnv(t, opts)
-			e.token("owner", "mac", repo)
-			url, client, _, stop := serve(t, e, http2)
-			s := openStream(t, e.ctx, client, url, e.readToken("owner", false), 0)
-			// Past the write timeout of the server, which is the request
-			// timeout and 5 s.
-			time.Sleep(5500 * time.Millisecond)
-			e.append(events.SourceGitHub, "late", "checks.completed", repo, 1, `{"pull":1}`)
-			if ev := s.event(); ev.Type != "checks.completed" {
-				t.Fatalf("event %+v", ev)
-			}
-			if took := stop(); took > 2*time.Second {
-				t.Errorf("the stop took %s", took)
-			}
-			for {
-				if _, ok := s.next(); !ok {
-					break
-				}
-			}
-		})
+	t.Parallel()
+	opts := readOptions()
+	opts.RequestTimeout = 200 * time.Millisecond
+	e := newEnv(t, opts)
+	e.token("owner", "mac", repo)
+	url, client, _, stop := serve(t, e)
+	s := openStream(t, e.ctx, client, url, e.readToken("owner", false), 0)
+	// Past the write timeout of the server, which is the request timeout and
+	// 5 s.
+	time.Sleep(5500 * time.Millisecond)
+	e.append(events.SourceGitHub, "late", "checks.completed", repo, 1, `{"pull":1}`)
+	if ev := s.event(); ev.Type != "checks.completed" {
+		t.Fatalf("event %+v", ev)
+	}
+	if took := stop(); took > 2*time.Second {
+		t.Errorf("the stop took %s", took)
+	}
+	for {
+		if _, ok := s.next(); !ok {
+			break
+		}
+	}
+}
+
+func TestTheDispatcherSpeaksHTTP11Only(t *testing.T) {
+	e := newEnv(t, readOptions())
+	url, _, roots, _ := serve(t, e)
+	conn, err := tls.Dial("tcp", strings.TrimPrefix(url, "https://"),
+		&tls.Config{RootCAs: roots, NextProtos: []string{"h2"}})
+	if err == nil {
+		defer conn.Close()
+		t.Fatalf("a client of HTTP/2 only got %q", conn.ConnectionState().NegotiatedProtocol)
 	}
 }
 
 // stall opens a stream over a connection that is never read after the request.
+// It offers HTTP/2 first and must get HTTP/1.1: a stalled HTTP/2 reader could
+// not be disconnected.
 func stall(t *testing.T, url string, roots *x509.CertPool, token string) net.Conn {
 	t.Helper()
 	raw, err := net.Dial("tcp", strings.TrimPrefix(url, "https://"))
@@ -588,8 +598,14 @@ func stall(t *testing.T, url string, roots *x509.CertPool, token string) net.Con
 	if err := raw.(*net.TCPConn).SetReadBuffer(4096); err != nil {
 		t.Fatal(err)
 	}
-	conn := tls.Client(raw, &tls.Config{RootCAs: roots, ServerName: "127.0.0.1"})
+	conn := tls.Client(raw, &tls.Config{RootCAs: roots, ServerName: "127.0.0.1", NextProtos: []string{"h2", "http/1.1"}})
 	t.Cleanup(func() { raw.Close() })
+	if err := conn.Handshake(); err != nil {
+		t.Fatal(err)
+	}
+	if got := conn.ConnectionState().NegotiatedProtocol; got != "http/1.1" {
+		t.Fatalf("negotiated %q", got)
+	}
 	if _, err := fmt.Fprintf(conn, "GET %s?after=0 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\n\r\n", protocol.PathStream, token); err != nil {
 		t.Fatal(err)
 	}
@@ -615,7 +631,7 @@ func TestAStalledReaderHoldsNothingUp(t *testing.T) {
 	e := newEnv(t, opts)
 	mac := e.worker("owner", "mac", 1, repo)
 	fill(e)
-	url, _, roots, _ := serve(t, e, false)
+	url, _, roots, _ := serve(t, e)
 	stall(t, url, roots, e.readToken("owner", false))
 	time.Sleep(500 * time.Millisecond)
 
@@ -653,7 +669,7 @@ func TestAStalledReaderDoesNotDelayTheStop(t *testing.T) {
 	e := newEnv(t, opts)
 	e.token("owner", "mac", repo)
 	fill(e)
-	url, _, roots, stop := serve(t, e, false)
+	url, _, roots, stop := serve(t, e)
 	stall(t, url, roots, e.readToken("owner", false))
 	time.Sleep(500 * time.Millisecond)
 	if n := len(e.log.lines("exchange=stream")); n != 0 {
