@@ -11,7 +11,7 @@ import (
 )
 
 // The copy of the sandbox is refreshed with an installation token of the app of
-// the machine. It needs pinax on PATH and writes only below a temporary
+// PARTITION_GITHUB_APP_ID and PARTITION_GITHUB_APP_KEY_FILE. It needs pinax on PATH and writes only below a temporary
 // directory.
 func TestLivePinaxRefreshesTheSandbox(t *testing.T) {
 	if os.Getenv("PARTITION_LIVE") != "1" {
@@ -21,11 +21,11 @@ func TestLivePinaxRefreshesTheSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := config.LoadApp(os.Getenv, home, "")
+	app, err := config.LoadApp(os.Getenv, home, config.GitHub{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := os.ReadFile(app.KeyFile)
+	key, err := app.ReadKey()
 	if err != nil {
 		t.Fatal(err)
 	}

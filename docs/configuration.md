@@ -15,6 +15,8 @@ The repository `GravionLabs/delivery-sandbox` with the owner as the only user ([
 request_timeout: 30s
 
 github:
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
   webhook_secret_file: webhook.secret
 
@@ -113,7 +115,9 @@ partition user grant owner GravionLabs/delivery-sandbox
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
-| `github.app_config` | the file with the `app` of the GitHub App, default `gravionlabs/deliver.json`; `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first ([github-app.md](github-app.md)) |
+| `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
+| `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
+| `github.app_config` | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
 | `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
 | `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax) 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
@@ -142,7 +146,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
 
-A relative path (`prompt`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
+A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
 

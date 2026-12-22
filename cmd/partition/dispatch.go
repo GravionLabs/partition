@@ -233,25 +233,25 @@ func loadSettings(path string, logger *slog.Logger) (*config.File, *githubSettin
 	return settings, gh, nil
 }
 
-// loadGitHub reads the app of the machine, its key and the webhook secret. An
-// error names the key of the github section. No message repeats the content of
+// loadGitHub reads the app, its key and the webhook secret. An error names the
+// key of the github section or the variable. No message repeats the content of
 // a key or secret.
 func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	app, err := config.LoadApp(os.Getenv, home, c.AppConfig)
+	app, err := config.LoadApp(os.Getenv, home, c)
 	if err != nil {
-		return nil, fmt.Errorf("github.app_config: %w", err)
+		return nil, err
 	}
-	key, err := os.ReadFile(app.KeyFile)
+	key, err := app.ReadKey()
 	if err != nil {
-		return nil, fmt.Errorf("github.app_config: GitHub App key: %w", err)
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
 	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
 	if err != nil {
-		return nil, fmt.Errorf("github.app_config: %w", err)
+		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
 	g := &githubSettings{client: client, interval: time.Duration(c.Reconcile)}
 	if g.interval == 0 {

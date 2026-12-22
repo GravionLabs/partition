@@ -43,33 +43,75 @@ func TestLoadApp(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{}
 	getenv := func(k string) string { return env[k] }
-	if _, err := LoadApp(getenv, home, ""); err == nil {
-		t.Error("no file and no variable was accepted")
+	shared := write(t, filepath.Join(home, "shared.json"), `{"sessions":2,"app":{"appId":123,"keyFile":"~/k.pem"}}`, 0o600)
+	keys := GitHub{AppID: "5", AppKeyFile: "/keys.pem"}
+
+	for name, tt := range map[string]struct {
+		env    map[string]string
+		github GitHub
+		want   App
+	}{
+		"keys":        {nil, keys, App{"5", "/keys.pem", "github.app_key_file"}},
+		"shared file": {nil, GitHub{AppConfig: shared}, App{"123", filepath.Join(home, "k.pem"), "github.app_config"}},
+		"variables":   {map[string]string{EnvAppID: "7", EnvAppKeyFile: "~/env.pem"}, keys, App{"7", filepath.Join(home, "env.pem"), EnvAppKeyFile}},
+		"variables without the shared file": {map[string]string{EnvAppID: "7", EnvAppKeyFile: "/env.pem"},
+			GitHub{AppConfig: "/none"}, App{"7", "/env.pem", EnvAppKeyFile}},
+		"one variable": {map[string]string{EnvAppID: "7"}, keys, App{"7", "/keys.pem", "github.app_key_file"}},
+	} {
+		env = tt.env
+		if app, err := LoadApp(getenv, home, tt.github); err != nil || app != tt.want {
+			t.Errorf("%s: %+v, %v; want %+v", name, app, err, tt.want)
+		}
 	}
-	file := filepath.Join(home, ".config", "gravionlabs", "deliver.json")
-	write(t, file, `{"sessions":2,"app":{"appId":123,"keyFile":"~/k.pem"}}`, 0o600)
-	app, err := LoadApp(getenv, home, "")
-	if err != nil || app.ID != "123" || app.KeyFile != filepath.Join(home, "k.pem") {
-		t.Errorf("app = %+v, %v", app, err)
+}
+
+func TestLoadAppHasNoDefault(t *testing.T) {
+	home := t.TempDir()
+	// Neither the old default file nor the old variables count.
+	write(t, filepath.Join(home, ".config", "gravionlabs", "deliver.json"), `{"app":{"appId":"9","keyFile":"/k"}}`, 0o600)
+	env := map[string]string{"DELIVER_APP_ID": "9", "DELIVER_APP_KEY_FILE": "/k", "XDG_CONFIG_HOME": filepath.Join(home, ".config")}
+	getenv := func(k string) string { return env[k] }
+	for _, c := range []GitHub{{}, {AppID: "1"}, {AppKeyFile: "/k"}} {
+		_, err := LoadApp(getenv, home, c)
+		if err == nil {
+			t.Errorf("%+v was accepted", c)
+			continue
+		}
+		for _, key := range []string{"github.app_id", "github.app_key_file", EnvAppID, EnvAppKeyFile} {
+			if !strings.Contains(err.Error(), key) {
+				t.Errorf("%+v: %v does not name %s", c, err, key)
+			}
+		}
 	}
-	write(t, filepath.Join(home, "xdg", "gravionlabs", "deliver.json"), `{"app":{"appId":"9","keyFile":"/k"}}`, 0o600)
-	env["XDG_CONFIG_HOME"] = filepath.Join(home, "xdg")
-	if app, err = LoadApp(getenv, home, ""); err != nil || app != (App{ID: "9", KeyFile: "/k"}) {
-		t.Errorf("XDG app = %+v, %v", app, err)
-	}
-	env["DELIVER_APP_ID"], env["DELIVER_APP_KEY_FILE"] = "7", "/env.pem"
-	if app, err = LoadApp(getenv, home, ""); err != nil || app != (App{ID: "7", KeyFile: "/env.pem"}) {
-		t.Errorf("env app = %+v, %v", app, err)
-	}
-	delete(env, "DELIVER_APP_ID")
-	named := write(t, filepath.Join(home, "named.json"), `{"app":{"appId":"5","keyFile":"/named"}}`, 0o600)
-	if app, err = LoadApp(getenv, home, named); err != nil || app != (App{ID: "5", KeyFile: "/named"}) {
-		t.Errorf("named app = %+v, %v", app, err)
-	}
-	for _, content := range []string{`{}`, `{"app":{"appId":"9","keyCommand":"cat k"}}`, `{`} {
-		write(t, filepath.Join(home, "xdg", "gravionlabs", "deliver.json"), content, 0o600)
-		if _, err := LoadApp(getenv, home, ""); err == nil {
+	for _, content := range []string{`{}`, `{"app":{"appId":null,"keyFile":"/k"}}`, `{"app":{"appId":"9","keyCommand":"cat k"}}`, `{`} {
+		file := write(t, filepath.Join(home, "bad.json"), content, 0o600)
+		if _, err := LoadApp(getenv, home, GitHub{AppConfig: file}); err == nil {
 			t.Errorf("%s was accepted", content)
+		}
+	}
+}
+
+func TestLoadAppNeverShowsAKey(t *testing.T) {
+	const key = "-----BEGIN RSA PRIVATE KEY-----\nMIIsecret\n-----END RSA PRIVATE KEY-----\n"
+	for _, value := range []string{key, strings.ReplaceAll(key, "\n", " "), "MIIsecret\nMIIsecret"} {
+		_, err := LoadApp(func(string) string { return "" }, t.TempDir(), GitHub{AppID: "1", AppKeyFile: value})
+		if err == nil || strings.Contains(err.Error(), "MIIsecret") || !strings.Contains(err.Error(), "github.app_key_file") {
+			t.Errorf("a key as a path: %v", err)
+		}
+	}
+}
+
+func TestReadKey(t *testing.T) {
+	dir := t.TempDir()
+	app := App{KeyFile: write(t, filepath.Join(dir, "ok"), "MIIsecret\n", 0o600)}
+	if key, err := app.ReadKey(); err != nil || string(key) != "MIIsecret\n" {
+		t.Errorf("key = %q, %v", key, err)
+	}
+	for _, mode := range []os.FileMode{0o640, 0o604} {
+		app.KeyFile = write(t, filepath.Join(dir, "open"), "MIIsecret", mode)
+		_, err := app.ReadKey()
+		if err == nil || !strings.Contains(err.Error(), "want 0600") || strings.Contains(err.Error(), "MIIsecret") {
+			t.Errorf("mode %04o: %v", mode, err)
 		}
 	}
 }
