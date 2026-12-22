@@ -51,7 +51,7 @@ func files(f *fake, pages ...[]m) {
 
 func needsPerson(t *testing.T, f *fake, changed int) (string, error) {
 	t.Helper()
-	return newClient(t, f).NeedsPerson(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: changed})
+	return newAppClient(t, f).NeedsPerson(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: changed})
 }
 
 func TestAPersonMergesWhatChangesWorkflowFiles(t *testing.T) {
@@ -160,7 +160,7 @@ func TestTheFilesAreReadAnewEachTime(t *testing.T) {
 		}
 		return inner(w, r)
 	}
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	for range 2 {
 		if _, err := c.NeedsPerson(context.Background(), repo, 12, events.PullState{Head: sha1, ChangedFiles: 1}); err != nil {
 			t.Fatal(err)
@@ -175,7 +175,7 @@ func TestPullFactsCountTheChangedFiles(t *testing.T) {
 	f := newFake(t)
 	f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE","changedFiles":104,
 		"baseRef":null,"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
-	got, err := newClient(t, f).PullFacts(context.Background(), repo, 12)
+	got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
 	if err != nil || got.ChangedFiles != 104 {
 		t.Errorf("PullFacts = %+v, %v", got, err)
 	}

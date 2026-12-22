@@ -48,7 +48,7 @@ func TestRunReadsAtOnceGoesOnAfterAFailureAndLogsItsCounts(t *testing.T) {
 	}
 	out := &syncBuffer{}
 	log := &memory{}
-	s, err := NewSource(newClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestTheCallsAreRecordedInTheEventLogAndAtTheEnd(t *testing.T) {
 	f.pulls()
 	out := &syncBuffer{}
 	log := &memory{}
-	s, err := NewSource(newClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestTheCallsAreRecordedInTheEventLogAndAtTheEnd(t *testing.T) {
 func TestCallsThatCannotBeRecordedGoIntoTheNextRecord(t *testing.T) {
 	f := newFake(t)
 	log := &memory{fail: true}
-	s, err := NewSource(newClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

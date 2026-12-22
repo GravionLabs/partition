@@ -297,6 +297,16 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## Mark an issue as ready
+
+The dispatcher takes an issue only with the accept label of its repository and a ready mark for its current text ([why and how](github-app.md#the-ready-mark)). On a machine with your `gh` login, read the issue and accept it:
+
+```sh
+partition issue ready --config partition.yaml <owner/repo#n>
+```
+
+`--config` names the accept label of the repository; without it the label is `ready`. `--check` instead says whether the issue would be accepted and why not. Neither needs the database or the dispatcher.
+
 ## Read the state
 
 `partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:

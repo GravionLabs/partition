@@ -109,7 +109,7 @@ func (f *fake) serve(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"token":"ghs_%d","expires_at":%q}`, f.tokens, f.now.Add(f.expires).Format(time.RFC3339))
 		return
 	}
-	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ghs_") {
+	if auth := r.Header.Get("Authorization"); !strings.HasPrefix(auth, "Bearer ghs_") && auth != "Bearer "+personToken {
 		f.t.Errorf("%s was not read with an installation token", uri)
 	}
 	if uri == "/graphql" {
@@ -247,7 +247,7 @@ func (l *memory) keys() []string {
 	return out
 }
 
-func newClient(t *testing.T, f *fake) *Client {
+func newAppClient(t *testing.T, f *fake) *Client {
 	t.Helper()
 	c, err := NewClient(ClientOptions{AppID: "1", Key: testKey(), APIURL: f.server.URL, Now: f.Now})
 	if err != nil {
@@ -259,7 +259,7 @@ func newClient(t *testing.T, f *fake) *Client {
 func newSource(t *testing.T, f *fake) (*Source, *memory) {
 	t.Helper()
 	log := &memory{}
-	s, err := NewSource(newClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

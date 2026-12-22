@@ -32,7 +32,7 @@ func merges(f *fake, status int, body string) *[]string {
 func TestMergePassesTheHeadWithATokenThatMayOnlyMerge(t *testing.T) {
 	f := newFake(t)
 	got := merges(f, http.StatusOK, `{"sha":"`+sha2+`","merged":true,"message":"Pull Request successfully merged"}`)
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	commit, err := c.Merge(context.Background(), repo, 12, sha1, "squash")
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestMergePassesTheHeadWithATokenThatMayOnlyMerge(t *testing.T) {
 func TestMergeSaysWhyGitHubRefusedIt(t *testing.T) {
 	f := newFake(t)
 	got := merges(f, http.StatusConflict, `{"message":"Head branch was modified. Review and try the merge again."}`)
-	_, err := newClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash")
+	_, err := newAppClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 409: Head branch was modified. Review and try the merge again.") {
 		t.Errorf("Merge = %v", err)
 	}
@@ -76,7 +76,7 @@ func TestMergeSaysWhyGitHubRefusedIt(t *testing.T) {
 
 	f = newFake(t)
 	merges(f, http.StatusOK, `{"merged":false,"message":"not merged"}`)
-	if _, err := newClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash"); err == nil {
+	if _, err := newAppClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash"); err == nil {
 		t.Error("an answer that did not merge is a merge")
 	}
 }
@@ -84,7 +84,7 @@ func TestMergeSaysWhyGitHubRefusedIt(t *testing.T) {
 func TestMergeRefusesWhatGitHubMustNotBeAsked(t *testing.T) {
 	f := newFake(t)
 	got := merges(f, http.StatusOK, `{"merged":true}`)
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	if _, err := c.Merge(context.Background(), repo, 12, "main", "squash"); err == nil {
 		t.Error("a branch name was merged; only a commit pins the head")
 	}
@@ -107,7 +107,7 @@ func TestMergeNeedsAnAppThatMayWriteContentsAndPullRequests(t *testing.T) {
 		}
 		return inner(w, r)
 	}
-	_, err := newClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash")
+	_, err := newAppClient(t, f).Merge(context.Background(), repo, 12, sha1, "squash")
 	if err == nil || !strings.Contains(err.Error(), "may not write the pull requests") {
 		t.Errorf("Merge = %v", err)
 	}
@@ -152,7 +152,7 @@ func TestPullFactsJudgeEveryCheckOfTheHeadAndTheBase(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
 			f.graphql = answer(c.base, c.contexts)
-			got, err := newClient(t, f).PullFacts(context.Background(), repo, 12)
+			got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -204,7 +204,7 @@ func TestOnlyAFailedCheckMakesTheBaseRed(t *testing.T) {
 			f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
 				"baseRef":{"target":{"statusCheckRollup":{"contexts":{"` + kind + `":[{"state":"FAILURE","count":0}` + counts(states) + `]}}}},
 				"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
-			got, err := newClient(t, f).PullFacts(context.Background(), repo, 12)
+			got, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
 			if err != nil {
 				t.Fatal(err)
 			}

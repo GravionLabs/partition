@@ -38,7 +38,7 @@ func TestAnUnchangedAnswerIsReadFromTheCache(t *testing.T) {
 func TestTheTokenIsRenewedBeforeItExpires(t *testing.T) {
 	f := newFake(t)
 	f.set("/issues/7", issueJSON(7, "open", "x"))
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	read := func() {
 		t.Helper()
 		if _, err := c.issue(context.Background(), repo, 7); err != nil {
@@ -70,7 +70,7 @@ func TestARefusedTokenIsReplacedOnce(t *testing.T) {
 		}
 		return false
 	}
-	if _, err := newClient(t, f).issue(context.Background(), repo, 7); err != nil || refused != 1 || f.tokens != 2 {
+	if _, err := newAppClient(t, f).issue(context.Background(), repo, 7); err != nil || refused != 1 || f.tokens != 2 {
 		t.Errorf("err %v, refused %d, tokens %d", err, refused, f.tokens)
 	}
 }
@@ -87,7 +87,7 @@ func TestPagesAreFollowedOnTheAPIOnly(t *testing.T) {
 		return true
 	}
 	f.set("/tags?page=2", []m{{"name": "v1.10.0"}, {"name": "v2.0.0-rc.1"}, {"name": "v2"}})
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	if tag, err := c.newestRelease(context.Background(), repo); err != nil || tag != "v1.10.0" {
 		t.Errorf("tag %q, %v", tag, err)
 	}
@@ -161,7 +161,7 @@ func TestAForbiddenAnswerIsNoRateLimit(t *testing.T) {
 		fmt.Fprint(w, `{"message":"Resource not accessible by integration"}`)
 		return true
 	}
-	_, err := newClient(t, f).issue(context.Background(), repo, 7)
+	_, err := newAppClient(t, f).issue(context.Background(), repo, 7)
 	var limit *RateLimitError
 	if err == nil || errors.As(err, &limit) {
 		t.Errorf("err = %v", err)
@@ -264,7 +264,7 @@ func TestPullState(t *testing.T) {
 	}
 	f.graphql = node(sha1, `{"__typename":"CheckRun","name":"verify","status":"COMPLETED","conclusion":"SUCCESS"},
 		{"__typename":"StatusContext","context":"ci","state":"PENDING"}`, false)
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	got, err := c.PullState(context.Background(), repo, 9)
 	if err != nil {
 		t.Fatal(err)
