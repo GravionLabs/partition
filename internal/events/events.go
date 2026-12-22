@@ -68,6 +68,10 @@ const (
 // base.
 const Conflicting = "CONFLICTING"
 
+// Unknown is the Mergeable of a pull request whose conflicts the code host has
+// not worked out yet.
+const Unknown = "UNKNOWN"
+
 // PullState is what the merge reads of a pull request right before it
 // merges: one read of the code host, not an event.
 type PullState struct {

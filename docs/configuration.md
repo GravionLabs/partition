@@ -107,6 +107,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` the strong tier |
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
 | `flows.<name>.budget` | worker sessions per item, default 5 |
+| `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
 | `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away |
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |

@@ -142,6 +142,7 @@ type CodeHost struct {
 	baseChecks string
 	merges     []Merge
 	reads      int
+	unknown    int
 	// failMerge, when set, fails the next merge calls; mergeAnyway merges
 	// first.
 	failMerge   error
@@ -231,6 +232,14 @@ func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
 	return nil
 }
 
+// UnknownConflicts makes the next n reads leave open whether the pull request
+// conflicts, as GitHub does right after a push.
+func (h *CodeHost) UnknownConflicts(n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.unknown = n
+}
+
 // BaseChecks sets the conclusion of the checks of the base.
 func (h *CodeHost) BaseChecks(conclusion string) {
 	h.mu.Lock()
@@ -265,6 +274,10 @@ func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events
 	}
 	if p.conflicting {
 		state.Mergeable = events.Conflicting
+	}
+	if h.unknown > 0 {
+		h.unknown--
+		state.Mergeable = events.Unknown
 	}
 	return state, nil
 }

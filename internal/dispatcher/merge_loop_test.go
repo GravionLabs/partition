@@ -61,14 +61,15 @@ func (e *reactEnv) handovers() []string {
 func TestAnApprovalWaitsForTheChecksAndMergesAfterOneRead(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	e.approve(e.toReview(), headA)
-	if e.step() != flow.StepMerge || len(e.host.Merges()) != 0 || e.host.Reads() != 0 {
+	// One read before the review and one at the approval.
+	if e.step() != flow.StepMerge || len(e.host.Merges()) != 0 || e.host.Reads() != 2 {
 		t.Fatalf("before the checks: step %s, %d merges, %d reads", e.step(), len(e.host.Merges()), e.host.Reads())
 	}
 	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, store.EventTimerSet); n != 1 {
 		t.Errorf("%d timers, want the one of the checks", n)
 	}
 	e.checks(events.ConclusionSuccess)
-	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 || e.host.Merges()[0].Head != headA || e.host.Reads() != 1 {
+	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 || e.host.Merges()[0].Head != headA || e.host.Reads() != 3 {
 		t.Errorf("after the checks: step %s, merges %+v, %d reads", e.step(), e.host.Merges(), e.host.Reads())
 	}
 	e.none()
@@ -106,7 +107,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 		t.Errorf("%d timers fired, want 1", n)
 	}
 	// One last read finds the checks still running.
-	if e.step() != flow.StepHandover || e.host.Reads() != 1 || len(e.host.Merges()) != 0 {
+	if e.step() != flow.StepHandover || e.host.Reads() != 3 || len(e.host.Merges()) != 0 {
 		t.Errorf("step %s after %d reads and %d merges", e.step(), e.host.Reads(), len(e.host.Merges()))
 	}
 	if got := e.handovers(); len(got) != 1 || got[0] != "the checks of "+headA+" did not finish within 60 minutes" {
@@ -134,6 +135,180 @@ func TestRedChecksGiveAFixAndRedChecksOnTheBaseHandOver(t *testing.T) {
 	if got := e.handovers(); e.step() != flow.StepHandover || len(got) != 1 || !strings.Contains(got[0], "the base main are red too") {
 		t.Errorf("step %s, handovers %q", e.step(), got)
 	}
+}
+
+// A conflict the pull request has before its review is solved first, without
+// a review of a head that cannot be merged and without the budget.
+func TestAConflictIsSolvedBeforeTheReview(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	implement := e.take()
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.host.Conflict(repo, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	// GitHub does not know it at the first two reads.
+	e.host.UnknownConflicts(2)
+	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+	e.react()
+	solve := e.take()
+	if e.step() != flow.StepFix || solve.Session.Role != flow.RoleFix || !strings.Contains(solve.Session.Prompt, "conflicts with main") {
+		t.Fatalf("step %s, session %+v", e.step(), solve.Session)
+	}
+	if got := e.itemState(7).SessionsUsed; got != 1 || e.host.Reads() != 3 {
+		t.Errorf("%d sessions used after %d reads, want 1 after 3", got, e.host.Reads())
+	}
+
+	if err := e.host.Push(e.ctx, ref(7), 12, headB, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.host.Conflict(repo, 12, false); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(solve, `{"head_commit":"`+headB+`"}`)
+	e.react()
+	review := e.take()
+	if review.Session.Role != flow.RoleReview || review.Session.Ref != headB || strings.Contains(review.Session.Prompt, "approved this pull request") {
+		t.Errorf("session %+v, want a full review of the new head", review.Session)
+	}
+	e.checks(events.ConclusionSuccess)
+	e.approve(review, headB)
+	if e.step() != flow.StepMerged || e.host.Merges()[0].Head != headB {
+		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())
+	}
+}
+
+// GitHub starts no checks for a pull request with a conflict: the approval
+// must not wait for them.
+func TestAConflictAtTheApprovalIsSolvedAtOnceAndItsReviewIsNarrow(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	review := e.toReview()
+	if err := e.host.Conflict(repo, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	e.approve(review, headA)
+	solve := e.take()
+	if e.step() != flow.StepFix || e.itemState(7).SessionsUsed != 1 {
+		t.Fatalf("step %s, item %+v", e.step(), e.itemState(7))
+	}
+	if err := e.host.Push(e.ctx, ref(7), 12, headB, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.host.Conflict(repo, 12, false); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(solve, `{"head_commit":"`+headB+`"}`)
+	e.react()
+	e.checks(events.ConclusionSuccess)
+	// Only the commit the second review approves is merged.
+	if len(e.host.Merges()) != 0 {
+		t.Fatalf("merged %+v before the review", e.host.Merges())
+	}
+	again := e.take()
+	if !strings.Contains(again.Session.Prompt, "approved this pull request at commit "+headA) {
+		t.Errorf("the prompt of the second review does not name the approved commit:\n%s", again.Session.Prompt)
+	}
+	e.approve(again, headB)
+	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 || e.host.Merges()[0].Head != headB {
+		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())
+	}
+}
+
+// A code host that does not answer does not hold up the review, and a read
+// request a stop cut off is answered after the restart, once.
+func TestAReadWithoutAnAnswerDoesNotHoldUpTheReview(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{ConflictPause: time.Millisecond})
+	e.host.UnknownConflicts(100)
+	if review := e.toReview(); review.Session.Role != flow.RoleReview {
+		t.Errorf("session %+v, want the review", review.Session)
+	}
+	if e.host.Reads() != conflictReads {
+		t.Errorf("%d reads, want %d", e.host.Reads(), conflictReads)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'error' <> ''`, flow.EventPullRead); n != 1 {
+		t.Errorf("%d answers with an error, want 1", n)
+	}
+}
+
+// stopHost ends the context of the reaction loop during a read.
+type stopHost struct {
+	CodeHost
+	stop context.CancelFunc
+}
+
+func (h stopHost) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
+	h.stop()
+	return events.PullState{}, ctx.Err()
+}
+
+// A stop during the read is no answer: after the restart the read is done and
+// finds the conflict.
+func TestAReadCutOffByAStopIsDoneAgain(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	implement := e.take()
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.host.Conflict(repo, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+	ctx, stop := context.WithCancel(e.ctx)
+	defer stop()
+	e.reactor.host = stopHost{CodeHost: e.host, stop: stop}
+	_ = e.reactor.ProcessAll(ctx)
+	if ctx.Err() == nil {
+		t.Fatal("the read did not happen")
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventPullRead); n != 0 {
+		t.Errorf("%d answers recorded for a read a stop cut off", n)
+	}
+	e.reactor.host = e.host
+	e.react()
+	if job := e.take(); e.step() != flow.StepFix || !strings.Contains(job.Session.Prompt, "conflicts with main") {
+		t.Errorf("step %s, session %+v, want the conflict solved", e.step(), job.Session)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'conflicts' = '1'`, flow.EventConflictSession); n != 1 {
+		t.Errorf("%d events name the first conflict session, want 1", n)
+	}
+}
+
+func TestAReadRequestOpenAtARestartIsAnsweredOnce(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	e.toReview()
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		pos, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
+			Source: store.SourceDispatcher, Key: "read/" + ref(7).String() + "/999", Type: EventPullReadRequested, Item: ptr(ref(7)),
+			Payload: []byte(`{"request":999,"pull":12,"head":"` + headA + `"}`),
+		})
+		if err != nil {
+			return err
+		}
+		return e.store.MarkProcessed(ctx, tx, ref(7), pos)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reads := e.host.Reads()
+	e.react()
+	e.react()
+	if got := e.host.Reads() - reads; got != 1 {
+		t.Errorf("%d reads after the restart, want 1", got)
+	}
+	// The answer to a request the flow no longer waits for changes nothing.
+	if e.step() != flow.StepReview {
+		t.Errorf("step %s", e.step())
+	}
+	e.none()
 }
 
 func TestAConflictWithTheBaseGivesAFix(t *testing.T) {

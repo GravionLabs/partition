@@ -5,6 +5,7 @@
   "tier": "standard",
   "strong_tier": "strong",
   "budget": 5,
+  "conflict_budget": 2,
   "strong_from": 4,
   "prompts": {
     "implement": "Implement {repo}#{item} on {branch}.",

@@ -37,6 +37,12 @@ const (
 	EventMergeDone    = "item.merge_done"
 	EventMergeRefused = "item.merge_refused"
 	EventMergeFailed  = "item.merge_failed"
+	// EventConflictSession is appended with every session that solves a
+	// conflict; its payload holds their number so far.
+	EventConflictSession = "item.conflict_session"
+	// EventPullRead is the answer to a read action; its payload is a
+	// PullRead.
+	EventPullRead = "item.pull_read"
 )
 
 // SourceDispatcher is the source of the events the dispatcher writes itself,
@@ -68,6 +74,20 @@ type MergeOutcome struct {
 	// failure or empty while unknown.
 	BaseChecks string `json:"base_checks,omitempty"`
 	// Error says why a call failed or why a gate does not hold.
+	Error string `json:"error,omitempty"`
+}
+
+// PullRead is the payload of EventPullRead.
+type PullRead struct {
+	// Request is the position of the event whose decision asked for the read.
+	Request int64 `json:"request"`
+	Pull    int   `json:"pull"`
+	// Head is the head of the pull request the read found.
+	Head string `json:"head,omitempty"`
+	// Conflict says that the pull request conflicts with its base. It is
+	// false when that is not known.
+	Conflict bool `json:"conflict"`
+	// Error says why nothing is known.
 	Error string `json:"error,omitempty"`
 }
 
@@ -116,9 +136,11 @@ const (
 const (
 	DefaultBudget     = 5
 	DefaultStrongFrom = 4
-	DefaultHarness    = "claude"
-	DefaultTier       = "standard"
-	DefaultStrongTier = "strong"
+	// DefaultConflictBudget holds when the policy leaves it out.
+	DefaultConflictBudget = 5
+	DefaultHarness        = "claude"
+	DefaultTier           = "standard"
+	DefaultStrongTier     = "strong"
 	// DefaultMergeMethod, DefaultChecksTimeoutMinutes and DefaultMergeAttempts
 	// hold when the policy leaves them out.
 	DefaultMergeMethod          = "squash"
@@ -152,7 +174,7 @@ func DefaultPrompts() map[string]string {
 func DefaultPolicy(user, base string) Policy {
 	return Policy{
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
-		Budget: DefaultBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
+		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
 		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
 	}
 }
@@ -193,8 +215,15 @@ func (Default) Subscribes() []string {
 //   - a session its worker stopped runs again instead of ending the item:
 //     cancelled says something about the worker, not about the work;
 //   - what has begun is finished first: a fix before a review, a review before
-//     the start of another item.
+//     the start of another item;
+//   - before a review it asks whether the pull request conflicts with its
+//     base. A conflict, found then or at the merge, is solved by a session
+//     that counts against the conflict budget and not against the budget, and
+//     a review of what was approved before looks at the solution only.
 type DefaultV2 struct{ Default }
+
+// Subscribes implements Flow.
+func (f DefaultV2) Subscribes() []string { return append(f.Default.Subscribes(), EventPullRead) }
 
 // Version implements Flow.
 func (DefaultV2) Version() int { return 2 }
@@ -240,6 +269,17 @@ type defaultState struct {
 	// Cancelled counts the cancelled sessions since the last one that
 	// succeeded. Only v2 sets it.
 	Cancelled int `json:"cancelled,omitempty"`
+	// Read is the position of the event whose decision asked for the read of
+	// the pull request in flight, before a review. Only v2 sets it and the
+	// fields below.
+	Read int64 `json:"read,omitempty"`
+	// Conflicts counts the sessions that solve conflicts; Solving says that
+	// Job is one.
+	Conflicts int  `json:"conflicts,omitempty"`
+	Solving   bool `json:"solving,omitempty"`
+	// Settled is the commit a review approved before a conflict kept it from
+	// being merged; the next review looks only at what came after it.
+	Settled string `json:"settled,omitempty"`
 }
 
 // Payloads of the events the default flow reads.
@@ -309,6 +349,8 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 			return d.result()
 		case EventJobLeaseLost:
 			return d.leaseLost()
+		case EventPullRead:
+			return d.pullRead()
 		}
 		return d.pullEvent()
 	case StepChecks:
@@ -441,9 +483,86 @@ func (d *decider) start(step, role, ref, resultSchema, findings string) Decision
 	return d.session(step, job)
 }
 
+// review reviews the head. v2 first asks whether the pull request conflicts
+// with its base: a review of a head that cannot be merged would be done twice.
 func (d *decider) review() Decision {
 	d.leaveMerge()
-	return d.start(StepReview, RoleReview, d.st.Head, resultVerdict, "")
+	if d.version >= 2 && !d.reviewOff() {
+		d.st.Job, d.st.Read = nil, d.ev.Position
+		return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull, Head: d.st.Head})
+	}
+	return d.startReview()
+}
+
+func (d *decider) startReview() Decision {
+	job, ok := d.job(RoleReview, d.st.Head, resultVerdict, "")
+	if !ok {
+		return d.handover("the policy has no prompt for the " + RoleReview + " session")
+	}
+	if d.version >= 2 {
+		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope()
+	}
+	return d.session(StepReview, job)
+}
+
+// reviewScope tells a review of v2 what the flow takes care of itself, and
+// what an earlier review approved already.
+func (d *decider) reviewScope() string {
+	text := "A conflict with " + d.policy.Base + " is not a finding: it is solved before the merge.\n"
+	if d.st.Settled != "" {
+		text += "\nA review approved this pull request at commit " + d.st.Settled + "; only a conflict with " + d.policy.Base +
+			" kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from " +
+			d.policy.Base + ", at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n"
+	}
+	return text
+}
+
+// pullRead follows the answer to the read before a review: a conflict is
+// solved first. A read without an answer does not hold up the review; the
+// read before the merge finds the conflict then.
+func (d *decider) pullRead() Decision {
+	var r PullRead
+	if err := json.Unmarshal(d.ev.Payload, &r); err != nil || d.ev.Source != SourceDispatcher ||
+		d.st.Read == 0 || r.Request != d.st.Read || r.Pull != d.st.Pull {
+		return d.stay()
+	}
+	d.st.Read = 0
+	// Right after a push the read may still find the head before it, and a new
+	// head may have come since: a conflict counts only for the head the review
+	// is meant for. A head the flow does not know yet comes with its event.
+	if r.Conflict && r.Head == d.st.Head {
+		return d.solveConflict()
+	}
+	return d.startReview()
+}
+
+// solveConflict starts a session that brings the base into the branch. It
+// counts against the conflict budget: other merges caused it, not the work.
+func (d *decider) solveConflict() Decision {
+	d.leaveMerge()
+	budget := d.policy.ConflictBudget
+	if budget <= 0 {
+		budget = DefaultConflictBudget
+	}
+	if d.st.Conflicts >= budget {
+		return d.handover(fmt.Sprintf("conflict: #%d conflicts with %s again after %d sessions that solved conflicts",
+			d.st.Pull, d.policy.Base, d.st.Conflicts))
+	}
+	job, ok := d.job(RoleFix, d.st.Branch, resultCommits, "- the pull request conflicts with "+d.policy.Base+"; merge "+
+		d.policy.Base+" into "+d.st.Branch+" and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n")
+	if !ok {
+		return d.handover("the policy has no prompt for the " + RoleFix + " session")
+	}
+	job.Counted = false
+	d.st.Conflicts++
+	d.st.Solving = true
+	dec := d.session(StepFix, job)
+	payload, err := json.Marshal(map[string]any{"pull": d.st.Pull, "head": d.st.Head, "conflicts": d.st.Conflicts, "budget": budget})
+	if err != nil {
+		panic(err)
+	}
+	dec.Events = append(dec.Events, NewEvent{Type: EventConflictSession, Key: "conflict_session", Payload: payload})
+	return dec
 }
 
 func (d *decider) fix(findings string) Decision {
@@ -465,6 +584,9 @@ func (d *decider) leaseLost() Decision {
 	if d.st.Job == nil {
 		return d.stay()
 	}
+	if d.st.Solving {
+		return d.solveConflict()
+	}
 	return d.session(d.item.Step, *d.st.Job)
 }
 
@@ -472,6 +594,9 @@ func (d *decider) leaseLost() Decision {
 // It does not count: the session it replaces did. The state keeps the job as
 // it was, so a lost lease of the new one counts as ever.
 func (d *decider) cancelled(reason string) Decision {
+	if d.st.Job.Role != RoleImplement && d.reviewOff() {
+		return d.handover("review is off; no " + d.st.Job.Role + " session is started")
+	}
 	d.st.Cancelled++
 	if d.st.Cancelled >= MaxCancelled {
 		return d.handover(fmt.Sprintf("%d sessions in a row were cancelled; last: %s", d.st.Cancelled, reason))
@@ -505,7 +630,7 @@ func (d *decider) result() Decision {
 	if err := json.Unmarshal(p.Result, &r); err != nil {
 		return d.handover("the result of the " + role + " session cannot be read")
 	}
-	d.st.Job, d.st.Cancelled = nil, 0
+	d.st.Job, d.st.Cancelled, d.st.Solving = nil, 0, false
 	switch role {
 	case RoleImplement:
 		if r.Number <= 0 || r.HeadCommit == "" {
@@ -536,7 +661,7 @@ func (d *decider) result() Decision {
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
-		d.st.Approved = ""
+		d.st.Approved, d.st.Settled = "", ""
 		var b strings.Builder
 		for _, f := range r.Findings {
 			b.WriteString("- ")
@@ -560,7 +685,11 @@ func (d *decider) verdict(r sessionResult) Decision {
 			return d.review()
 		}
 		d.leaveMerge()
-		if d.st.Checks == "" {
+		d.st.Settled = ""
+		// v2 lets the read before the merge say that the checks still run:
+		// GitHub starts none for a pull request with a conflict, so the wait
+		// for them would only end with its timeout.
+		if d.st.Checks == "" && d.version < 2 {
 			return d.waitForChecks(StepMerge)
 		}
 		// Green checks are merged; red ones are judged by the read before
@@ -730,6 +859,10 @@ func (d *decider) mergeOutcome() Decision {
 		}
 		return d.fix("- the checks of " + d.st.Head + " ended failure\n")
 	case RefusedConflict:
+		if d.version >= 2 {
+			d.st.Settled = d.st.Approved
+			return d.solveConflict()
+		}
 		return d.fix("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
 			" into " + d.st.Branch + " and resolve the conflict\n")
 	case RefusedClosed:

@@ -35,7 +35,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
@@ -61,6 +61,10 @@
         {
           "if": { "properties": { "kind": { "const": "timer" } } },
           "then": { "required": ["name", "at"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "read_pull" } } },
+          "then": { "required": ["pull", "head"] }
         }
       ]
     },

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -201,22 +202,64 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	}
 }
 
-// Version 2 differs from version 1 in nothing but a cancelled session and the
-// priority of its jobs.
-func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
+// Version 2 differs from version 1 in a cancelled session, the priority of its
+// jobs, the read before a review, the merge asked for at an approval whose
+// checks are not known, and the budget of a conflict. Everything else is the
+// same decision.
+func TestTheDefaultFlowV2DecidesLikeV1ButForWhatItChanges(t *testing.T) {
 	s := loadSuite(t, flow.Default{})
-	compared := 0
-	same := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
+	kinds := map[string]int{}
+	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
 		t.Helper()
-		compared++
 		one, two := flow.Default{}.Decide(item, ev, policy), flow.DefaultV2{}.Decide(item, ev, policy)
-		if !reflect.DeepEqual(asJSON(t, one), withoutPriority(asJSON(t, two))) {
-			t.Errorf("%s: v1 decides %+v, v2 %+v", where, one, two)
+		has := func(d flow.Decision, kind string) bool {
+			return slices.ContainsFunc(d.Actions, func(a flow.Action) bool { return a.Kind == kind })
+		}
+		switch {
+		case ev.Type != flow.EventJobLeaseLost && len(one.Jobs) == 1 && one.Jobs[0].Role == flow.RoleReview:
+			// v2 reads the pull request first; without a conflict it then
+			// starts the session v1 starts.
+			kinds["review"]++
+			if len(two.Jobs) != 0 || !has(two, flow.ActionReadPull) || two.Step != one.Step {
+				t.Errorf("%s: v2 decides %+v, want a read before the review", where, two)
+				return
+			}
+			answer := must(json.Marshal(flow.PullRead{Request: ev.Position, Pull: 12}))
+			next := flow.DefaultV2{}.Decide(flow.Apply(item, two), flow.Event{
+				Position: ev.Position + 1, Source: flow.SourceDispatcher, Type: flow.EventPullRead, Time: ev.Time, Payload: answer,
+			}, policy)
+			if len(next.Jobs) != 1 {
+				t.Errorf("%s: v2 decides %+v after the read, want the review", where, next)
+				return
+			}
+			got, want := next.Jobs[0], one.Jobs[0]
+			if !strings.HasPrefix(got.Prompt, want.Prompt) {
+				t.Errorf("%s: the prompt of v2 %q does not start with that of v1 %q", where, got.Prompt, want.Prompt)
+			}
+			got.Prompt, got.Priority = want.Prompt, 0
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: v1 reviews with %+v, v2 with %+v", where, want, got)
+			}
+		case item.Step == flow.StepReview && one.Step == flow.StepMerge && has(one, flow.ActionTimer):
+			kinds["approval"]++
+			if two.Step != flow.StepMerge || !has(two, flow.ActionMerge) {
+				t.Errorf("%s: v2 decides %+v, want the merge asked for", where, two)
+			}
+		case item.Step == flow.StepMerge && ev.Type == flow.EventMergeRefused && strings.Contains(string(ev.Payload), `"conflict"`) && one.Step != item.Step:
+			kinds["conflict"]++
+			if two.Step != flow.StepFix || len(two.Jobs) != 1 || two.Jobs[0].Counted {
+				t.Errorf("%s: v2 decides %+v, want a session that does not count", where, two)
+			}
+		default:
+			kinds["same"]++
+			if !reflect.DeepEqual(asJSON(t, one), withoutPriority(asJSON(t, two))) {
+				t.Errorf("%s: v1 decides %+v, v2 %+v", where, one, two)
+			}
 		}
 	}
 	for i, item := range s.contract.Items {
 		for _, ev := range s.contract.Events {
-			same(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
+			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
 		}
 	}
 	for _, seq := range s.sequences {
@@ -226,12 +269,14 @@ func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
 		}
 		item := seq.Item
 		for i, st := range seq.Steps {
-			same(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
+			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
 			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
 		}
 	}
-	if compared == 0 {
-		t.Error("nothing compared")
+	for _, kind := range []string{"review", "approval", "conflict", "same"} {
+		if kinds[kind] == 0 {
+			t.Errorf("no case of %q was compared", kind)
+		}
 	}
 	cancelled := flow.Event{Position: 200, Source: flow.SourceDispatcher, Type: flow.EventJobResult,
 		Payload: json.RawMessage(`{"outcome":"cancelled"}`)}
@@ -319,7 +364,13 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	s := loadSuite(t, flow.Default{})
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}} {
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
+	}
+}
+
+func reviewOff(t *testing.T, f flow.Flow) {
+	s := loadSuite(t, f)
 	policy := s.policy
 	policy.StepsOff = []string{flow.StepReview}
 	items := slices.Clone(s.contract.Items)
@@ -327,12 +378,12 @@ func TestReviewOffNeverMergesOrReviews(t *testing.T) {
 		item := seq.Item
 		for _, st := range seq.Steps {
 			items = append(items, item)
-			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
+			item = flow.Apply(item, decide(f, item, st.Event, policy))
 		}
 	}
 	for i, item := range items {
 		for _, ev := range s.contract.Events {
-			d := flow.Default{}.Decide(item, ev, policy)
+			d := f.Decide(item, ev, policy)
 			for _, j := range d.Jobs {
 				if j.Role != flow.RoleImplement {
 					t.Errorf("item %d (%s), %s at %d: a %s session", i, item.Step, ev.Type, ev.Position, j.Role)

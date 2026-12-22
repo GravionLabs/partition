@@ -191,6 +191,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"missing prompt", "prompts/implement.md", "prompts/none.md", "flows.careful.roles.implement.prompt: open"},
 		{"empty prompt", "prompts/implement.md", "prompts/empty.md", "flows.careful.roles.implement.prompt:"},
 		{"budget", "budget: 3", "budget: 0", "flows.careful.budget: 0 is not from 1"},
+		{"conflict budget", "budget: 3", "conflict_budget: 0", "flows.careful.conflict_budget: 0 is not from 1"},
 		{"merge method", "rebase", "octopus", `flows.careful.merge_method: "octopus"`},
 		{"checks timeout", "checks_timeout_minutes: 15", "checks_timeout_minutes: -1", "flows.careful.checks_timeout_minutes: -1"},
 		{"repository", "GravionLabs/other,", "other,", `repos[1].repo: "other" is not a repository`},

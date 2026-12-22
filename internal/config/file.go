@@ -65,6 +65,9 @@ type FlowSpec struct {
 	Roles map[string]Role `yaml:"roles"`
 	// Budget is the number of worker sessions an item may use.
 	Budget *int `yaml:"budget"`
+	// ConflictBudget is the number of sessions an item may use to solve
+	// conflicts with the base.
+	ConflictBudget *int `yaml:"conflict_budget"`
 	// Gates are gates a merge must pass on top of those of the flow.
 	Gates []string `yaml:"gates"`
 	// MergeMethod is merge, squash or rebase.
@@ -266,6 +269,12 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *spec.Budget, maxBudget)
 		}
 		p.Budget = *spec.Budget
+	}
+	if b := spec.ConflictBudget; b != nil {
+		if *b < 1 || *b > maxBudget {
+			return none, fmt.Errorf("%s.conflict_budget: %d is not from 1 to %d", key, *b, maxBudget)
+		}
+		p.ConflictBudget = *b
 	}
 	if spec.MergeMethod != "" {
 		if !slices.Contains(flow.MergeMethods, spec.MergeMethod) {
