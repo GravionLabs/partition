@@ -6,13 +6,15 @@ import (
 	"io"
 	"os"
 
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
 // envDatabaseURL names the variable that holds the URL of the database.
 const envDatabaseURL = "PARTITION_DATABASE_URL"
 
-// storeCommand runs the db, user and token commands, which need the database.
+// storeCommand runs the db, user, token and item commands, which need the database.
 func storeCommand(args []string, stdout, stderr io.Writer) int {
 	usageOf := map[string]string{
 		"db migrate":   "db migrate",
@@ -20,9 +22,11 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		"user grant":   "user grant <name> <owner/repo>",
 		"token create": "token create <user> <worker>",
 		"token revoke": "token revoke <user> <worker>",
+		"item resume":  "item resume <user> <owner/repo#n>",
 	}
 	wantArgs := map[string]int{
 		"db migrate": 0, "user create": 1, "user grant": 2, "token create": 2, "token revoke": 2,
+		"item resume": 2,
 	}
 	if len(args) < 2 {
 		fmt.Fprintf(stderr, "partition: %s needs a subcommand\n\n%s\n", args[0], usage)
@@ -83,6 +87,14 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		err = s.GrantRepo(ctx, rest[0], rest[1])
 		if err == nil {
 			fmt.Fprintf(stdout, "Granted %s to user %s.\n", rest[1], rest[0])
+		}
+	case "item resume":
+		var item store.ItemRef
+		if item, err = store.ParseItemRef(rest[1]); err == nil {
+			err = dispatcher.Resume(ctx, s, flow.Builtin(), item, rest[0])
+		}
+		if err == nil {
+			fmt.Fprintf(stdout, "Gave %s back for user %s. The running dispatcher goes on with it.\n", item, rest[0])
 		}
 	case "token create":
 		var token string

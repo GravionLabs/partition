@@ -196,8 +196,13 @@ func everyStep(t *testing.T, f flow.Flow, s suite) {
 	}
 }
 
+// leavesHandover are the events that move an item out of a handover in a flow
+// where a person can give it back: the person does, or merged it.
+var leavesHandover = []string{flow.EventItemResumed, flow.EventPullMerged, flow.EventMergeDone}
+
 // final follows every decision that reaches a final step with every sample
-// event: none of them enqueues a job, merges, hands over or leaves the step.
+// event: none of them enqueues a job, merges, hands over or leaves the step. A
+// handover of a flow with item.resumed is left only by leavesHandover.
 func final(t *testing.T, f flow.Flow, s suite, step string) {
 	reached := 0
 	for i, item := range s.contract.Items {
@@ -209,6 +214,9 @@ func final(t *testing.T, f flow.Flow, s suite, step string) {
 			reached++
 			after := flow.Apply(item, d)
 			for _, next := range s.contract.Events {
+				if step == flow.StepHandover && flow.Subscribed(f, flow.EventItemResumed) && slices.Contains(leavesHandover, next.Type) {
+					continue
+				}
 				d2 := f.Decide(after, next, s.policy)
 				if d2.Step != after.Step || len(d2.Jobs) > 0 || slices.ContainsFunc(d2.Actions, func(a flow.Action) bool {
 					return a.Kind == flow.ActionMerge || a.Kind == flow.ActionHandover || a.Kind == flow.ActionTimer

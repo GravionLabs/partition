@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -45,6 +46,16 @@ type ItemRef struct {
 }
 
 func (r ItemRef) String() string { return r.Repo + "#" + strconv.Itoa(r.Number) }
+
+// ParseItemRef reads owner/repo#n.
+func ParseItemRef(text string) (ItemRef, error) {
+	repo, number, ok := strings.Cut(text, "#")
+	n, err := strconv.Atoi(number)
+	if !ok || err != nil || n < 1 || !repoPattern.MatchString(repo) {
+		return ItemRef{}, fmt.Errorf("%q is not an item, want <owner/repo>#<number>", text)
+	}
+	return ItemRef{Repo: repo, Number: n}, nil
+}
 
 // NewEvent is an event to append. Item is nil for an event of no item.
 type NewEvent struct {

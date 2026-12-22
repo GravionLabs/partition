@@ -24,6 +24,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
+		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 	}
 	for _, tt := range tests {
@@ -64,6 +65,15 @@ func TestStoreCommands(t *testing.T) {
 	cmd(0, "user", "grant", "owner", "GravionLabs/partition")
 	if _, errOut := cmd(1, "user", "grant", "nobody", "GravionLabs/partition"); !strings.Contains(errOut, "not found") {
 		t.Errorf("grant to an unknown user: stderr %q", errOut)
+	}
+
+	for item, want := range map[string]string{
+		"GravionLabs/partition": "is not an item", "GravionLabs/partition#0": "is not an item",
+		"GravionLabs/partition#7": "not found", "GravionLabs/other#7": "is not granted",
+	} {
+		if _, errOut := cmd(1, "item", "resume", "owner", item); !strings.Contains(errOut, want) {
+			t.Errorf("item resume %s: stderr %q, want %q", item, errOut, want)
+		}
 	}
 
 	out, _ := cmd(0, "token", "create", "owner", "mac")

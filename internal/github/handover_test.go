@@ -123,3 +123,29 @@ func TestMirrorWritesNothingOnGitHub(t *testing.T) {
 		t.Errorf("calls %v", f.calls)
 	}
 }
+
+func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
+	for status, wantErr := range map[int]bool{http.StatusOK: false, http.StatusNotFound: false, http.StatusBadGateway: true} {
+		f := newFake(t)
+		var deleted []string
+		f.override = func(w http.ResponseWriter, r *http.Request) bool {
+			if r.Method != http.MethodDelete {
+				return false
+			}
+			deleted = append(deleted, r.URL.Path)
+			w.WriteHeader(status)
+			w.Write([]byte(`[]`))
+			return true
+		}
+		err := newClient(t, f).Resume(context.Background(), store.ItemRef{Repo: repo, Number: 7})
+		if (err != nil) != wantErr {
+			t.Errorf("HTTP %d: Resume = %v", status, err)
+		}
+		if want := "/repos/" + repo + "/issues/7/labels/agent:handover"; len(deleted) == 0 || deleted[0] != want {
+			t.Errorf("deleted %v, want %s", deleted, want)
+		}
+		if !strings.Contains(f.asked[0], `"issues":"write"`) {
+			t.Errorf("token asked: %v", f.asked)
+		}
+	}
+}

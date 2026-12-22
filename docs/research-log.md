@@ -254,3 +254,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - `draft` reuses the decision helpers of `default` in the same package. A flow in another package or language would have to write its own.
 - Consequence: H3 holds in tests: the flow is replaced per label from configuration alone. Not shown: a real repository delivered with `draft`, and a flow whose sessions return a result shape the protocol does not have; that one would change the protocol.
 - Issues: #86
+
+## 2026-12-22 A handover that cannot be taken back makes a person finish the work and blurs the figures
+
+- Hypothesis: baseline
+- Source: the run on GravionLabs/cartouche; the handovers of #41, #77, #82 and #110 on `default` v1, finished by hand
+- Observation: for each of the four, what was left was a conflict with the base, for #82 also two missing views in a test. After the repair a person had to run the gate, wait for the checks and merge, which the flow does for every other item. The items stay on `handover` in the store although they are merged, so a report would count them as not delivered.
+- Consequence: `default` v3. A person gives an item back and the flow reviews and merges as ever; a pull request a person merges ends the item as merged, and the step change from `handover` shows that it was by hand. The approval from before does not count again. Removing the label `agent:handover` does not give an item back: the reader sees that a label is gone, but not who removed it, and the rights of the store are by user.
+- Issues: #98

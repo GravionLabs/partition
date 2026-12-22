@@ -51,6 +51,18 @@ func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+// GrantedTx reports whether a repository is granted to a user, in the
+// caller's transaction.
+func (s *Store) GrantedTx(ctx context.Context, tx Tx, user, repo string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var granted bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM user_repos r JOIN users u ON u.id = r.user_id WHERE u.name = $1 AND r.repo = $2)`,
+		user, repo).Scan(&granted)
+	return granted, err
+}
+
 // GrantRepo lets the workers of a user take jobs of a repository (owner/name).
 // Granting twice is no error.
 func (s *Store) GrantRepo(ctx context.Context, user, repo string) error {

@@ -31,6 +31,8 @@ const (
 	// ActionReadPull asks whether a pull request conflicts with its base; the
 	// answer is the event EventPullRead.
 	ActionReadPull = "read_pull"
+	// ActionResume takes back what a handover wrote to the tracker.
+	ActionResume = "resume"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -142,6 +144,9 @@ type Decision struct {
 	Jobs    []Job           `json:"jobs,omitempty"`
 	Actions []Action        `json:"actions,omitempty"`
 	Events  []NewEvent      `json:"events,omitempty"`
+	// ResetSessions counts the sessions of the item anew, from those of this
+	// decision on: a person gave the item back.
+	ResetSessions bool `json:"reset_sessions,omitempty"`
 }
 
 // Job is a session to enqueue.
@@ -169,8 +174,8 @@ const (
 	PriorityLast  = 4
 )
 
-// Action is a step outside the store: a merge, a handover to a person, a
-// mirror of the step to the tracker, a timer or a read of a pull request.
+// Action is a step outside the store: a merge, a handover to a person or its
+// end, a mirror of the step to the tracker, a timer or a read of a pull request.
 type Action struct {
 	Kind string `json:"kind"`
 	// Reason says why a handover happens.
@@ -226,6 +231,9 @@ func Apply(item Item, d Decision) Item {
 	if d.State != nil {
 		item.State = d.State
 	}
+	if d.ResetSessions {
+		item.SessionsUsed = 0
+	}
 	item.SessionsUsed += d.Counted()
 	return item
 }
@@ -241,7 +249,7 @@ func Check(item Item, policy Policy, d Decision) error {
 	if len(d.Jobs) > 1 {
 		return fmt.Errorf("flow: a decision enqueues %d jobs of one item", len(d.Jobs))
 	}
-	if used := item.SessionsUsed + d.Counted(); used > policy.Budget {
+	if used := Apply(item, d).SessionsUsed; used > policy.Budget {
 		return fmt.Errorf("flow: %d sessions exceed the budget of %d", used, policy.Budget)
 	}
 	if d.State != nil && !isObject(d.State) {
@@ -270,7 +278,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -328,7 +336,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, Draft{})
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, Draft{})
 	if err != nil {
 		panic(err)
 	}

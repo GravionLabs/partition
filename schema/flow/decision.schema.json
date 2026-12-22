@@ -9,7 +9,8 @@
     "state": { "$ref": "common.schema.json#/$defs/object", "description": "the new state; absent leaves it as it is" },
     "jobs": { "type": "array", "items": { "$ref": "#/$defs/job" } },
     "actions": { "type": "array", "items": { "$ref": "#/$defs/action" } },
-    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+    "reset_sessions": { "type": "boolean", "description": "count the sessions of the item anew, from those of this decision on" }
   },
   "$defs": {
     "job": {
@@ -35,7 +36,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },

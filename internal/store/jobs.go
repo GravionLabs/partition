@@ -74,6 +74,18 @@ type Capabilities struct {
 	Accounts  []protocol.Account
 }
 
+// HasOpenJobTx reports whether a job of the item waits or runs, in the
+// caller's transaction.
+func (s *Store) HasOpenJobTx(ctx context.Context, tx Tx, item ItemRef) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var open bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM river_job WHERE kind = $1 AND finalized_at IS NULL
+			AND args->>'repo' = $2 AND (args->>'number')::integer = $3)`, JobKind, item.Repo, item.Number).Scan(&open)
+	return open, err
+}
+
 // LeaseRef names a lease as a worker presents it.
 type LeaseRef struct {
 	LeaseID      int64

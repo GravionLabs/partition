@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -416,6 +417,21 @@ func (c *Client) Handover(ctx context.Context, item store.ItemRef, reason string
 	}
 	return c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments",
 		map[string]any{"body": "Handed over to a person by the partition dispatcher: " + reason + "."})
+}
+
+// Resume removes the label of a handover. A label someone removed already is
+// no error.
+func (c *Client) Resume(ctx context.Context, item store.ItemRef) error {
+	n := strconv.Itoa(item.Number)
+	_, err := c.installation(ctx, item.Repo, "core", request{
+		method: http.MethodDelete, route: "/repos/{repo}/issues/{n}/labels/{name}",
+		url:   c.apiURL + "/repos/" + item.Repo + "/issues/" + n + "/labels/" + url.PathEscape(HandoverLabel),
+		scope: scopeIssues,
+	})
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // Mirror does nothing: an issue on GitHub has no status to set.
