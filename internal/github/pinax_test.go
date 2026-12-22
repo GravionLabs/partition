@@ -123,7 +123,7 @@ func TestACandidateWithAnOpenBlockerCostsNoCall(t *testing.T) {
 	reconcile(t, s)
 
 	equal(t, log.keys())
-	if n := f.count("GET /repos/" + repo + "/issues"); n != 0 {
+	if n := f.count(readyList) + f.count("GET /repos/"+repo+"/issues/"); n != 0 {
 		t.Errorf("%d reads of issues: %q", n, f.calls)
 	}
 }

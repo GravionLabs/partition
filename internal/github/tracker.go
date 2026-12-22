@@ -41,6 +41,7 @@ type issue struct {
 	State         string     `json:"state"`
 	StateReason   string     `json:"state_reason"`
 	ClosedAt      *time.Time `json:"closed_at"`
+	CreatedAt     time.Time  `json:"created_at"`
 	Labels        []label    `json:"labels"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
@@ -258,6 +259,29 @@ func parseTouches(body string) []string {
 				continue
 			}
 			out = append(out, path)
+		}
+	}
+	return out
+}
+
+// The Caused by: line of a bug issue names the issue that brought the fault in.
+// It is read like Requires:, outside code fences and HTML comments.
+var (
+	causedLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Caused by:(.*)$`)
+	causeR     = regexp.MustCompile(`^#([1-9]\d*)$`)
+)
+
+// parseCausedBy returns the numbers of the Caused by: lines, each once. A line
+// that names anything but one #<n> is dropped.
+func parseCausedBy(body string) []int {
+	var out []int
+	for _, line := range causedLine.FindAllStringSubmatch(examples.ReplaceAllString(body, ""), -1) {
+		m := causeR.FindStringSubmatch(strings.TrimSpace(strings.ReplaceAll(line[1], "`", "")))
+		if m == nil {
+			continue
+		}
+		if n, err := strconv.Atoi(m[1]); err == nil && !slices.Contains(out, n) {
+			out = append(out, n)
 		}
 	}
 	return out

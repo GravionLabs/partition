@@ -109,7 +109,8 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-const listIssues = "GET /repos/" + repo + "/issues?"
+// listIssues is the list of the candidates, not that of the bug issues.
+const listIssues = "GET /repos/" + repo + "/issues?state=open&labels="
 
 // running starts Run and returns the source with its log once the first read
 // is over.
@@ -160,7 +161,7 @@ func TestAWakeAfterTheCloseAcceptsWhatWaited(t *testing.T) {
 		t.Errorf("%d lists of the issues, want one more after the wake", n)
 	}
 	s.LogCounts()
-	if want := `route="GET /repos/{repo}/issues" token=installation:gravionlabs/sandbox calls=1 `; strings.Count(out.String(), want) != 2 {
+	if want := `route="GET /repos/{repo}/issues" token=installation:gravionlabs/sandbox calls=2 `; strings.Count(out.String(), want) != 2 {
 		t.Errorf("the counts do not show one read per period:\n%s", out.String())
 	}
 }

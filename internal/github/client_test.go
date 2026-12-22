@@ -16,6 +16,7 @@ func TestAnUnchangedAnswerIsReadFromTheCache(t *testing.T) {
 	f := newFake(t)
 	f.ready(body7)
 	f.pulls()
+	f.bugs()
 	s, _ := newSource(t, f)
 	reconcile(t, s)
 	s.client.TakeCounts()
