@@ -145,7 +145,16 @@ type Job struct {
 	User         string   `json:"user"`
 	// Counted says whether the session counts against the budget.
 	Counted bool `json:"counted"`
+	// Priority orders the jobs a worker may take, from PriorityFirst to
+	// PriorityLast; zero is PriorityFirst.
+	Priority int `json:"priority,omitempty"`
 }
+
+// Bounds of Job.Priority.
+const (
+	PriorityFirst = 1
+	PriorityLast  = 4
+)
 
 // Action is a step outside the store: a merge, a handover to a person, a
 // mirror of the step to the tracker or a timer.
@@ -229,6 +238,9 @@ func Check(item Item, policy Policy, d Decision) error {
 		if j.Role == "" || j.Prompt == "" || j.Ref == "" || j.Base == "" || j.Tier == "" ||
 			j.Harness == "" || j.ResultSchema == "" || j.User == "" {
 			return fmt.Errorf("flow: job %q lacks a field", j.Role)
+		}
+		if j.Priority < 0 || j.Priority > PriorityLast {
+			return fmt.Errorf("flow: job %q has the priority %d, want %d to %d", j.Role, j.Priority, PriorityFirst, PriorityLast)
 		}
 	}
 	for _, a := range d.Actions {

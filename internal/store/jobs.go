@@ -11,6 +11,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 )
 
 // JobKind is the River kind of a session job.
@@ -38,6 +39,9 @@ type JobSpec struct {
 	Item    ItemRef
 	Needs   []string
 	Session protocol.Session
+	// Priority orders the jobs a worker may take, from 1, the first, to 4;
+	// zero is 1. Jobs of one priority are taken in the order they came.
+	Priority int
 }
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
@@ -57,7 +61,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
-	}, nil)
+	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
 	}
@@ -90,7 +94,9 @@ type ClaimedJob struct {
 // River job state and a job.leased event. A job matches when its repository
 // is granted to the worker's user, its needs are a subset of the worker's
 // tags, the worker has a free slot, one account of the job's harness is not
-// at its limit, and no other job of its item is leased. No match is nil.
+// at its limit, and no other job of its item is leased. Of the jobs that
+// match, the one with the first priority is taken, then the oldest. No match
+// is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob

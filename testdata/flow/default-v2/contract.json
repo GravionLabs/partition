@@ -3,48 +3,48 @@
     { "repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0 },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5,
-      "state": { "branch": "agent/7-delivery", "cancelled": 2, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true } }
+      "state": { "branch": "agent/7-delivery", "cancelled": 2, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1,
       "state": {
         "required_tags": ["gpu"], "branch": "agent/7-delivery",
-        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true }
+        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3 }
       }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5,
       "state": {
         "branch": "agent/7-delivery",
-        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 }
       }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1,
       "state": {
         "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }
       }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 5,
       "state": {
         "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure",
-        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }
       }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "owner": "second", "step": "fix", "sessions_used": 2,
       "state": {
         "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "second", "counted": true }
+        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "second", "counted": true, "priority": 1 }
       }
     },
     {
       "repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 5,
       "state": {
         "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true }
+        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1 }
       }
     },
     {

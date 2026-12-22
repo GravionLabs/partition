@@ -189,9 +189,11 @@ func (Default) Subscribes() []string {
 	}
 }
 
-// DefaultV2 is the flow "default" v2. It decides like v1, except that a
-// session its worker stopped runs again instead of ending the item: cancelled
-// says something about the worker, not about the work.
+// DefaultV2 is the flow "default" v2. It decides like v1, except that
+//   - a session its worker stopped runs again instead of ending the item:
+//     cancelled says something about the worker, not about the work;
+//   - what has begun is finished first: a fix before a review, a review before
+//     the start of another item.
 type DefaultV2 struct{ Default }
 
 // Version implements Flow.
@@ -201,6 +203,9 @@ func (DefaultV2) Version() int { return 2 }
 func (f DefaultV2) Decide(item Item, ev Event, policy Policy) Decision {
 	return decideDefault(f.Version(), item, ev, policy)
 }
+
+// priorities are the priorities of the sessions of v2 by role.
+var priorities = map[string]int{RoleFix: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
 
 // defaultState is the state of an item of the default flow.
 type defaultState struct {
@@ -414,8 +419,13 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
 		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
 	).Replace(text)
+	priority := 0
+	if d.version >= 2 {
+		priority = priorities[role]
+	}
 	return Job{
-		Role: role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
+		Priority: priority,
+		Role:     role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
 		User: d.user(), Counted: role != RoleReview,
 	}, true

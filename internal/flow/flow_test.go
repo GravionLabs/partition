@@ -114,9 +114,11 @@ func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
 		t.Errorf("the fifth session: %v", err)
 	}
 	cases := map[string]flow.Decision{
-		"no step":                {},
-		"two jobs":               {Step: "fix", Jobs: []flow.Job{{}, {}}},
-		"the sixth session":      {Step: "fix", Jobs: []flow.Job{job}},
+		"no step":           {},
+		"two jobs":          {Step: "fix", Jobs: []flow.Job{{}, {}}},
+		"the sixth session": {Step: "fix", Jobs: []flow.Job{job}},
+		"a priority too low": {Step: "review", Jobs: []flow.Job{{Role: "review", Prompt: "p", Ref: "b", Base: "main",
+			Tier: "strong", Harness: "claude", ResultSchema: "verdict", User: "owner", Priority: 5}}},
 		"a job without a prompt": {Step: "fix", Jobs: []flow.Job{{Role: "fix", Counted: false}}},
 		"an unknown gate": {Step: "merge", Actions: []flow.Action{
 			{Kind: flow.ActionMerge, Pull: 1, Head: commitA, Gates: []string{"looks-fine"}, Method: "squash"}}},
@@ -199,7 +201,8 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	}
 }
 
-// Version 2 differs from version 1 in nothing but a cancelled session.
+// Version 2 differs from version 1 in nothing but a cancelled session and the
+// priority of its jobs.
 func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
 	s := loadSuite(t, flow.Default{})
 	compared := 0
@@ -207,7 +210,7 @@ func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
 		t.Helper()
 		compared++
 		one, two := flow.Default{}.Decide(item, ev, policy), flow.DefaultV2{}.Decide(item, ev, policy)
-		if !reflect.DeepEqual(asJSON(t, one), asJSON(t, two)) {
+		if !reflect.DeepEqual(asJSON(t, one), withoutPriority(asJSON(t, two))) {
 			t.Errorf("%s: v1 decides %+v, v2 %+v", where, one, two)
 		}
 	}
@@ -239,6 +242,22 @@ func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
 	if d := (flow.DefaultV2{}).Decide(item, cancelled, s.policy); d.Handover() != nil || len(d.Jobs) != 1 {
 		t.Errorf("v2 on a cancelled session: %+v", d)
 	}
+}
+
+// withoutPriority removes the priorities from the generic JSON of a decision.
+func withoutPriority(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		delete(v, "priority")
+		for _, sub := range v {
+			withoutPriority(sub)
+		}
+	case []any:
+		for _, sub := range v {
+			withoutPriority(sub)
+		}
+	}
+	return v
 }
 
 func TestGatesAreFoundByName(t *testing.T) {

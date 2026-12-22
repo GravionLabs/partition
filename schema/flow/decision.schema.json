@@ -27,7 +27,8 @@
         "result_schema": { "$ref": "common.schema.json#/$defs/name" },
         "required_tags": { "$ref": "common.schema.json#/$defs/tags" },
         "user": { "$ref": "common.schema.json#/$defs/name" },
-        "counted": { "type": "boolean", "description": "whether the session counts against the budget" }
+        "counted": { "type": "boolean", "description": "whether the session counts against the budget" },
+        "priority": { "type": "integer", "minimum": 1, "maximum": 4, "description": "the order among the jobs a worker may take, 1 first; absent is 1" }
       }
     },
     "action": {

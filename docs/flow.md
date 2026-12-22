@@ -18,7 +18,7 @@ type Flow interface {
 - `Subscribes` lists the event types the flow reacts to. The other events of an item are skipped: its position advances, nothing else changes.
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
-- A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, and whether it counts against the budget.
+- A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
 - Actions: `merge` (pull request, head, gates, method), `handover` (reason), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
@@ -70,6 +70,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - **Budget.** At most 5 worker sessions per item; reviews are not counted. From the 4th session on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
 - **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
+- **What has begun is finished first** (v2): a fix has priority 1, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
 - **A handover and a merge are final**: no event moves the item again, and no job is enqueued for it.
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
