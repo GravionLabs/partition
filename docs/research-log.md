@@ -359,3 +359,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: `default` v6 asks for the evidence itself, with the shape, on top of the review prompt of any policy, and judges it; the schema describes the shape and refuses nothing. An approval that does not show every criterion runs the review once more and then goes to a person.
 - Not measured yet: the comparison #142 asks for, rounds, time and cost per review of at least 10 items with those before. v6 has not run, so there are no figures, neither for how often an approval lacks its evidence nor for what it costs to take back a change. `partition report` gives the review rounds per item, and the `usage` in `job.result` the time and cost of each review; a later entry has to compare them. Also not shown: that a session on an old worker follows the prompt against the shape it is told, and that the evidence a session gives is true.
 - Issues: #142, #135
+
+## 2026-12-22 A log position does not say what a reader has already seen
+
+- Hypothesis: baseline
+- Source: probe on a throwaway Postgres 18, 2026-12-22: a transaction appended and stayed open for 3 s while a second one appended and committed; `internal/store` at commit d1f7829
+- Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
+- Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
+- Issues: #80, #81
