@@ -212,3 +212,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - Tokens: 2.19 USD for six issues, 0.30 to 0.45 USD each: 0.76 USD for implement (`claude-sonnet-5-6`), 1.43 USD for review (`claude-opus-5-6`). About 75 % of it is cache writes (269,409 tokens), the context every session loads anew.
 - Consequence: nothing in this run is near the limit of 2,500 core requests an hour; the exact use per hour is still to be measured, since the logs hold the owner's other work too and give estimates. For small issues the start of a session costs more than its work, and the review on the strong tier costs about twice the implementation. The token cost is a comparison value; a subscription is not billed per token. partition records no tokens: `run.finished` has no usage, so they had to be read from the transcripts.
 - Issues: #40
+
+## 2026-12-22 macOS blocks a worker started from poimen although the Local Network permission is on
+
+- Hypothesis: baseline
+- Source: the worker on `mac`, started by hand, and a small Go program that dials the dispatcher, run in a poimen 0.82.0 terminal; the macOS unified log (`UserEventAgent`, `nehelper`), 2026-12-22 07:29 to 07:36 UTC
+- Observation: the worker logged `register failed` with `connect: no route to host`. In the same minute `nc` and `curl` on `mac` reached the dispatcher, and the Go program failed three times out of three. For the same attempts macOS logged both `Local network allowed by preference for poimen` and `Got local network blocked notification`. The blocked attempts were attributed to a `poimen-app` process that no longer ran when it was looked up; `poimen-server`, the parent of the terminals, had kept running while the app was restarted. No process checked in the chain from `poimen-server` to the shell was sandboxed. The same worker, started from Terminal.app, connected.
+- Consequence: the error names the network, but the cause is on `mac`: a worker there is started from Terminal.app when poimen is blocked, and [running.md](running.md) says so. Why the permission has no effect is open; a stale state of the long-running `poimen-server` is a guess, to be tested with a reboot of `mac`. For the measurement day of #40 the app that starts the worker is to be noted.
+- Issues: #40
