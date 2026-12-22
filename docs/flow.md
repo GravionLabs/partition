@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `timer` (name, time).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v4 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v5 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v4; v1 to v3 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v5; v1 to v4 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `merge` | `item.merge_refused`: another head | `review` of that head |
 | `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget |
 | `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget, in v1 against the budget |
-| `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. Before v4 `handover` |
+| `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. v5 repairs first. Before v4 `handover` |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
@@ -72,6 +72,9 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `handover` | `item.resumed` with an open pull request (v3) | `review` of its head, in full |
 | `handover` | `item.resumed` without one (v3) | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
+| `merge`, `implement`, `review`, `fix` | a technical disturbance that would give `handover` (v5) | `repair`: a session that looks at it before a person does, result `verdict`, see [Repair sessions](#repair-sessions) |
+| `repair` | verdict `approve` (v5) | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
+| `repair` | verdict `changes` (v5) | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` (v4) | `handover`; with a merge asked for, only once its outcome is known, see below |
 | `handover` | `item.accepted` after `item.withdrawn` (v4) | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
 | any but `handover`, `merged` | an unreadable result, `pull_request.closed` of its pull request | `handover` |
@@ -90,13 +93,14 @@ An outcome of a merge names the position of the event whose decision asked for i
   - Checks of the head that run again during the wait get `checks_timeout_minutes` of their own. The merge is still asked for every 5 minutes, since the log holds each conclusion of a head once and a second failure is no new event. So the item leaves `merge` at the latest after both times.
   - Failed merge calls are counted anew after each read that worked during the wait.
   - The `base` timer is in the log like every other, so a restart does not lose it; one the state no longer holds is skipped, and it is never taken for `merge_retry`.
+- **A repair** (v5) comes before the wait for a red base and before the handover for four other causes, see [Repair sessions](#repair-sessions).
 - **An issue that is taken back** (v4) stops its delivery. `item.withdrawn` comes when the issue is closed, loses its accept label, gets a skip label or its text changes ([github-app.md](github-app.md)). The event does not say which, so the reason of the handover names all of them.
   - Nothing further is started. A session no worker has taken yet is dropped (`drop_job`, answered by `job.dropped`). One that runs may finish, and its result starts nothing; what it pushed stays, with the branch and the pull request.
   - A merge that was asked for is not done any more: right before the merge call the loop looks for a withdrawal in the log since the request and refuses the merge with the reason `withdrawn`. The read of the pull request comes before that, so a merge GitHub did already is recorded. The item stays in `merge` until that outcome is known: done leaves it `merged`, anything else hands it over. After a merge the withdrawal is ignored; closing the issue gives one each time.
   - `item.accepted` after it starts the item anew, with new budgets and the required tags of the new acceptance: a full review of its open pull request, else an implement session. A changed text gives both events in one read. The item keeps the flow and the policy it started with.
   - A session or merge still in flight is waited for first. So two sessions of one item are never open, and a late result is never taken for that of the new session.
   - This also holds for an item handed over for another reason: a new acceptance needs a ready mark for a new text or the label set again, so a person asked for it. Whoever repairs the branch by hand does that before accepting the issue again. The withdrawal alone writes no second handover.
-- **What has begun is finished first** (v2): a fix has priority 1, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
+- **What has begun is finished first** (v2): a fix has priority 1 and so has a repair, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
 - **Of the new items, those that most others wait for start first.** This is the order of the queue, not a decision of a flow. A job of priority 3 or later carries `waiting`, the number of open issues that waited for its item when it was accepted ([github-app.md](github-app.md)). Among the jobs of one priority the higher number goes first, then the older job. A job that waited for an hour goes before every newer one of its priority, whatever their numbers, so none waits for ever. Fixes and reviews carry no number: they still go before every new item, in the order they came. An item accepted without the number, and every session of `default` v1, counts as none.
 - **A merge is final**: no event moves the item again, and no job is enqueued for it. In v1 and v2 a handover is final too.
 - **A handed-over item can be given back** (v3): `partition item resume <user> <owner/repo#n>` appends `item.resumed` with the user. The budgets and the approval start anew, a failed session and a wait for the base are forgotten (v4), the sessions used are counted from 0, and the label `agent:handover` goes; the log keeps what was before. While a person has the item, the flow keeps the head and the checks of its pull request, takes a pull request the person opens instead, and forgets one that is closed, but it starts nothing. The command is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, or still has a session running, and for a user without a grant for the repository.
@@ -104,9 +108,42 @@ An outcome of a merge names the position of the event whose decision asked for i
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
 
-### Review switched off
+### Repair sessions
 
-`review` is the only optional step of `default`. With it off (`steps_off: ["review"]`) the dispatcher never merges and starts no review or fix session; a person merges.
+From v5 on a session of the role `repair` looks at a technical disturbance before a person is asked. It is a version of its own although #122 names v4: items may already run on v4, and what a version decides does not change under them. v5 with `repair` off decides exactly like v4.
+
+| Cause | When the session starts |
+| :-- | :-- |
+| `base` | the checks of the approved head and those of the base are red: at once, before the wait |
+| `session` | two sessions in a row failed |
+| `merge` | the merge call failed `merge_attempts` times |
+| `checks` | the checks did not finish within `checks_timeout_minutes` |
+| `conflict` | the conflict budget is used |
+
+None starts for a pull request that was closed, an issue that was taken back, a used `budget`, cancelled sessions, an unreadable result, or with `review` or `repair` off.
+
+- **What it gets.** The reason, the pull request with its head, whether a review approved it, its checks as last seen and, when a session failed, the task of that one, all in `{findings}`. The prompt [`repair.md`](../internal/flow/prompts/repair.md) says how to read the logs with `gh`, what the session may do (run a check again once per run, push a repair of the item's own fault, open an issue without any label) and what it may not. These are rules for the session, not a lock: it has the `gh` login of the worker. What the dispatcher guarantees itself is that only a commit a review approved is merged.
+- **Where it runs.** Detached at the head of the pull request like a review, so a worktree that was kept and still holds the branch does not block it. It pushes with `git push origin HEAD:<branch>`. Without a pull request it runs on the branch of the item. On the strong tier unless the role has one, with the `needs:` tags of the item.
+- **`approve` means go on, never that the code is good.** A head that changed is reviewed in full; after a used conflict budget the review looks at the solution, as after every conflict. The same head goes to the merge only when a review had approved it, and that approval is the one that counts. Else the session that had failed runs again: an implement or fix session with the budget that is left, a review as a new one.
+- **`changes` means a person has to look.** The findings are the end of the reason, cut after 4000 characters.
+- **Limits.** One repair per cause and two sessions in all, apart from `budget` and `conflict_budget`. A cancelled one runs again and does not count, the third in a row ends it. One whose lease was lost runs again and counts as one of the two. One that failed is not tried again.
+- **Without a verdict** the item is handed over for its reason and what became of the session. Only for the cause `base` it goes on with the wait of v4: a repair that failed must not cost more than none.
+- **The second time** the same cause is handed over, or for the base waited for, and the reason says what the repair had said. An item given back or accepted again has its repairs anew.
+- Each session appends `item.repair_session` with the cause, the reason and their number.
+
+**One red base, one repair.** A repair takes minutes and the wait up to two hours, so the first item that finds the base red repairs it at once and does not wait first. The others must not do the same, and a flow sees only its own item. So the flow asks for the [claim](#claims) `base` with every read that finds both red, and starts the session only when it is granted. Refused, the item waits as in v4 and asks again with the next read.
+
+- The claim is held while the session waits for a worker or runs, at most 24 hours. With a verdict it goes on for `base_timeout_minutes`: the base was looked at, and no other item does it again meanwhile. It ends at once when its item is merged, handed over for another reason or taken back, and when the session ended without a verdict. A session that still runs keeps it.
+- An item whose wait ends asks once more. Granted, it repairs before it is handed over; refused, the reason names the item whose repair looked at the base.
+- A base that turns red again for another reason while the claim goes on is not repaired before it ends.
+
+### Claims
+
+`claim` asks for a name of which one item of a repository has the claim at a time, until a given time. The answer is in the log in the same transaction: `item.claimed`, or `item.claim_refused` with the item that has it (`by`) and its end (`until`). The item that has it gets it again. `release` sets the end of the item's own claim, writes `item.claim_released` and has no answer; it does nothing when another item has the claim. There is no table: the last of these events with the name says who has it. The reaction loop holds a lock on the name while it decides, so two items that ask at the same time get one claim. What a name means is up to the flow.
+
+### Steps switched off
+
+The optional steps of `default` are `review` and, from v5 on, `repair`. With `repair` off (`steps_off: ["repair"]`) nothing is repaired. With `review` off (`steps_off: ["review"]`) nothing is repaired either, the dispatcher never merges and starts no review or fix session; a person merges.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -144,7 +181,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **One transaction per event**: the step change, the enqueued jobs, the appended events and the new processed position. A failure enqueues nothing, and the event is handled again.
 - **One goroutine per item**: the transaction holds the advisory lock of the item, so events of an item are never decided twice or out of order.
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
-- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`; `handover`, `resume` and `mirror` give `tracker.write`.
+- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`, `claim` its answer and `release` `item.claim_released`; `handover`, `resume` and `mirror` give `tracker.write`.
 - **Timers fire on the sweep and after each notification.** Every `timer.set` whose time has passed gets one `timer.fired`, keyed per item, name and time, so a restart neither loses nor doubles it. The clock is `ReactorOptions.Now`; a timer fires at most one sweep (30 s) late.
 - **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a conflict, a gate that does not hold or, right before the call, a withdrawal since the request (`default` v4) give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
@@ -162,6 +199,7 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.pull_read` | `answer/` and the key of the request |
 | `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
 | `job.dropped` | `dropped/<job>` |
+| `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close` |
@@ -172,7 +210,7 @@ The tracker adapter of GitHub adds the label `agent:handover` and one comment wi
 
 ## Configuration
 
-`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the tier and the harness of the sessions (`roles`): the role's tier replaces `tier`, for `review` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
+`partition.yaml` names per repository which flow runs with which policy ([configuration.md](configuration.md)). A policy may override, per role, the tier and the harness of the sessions (`roles`): the role's tier replaces `tier`, for `review` and `repair` `strong_tier`; from `strong_from` on a counted session still runs on `strong_tier`. An item is decided with the policy stored with it at its `item.accepted` event, on the flow of that policy.
 
 Without a `github` section, every tracker write and every merge is recorded as failed.
 

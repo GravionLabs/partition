@@ -126,6 +126,8 @@ const (
 	StepReview    = "review"
 	StepFix       = "fix"
 	StepMerge     = "merge"
+	// StepRepair is a repair session of DefaultV5.
+	StepRepair = "repair"
 	// StepChecks is the wait for the checks before the handover of an item
 	// whose review is switched off.
 	StepChecks   = "checks"
@@ -138,6 +140,7 @@ const (
 	RoleImplement = "implement"
 	RoleReview    = "review"
 	RoleFix       = "fix"
+	RoleRepair    = "repair"
 )
 
 // Result shapes of the protocol the sessions are asked for.
@@ -180,7 +183,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (Default{}).Roles() {
+	for _, role := range (DefaultV5{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -306,7 +309,7 @@ func (f DefaultV4) Decide(item Item, ev Event, policy Policy) Decision {
 }
 
 // priorities are the priorities of the sessions by role, from v2 on.
-var priorities = map[string]int{RoleFix: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
+var priorities = map[string]int{RoleFix: PriorityFirst, RoleRepair: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
 
 // defaultState is the state of an item of the default flow.
 type defaultState struct {
@@ -373,6 +376,19 @@ type defaultState struct {
 	// merge in flight has ended.
 	Withdrawn bool `json:"withdrawn,omitempty"`
 	Again     bool `json:"again,omitempty"`
+	// Repair is the disturbance the repair session in flight looks at. Only v5
+	// sets it and the fields below.
+	Repair *repairState `json:"repair,omitempty"`
+	// Repaired are the causes a repair session was started for, RepairSessions
+	// is the number of these sessions. RepairNote says what became of the last
+	// one after which the item went on.
+	Repaired       []string `json:"repaired,omitempty"`
+	RepairSessions int      `json:"repair_sessions,omitempty"`
+	RepairNote     string   `json:"repair_note,omitempty"`
+	// Claim is the position of the event whose decision asked for the claim on
+	// the red base; Held says that the item has it.
+	Claim int64 `json:"claim,omitempty"`
+	Held  bool  `json:"held,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -446,12 +462,15 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()
 	}
+	if version >= 5 && (ev.Type == EventClaimed || ev.Type == EventClaimRefused) {
+		return d.claimAnswer()
+	}
 	switch item.Step {
 	case StepNew:
 		if ev.Type == EventItemAccepted {
 			return d.accepted()
 		}
-	case StepImplement, StepReview, StepFix:
+	case StepImplement, StepReview, StepFix, StepRepair:
 		switch ev.Type {
 		case EventJobResult:
 			return d.result()
@@ -489,6 +508,7 @@ func (d *decider) stay() Decision { return Decision{Step: d.item.Step} }
 // to moves the item to a step with the state and jobs. A change of the step
 // is mirrored to the tracker and appended as item.step_changed.
 func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
+	actions = append(actions, d.releases(step)...)
 	state, err := json.Marshal(d.st)
 	if err != nil {
 		panic(err) // defaultState always marshals
@@ -510,7 +530,7 @@ func (d *decider) handover(reason string) Decision {
 	if d.version >= 4 && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
 		d.st.Running = true
 	}
-	d.st.Job = nil
+	d.st.Job, d.st.Repair, d.st.Claim = nil, nil, 0
 	return d.to(StepHandover, nil, Action{Kind: ActionHandover, Reason: reason})
 }
 
@@ -544,12 +564,12 @@ func (d *decider) session(step string, job Job) Decision {
 }
 
 // tier is the tier of a session of a role before StrongFrom: that of the role,
-// else the strong tier for a review and the policy's tier for the others.
+// else the strong tier for a review or a repair and the policy's tier for the others.
 func (d *decider) tier(role string) string {
 	if t := d.policy.Roles[role].Tier; t != "" {
 		return t
 	}
-	if role == RoleReview {
+	if role == RoleReview || role == RoleRepair {
 		return d.policy.StrongTier
 	}
 	return d.policy.Tier
@@ -585,7 +605,7 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 		Priority: priority,
 		Role:     role, Prompt: prompt, Ref: ref, Base: d.policy.Base, Tier: d.tier(role),
 		Harness: d.harness(role), ResultSchema: resultSchema, RequiredTags: d.st.RequiredTags,
-		User: d.user(), Counted: role != RoleReview,
+		User: d.user(), Counted: role != RoleReview && role != RoleRepair,
 	}, true
 }
 
@@ -661,7 +681,7 @@ func (d *decider) solveConflict() Decision {
 		budget = DefaultConflictBudget
 	}
 	if d.st.Conflicts >= budget {
-		return d.handover(fmt.Sprintf("conflict: #%d conflicts with %s again after %d sessions that solved conflicts",
+		return d.repair(causeConflict, fmt.Sprintf("conflict: #%d conflicts with %s again after %d sessions that solved conflicts",
 			d.st.Pull, d.policy.Base, d.st.Conflicts))
 	}
 	job, ok := d.job(RoleFix, d.st.Branch, resultCommits, "- the pull request conflicts with "+d.policy.Base+"; merge "+
@@ -703,6 +723,9 @@ func (d *decider) leaseLost() Decision {
 	if d.st.Job == nil {
 		return d.stay()
 	}
+	if d.st.Job.Role == RoleRepair && d.st.Repair != nil {
+		return d.repairLost()
+	}
 	if d.st.Solving {
 		return d.solveConflict()
 	}
@@ -718,7 +741,11 @@ func (d *decider) cancelled(reason string) Decision {
 	}
 	d.st.Cancelled++
 	if d.st.Cancelled >= MaxCancelled {
-		return d.handover(fmt.Sprintf("%d sessions in a row were cancelled; last: %s", d.st.Cancelled, reason))
+		reason = fmt.Sprintf("%d sessions in a row were cancelled; last: %s", d.st.Cancelled, reason)
+		if d.st.Repair != nil {
+			return d.unrepaired(reason)
+		}
+		return d.handover(reason)
 	}
 	job := *d.st.Job
 	job.Counted = false
@@ -729,8 +756,12 @@ func (d *decider) cancelled(reason string) Decision {
 // counts as the first did. The second failure since a session succeeded hands
 // the item over.
 func (d *decider) failed(reason string) Decision {
+	if d.st.Repair != nil {
+		// A repair is not repaired.
+		return d.unrepaired(reason)
+	}
 	if d.st.Failure != "" {
-		return d.handover("two sessions in a row failed; first: " + d.st.Failure + "; then: " + reason)
+		return d.repair(causeSession, "two sessions in a row failed; first: "+d.st.Failure+"; then: "+reason)
 	}
 	d.st.Failure = reason
 	var dec Decision
@@ -794,6 +825,8 @@ func (d *decider) result() Decision {
 		return d.review()
 	case RoleReview:
 		return d.verdict(r)
+	case RoleRepair:
+		return d.repaired(r, p.Summary)
 	}
 	return d.handover("a result of an unknown session " + role)
 }
@@ -805,22 +838,11 @@ func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
 		d.st.Approved, d.st.Settled = "", ""
-		var b strings.Builder
-		for _, f := range r.Findings {
-			b.WriteString("- ")
-			if f.Path != "" {
-				b.WriteString(f.Path)
-				if f.Line > 0 {
-					b.WriteString(":" + strconv.Itoa(f.Line))
-				}
-				b.WriteString(": ")
-			}
-			b.WriteString(f.Text + "\n")
+		findings := findingLines(r)
+		if findings == "" {
+			findings = "- the review asked for changes and named none\n"
 		}
-		if b.Len() == 0 {
-			b.WriteString("- the review asked for changes and named none\n")
-		}
-		return d.fix(b.String())
+		return d.fix(findings)
 	case "approve":
 		d.st.Approved = r.Commit
 		facts := Facts{Head: d.st.Head, Checks: d.st.Checks, Approved: d.st.Approved}
@@ -842,6 +864,23 @@ func (d *decider) verdict(r sessionResult) Decision {
 	return d.handover("the review gave no verdict")
 }
 
+// findingLines lists the findings of a verdict, one line each.
+func findingLines(r sessionResult) string {
+	var b strings.Builder
+	for _, f := range r.Findings {
+		b.WriteString("- ")
+		if f.Path != "" {
+			b.WriteString(f.Path)
+			if f.Line > 0 {
+				b.WriteString(":" + strconv.Itoa(f.Line))
+			}
+			b.WriteString(": ")
+		}
+		b.WriteString(f.Text + "\n")
+	}
+	return b.String()
+}
+
 // mergeGates are the gates of every merge of the default flow.
 var mergeGates = []string{GateChecksGreen, GateApprovedCommit}
 
@@ -850,6 +889,7 @@ func (d *decider) leaveMerge() {
 	d.st.Request, d.st.Deadline, d.st.Expired = 0, time.Time{}, false
 	d.st.RetryAt, d.st.MergeFailures = time.Time{}, 0
 	d.st.BaseDeadline, d.st.BaseExpired, d.st.BaseAt = time.Time{}, false, time.Time{}
+	d.st.Claim = 0
 }
 
 // waitForBase keeps an approved head whose checks are red in the merge step
@@ -857,23 +897,29 @@ func (d *decider) leaveMerge() {
 // timeout has passed.
 func (d *decider) waitForBase(o MergeOutcome) Decision {
 	if d.st.BaseDeadline.IsZero() {
-		minutes := d.policy.BaseTimeoutMinutes
-		if minutes <= 0 {
-			minutes = DefaultBaseTimeoutMinutes
-		}
-		d.st.BaseDeadline = d.ev.Time.Add(time.Duration(minutes) * time.Minute).UTC()
+		d.st.BaseDeadline = d.ev.Time.Add(d.baseTimeout()).UTC()
 	}
 	if d.st.BaseExpired || !d.ev.Time.Before(d.st.BaseDeadline) {
+		if d.mayRepair(causeBase) {
+			// The item that had the claim is done, and the base is still red.
+			return d.to(StepMerge, nil, d.claimBase())
+		}
 		if o.BaseChecks == "" {
-			return d.handover(fmt.Sprintf("the checks of %s failed, and the checks of the base %s were red too and have not turned green",
+			return d.repair(causeBase, fmt.Sprintf("the checks of %s failed, and the checks of the base %s were red too and have not turned green",
 				d.st.Head, d.policy.Base))
 		}
-		return d.handover(d.redBase())
+		return d.repair(causeBase, d.redBase())
 	}
 	// The checks of the head have finished: checks that run again later get a
 	// wait of their own.
 	d.st.Deadline, d.st.Expired = time.Time{}, false
-	return d.to(StepMerge, nil, d.askAgainForBase())
+	actions := []Action{d.askAgainForBase()}
+	if o.BaseChecks == "failure" && d.mayRepair(causeBase) {
+		// v5 repairs before it waits: whether another item does so already is
+		// what the dispatcher answers.
+		actions = append(actions, d.claimBase())
+	}
+	return d.to(StepMerge, nil, actions...)
 }
 
 // redBase is the reason of a handover for a red head on a red base.
@@ -959,6 +1005,7 @@ func (d *decider) requestMerge() Decision {
 		method = DefaultMergeMethod
 	}
 	d.st.Request, d.st.RetryAt, d.st.BaseAt = d.ev.Position, time.Time{}, time.Time{}
+	d.st.Claim = 0
 	gates := slices.Clone(mergeGates)
 	for _, gate := range d.policy.Gates {
 		if !slices.Contains(gates, gate) {
@@ -1035,7 +1082,7 @@ func (d *decider) mergeOutcome() Decision {
 	case RefusedChecksPending:
 		d.st.Checks = ""
 		if d.st.Expired {
-			return d.handover(fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, d.checksTimeoutMinutes()))
+			return d.repair(causeChecks, fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, d.checksTimeoutMinutes()))
 		}
 		var again []Action
 		if !d.st.BaseDeadline.IsZero() {
@@ -1089,7 +1136,7 @@ func (d *decider) mergeFailed(o MergeOutcome) Decision {
 		attempts = DefaultMergeAttempts
 	}
 	if d.st.MergeFailures >= attempts {
-		return d.handover(fmt.Sprintf("the merge of #%d failed %d times; last: %s", d.st.Pull, d.st.MergeFailures, o.Error))
+		return d.repair(causeMerge, fmt.Sprintf("the merge of #%d failed %d times; last: %s", d.st.Pull, d.st.MergeFailures, o.Error))
 	}
 	d.st.RetryAt = d.ev.Time.Add(MergeRetryDelay).UTC()
 	return d.to(StepMerge, nil, Action{Kind: ActionTimer, Name: TimerMergeRetry, At: d.st.RetryAt})
@@ -1368,6 +1415,22 @@ func (d *decider) startAgain() Decision {
 	return d.resumed()
 }
 
+// adoptOpened takes the pull request GitHub showed for an item no session named
+// one for, and reports whether there was one.
+func (d *decider) adoptOpened() bool {
+	o := d.st.Opened
+	if d.st.Pull != 0 || o == nil {
+		return false
+	}
+	d.st.Pull, d.st.Opened = o.Pull, nil
+	if o.Branch != "" {
+		d.st.Branch = o.Branch
+	}
+	d.moveHead(o.Head)
+	d.takeEarlyChecks()
+	return true
+}
+
 // resumed goes on with an item a person gave back or accepted again: with a
 // review of the head of its pull request, or from the start when none is open.
 // The budgets start anew, and what was approved before is reviewed in full.
@@ -1376,15 +1439,9 @@ func (d *decider) resumed() Decision {
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
 	d.st.Failure = ""
 	d.st.Approved, d.st.Settled = "", ""
+	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()
-	if o := d.st.Opened; d.st.Pull == 0 && o != nil {
-		d.st.Pull, d.st.Opened = o.Pull, nil
-		if o.Branch != "" {
-			d.st.Branch = o.Branch
-		}
-		d.moveHead(o.Head)
-		d.takeEarlyChecks()
-	}
+	d.adoptOpened()
 	var dec Decision
 	switch {
 	case d.st.Pull == 0:

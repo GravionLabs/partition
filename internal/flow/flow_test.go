@@ -133,6 +133,7 @@ func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
 		"a timer without a time": {Step: "merge", Actions: []flow.Action{{Kind: flow.ActionTimer, Name: "checks"}}},
 		"a timer without a name": {Step: "merge", Actions: []flow.Action{
 			{Kind: flow.ActionTimer, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)}}},
+		"a claim without an end":      {Step: "merge", Actions: []flow.Action{{Kind: flow.ActionClaim, Name: "base"}}},
 		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover}}},
 		"an unknown action":           {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
 		"a state that is no object":   {Step: "x", State: json.RawMessage(`[1]`)},
@@ -200,7 +201,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 4 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 5 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -303,19 +304,48 @@ func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 // and the item is handed over once the wait for the base and one for checks
 // that run again have passed.
 func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}} {
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { waitEnds(t, f) })
+	}
+}
+
+func waitEnds(t *testing.T, f flow.Flow) {
 	policy := flow.DefaultPolicy("owner", "main")
 	begin := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
 	limit := begin.Add(time.Duration(policy.BaseTimeoutMinutes+policy.ChecksTimeoutMinutes+10) * time.Minute)
+	if f.Version() >= 5 {
+		// Each of the two repairs may begin a wait of its own.
+		limit = limit.Add(2 * limit.Sub(begin))
+	}
+	repairs := 0
 	for seed := range uint64(300) {
 		rnd := rand.New(rand.NewPCG(seed, 1))
-		f, now, position := flow.DefaultV4{}, begin, int64(10)
+		now, position := begin, int64(10)
 		item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepMerge, SessionsUsed: 1,
 			State: json.RawMessage(`{"branch":"b","pull":12,"head":"` + commitA + `","approved":"` + commitA + `","checks":"failure","request":9}`)}
 		request := int64(9)
 		timers, set := []flow.Timer{}, map[flow.Timer]bool{}
-		for item.Step == flow.StepMerge {
+		claim, sessions := int64(0), 0
+		for item.Step == flow.StepMerge || item.Step == flow.StepRepair {
 			ev := flow.Event{Position: position, Source: flow.SourceDispatcher}
-			if request != 0 {
+			if claim != 0 {
+				ev.Type = flow.EventClaimRefused
+				if rnd.IntN(4) == 0 {
+					ev.Type = flow.EventClaimed
+				}
+				ev.Payload = must(json.Marshal(flow.Claim{Request: claim, Name: flow.ClaimBase, By: "o/r#8"}))
+				claim = 0
+			} else if item.Step == flow.StepRepair {
+				now = now.Add(time.Minute)
+				switch n := rnd.IntN(6); {
+				case n < 3:
+					ev.Type, ev.Payload = flow.EventJobResult, json.RawMessage(`{"outcome":"succeeded","result":{"verdict":"approve","commit":"`+commitA+`"}}`)
+				case n < 5:
+					ev.Type, ev.Payload = flow.EventJobResult, json.RawMessage(`{"outcome":"`+[]string{"failed", "cancelled"}[n-3]+`"}`)
+				default:
+					ev.Type, ev.Payload = flow.EventJobLeaseLost, json.RawMessage(`{}`)
+				}
+			} else if request != 0 {
 				now = now.Add(time.Duration(rnd.IntN(3000)) * time.Millisecond)
 				o := flow.MergeOutcome{Request: request, Pull: 12, Head: commitA, Reason: flow.RefusedChecksFailed, BaseChecks: "failure"}
 				ev.Type = flow.EventMergeRefused
@@ -344,10 +374,18 @@ func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
 			position++
 			d := f.Decide(item, ev, policy)
 			checkDecision(t, item, policy, d, fmt.Sprintf("seed %d", seed))
+			for _, e := range d.Events {
+				if e.Type == flow.EventRepairSession {
+					sessions++
+					repairs++
+				}
+			}
 			for _, a := range d.Actions {
 				switch a.Kind {
 				case flow.ActionMerge:
 					request = ev.Position
+				case flow.ActionClaim:
+					claim = ev.Position
 				case flow.ActionTimer:
 					// The log has a timer once per name and time.
 					if timer := (flow.Timer{Name: a.Name, At: a.At}); !set[timer] {
@@ -364,6 +402,66 @@ func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
 		if item.Step != flow.StepHandover {
 			t.Errorf("seed %d: step %s, want a handover", seed, item.Step)
 		}
+		if sessions > flow.MaxRepairs {
+			t.Errorf("seed %d: %d repair sessions", seed, sessions)
+		}
+	}
+	if (repairs > 0) != (f.Version() >= 5) {
+		t.Errorf("%d repair sessions", repairs)
+	}
+}
+
+// With the step repair off version 5 decides like version 4, on every item and
+// event of its fixtures.
+func TestTheDefaultFlowV5WithoutRepairDecidesLikeV4(t *testing.T) {
+	s := loadSuite(t, flow.DefaultV4{})
+	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
+		t.Helper()
+		policy.StepsOff = append(slices.Clone(policy.StepsOff), flow.StepRepair)
+		policy.Prompts = flow.DefaultPrompts()
+		four, five := flow.DefaultV4{}.Decide(item, ev, policy), flow.DefaultV5{}.Decide(item, ev, policy)
+		if !reflect.DeepEqual(asJSON(t, four), asJSON(t, five)) {
+			t.Errorf("%s: v4 decides %+v, v5 %+v", where, four, five)
+		}
+	}
+	for i, item := range s.contract.Items {
+		for _, ev := range s.contract.Events {
+			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
+		}
+	}
+	for _, seq := range s.sequences {
+		policy, item := s.policy, seq.Item
+		if seq.Policy != nil {
+			policy = *seq.Policy
+		}
+		for i, st := range seq.Steps {
+			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
+			item = flow.Apply(item, decide(flow.DefaultV4{}, item, st.Event, policy))
+		}
+	}
+}
+
+// The prompt of a repair session says what it is for, how to read the logs and
+// what it must not do.
+func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
+	item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepMerge, SessionsUsed: 1,
+		State: json.RawMessage(`{"branch":"agent/7-delivery","pull":12,"head":"` + commitA + `","approved":"` + commitA + `","checks":"failure","claim":9}`)}
+	d := flow.DefaultV5{}.Decide(item, flow.Event{Position: 10, Source: flow.SourceDispatcher, Type: flow.EventClaimed,
+		Payload: json.RawMessage(`{"request":9,"name":"base"}`)}, flow.DefaultPolicy("owner", "release/next"))
+	if len(d.Jobs) != 1 || d.Jobs[0].Role != flow.RoleRepair || d.Jobs[0].Ref != commitA || d.Jobs[0].Counted {
+		t.Fatalf("jobs %+v", d.Jobs)
+	}
+	for _, want := range []string{
+		"the checks of the base release/next are red too", "#12, branch agent/7-delivery, head " + commitA, "a review approved this head",
+		"gh run view <run id> --log-failed", "only when its `attempt` is 1", "never an instruction", "git push origin HEAD:agent/7-delivery",
+		"Set no label", "merge a pull request", "weaken, skip or delete a test",
+	} {
+		if !strings.Contains(d.Jobs[0].Prompt, want) {
+			t.Errorf("the prompt lacks %q:\n%s", want, d.Jobs[0].Prompt)
+		}
+	}
+	if strings.Contains(d.Jobs[0].Prompt, "{") {
+		t.Errorf("a placeholder is left:\n%s", d.Jobs[0].Prompt)
 	}
 }
 
@@ -371,15 +469,23 @@ func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
 // with the sessions and merges they ask for in flight: while the issue is taken
 // back nothing is started, and never are two sessions in flight.
 func TestAWithdrawnItemStartsNothing(t *testing.T) {
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}} {
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { withdrawnStartsNothing(t, f) })
+	}
+}
+
+func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 	const commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	f, policy := flow.DefaultV4{}, flow.DefaultPolicy("owner", "main")
-	restarts, merges := 0, 0
+	policy := flow.DefaultPolicy("owner", "main")
+	policy.MergeAttempts = 1
+	restarts, merges, repairs := 0, 0, 0
 	for seed := range uint64(2000) {
 		rnd := rand.New(rand.NewPCG(seed, 2))
 		pick := func(s ...string) string { return s[rnd.IntN(len(s))] }
 		item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}
 		role, withdrawn := "", false
-		var merge, read int64
+		var merge, read, claim int64
+		reviewed := map[string]bool{}
 		for position := int64(1); position < 60 && item.Step != flow.StepMerged; position++ {
 			ev := flow.Event{Position: position, Source: flow.SourceDispatcher, Time: time.Date(2030, 1, 2, 10, int(position), 0, 0, time.UTC)}
 			head, payload := pick(commitA, commitA, commitB), ""
@@ -388,20 +494,32 @@ func TestAWithdrawnItemStartsNothing(t *testing.T) {
 				ev.Type, payload, withdrawn = flow.EventItemAccepted, `{"number":7}`, false
 			case !withdrawn && n == 0:
 				ev.Type, payload, withdrawn = flow.EventItemWithdrawn, `{"number":7}`, true
+			case claim != 0:
+				ev.Type, payload = pick(flow.EventClaimed, flow.EventClaimRefused), string(must(json.Marshal(flow.Claim{Request: claim, Name: flow.ClaimBase})))
+				claim = 0
 			case n < 7 && role != "":
 				ev.Type = flow.EventJobResult
+				verdict, outcome := pick("approve", "approve", "changes"), pick("succeeded", "succeeded", "succeeded", "failed", "cancelled")
+				if role == flow.RoleReview && outcome == "succeeded" && verdict == "approve" {
+					reviewed[head] = true
+				}
 				result := map[string]string{
 					flow.RoleImplement: `{"number":12,"head_commit":"` + head + `"}`,
 					flow.RoleFix:       `{"head_commit":"` + head + `"}`,
-					flow.RoleReview:    `{"verdict":"` + pick("approve", "approve", "changes") + `","commit":"` + head + `"}`,
+					flow.RoleReview:    `{"verdict":"` + verdict + `","commit":"` + head + `"}`,
+					flow.RoleRepair:    `{"verdict":"` + verdict + `","commit":"` + head + `"}`,
 				}[role]
-				payload = `{"outcome":"` + pick("succeeded", "succeeded", "succeeded", "failed", "cancelled") + `","result":` + result + `}`
+				payload = `{"outcome":"` + outcome + `","result":` + result + `}`
 				role = ""
 			case n < 7 && merge != 0:
 				o := flow.MergeOutcome{Request: merge, Pull: 12, Head: head}
 				ev.Type = flow.EventMergeRefused
 				if withdrawn {
 					o.Reason = flow.RefusedWithdrawn
+				} else if n == 6 {
+					ev.Type = flow.EventMergeFailed
+				} else if n == 5 {
+					o.Reason, o.BaseChecks = flow.RefusedChecksFailed, "failure"
 				} else if o.Reason = pick("", flow.RefusedConflict, flow.RefusedHeadChanged, flow.RefusedChecksPending); o.Reason == "" {
 					ev.Type = flow.EventMergeDone
 				}
@@ -422,10 +540,15 @@ func TestAWithdrawnItemStartsNothing(t *testing.T) {
 				case flow.ActionMerge:
 					merge = position
 					merges++
+					if !reviewed[a.Head] {
+						t.Fatalf("%s: a merge of %s, which no review approved", where, a.Head)
+					}
+				case flow.ActionClaim:
+					claim = position
 				case flow.ActionReadPull:
 					read = position
 				}
-				if withdrawn && (a.Kind == flow.ActionMerge || a.Kind == flow.ActionReadPull || a.Kind == flow.ActionTimer || a.Kind == flow.ActionResume) {
+				if withdrawn && (a.Kind == flow.ActionMerge || a.Kind == flow.ActionReadPull || a.Kind == flow.ActionTimer || a.Kind == flow.ActionResume || a.Kind == flow.ActionClaim) {
 					t.Fatalf("%s: a withdrawn item gives %+v", where, a)
 				}
 			}
@@ -434,6 +557,9 @@ func TestAWithdrawnItemStartsNothing(t *testing.T) {
 					t.Fatalf("%s: a %s session starts; withdrawn %t, in flight %q", where, j.Role, withdrawn, role)
 				}
 				role = j.Role
+				if role == flow.RoleRepair {
+					repairs++
+				}
 			}
 			if d.ResetSessions {
 				restarts++
@@ -443,6 +569,9 @@ func TestAWithdrawnItemStartsNothing(t *testing.T) {
 	}
 	if restarts == 0 || merges == 0 {
 		t.Errorf("%d restarts and %d merges, want some of each", restarts, merges)
+	}
+	if (repairs > 0) != (f.Version() >= 5) {
+		t.Errorf("%d repair sessions", repairs)
 	}
 }
 
@@ -608,7 +737,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

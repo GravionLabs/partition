@@ -32,6 +32,7 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Sessions", sessions(t.Sessions)},
 		{"Stopped sessions", fmt.Sprint(t.Stopped)},
 		{"Conflicts", fmt.Sprint(t.Conflicts)},
+		{"Repair sessions", t.Repairs.String()},
 		{"Lease losses", fmt.Sprint(t.LeaseLosses)},
 		{"Double takes", fmt.Sprint(t.DoubleTakes)},
 		{"Cost", t.Cost.String()},
@@ -71,6 +72,15 @@ func (r Report) Markdown(w io.Writer) error {
 	return err
 }
 
+// String says how many repair sessions there were, how many gave the item back
+// and what they cost.
+func (r Repairs) String() string {
+	if r.Sessions == 0 && r.GaveBack == 0 {
+		return "0"
+	}
+	return fmt.Sprintf("%d, %d gave the item back, cost %s", r.Sessions, r.GaveBack, r.Cost)
+}
+
 // String shows what is known and says how many sessions are missing in it.
 func (c Cost) String() string {
 	switch {
@@ -108,7 +118,7 @@ func length(s Seconds) string {
 
 // sessions lists the sessions by role, those of the known roles first.
 func sessions(byRole map[string]int) string {
-	known := []string{flow.RoleImplement, flow.RoleReview, flow.RoleFix}
+	known := []string{flow.RoleImplement, flow.RoleReview, flow.RoleFix, flow.RoleRepair}
 	roles := slices.Clone(known)
 	for _, role := range slices.Sorted(maps.Keys(byRole)) {
 		if !slices.Contains(known, role) {

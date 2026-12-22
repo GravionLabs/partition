@@ -89,6 +89,7 @@ type Item struct {
 	Cost         Cost `json:"cost"`
 
 	handovers int
+	gaveBack  int
 	inPeriod  bool
 }
 
@@ -120,6 +121,7 @@ type Totals struct {
 	MedianLead *Seconds       `json:"median_lead_seconds"`
 	Sessions   map[string]int `json:"sessions"`
 	Conflicts  int            `json:"conflicts"`
+	Repairs    Repairs        `json:"repairs"`
 	// Stopped are the sessions that ended cancelled.
 	Stopped int `json:"stopped_sessions"`
 	// LeaseLosses are the leases that expired in the period.
@@ -128,6 +130,15 @@ type Totals struct {
 	// same time. The store rules them out; the report checks it.
 	DoubleTakes int  `json:"double_takes"`
 	Cost        Cost `json:"cost"`
+}
+
+// Repairs are the repair sessions of the period.
+type Repairs struct {
+	Sessions int `json:"sessions"`
+	// GaveBack are those after which the item went on.
+	GaveBack int `json:"gave_back"`
+	// Cost is part of the cost of the period.
+	Cost Cost `json:"cost"`
 }
 
 // Report is what happened between Since and Until, without Until.
@@ -219,6 +230,12 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		if s.ReleasedAt != nil {
 			out.Totals.Cost.add(s)
 		}
+		if s.Role == flow.RoleRepair {
+			out.Totals.Repairs.Sessions++
+			if s.ReleasedAt != nil {
+				out.Totals.Repairs.Cost.add(s)
+			}
+		}
 		if s.Outcome == "cancelled" {
 			out.Totals.Stopped++
 		}
@@ -237,6 +254,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Totals.DoubleTakes += overlaps(itemSessions[ref], until)
 		out.Totals.Conflicts += item.Conflicts
 		out.Totals.Handovers += item.handovers
+		out.Totals.Repairs.GaveBack += item.gaveBack
 		switch {
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
@@ -284,6 +302,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
 		var p struct {
+			From     string      `json:"from"`
 			To       string      `json:"to"`
 			Reason   string      `json:"reason"`
 			Conflict bool        `json:"conflict"`
@@ -318,6 +337,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			default:
 				if since == nil {
 					since = &at
+				}
+				if in && p.From == flow.StepRepair {
+					item.gaveBack++
 				}
 			}
 			item.Step = p.To

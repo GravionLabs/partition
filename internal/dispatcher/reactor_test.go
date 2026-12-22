@@ -78,6 +78,13 @@ func fixedRoute(name string, policy flow.Policy) func(string, []string) (string,
 	return func(string, []string) (string, flow.Policy, error) { return name, policy, nil }
 }
 
+// repairOff routes to the default flow without its step repair.
+func repairOff() ReactorOptions {
+	policy := flow.DefaultPolicy("owner", "main")
+	policy.StepsOff = []string{flow.StepRepair}
+	return ReactorOptions{Route: fixedRoute("default", policy)}
+}
+
 func ref(number int) store.ItemRef { return store.ItemRef{Repo: repo, Number: number} }
 
 func (e *reactEnv) react() {
@@ -190,7 +197,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 4 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 5 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -281,7 +288,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 4 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 5 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
@@ -298,7 +305,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 // What has begun is finished before another item is started, although the
 // other items waited longer.
 func TestAFailedSessionRunsOnceMoreAndCounts(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 		t.Fatal(err)
 	}

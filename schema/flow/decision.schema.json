@@ -36,15 +36,15 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
         "head": { "$ref": "common.schema.json#/$defs/commit" },
         "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
         "method": { "enum": ["merge", "squash", "rebase"] },
-        "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer" },
-        "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires" }
+        "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires or a claim ends" }
       },
       "allOf": [
         {
@@ -60,7 +60,7 @@
           "then": { "required": ["step"] }
         },
         {
-          "if": { "properties": { "kind": { "const": "timer" } } },
+          "if": { "properties": { "kind": { "enum": ["timer", "claim", "release"] } } },
           "then": { "required": ["name", "at"] }
         },
         {

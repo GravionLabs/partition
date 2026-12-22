@@ -36,6 +36,13 @@ const (
 	// ActionDropJob drops the session of the item that no worker has taken yet;
 	// the event EventJobDropped follows. One that runs is left alone.
 	ActionDropJob = "drop_job"
+	// ActionClaim asks for a name of which one item of a repository has the
+	// claim at a time, until At. EventClaimed or EventClaimRefused is the answer;
+	// the item that has it already gets it again.
+	ActionClaim = "claim"
+	// ActionRelease ends the claim of the item on a name at At. It has no answer,
+	// and does nothing when another item has the claim.
+	ActionRelease = "release"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -186,8 +193,8 @@ const (
 const PriorityStart = 3
 
 // Action is a step outside the store: a merge, a handover to a person or its
-// end, a mirror of the step to the tracker, a timer, a read of a pull request or
-// the end of a job that waits.
+// end, a mirror of the step to the tracker, a timer, a read of a pull request,
+// the end of a job that waits, or a claim and its end.
 type Action struct {
 	Kind string `json:"kind"`
 	// Reason says why a handover happens.
@@ -201,7 +208,8 @@ type Action struct {
 	Gates  []string `json:"gates,omitempty"`
 	Method string   `json:"method,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
-	// once At has passed, once per item, name and time.
+	// once At has passed, once per item, name and time. A claim and a release
+	// have the name of the claim and its end.
 	Name string    `json:"name,omitempty"`
 	At   time.Time `json:"at,omitzero"`
 }
@@ -286,11 +294,13 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a read needs a pull request and a head")
 		case a.Kind == ActionTimer && (a.Name == "" || a.At.IsZero()):
 			return errors.New("flow: a timer needs a name and a time")
+		case (a.Kind == ActionClaim || a.Kind == ActionRelease) && (a.Name == "" || a.At.IsZero()):
+			return errors.New("flow: a claim and its release need a name and a time")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -348,7 +358,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, Draft{})
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, Draft{})
 	if err != nil {
 		panic(err)
 	}

@@ -309,3 +309,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the route lists the issues that wait directly, six for #210, with an ETag. Each issue in it, and the issue itself, has `issue_dependencies_summary` with the number it blocks, so an issue that blocks none needs no read, and a walk asks only the issues that block others.
 - Consequence: the reader counts once, right before the acceptance, at most 20 conditional reads, and the number goes with `item.accepted` into the job. The order is one of the queue, so no flow changes. The number is not counted again and may be old. Not measured yet: how much earlier waiting issues start in operation.
 - Issues: #120, #95
+
+## 2026-12-22 A flow that sees one item needs a claim to repair what a repository shares
+
+- Hypothesis: H3
+- Source: #122; the handover of GravionLabs/cartouche#194 as described there; the contract fixtures in `testdata/flow/default-v5/`, `TestARedBaseIsRepairedByOneItemWhileTheOtherWaits` and `TestTwoItemsAtTheSameTimeGetOneClaim` in `internal/dispatcher`, against Postgres
+- Observation:
+  - None of the steps that repaired #194 needed a decision of a person: read the logs, run two checks again, open an issue, give the item back. The result shape `verdict` can say how such a session ended, so the protocol, its schemas and the worker stay as they are.
+  - A red base belongs to every item of a repository, and a flow decides from one. Without an answer from outside each waiting item would start a session for the same base.
+  - A repair can itself fail. Handing over then would make a red base worse than the wait of v4 for every item in turn, for example with a `gh` login that has expired.
+- Consequence: `default` v5 with the role `repair`; v4 is unchanged, since items may already run on it. A flow asks the dispatcher for a claim on a name, the answer is an event of the item, and the flow stays a function of its item and its events. The claim is in the log, without a new table. The repair of a base comes before the wait, and one without a verdict falls back to the wait. An approval of a repair approves no code. Not shown yet: a repair on a real repository, so neither how often one gives an item back nor what it costs is known; the limits of the prompt are rules for the session, which has the rights of the worker's login.
+- Issues: #122, #117, #95
