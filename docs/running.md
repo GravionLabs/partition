@@ -32,7 +32,26 @@ Every push to `main` makes a [release](https://github.com/GravionLabs/partition/
 | macOS, Apple silicon | `darwin-arm64.tar.gz` |
 | macOS, Intel | `darwin-amd64.tar.gz` |
 
-Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
+### With partition update
+
+On a machine that has `partition` from a release, `update` does it for that machine. It needs no token.
+
+```sh
+partition update --check             # what is installed and what is there
+partition update                     # the latest release
+partition update --version 0.2.0     # that release, also a pre-release
+partition update --back              # the version before
+```
+
+It downloads the archive of this system, checks it against its SHA-256 file, unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
+
+On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
+
+It restarts nothing: running processes keep the old version until you [stop](#stop) them and start them again with the same commands. On `server` run `partition db migrate` before you start the dispatcher.
+
+### By hand
+
+Use this for the first install, or when the binary has no `update`. Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
 
 ```sh
 platform=linux-amd64
@@ -46,7 +65,7 @@ partition version
 
 The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
 
-To update, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
+To update by hand, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
 
 ## 1. Database on server
 
