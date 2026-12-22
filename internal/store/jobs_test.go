@@ -168,6 +168,60 @@ func TestClaimRespectsTheSlotsOfAWorker(t *testing.T) {
 	}
 }
 
+func TestClaimHandsOutOnlyTheJobsOfTheUser(t *testing.T) {
+	e := newEnv(t)
+	owner := e.worker("owner", "mac", []string{repo}, claude(20))
+	guest := e.worker("guest", "server", []string{repo}, claude(20))
+	e.enqueue(repo, 100)
+	if job := e.claim(guest, free(20)); job != nil {
+		t.Fatalf("the guest got job %d of %s", job.JobID, job.User)
+	}
+	for n := range 5 {
+		e.enqueue(repo, n+1)
+		e.enqueueFor("guest", repo, n+11)
+	}
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	got := map[string]int{}
+	for user, worker := range map[string]Identity{"owner": owner, "guest": guest} {
+		for range 3 {
+			wg.Go(func() {
+				for {
+					job, err := e.store.ClaimJob(e.ctx, worker.WorkerID, free(20))
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if job == nil {
+						return
+					}
+					if job.User != user {
+						t.Errorf("a worker of %s got job %d of %s", user, job.JobID, job.User)
+					}
+					mu.Lock()
+					got[user]++
+					mu.Unlock()
+				}
+			})
+		}
+	}
+	wg.Wait()
+	if want := map[string]int{"owner": 6, "guest": 5}; !reflect.DeepEqual(got, want) {
+		t.Errorf("claimed %v, want %v", got, want)
+	}
+}
+
+func TestClaimNeedsTheGrantAlsoForAJobOfTheUser(t *testing.T) {
+	e := newEnv(t)
+	e.worker("owner", "mac", []string{repo}, claude(1))
+	guest := e.worker("guest", "server", []string{"guest/own"}, claude(1))
+	e.enqueueFor("guest", repo, 1)
+	if job := e.claim(guest, free(1)); job != nil {
+		t.Errorf("the guest got job %d of a repository without a grant", job.JobID)
+	}
+}
+
 func TestClaimNeverHandsOutARepositoryNotGrantedToTheUser(t *testing.T) {
 	e := newEnv(t)
 	owner := e.worker("owner", "mac", []string{repo}, claude(10))
@@ -178,7 +232,7 @@ func TestClaimNeverHandsOutARepositoryNotGrantedToTheUser(t *testing.T) {
 	if job := e.claim(guest, free(10)); job != nil {
 		t.Fatalf("the guest got job %d of %s", job.JobID, job.Item.Repo)
 	}
-	guestJob := e.enqueue("guest/own", 1)
+	guestJob := e.enqueueFor("guest", "guest/own", 1)
 
 	var wg sync.WaitGroup
 	got := make(chan *ClaimedJob, 20)

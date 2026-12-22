@@ -91,8 +91,8 @@ type ClaimedJob struct {
 }
 
 // ClaimJob leases at most one job to a worker, in one transaction with the
-// River job state and a job.leased event. A job matches when its repository
-// is granted to the worker's user, its needs are a subset of the worker's
+// River job state and a job.leased event. A job matches when it runs
+// for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
 // tags, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, the one with the first priority is taken, then the oldest. No match
@@ -167,6 +167,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	err = tx.QueryRow(ctx, `
 		SELECT j.id, j.args FROM river_job j
 		WHERE j.kind = $1 AND j.state = 'available'
+		  AND j.args->>'user' = $5
 		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
@@ -175,7 +176,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
 		ORDER BY j.priority, j.scheduled_at, j.id
 		LIMIT 1
-		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags).Scan(&jobID, &rawArgs)
+		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName).Scan(&jobID, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

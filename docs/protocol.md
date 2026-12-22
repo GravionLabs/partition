@@ -112,7 +112,7 @@ or one job with its lease:
 | `tier`, `harness`, `model` | which agent runs the session; `model` is optional |
 | `result_schema` | the name of the expected result shape |
 
-`job.user` is the user the job runs for.
+`job.user` is the user the job runs for. It is always the user of the worker's token: a worker gets only jobs of its own user, in repositories granted to that user.
 
 ## heartbeat
 

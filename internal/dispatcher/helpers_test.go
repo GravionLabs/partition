@@ -150,12 +150,18 @@ func (e *env) worker(user, name string, slots int, repos ...string) string {
 	return token
 }
 
-// enqueue adds a claude session job for an item of repo.
+// enqueue adds a claude session job of the owner for an item of repo.
 func (e *env) enqueue(number int) {
+	e.t.Helper()
+	e.enqueueFor("owner", number)
+}
+
+// enqueueFor is enqueue for a job of the user.
+func (e *env) enqueueFor(user string, number int) {
 	e.t.Helper()
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		_, err := e.store.EnqueueJob(ctx, tx, store.JobSpec{
-			User: "owner", Item: store.ItemRef{Repo: repo, Number: number},
+			User: user, Item: store.ItemRef{Repo: repo, Number: number},
 			Session: protocol.Session{
 				Role: "writer", Prompt: "Write it.", Ref: "main", Base: "main",
 				Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultPullRequest,
