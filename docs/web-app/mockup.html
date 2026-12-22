@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>partition control room</title>
+<meta name="claude:search" content="Clickable mock-up of the partition web app: a control room for coding agents. Navigation on the left, a page header with a repository filter and a status bar frame it. It lists items that need a person, running sessions, waiting items with the reason, and workers with slots. Click an item for its timeline or switch to a board by step or the workers. Dark or light, berry accent. Example data.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1f);--side:light-dark(#f3f5f4,#161618);--ink:light-dark(#17191a,#e6e6e0);--mut:light-dark(#5a6163,#a0a3a8);--line:light-dark(#d9dedc,#33343a);--brand:light-dark(#8f1d55,#e39bbd);--fill:#8f1d55;--need:light-dark(#8a4b00,#ffbf69);--needbg:light-dark(#fff1d9,#38290f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{height:100vh;height:100dvh;display:grid;grid-template:minmax(0,1fr) 28px/216px minmax(0,1fr);gap:4px;padding:4px 4px 0;background:var(--side)}
+body.slim{grid-template-columns:60px minmax(0,1fr)}
+#rail,#panel{background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#rail{display:flex;flex-direction:column;padding:8px;background:var(--side)}#rail b{font-size:18px;padding:8px 10px 14px;display:flex;gap:10px;align-items:center}#rail b::before{content:"";flex:none;width:24px;height:24px;background:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48bGluZWFyR3JhZGllbnQgaWQ9ImJlcnJ5IiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM4ZjFkNTUiIC8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjM2QwYTJiIiAvPjwvbGluZWFyR3JhZGllbnQ+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9InVybCgjYmVycnkpIiAvPjxyZWN0IHg9Ijk2IiB5PSI5NiIgd2lkdGg9Ijk2IiBoZWlnaHQ9IjMyMCIgcng9IjI0IiBmaWxsPSIjZmZmMWU2IiAvPjxwYXRoIGQ9Ik0yNDAgOTZIMzA0QTExMiAxMTIgMCAwIDEgMzA0IDMyMEgyNDBWMjQwSDMwNEEzMiAzMiAwIDAgMCAzMDQgMTc2SDI0MFoiIGZpbGw9IiM1ZWVhZDQiIC8+PC9zdmc+)}
+nav{display:grid;gap:2px}nav button,#fold{display:flex;gap:12px;align-items:center;width:100%;padding:0 12px;text-align:left}nav svg,#fold svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#fold{margin-top:auto;color:var(--mut)}
+.slim #rail span{display:none}
+#panel{display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;min-height:56px;padding:4px 16px;border-bottom:1px solid var(--line)}header h1{font-size:18px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{grid-column:1/-1;display:flex;gap:18px;align-items:center;padding:0 8px;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden}footer :last-child{margin-left:auto}
+button,select{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer}
+select{border-color:var(--line);background:var(--bg)}
+nav button[aria-current=page]{background:var(--fill);color:#fff}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.live{color:var(--brand)}
+main{flex:1;overflow-y:auto;padding:24px max(16px,2vw) 40px}.wide{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 40px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px}h2{font-size:18px;margin:32px 0 8px;display:flex;gap:10px}h2 i{font-style:normal;color:var(--mut);font-weight:400}
+.cols>*>h2:first-child{margin-top:0}
+.need{background:var(--needbg);border-radius:12px;padding:6px 16px}.need h2{color:var(--need);margin:10px 0 2px}
+.row{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;align-items:start}
+.row:hover strong{text-decoration:underline}.row span,.row em{font-style:normal;color:var(--mut);font-size:14px}.row div span{display:block}
+.row>:first-child{font-variant-numeric:tabular-nums;color:var(--brand);font-weight:600;font-size:16px}
+.need .row div span{color:var(--need)}
+.w{border-top:1px solid var(--line);padding:12px 0}.w p{margin:2px 0;font-size:14px;color:var(--mut)}.slots{display:flex;gap:4px;margin:8px 0}.slots i{flex:1;height:12px;border-radius:3px;border:1px solid var(--brand)}.slots .on{background:var(--fill)}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0;font-size:15px}dt{color:var(--mut)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:12px;overflow-x:auto;margin-top:20px}
+.board section{background:var(--side);border-radius:10px;padding:12px}.board h2{margin:0 0 8px}
+.board button{display:block;width:100%;text-align:left;padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;font-size:14px}.board b{color:var(--brand)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.pri{background:var(--fill);color:#fff}.sec{border-color:var(--line)}
+.steps{display:flex;gap:6px;margin:20px 0;font-size:14px}.steps span{flex:1;border-top:6px solid var(--line);padding-top:6px;color:var(--mut)}.steps .d{border-color:var(--fill)}.steps .n{color:var(--ink);font-weight:600}
+.ev{border-left:2px solid var(--line);padding:0 0 18px 18px;margin-left:6px}.ev p{margin:2px 0}.ev time{font-size:14px;color:var(--mut)}.ev ul{margin:4px 0;padding-left:18px;font-size:15px}
+.note{font-size:14px;color:var(--mut);margin:0}#msg{color:var(--brand)}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}body,body.slim{grid-template-columns:60px minmax(0,1fr)}#rail span,#fold{display:none}footer .x{display:none}.row{grid-template-columns:52px minmax(0,1fr)}.row em{grid-column:2}}
+</style></head><body>
+<div id="rail"><b><span>partition</span></b><nav id="nav" aria-label="Pages"></nav><button id="fold" aria-label="Collapse the navigation"><svg viewBox="0 0 24 24"><path d="m11 17-5-5 5-5m7 10-5-5 5-5"/></svg><span>Collapse</span></button></div>
+<div id="panel"><header><h1 id="title"></h1><select id="repo" aria-label="Repository"><option value="">All repositories</option><option>cartouche</option><option>partition</option></select></header><main id="app" tabindex="-1"></main></div>
+<footer><span class="live">Live</span><span>4 of 4 slots in use</span><span class="x">1 user</span><span>Mock-up with example data</span></footer>
+<script>
+{
+const items=[
+{n:192,r:'cartouche',t:'Export a diagram as SVG',s:'handover',why:'The implement session reached its time limit.',age:'52 min',u:2,e:[['17:30','Handed over to you',['The implement session reached its time limit and was stopped.']],['16:29','Implement on mac, 1 h, stopped'],['16:28','Accepted']]},
+{n:188,r:'cartouche',t:'Undo across several diagrams',s:'handover',why:'Checks of the pull request and of the base are red.',age:'49 min',u:4,pr:231,e:[['17:33','Handed over to you',['The checks of the pull request failed.','The checks of release/next are red too.']],['17:31','Review on server, approved'],['17:22','Fix on mac, 6 min'],['17:16','Review on server, 2 findings',['Undo restores the wrong diagram after a rename.','No test covers an empty history.']],['16:58','Implement on mac, 14 min, pull request #231']]},
+{n:202,r:'cartouche',t:'Keep the zoom level per diagram',s:'review',w:'server',age:'4 min',u:1,pr:236,e:[['18:08','Review on server, running now'],['17:58','Implement on mac, 9 min, pull request #236'],['17:57','Accepted']]},
+{n:80,r:'partition',t:'Read side of the dispatcher for displays',s:'implement',w:'server',age:'11 min',u:1,e:[['18:01','Implement on server, running now'],['18:00','Accepted']]},
+{n:211,r:'cartouche',t:'Snap edges to ports',s:'fix',w:'mac',age:'2 min',u:2,pr:238,e:[['18:10','Fix on mac, running now'],['18:06','Review on server, 1 finding',['The port is lost when the node is resized.']],['17:55','Implement on mac, 8 min, pull request #238']]},
+{n:81,r:'partition',t:'State and event stream for displays',s:'new',wait:'Blocked by #80',age:'11 min',u:0,e:[['18:00','Waits for #80']]},
+{n:215,r:'cartouche',t:'Notarize the macOS build',s:'implement',wait:'Needs a worker with the tag macos; mac has no free slot',age:'6 min',u:0,e:[['18:06','Accepted, needs macos']]},
+{n:207,r:'cartouche',t:'Import PlantUML files',s:'merge',wait:'Checks of the approved commit are still running',age:'3 min',u:2,pr:234,e:[['18:09','Approved, waits for checks'],['18:05','Review on server, approved']]}];
+const workers=[{n:'mac',on:2,of:2,tags:'macos',p:'Heartbeat 5 s ago',j:'#211 fix, 1 session outside this filter'},{n:'server',on:2,of:2,tags:'linux',p:'Heartbeat 9 s ago',j:'#202 review, #80 implement'}];
+workers[0].j='#211 fix, #198 review';
+items.push({n:198,r:'cartouche',t:'Rename a class in place',s:'review',w:'mac',age:'1 min',u:1,pr:239,e:[['18:11','Review on mac, running now'],['18:02','Implement on mac, 8 min, pull request #239']]});
+const steps=['implement','review','fix','merge'],$=i=>document.getElementById(i);let view='room',cur=null;
+const row=(i,d,x)=>`<button class="row" data-i="${i.n}"><span>#${i.n}</span><div><strong>${i.t}</strong><span>${d}</span></div><em>${x}</em></button>`;
+const list=()=>items.filter(i=>!$('repo').value||i.r===$('repo').value);
+const sec=(t,a,f)=>`<h2>${t} <i>${a.length}</i></h2>${a.map(f).join('')||'<p class="note">Nothing here.</p>'}`;
+const wk=w=>`<div class="w"><strong>${w.n}</strong><div class="slots" role="img" aria-label="${w.on} of ${w.of} slots in use">${Array.from({length:w.of},(_,k)=>`<i class="${k<w.on?'on':''}"></i>`).join('')}</div><p>${w.on} of ${w.of} slots, tag ${w.tags}</p><p>${w.j}</p><p>${w.p}</p></div>`;
+function room(){const l=list(),h=l.filter(i=>i.s==='handover'),r=l.filter(i=>i.w),w=l.filter(i=>i.wait);
+return`<div class="cols"><div><div class="need">${sec('Needs you',h,i=>row(i,i.why,i.age))}</div>${sec('Running',r,i=>row(i,`${i.s} on ${i.w}`,i.age))}${sec('Waiting',w,i=>row(i,i.wait,i.age))}</div>
+<aside><h2>Workers</h2>${workers.map(wk).join('')}
+<h2>Today</h2><dl><dt>Merged</dt><dd>12</dd><dt>Handed over</dt><dd>1</dd><dt>Median to merge</dt><dd>20 min</dd><dt>Cost, known for 30 of 34 sessions</dt><dd>$9.10</dd></dl></aside></div><p class="note" style="margin-top:32px">All items, workers, times and figures are examples.</p>`}
+function crew(){return`<div class="wide">${workers.map(wk).join('')}</div>`}
+function board(){return`<div class="board" style="margin:0">${['new',...steps,'handover'].map(s=>{const a=list().filter(i=>i.s===s);return`<section><h2>${s} <i>${a.length}</i></h2>${a.map(i=>`<button data-i="${i.n}"><b>#${i.n}</b> ${i.t}</button>`).join('')}</section>`}).join('')}</div>`}
+function item(){const i=items.find(x=>x.n===cur),k=steps.indexOf(i.s),h=i.s==='handover';
+return`<button class="sec" data-v="room">Back</button><h1 style="margin-top:18px;font-size:28px">${i.t}</h1><p class="note">${i.r} #${i.n}${i.pr?`, pull request #${i.pr}`:''}, ${i.u} of 5 sessions used, flow default v5</p>
+${h?`<div class="need" style="margin-top:18px"><p><strong>Needs you.</strong> ${i.why}</p></div>`:`<div class="steps">${steps.map((s,j)=>`<span class="${j<=k?'d':''} ${j===k?'n':''}">${s}</span>`).join('')}</div>`}${i.wait?`<p><strong>Waits:</strong> ${i.wait}</p>`:''}
+<div class="acts"><button class="pri" data-p="${h?'Opens the item in poimen on your machine.':'Ends the running session, moves the item to handover, then opens it in poimen.'}">Hand over to poimen</button><button class="sec" data-p="Opens the issue on GitHub.">Open on GitHub</button></div><p class="note" id="msg" role="status"></p>
+<h2>Timeline</h2>${i.e.map(([t,x,f])=>`<div class="ev"><time>${t}</time><p><strong>${x}</strong></p>${f?`<ul>${f.map(y=>`<li>${y}</li>`).join('')}</ul>`:''}</div>`).join('')}`}
+function draw(){$('nav').innerHTML=[['room','Control room','M3 12h4l3-8 4 16 3-8h4'],['board','Board','M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z'],['crew','Workers','M4 5h16v11H4zM9 20h6M12 16v4']].map(([v,t,d])=>`<button aria-label="${t}" title="${t}" data-v="${v}" ${v===view||(v==='room'&&view==='item')?'aria-current="page"':''}><svg viewBox="0 0 24 24"><path d="${d}"/></svg><span>${t}</span></button>`).join('');$('title').textContent={room:'Control room',board:'Board',crew:'Workers',item:'Control room / #'+cur}[view];$('app').innerHTML={room,board,item,crew}[view]()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='fold'){document.body.classList.toggle('slim');return}if(b.dataset.p){$('msg').textContent='In the app: '+b.dataset.p;return}if(b.dataset.i){cur=+b.dataset.i;view='item'}else if(b.dataset.v)view=b.dataset.v;draw();$('app').scrollTop=0});
+$('repo').addEventListener('change',()=>{if(view==='item')view='room';draw()});const at=location.hash.slice(1);if(at==='board'||at==='crew')view=at;else if(items.some(i=>'item-'+i.n===at)){cur=+at.slice(5);view='item'}draw();
+}
+</script></body></html>

@@ -1,6 +1,6 @@
 # Research log
 
-Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). Every finding goes in here; the go or stop ADR cites it. Newest entry last; an entry is corrected by a new entry that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
+Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). **This file is closed**: its entries stay, and no new one is added. A new finding is a file of its own, `docs/research-log/<YYYY-MM-DD>-<slug>.md`, in the [entry format](#entry-format) below, in the folder [research-log/](research-log/); there is no index. The names start with the date, so `ls docs/research-log/` lists them in order and `cat docs/research-log/*.md` prints them. An entry, here or there, is corrected by a new one that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
 
 ## Entry format
 
