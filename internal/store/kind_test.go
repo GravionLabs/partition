@@ -358,6 +358,89 @@ func TestTheReadSideListsNoTask(t *testing.T) {
 	}
 }
 
+func TestItemVisibleIsThatOfTheKind(t *testing.T) {
+	e := newEnv(t)
+	onlyIssue, onlyTask := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8, Kind: KindTask}
+	e.put(Item{Ref: onlyIssue, FlowName: "default", FlowVersion: 1, Step: "review"})
+	e.put(Item{Ref: onlyTask, FlowName: "answer", FlowVersion: 1, Step: "running"})
+
+	reader := Reader{All: true}
+	for _, ref := range []ItemRef{onlyIssue, onlyTask} {
+		if err := e.store.ItemVisible(e.ctx, reader, nil, ref); err != nil {
+			t.Errorf("ItemVisible(%s): %v", ref, err)
+		}
+		other := ref
+		if ref.Kind == KindTask {
+			other.Kind = KindIssue
+		} else {
+			other.Kind = KindTask
+		}
+		if err := e.store.ItemVisible(e.ctx, reader, nil, other); !errors.Is(err, ErrNotFound) {
+			t.Errorf("ItemVisible(%s) = %v, want ErrNotFound", other, err)
+		}
+	}
+}
+
+func TestOpenRequestsAndWritesKeepTheKind(t *testing.T) {
+	e := newEnv(t)
+	issue, task := pair()
+	// Those of the issue are done, those of the task are open.
+	e.append(SourceDispatcher, "merge/issue", "item.merge_requested", &issue)
+	e.append(SourceDispatcher, "merged/merge/issue", "item.merge_done", &issue)
+	e.append(SourceDispatcher, "merge/task", "item.merge_requested", &task)
+	e.appendPayload(SourceDispatcher, "write/issue", "tracker.write", &issue, `{"action":{"kind":"close"}}`)
+	e.append(SourceDispatcher, "done/write/issue", "tracker.write_done", &issue)
+	e.appendPayload(SourceDispatcher, "write/task", "tracker.write", &task, `{"action":{"kind":"close"}}`)
+
+	open, err := e.store.OpenRequests(e.ctx, "item.merge_requested", "merged/")
+	if err != nil || !slices.Equal(open, []ItemRef{task}) {
+		t.Errorf("open requests %v, %v; want %s", open, err, task)
+	}
+	open, err = e.store.OpenWrites(e.ctx, "tracker.write", "close", "done/")
+	if err != nil || !slices.Equal(open, []ItemRef{task}) {
+		t.Errorf("open writes %v, %v; want %s", open, err, task)
+	}
+}
+
+// A message links to an issue, so a task makes no case.
+func TestNotificationsAreOfIssuesOnly(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(4))
+	leased, waiting := ItemRef{Repo: repo, Number: 7, Kind: KindTask}, ItemRef{Repo: repo, Number: 8, Kind: KindTask}
+	collect := func() []NotifyCase {
+		t.Helper()
+		if err := e.store.CollectNotifications(e.ctx, NotifyScan{
+			Now: e.clock.Now(), SilentBefore: e.clock.Now().Add(-time.Minute),
+			Handover: "handover", Silent: "silent", Back: "back",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cases, err := e.store.OpenNotifications(e.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cases
+	}
+	collect() // starts at the end of the log
+
+	e.enqueueRef(leased)
+	if job := e.claim(w, free(4)); job == nil || job.Item != leased {
+		t.Fatalf("claimed %+v", job)
+	}
+	e.enqueueRef(waiting)
+	e.appendPayload(SourceDispatcher, "write/task", "tracker.write", &leased, `{"action":{"kind":"handover"}}`)
+	e.clock.Advance(time.Hour)
+	if cases := collect(); len(cases) != 0 {
+		t.Fatalf("cases of tasks: %+v", cases)
+	}
+
+	issue := ItemRef{Repo: repo, Number: 9}
+	e.enqueueRef(issue)
+	if cases := collect(); len(cases) != 1 || cases[0].Reason != "silent" || cases[0].Item != issue {
+		t.Errorf("cases %+v, want the silent worker with %s", cases, issue)
+	}
+}
+
 func TestReviewsAreThoseOfTheKind(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(4))

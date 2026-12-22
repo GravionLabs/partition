@@ -69,8 +69,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 		}
 		// The key holds when the worker was last seen, so one silence is one
 		// case. The item is that of its lease, else of the oldest job that
-		// waits for it, of issues
-		// only: a message links to an issue.
+		// waits for it, of issues only: a message links to an issue.
 		if !scan.SilentBefore.IsZero() {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO notify_cases (key, reason, repo, number, worker_id, seen_at, created_at)
