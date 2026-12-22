@@ -40,11 +40,22 @@ Items go on being delivered and merged meanwhile. Their flow does not change.
 
 | Option | For | Against |
 | :-- | :-- | :-- |
-| **A person asks** | no release, and no cost of a test, that nobody wants | merged work waits until somebody asks |
+| **A person asks** (first) | no release, and no cost of a test, that nobody wants | merged work waits until somebody asks |
+| **A milestone is done** (later, without a person) | work that was planned together is released together, as soon as it is there | only for a repository that plans with milestones; one open issue holds it |
 | A schedule | regular releases | needs a rule for an empty or unfinished base |
 | A number of merged items | follows the work | counts items, not whether they belong together |
 
-**Decision:** a person asks, with `partition release start <owner/repo>`. A second start returns the release that runs. A schedule or a number of items can be added per repository later, each with its own decision; they would only start a release, never approve it.
+**Decision:** at first a person asks, with `partition release start <owner/repo>`. A second start returns the release that runs. Later partition also starts a release by itself when a milestone is done: by the milestone, not by the clock. Neither a schedule nor a number of items starts one. Only the start needs no person then; the approval stays with one.
+
+#### When a milestone is done
+
+A repository asks for this start with `start: milestone` under `release` in `partition.yaml`; without it only a person starts. The setting comes when the start by milestone is built.
+
+- **Done** is an open milestone that holds at least one Feature, when every Feature in it is done. A Feature is done when all issues below it are closed and what was made for them is merged into the base, whether they carry the milestone or not. A Feature with no issue below it has to be closed itself. An issue of the milestone below no Feature counts like one below a Feature, so no open work of the milestone is passed over. An issue closed as not planned or as a duplicate has nothing to merge and counts as done. A closed issue whose pull request is still open does not.
+- **The start** happens once per milestone, when the base has a commit that no release holds. The release takes its commit as every release does, and waits until that commit holds the merges of the milestone and its checks are green. It holds whatever else was merged by then, of other milestones too. When another release is open, partition waits for its end; a milestone whose merges that release took to `main` starts nothing more. A release that ends as `failed` or `stopped` is not started again by the milestone: a person says `release start`. A milestone that was closed starts nothing.
+- **An issue added late**, before the start, holds the start like every other. After the start it neither stops nor holds the release: it is in it when it is merged before the commit of a candidate, else in the next one. The summary for the approval names the issues of the milestone that are not in the candidate, so the person can stop and start again later. The milestone starts no second release for them.
+- **An issue that is handed over** is open, so its milestone is not done and nothing starts. It counts once a person has given it back and it is merged, has merged it themselves, has closed it as not planned or has moved it out of the milestone. `partition release status` names the issues that hold a milestone. A person may start a release by hand at any time, whatever a milestone lacks.
+- **A repository without milestones**, or with milestones that hold no Feature, gets no start by itself: a person asks, as before.
 
 ### The commit
 
@@ -127,11 +138,11 @@ The dispatcher creates one issue per fault, with the label `bug`, the steps, wha
 
 | Option | For | Against |
 | :-- | :-- | :-- |
-| **Proposed: no ready mark, no accept label; the owner releases it** | no work that nobody saw | the release waits for the owner |
-| Released by the dispatcher, within limits | the loop runs without a person | a text that a session wrote starts sessions unattended |
+| **Proposed: no ready mark, no accept label; the owner releases it** (the beginning) | no work that nobody saw | the release waits for the owner |
+| **Released by the dispatcher, within limits** (the aim) | the loop runs without a person | a text that a session wrote starts sessions unattended |
 | Released by the test session | no new code | the session that finds a fault would order its own work, without a limit that holds |
 
-**Decision:** proposed, which is the default (`faults: propose`). A repository may set `faults: release`. Then the dispatcher releases a fault only when all of this holds, and proposes every other one:
+**Decision:** the aim is that partition creates the issues for faults and releases them itself, within the limits below: option B of #235. Proposing them is the beginning, and the default (`faults: propose`). The step to the aim is `faults: release`, set per repository. With it the dispatcher releases a fault only when all of this holds, and proposes every other one:
 
 - it names an item of this candidate and a criterion that the issue of that item has, and the report says it `fails`,
 - it has no open issue yet,
@@ -196,7 +207,7 @@ A site built from `main` needs no release workflow of its own unless the owner w
 
 ```mermaid
 stateDiagram-v2
-    [*] --> choosing: release start
+    [*] --> choosing: release start, later also a milestone done
     choosing --> empty: nothing new on the base
     choosing --> building: green commit
     choosing --> testing: no candidate workflow
@@ -246,8 +257,9 @@ An `approve` out of `asking` passes `approval` without a second question, since 
 ## Consequences
 
 - #218 and #220 need a migration for the kind, after that of #209.
+- The start by milestone is not part of #217 to #220 and needs an issue of its own under #103.
 - Workers have to know the result shape `report` before the dispatcher starts a `candidate` task.
 - The owner accepts Actions: write for the app before the first candidate.
-- With `faults: propose` the loop waits for the owner once per candidate with faults.
+- At the beginning, with `faults: propose`, the loop waits for the owner once per candidate with faults. That is not where it is meant to stay.
 - With `faults: release`, a fault that a session got wrong is delivered and merged like any other issue. The limits bound how many.
 - Candidates cost a build and a test session each, at most 3 of each per release until a person says to go on.
