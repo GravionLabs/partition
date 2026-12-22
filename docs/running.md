@@ -27,8 +27,7 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| The web app shows the state | one page without data; its listener already [serves a signed-in person](read.md#a-signed-in-person) who is signed in (`GET /v1/me`), state, event stream and findings; the app does not show them | [#171](https://github.com/GravionLabs/partition/issues/171), [#172](https://github.com/GravionLabs/partition/issues/172), [#173](https://github.com/GravionLabs/partition/issues/173), [#174](https://github.com/GravionLabs/partition/issues/174) |
-| Sign-in in the web app | the app does not sign anybody in; Keycloak's account page does | [#211](https://github.com/GravionLabs/partition/issues/211) |
+| The page of an item, a board, the workers and the figures of the day in the web app | the [control room](#the-control-room) is its one page, and a row opens the issue on GitHub | [#172](https://github.com/GravionLabs/partition/issues/172), [#173](https://github.com/GravionLabs/partition/issues/173), [#174](https://github.com/GravionLabs/partition/issues/174) |
 | Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
 | Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
@@ -438,7 +437,7 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app is [one page without data](#not-built-yet) so far, but the listener already serves the [read side to a signed-in person](read.md#a-signed-in-person). It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
@@ -467,6 +466,14 @@ A signed-in person reads the [state, the event stream and the findings](read.md#
 
 On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8444/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
 
+### The control room
+
+The start page shows, in this order: what needs you (items in `handover`, with the reason), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. A worker not seen for two minutes is marked as silent. A row opens the issue on GitHub in a new tab.
+
+The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. It does not narrow the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
+
+The end-to-end test of this page (`internal/dispatcher/browser_test.go`) runs with `scripts/verify.sh` when Docker, Node.js and Chrome are there, and is skipped otherwise.
+
 The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
 
 ### What the views mean
@@ -483,7 +490,7 @@ The app keeps the tokens in memory only, never in the storage of the browser, an
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the one page of the web app and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the [web app](#web-app) and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
 
 **Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
 
@@ -557,7 +564,7 @@ On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` 
 
 ## Sign-in: Keycloak on server
 
-[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app, whose own sign-in is [not built yet](#not-built-yet). It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
+[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
 
 Only the sign-in is reachable: a proxy takes HTTPS and passes `/realms/`, `/resources/` and `/.well-known/`, without the realm `master`. Keycloak publishes no port, no administration console is served, and you administer with `kcadm.sh` inside the container.
 

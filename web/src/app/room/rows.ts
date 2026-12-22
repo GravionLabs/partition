@@ -1,0 +1,103 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Ago } from './ago';
+import type { Row } from './view';
+
+/** One list of items; a row is one link, so the whole row opens the item. */
+@Component({
+  selector: 'app-rows',
+  imports: [Ago],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    a {
+      display: grid;
+      grid-template-columns: 4rem minmax(0, 1fr) auto;
+      gap: 0.125rem 0.75rem;
+      padding: 0.75rem 0;
+      border-top: 1px solid var(--h-content-border-color);
+      color: inherit;
+      text-decoration: none;
+      overflow-wrap: anywhere;
+    }
+    a:hover strong {
+      text-decoration: underline;
+    }
+    a:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
+    }
+    .number {
+      color: var(--h-primary-color);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .line {
+      display: block;
+      font-size: 0.875rem;
+      opacity: 0.8;
+    }
+    app-ago {
+      font-size: 0.875rem;
+      opacity: 0.8;
+    }
+    p {
+      margin: 0;
+      padding: 0.5rem 0;
+      opacity: 0.8;
+    }
+    @container (width < 30rem) {
+      a {
+        grid-template-columns: 3.25rem minmax(0, 1fr);
+      }
+      app-ago {
+        grid-column: 2;
+      }
+    }
+  `,
+  template: `
+    @if (rows().length) {
+      <ul>
+        @for (row of rows(); track row.id) {
+          <li>
+            <a
+              [href]="row.href"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.data-key]="row.key"
+            >
+              <span class="number">#{{ row.number }}</span>
+              <span>
+                <strong>{{ row.title || 'No title' }}</strong>
+                <span class="line">
+                  @if (repos()) {
+                    {{ row.repo }} ·
+                  }
+                  {{ row.line }}
+                </span>
+              </span>
+              @if (row.since) {
+                <app-ago [at]="row.since" [now]="now()" />
+              }
+            </a>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ empty() }}</p>
+    }
+  `,
+})
+export class Rows {
+  readonly rows = input.required<Row[]>();
+  readonly empty = input.required<string>();
+  readonly now = input.required<number>();
+  /** Whether each row names its repository. */
+  readonly repos = input(false);
+}
