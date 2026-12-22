@@ -13,6 +13,7 @@ import { map } from 'rxjs';
 import { DashboardStore } from '../data/dashboard.store';
 import { KeepFocus } from './keep-focus';
 import { Rows } from './rows';
+import { Today } from './today';
 import { repositories, room } from './view';
 import { Workers } from './workers';
 
@@ -22,7 +23,7 @@ export const tickEvery = 5_000;
 /** The start page: what needs a person, what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
-  imports: [HelixPageHeader, KeepFocus, Rows, Workers],
+  imports: [HelixPageHeader, KeepFocus, Rows, Today, Workers],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -102,7 +103,9 @@ export const tickEvery = 5_000;
         <select id="repo" (change)="filter($any($event.target).value)">
           <option value="" [selected]="!repo()">All repositories</option>
           @for (name of repos(); track name) {
-            <option [value]="name" [selected]="name === repo()">{{ name }}</option>
+            <option [value]="name" [selected]="name === repo()">
+              {{ name }}
+            </option>
           }
         </select>
       </div>
@@ -110,7 +113,9 @@ export const tickEvery = 5_000;
         <div class="columns">
           <div class="lists" appKeepFocus>
             <section class="needs" aria-labelledby="needs">
-              <h2 id="needs">Needs you <span>{{ lists.needs.length }}</span></h2>
+              <h2 id="needs">
+                Needs you <span>{{ lists.needs.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.needs"
                 empty="Nothing needs you."
@@ -119,7 +124,9 @@ export const tickEvery = 5_000;
               />
             </section>
             <section aria-labelledby="running">
-              <h2 id="running">Running <span>{{ lists.running.length }}</span></h2>
+              <h2 id="running">
+                Running <span>{{ lists.running.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.running"
                 empty="Nothing is running."
@@ -128,7 +135,9 @@ export const tickEvery = 5_000;
               />
             </section>
             <section aria-labelledby="waiting">
-              <h2 id="waiting">Waiting <span>{{ lists.waiting.length }}</span></h2>
+              <h2 id="waiting">
+                Waiting <span>{{ lists.waiting.length }}</span>
+              </h2>
               <app-rows
                 [rows]="lists.waiting"
                 empty="Nothing is waiting."
@@ -136,13 +145,21 @@ export const tickEvery = 5_000;
                 [repos]="named()"
               />
               @if (unread().length) {
-                <p>Not read yet, so what waits there is unknown: {{ unread().join(', ') }}.</p>
+                <p>
+                  Not read yet, so what waits there is unknown:
+                  {{ unread().join(', ') }}.
+                </p>
               }
             </section>
           </div>
-          <aside aria-labelledby="workers">
-            <h2 id="workers">Workers <span>{{ state.workers.length }}</span></h2>
-            <app-workers [workers]="state.workers" [now]="now()" />
+          <aside>
+            <section aria-labelledby="workers">
+              <h2 id="workers">
+                Workers <span>{{ state.workers.length }}</span>
+              </h2>
+              <app-workers [workers]="state.workers" [now]="now()" />
+            </section>
+            <app-today [repo]="repo()" [now]="now()" />
           </aside>
         </div>
       }

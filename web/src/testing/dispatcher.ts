@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
-import type { ReadEvent, ReadState } from '../app/data/read';
+import type { ReadEvent, ReadState, ReadTotals } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
 
@@ -68,10 +68,25 @@ export function event(
   };
 }
 
+export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
+  version: 1,
+  since: '2026-12-22T00:00:00Z',
+  until: '2026-12-23T00:00:00Z',
+  read_at: '2026-12-22T10:00:00Z',
+  merged: 0,
+  merged_by_hand: 0,
+  handovers: 0,
+  median_lead_seconds: null,
+  cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
+  ...more,
+});
+
 /** A stream the test writes. */
 export class Stream {
   private controller!: ReadableStreamDefaultController<Uint8Array>;
-  readonly body = new ReadableStream<Uint8Array>({ start: (c) => void (this.controller = c) });
+  readonly body = new ReadableStream<Uint8Array>({
+    start: (c) => void (this.controller = c),
+  });
 
   constructor(
     readonly after: number,
@@ -103,6 +118,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 export class Dispatcher {
   /** What GET /v1/state answers now. */
   snapshot = state(10);
+  /** What GET /v1/totals answers now. */
+  figures = totals();
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
@@ -122,6 +139,9 @@ export class Dispatcher {
     const url = new URL(String(input));
     const authorization = new Headers(init.headers).get('Authorization') ?? '';
     this.requests.push({ url, authorization, init });
+    if (url.pathname === '/v1/totals') {
+      return json(this.figures);
+    }
     const stream = url.pathname === '/v1/events';
     const scripted = (stream ? this.events : this.states).shift();
     if (scripted instanceof Error) {

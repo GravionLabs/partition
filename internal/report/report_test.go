@@ -487,3 +487,29 @@ func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
 		t.Errorf("flaky of another period %+v", after)
 	}
 }
+
+func TestTheTotalsAreOfTheVisibleItems(t *testing.T) {
+	w := newWorld(t)
+	delivered(w)
+	whole := w.report(0, 60, "").Totals
+	totals := func(reader store.Reader) Totals {
+		t.Helper()
+		got, err := ReadTotals(w.ctx, w.store, reader, map[string]string{repo: "owner"}, minute(0), minute(60), "")
+		w.must(err)
+		return got
+	}
+	// No item is stored yet, so nobody sees one.
+	if got := totals(store.Reader{All: true}); got.Merged != 0 || got.MedianLead != nil || got.Cost.USD != nil {
+		t.Errorf("without a stored item: %+v", got)
+	}
+	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+		return w.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+	}))
+	got := totals(store.Reader{User: "owner"})
+	if !reflect.DeepEqual(got, whole) || got.Cost.Known() != 2 || got.Cost.Unknown != 1 {
+		t.Errorf("owner: %+v, want %+v", got, whole)
+	}
+	if got := totals(store.Reader{User: "guest"}); got.Merged != 0 || got.Cost.Known()+got.Cost.Unknown != 0 {
+		t.Errorf("another user: %+v", got)
+	}
+}

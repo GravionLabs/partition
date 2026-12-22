@@ -157,6 +157,31 @@ type Review struct {
 // all ($1) or as its user ($2), by the map of repositories to users ($3).
 const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
 
+// VisibleItems returns the items the reader may see, by the rule of the state.
+func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[string]string) (map[ItemRef]bool, error) {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT i.repo, i.number FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+		WHERE `+itemVisible, reader.All, reader.User, users)
+	if err != nil {
+		return nil, fmt.Errorf("store: visible items: %w", err)
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ItemRef])
+	if err != nil {
+		return nil, fmt.Errorf("store: visible items: %w", err)
+	}
+	out := make(map[ItemRef]bool, len(refs))
+	for _, ref := range refs {
+		out[ref] = true
+	}
+	return out, nil
+}
+
 // BlockedIssue is an issue with the accept label that only open blockers hold
 // back, as the last read of GitHub found it. It is no item and no table holds
 // it: the reader keeps it in memory.
