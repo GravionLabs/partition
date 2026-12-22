@@ -44,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
 		return workerCommand(args[1:], stdout, stderr)
+	case "notify":
+		return notifyCommand(args[1:], stdout, stderr)
 	case "cert":
 		return certCommand(args, stdout, stderr)
 	default:
@@ -96,6 +98,8 @@ Commands:
     [--web-listen <addr>         read GitHub until SIGINT or SIGTERM; the web
     --web-cert <file>            flags serve the web app on a listener of its
     --web-key <file>]            own
+  notify test --config <file>    send one message to the address of
+                                 notify.url_file
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>

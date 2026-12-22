@@ -16,6 +16,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
+| `internal/notify/`     | short messages to the owner over HTTPS       |
 | `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |

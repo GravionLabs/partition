@@ -127,6 +127,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
+	sender, address, err := loadNotify(settings)
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: config %s: %v\n", *configPath, err)
+		return 1
+	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
 		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
@@ -137,6 +142,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		shipper.Redact(databaseSecrets(url)...)
 		if gh != nil {
 			shipper.Redact(string(gh.secret))
+		}
+		if address != "" {
+			shipper.Redact(address)
 		}
 	}
 
@@ -207,6 +215,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	var notifier *dispatcher.Notifier
+	if sender != nil {
+		if notifier, err = dispatcher.NewNotifier(dispatcher.NotifierOptions{Store: s, Sender: sender, Logger: logger}); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -255,6 +270,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			server.RunViewer(viewerCtx, shipper)
 		}
 	}()
+	notifyCtx, stopNotifying := context.WithCancel(ctx)
+	notified := make(chan struct{})
+	go func() {
+		defer close(notified)
+		if notifier != nil {
+			notifier.Run(notifyCtx)
+		}
+	}()
 	// A listener that fails stops the other one.
 	serveCtx, stopServing := context.WithCancel(ctx)
 	defer stopServing()
@@ -275,6 +298,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	stopReader()
 	stopViewer()
 	<-viewed
+	stopNotifying()
+	<-notified
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
@@ -373,6 +398,11 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	path := args[2]
 	settings, _, err := loadSettings(path, slog.New(slog.DiscardHandler))
+	if err == nil {
+		if _, _, notifyErr := loadNotify(settings); notifyErr != nil {
+			err = fmt.Errorf("config %s: %w", path, notifyErr)
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1

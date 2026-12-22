@@ -121,6 +121,7 @@ partition user grant alice acme/shop
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
 | `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
+| `notify.url_file` | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
 | `web` | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
 | `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
 | `web.audience` | the `aud` an access token must contain. Required |
@@ -154,7 +155,7 @@ partition user grant alice acme/shop
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
 
-A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file` and `web.ca_file` a leading `~/` is the home directory.
+A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
 
@@ -192,9 +193,40 @@ partition user link alice <sub>
 partition user unlink alice <sub>
 ```
 
+## Notifications
+
+`notify` names a file that holds the address the dispatcher sends its messages to. The file has mode 0600, or it is refused, because the address can hold a secret. Without the section nothing is sent.
+
+```yaml
+notify:
+  url_file: ~/.config/partition/notify.url
+```
+
+A message is an HTTPS POST with a JSON body, which [ntfy](https://ntfy.sh) (to the address of a topic, shown as it is), [Gotify](https://gotify.net) (`https://host/message?token=…`, which shows `message`) and own receivers take. Redirects are not followed, and the certificate is verified with the roots of the system.
+
+**What leaves the machine** is only this, besides what any HTTPS request shows:
+
+```json
+{"message": "partition: handover acme/shop#12 https://github.com/acme/shop/issues/12",
+ "reason": "handover", "repo": "acme/shop", "number": 12,
+ "url": "https://github.com/acme/shop/issues/12"}
+```
+
+No title, no finding, no text of a session and no name of a user or worker. The reason is a fixed code:
+
+| `reason` | When |
+| :-- | :-- |
+| `handover` | an item was handed over |
+| `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
+| `worker_back` | that worker is seen again |
+| `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
+| `test` | `partition notify test` |
+
+When a message goes out, and how often it is tried, is in [running.md](running.md#notifications).
+
 ## Checks
 
-At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
 
 ## Changes
 
