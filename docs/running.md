@@ -343,9 +343,10 @@ The URL and the fingerprint are those of the workers (step 2). It prints, in thi
 - **Handed over:** the items that need a person, with the reason.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
 - **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items and sessions to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Web app
 

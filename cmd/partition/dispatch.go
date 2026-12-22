@@ -161,13 +161,6 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, r := range settings.Repos {
 		repoUsers[r.Repo] = r.User
 	}
-	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers, Web: webOptions,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
-	}
 	var source *github.Source
 	if gh != nil {
 		if source, err = github.NewSource(gh.client, s, settings.Repositories(), logger); err != nil {
@@ -182,9 +175,21 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		if gh.secret != nil {
-			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
-		}
+	}
+	var blocked func() ([]store.BlockedIssue, []string)
+	if source != nil {
+		blocked = source.Blocked
+	}
+	server, err := dispatcher.New(dispatcher.Options{
+		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
+		Blocked: blocked, Web: webOptions,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	if gh != nil && gh.secret != nil {
+		server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
 	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost

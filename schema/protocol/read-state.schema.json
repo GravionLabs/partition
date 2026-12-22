@@ -239,6 +239,52 @@
         },
         "additionalProperties": false
       }
+    },
+    "blocked_issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "title",
+          "user",
+          "blockers",
+          "read_at"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "read_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unread_repos": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      }
     }
   },
   "additionalProperties": false

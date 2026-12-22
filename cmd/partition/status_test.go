@@ -303,3 +303,35 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 		t.Errorf("worker token: %d %q", code, stderr)
 	}
 }
+
+func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{
+		ReadAt: now,
+		BlockedIssues: []protocol.ReadBlockedIssue{
+			{Repo: "o/r", Number: 6, Title: "Wait\x1b[2J here", Blockers: []string{"o/r#3", "o/lib#2"}, ReadAt: now.Add(-time.Minute)},
+			{Repo: "o/other", Number: 1, Title: "Elsewhere", Blockers: []string{"o/other#2"}, ReadAt: now},
+		},
+		UnreadRepos: []string{"o/new"},
+	}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "blocked by o/r#3, o/lib#2", "(1m0s ago)",
+		"Wait[2J here", "o/other#1", "Blockers unknown, repository not read yet (1)", "o/new")
+
+	one := onlyRepo(state, "O/R")
+	if len(one.BlockedIssues) != 1 || one.BlockedIssues[0].Number != 6 || len(one.UnreadRepos) != 0 {
+		t.Errorf("only o/r: %+v, unread %v", one.BlockedIssues, one.UnreadRepos)
+	}
+
+	// An older dispatcher sends neither.
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "blocker") || strings.Contains(out.String(), "not read yet") {
+		t.Errorf("status:\n%s", out.String())
+	}
+}

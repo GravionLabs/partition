@@ -42,6 +42,22 @@ type ReadState struct {
 	Items       []ReadItem       `json:"items"`
 	WaitingJobs []ReadWaitingJob `json:"waiting_jobs"`
 	Leases      []ReadLease      `json:"leases"`
+	// BlockedIssues are no items. UnreadRepos were not read yet, so what
+	// waits in them is unknown. A dispatcher of an older release sends neither.
+	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
+	UnreadRepos   []string           `json:"unread_repos,omitzero"`
+}
+
+// ReadBlockedIssue is an issue with the accept label that only open blockers
+// hold back, as the last read of GitHub found it.
+type ReadBlockedIssue struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	User   string `json:"user"`
+	// Blockers are the open ones, each as owner/repo#n.
+	Blockers []string  `json:"blockers"`
+	ReadAt   time.Time `json:"read_at"`
 }
 
 // ReadWorker is a worker of the state.

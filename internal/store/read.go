@@ -157,6 +157,17 @@ type Review struct {
 // all ($1) or as its user ($2), by the map of repositories to users ($3).
 const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
 
+// BlockedIssue is an issue with the accept label that only open blockers hold
+// back, as the last read of GitHub found it. It is no item and no table holds
+// it: the reader keeps it in memory.
+type BlockedIssue struct {
+	Ref   ItemRef
+	Title string
+	// Blockers are the open ones, each as owner/repo#n.
+	Blockers []string
+	ReadAt   time.Time
+}
+
 // LiveLease is a lease that is not released.
 type LiveLease struct {
 	JobID, LeaseID int64
