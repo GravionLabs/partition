@@ -387,3 +387,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - No Seq was started: the permission mode of the session refused it. Not shown: that Seq loads the PEM certificate and key, that the login and the refusal without a key work, that the address check passes inside the image, and the steps of the guide in the UI.
 - Consequence: the lookups of #146 hold on paper, so it is built as described. The first start by the owner on `server` is its first real test, before #147 sends to it.
 - Issues: #146, #147
+
+## 2026-12-22 A log position does not say what a reader has already seen
+
+- Hypothesis: baseline
+- Source: probe on a throwaway Postgres 18, 2026-12-22: a transaction appended and stayed open for 3 s while a second one appended and committed; `internal/store` at commit d1f7829
+- Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
+- Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
+- Issues: #80, #81

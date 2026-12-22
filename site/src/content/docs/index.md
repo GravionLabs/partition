@@ -1,0 +1,22 @@
+---
+title: partition
+template: splash
+vpHero:
+  name: partition
+  tagline: Ready GitHub issues become reviewed, merged code, with the coding agents of several machines.
+hero:
+  actions:
+    - text: How it works
+      link: /overview
+    - text: Run it
+      link: /running
+---
+
+A dispatcher holds the state of every issue. Workers on your machines run the sessions: implement, review, fix. The dispatcher merges only the commit its own review approved.
+
+- **No issue is taken twice.** Every session has a lease with a fencing token; a late result is refused.
+- **Events, not polling.** Everything that happens is an event in one log, and the flow of an issue reacts to it.
+- **The right machine.** An issue that needs macOS goes to a Mac, and only to a worker with a free slot.
+- **A person when it matters.** An issue partition cannot finish is handed over with the reason, and can be given back.
+
+partition is young. It runs in a home network, is started by hand and works with Claude Code and GitHub.

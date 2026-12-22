@@ -99,3 +99,111 @@ A fake tracker and a fake code host prove the seam in tests: the dispatcher and 
 - The dispatcher is a single point of failure for the work of the study. It is started by hand, and the log lets it resume where it stopped.
 - With the proposed ingress, one route of `server` is reachable from the internet while the study runs.
 - River and a Postgres driver are dependencies; the pull request that adds each one names and justifies it.
+
+## Amendment: Read side
+
+- Status: Proposed
+- Date: 2026-12-22
+- Issues: #79, #80; implementation #81
+- Request and response shapes: [protocol.md](../protocol.md#read-side)
+
+A display, for example poimen, needs the state of the instance and the events that change it, without access to Postgres. The owner decided on 2026-12-21: a user sees only their own items and workers, the owner may read all; the stream is SSE from a position; a read token per user is separate from the worker tokens.
+
+### Listener and exchanges
+
+The dispatcher serves two exchanges on the LAN listener of the worker protocol, with the same certificate and therefore the same pinning. A reader presents `Authorization: Bearer <read token>`.
+
+| Exchange | Answers |
+| :-- | :-- |
+| `GET /v1/state` | the state snapshot and the stream position it was read at |
+| `GET /v1/events` | the events after a position, as `text/event-stream` |
+
+A reader never writes. The read side has `GET` only, changes no table and appends no event; it does not even record that a reader was there.
+
+### State snapshot
+
+The snapshot is read in one read-only `REPEATABLE READ` transaction, so its parts and its position fit together.
+
+| Part | Holds |
+| :-- | :-- |
+| `position` | the last stream position the snapshot contains |
+| `workers` | per worker that is not revoked: user, name, tags, slots, slots used (live leases) and free, the last time it was seen (register, pull or heartbeat) and its accounts at their limit |
+| `items` | per item the dispatcher has a state for, also a merged one: repository, number, user, step, reason of the last handover, sessions used, pull request, flow name and version |
+| `waiting_jobs` | per job no worker has taken: job, item, user, role, since when it waits |
+| `leases` | per running lease: job, lease, item, user, worker, role, since when, expiry |
+
+- **Accounts at their limit** are what the last `pull` of the worker reported. The dispatcher stores that report, which needs a migration; an entry whose `resets_at` has passed is left out. A worker that has not pulled since it reached a limit does not show it yet.
+- **The reason of the last handover** is that of the last handover write of the item; an item that was given back keeps it.
+- **The pull request** is the `pull` of the flow's state, left out when the flow has none.
+
+Not every change of the state is an event: a heartbeat, a registration, an account limit and a new waiting job append none. A display reads the snapshot again for them; the stream alone does not maintain the state.
+
+### Stream and resume rule
+
+`events.position` cannot be what a reader resumes from. It is given out before the commit, so a later position can become visible before an earlier one, and a reader that goes on from the highest position it saw loses the earlier event.
+
+The read side therefore has a **stream position** of its own, given out in the order of the commits:
+
+- A new table `event_stream` holds, for each event, its stream position (an identity column) and its log position.
+- A deferred constraint trigger on `events` fills it. It runs at the commit of the appending transaction, takes one advisory lock of the stream and inserts the row. The lock is held until that commit ends, so a stream position becomes visible only after every smaller one.
+- The migration gives the events already in the log their stream positions in the order of their log positions.
+
+No writer changes, and no writer can leave it out. The lock is taken after all other work of a transaction and whoever holds it waits for no other lock, so it causes no deadlock; only the commits that append events are serialized. A rolled back transaction may leave a gap, which no later event fills.
+
+Every `position` of the read side is a stream position. The log position stays inside the dispatcher.
+
+**Resume rule.** A reader asks for the events after a position: `GET /v1/events?after=<position>`, or the header `Last-Event-ID`, which wins over the query and which an SSE client sends by itself when it reconnects. The stream holds every event the reader may see with a greater position, in the order of the positions, each with its position as the SSE `id`. A reader that goes on from the last `id` it handled gets every event once. `after=0` is the whole log; a request without a position has status 400, and a position beyond the last one, as after a restored database, has status 409, after which the reader reads the state again.
+
+A state and the stream fit together: a stream after the `position` of a snapshot holds every event the snapshot does not contain, and none it does.
+
+The order of the stream is the order of the commits, which can differ from the order of the log positions for events of transactions that overlapped. The positions a reader sees have gaps, also because of events it may not see; a gap is no loss, though it tells a reader that something happened.
+
+### Event types and payloads
+
+The stream carries every type of the log, as one SSE message each, without an `event:` field, so a type a reader does not know reaches it too. A message has the position, the time, the type, the item or none, the worker for a session event, and `data`.
+
+Payloads are **not** carried whole: those of agent-events can name paths and commands of a session. `data` holds only the fields named here, those present in the event; a type that is not named has an empty `data`.
+
+| Source and type | Fields of `data` |
+| :-- | :-- |
+| GitHub `item.accepted`, `item.withdrawn` | `number`, `required_tags`, `waiting` |
+| GitHub `pull_request.*` | `pull`, `head`, `head_ref`, `base_ref` |
+| GitHub `checks.completed` | `pull`, `head`, `conclusion` |
+| `job.leased`, `job.lease_lost`, `job.dropped` | `job`, `lease`, `worker`, `expires_at` |
+| `job.result`, `job.result_refused` | `job`, `lease`, `outcome`, `summary`, `result` (`number`, `head_commit`, `branch`, `commit`, `verdict`), `usage` |
+| `item.step_changed` | `from`, `to` |
+| `item.merge_requested`, `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `pull`, `head`, `commit`, `reason` |
+| `item.pull_read_requested`, `item.pull_read` | `pull`, `head`, `conflict` |
+| `item.conflict_session`, `item.repair_session` | `pull`, `head`, `conflicts`, `repairs`, `budget`, `cause`, `reason` |
+| `item.claimed`, `item.claim_refused`, `item.claim_released` | `name`, `until` |
+| `tracker.write`, `tracker.write_done`, `tracker.write_failed` | `kind`, `step`, `reason`, `pull`; those of `tracker.write` from its action |
+| `timer.set`, `timer.fired` | `name`, `at` |
+| session events (agent-events) | `v`, `seq`, `ts`, `run`, `tone`, `needsYou`, `outcome`, `agent` (`harness`, `model`), `step` (`name`, `n`, `total`), `done`, `total`, `partition` (`job`, `lease`, `item`) |
+
+The free text that stays is written for a person: the summary of a result and the reason of a handover or of a repair. Left out are, among others, the `text`, `reason`, `label`, `links`, `subject`, `host` and `origin` of session events, the findings of a review, the errors of merges, reads and tracker writes, and the item that holds a refused claim.
+
+### A stream that stays open
+
+- `GET /v1/events` is exempt from `http.TimeoutHandler`, which bounds every other request and cannot flush. It clears the server's read and write deadlines for its connection and sets its own write deadline before each write.
+- While there is nothing to send, the dispatcher writes an SSE comment every 15 s.
+- The stream reads the log in bounded batches, each a short query whose rows are read before anything is written, and holds no transaction or connection while it writes or waits. New events wake it without blocking the writer; a reader that does not take a write within its deadline is disconnected and resumes later.
+- When the dispatcher stops, it ends the open streams first, then finishes the open requests. A reader reconnects with its last position.
+
+### Read token and visibility
+
+- A read token is a kind of its own, with the prefix `ptr_`, in a table `read_tokens` (user, SHA-256 hash, read all, revocation), which needs a migration; the tokens of the workers stay as they are.
+- A user has at most one. `partition token create-read <user> [--all]` on `server` makes it, prints it once and replaces an older one; `partition token revoke-read <user>` revokes it.
+- A worker token does not read, and a read token is refused by every worker exchange. A request of the read side without a token, or with an unknown, a revoked or a worker token, has status 401. An open stream ends when its token stops holding, at the latest with the next comment.
+- The store has no role "owner": the right to read all belongs to the token and is given when it is made, with `--all`.
+
+The user of an item is the owner the dispatcher stored for it and, before it has one, the `user` of its repository in `partition.yaml`, the one it will get. Without `--all` a token sees:
+
+- the workers of its user;
+- the items of its user, and their waiting jobs and leases;
+- the events of those items, except one that names a worker of another user, as a refused result can;
+- no event without an item.
+
+### What stays out
+
+- **Writes from a display**, such as cancelling a job or handing an item over or back.
+- **Webhook ingress.** The read side is served in the LAN only; nothing of it is reachable from outside, and this amendment decides nothing about the ingress above.
