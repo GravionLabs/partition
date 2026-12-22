@@ -146,7 +146,7 @@ The other indexes and the trigger `events_append_only` name no item.
 
 | Where | What |
 | :-- | :-- |
-| `internal/store/events.go` | `ItemRef`, `String`, `ParseItemRef`, `appendEvent`, `scanEvent`, `scanRef`, `eventsAfter`, `NextEventTx`, `LastNamedTx`, `LatestPerSubject`, `OpenRequests`, `OpenWrites` |
+| `internal/store/events.go` | `ItemRef`, `String`, `ParseItemRef`, `appendEvent`, `scanEvent`, `scanRef`, `eventsAfter`, `NextEventTx`, `LastNamedTx`, `LatestPerSubject`, `DueTimers`, `OpenRequests`, `OpenWrites` |
 | `internal/store/items.go` | `getItem`, `PutItem`, `MarkProcessed`, `ItemsBehind`, `LockItem`, `HoldItem` |
 | `internal/store/jobs.go` | `SessionArgs`, `EnqueueJob` (sets `item` of the session), `HasOpenJobTx`, `DropJobTx`, `claim`, `lockLive`, `refuseResult`, `complete`, `AppendSessionEvents`, `ExpireLeases`, `Lease` |
 | `internal/store/report.go` | `Records`: sessions and active items |
