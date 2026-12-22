@@ -2,18 +2,20 @@
 
 partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at the same time. A dispatcher holds the state of every issue, workers run the sessions (implement, review, fix), and the dispatcher merges only the commit its own review approved.
 
-It is research by GravionLabs into an **event-driven multi-user, multi-agent system**: can the agents of several people on several machines deliver as autonomously as one person does with [poimen](https://github.com/GravionLabs/poimen) and the deliver loop, without doing anything twice? The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) builds the core of it and ends with a go or stop ADR by 2027-01-09. Until then partition is an experiment, started by hand in one home LAN, and not a product.
+It is an **event-driven multi-user, multi-agent system**: everything that happens is an event in one log, and the agents of several people on several machines work from it without doing anything twice. partition began as research; the study ended on 2026-12-22 with a go ([ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md)). It is young: started by hand in one home LAN, with Claude Code and GitHub.
+
+Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)
 
 ## State
 
 | | |
 | :-- | :-- |
-| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, a run on `server` and `mac` together |
-| Shown so far | Two machines deliver at the same time without a double take, and few GitHub calls are needed ([research log](docs/research-log.md), entries of 2026-12-22) |
-| Still open | A full working day with the quota per hour, a lease loss with `mac` asleep ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users in operation |
-| Delivered with it | [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and, since 2026-12-22, [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor; and this repository itself |
+| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, `partition report` |
+| Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
+| Still open | The GitHub quota per hour over a working day and a lease loss in operation ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users |
+| Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
-Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md), the design in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). It ended with the go of [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md): partition is developed for operation. The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
+The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
 ## Why
 
@@ -22,15 +24,15 @@ Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-
 - Agents only act when a loop asks them. An agent that should react to something (a review on "pull request opened", a fix on "check red") has to be polled into it.
 - Polling also costs: on 2026-12-16 and 2026-12-19 the owner's GitHub quota (5,000 REST requests an hour, shared by every process with that login) ran out while two machines delivered. The quota is a constraint of the design, not its goal.
 
-The answer this study tries: **everything that happens is an event in one log**. GitHub, workers and agent sessions write events; the flow of an item reacts to them and creates jobs; workers of any user pull the jobs they can take.
+The answer: **everything that happens is an event in one log**. GitHub, workers and agent sessions write events; the flow of an item reacts to them and creates jobs; workers of any user pull the jobs they can take.
 
 ## Principles
 
 - **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format (core plus a `partition.` profile), so poimen and other displays read the same stream.
 - **Agents react to events.** A flow subscribes roles to event types (`pull_request.opened` → review, `check.failed` → fix). A reaction becomes a job; no agent polls.
-- **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. The study runs with one user (the owner); a second user should need no change to the protocol.
+- **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. So far it runs with one user; a second one is shown in tests and needs no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
-- **Started by hand.** No service, no autostart, no restart policy during the study.
+- **Started by hand.** No service, no autostart, no restart policy.
 
 ## The parts
 
@@ -227,24 +229,23 @@ classDiagram
 - `StateStore` (Postgres) is the authority: the event log and the state of every item. The tracker only mirrors the state, and the mirror is optional.
 - `Tracker.Events` is how a tracker without webhooks still delivers events: the adapter reads and turns changes into events.
 - A fake tracker and code host prove the seam in tests: the dispatcher and the flow run without GitHub.
-- Other trackers (Linear, Azure DevOps, a local file) are out of the study; whether to build one is a question for the go or stop ADR.
+- Other trackers (Linear, Azure DevOps, a local file) are not planned.
 
 ## Plan
 
 | Issue | What |
 | :-- | :-- |
-| [#33](https://github.com/GravionLabs/partition/issues/33) | The core: built, except for the open points above |
-| [#40](https://github.com/GravionLabs/partition/issues/40) | The measurement of one working day |
-| [#50](https://github.com/GravionLabs/partition/issues/50) | Findings and the go or stop ADR, 2027-01-09 at the latest |
-| [#94](https://github.com/GravionLabs/partition/issues/94) | After a go: disturbances, figures, release and learning |
-| [#79](https://github.com/GravionLabs/partition/issues/79) | A read side for displays |
-| [#51](https://github.com/GravionLabs/partition/issues/51) | Caching proxy, parked: only if the measurement asks for it |
+| [#79](https://github.com/GravionLabs/partition/issues/79) | A read side for displays, and `partition status` |
+| [#90](https://github.com/GravionLabs/partition/issues/90) | A web app: what runs, what waits and why, what needs a person |
+| [#94](https://github.com/GravionLabs/partition/issues/94) | Disturbances, figures, error detection, logs, release and learning |
+| [#40](https://github.com/GravionLabs/partition/issues/40) | The measurements that are still open |
+| [#51](https://github.com/GravionLabs/partition/issues/51) | Caching proxy, parked: only if a measurement asks for it |
 
 partition keeps its own workers: poimen-server does not become one. Handing an item over to a person in poimen is part of [#90](https://github.com/GravionLabs/partition/issues/90).
 
 ## Out of scope
 
-Running with more than one user (the model and the protocol support it, the study runs with the owner), a web interface, access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), services or autostart, a declarative workflow language, changes to GravionLabs/skills.
+Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), services or autostart, a declarative workflow language, changes to GravionLabs/skills.
 
 ## Build and run
 
@@ -256,3 +257,7 @@ go build -o partition ./cmd/partition
 [docs/running.md](docs/running.md) starts database, dispatcher and workers by hand. More: [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
+
+## License
+
+[Apache-2.0](LICENSE)

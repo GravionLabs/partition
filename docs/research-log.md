@@ -17,8 +17,8 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 ## 2026-12-19 Baseline: the owner's core quota is used up with two machines
 
 - Hypothesis: baseline
-- Source: `gh api rate_limit` on ergon, 2026-12-19 06:30 UTC
-- Observation: core 5,000 of 5,000 used, reset at 06:40 UTC; GraphQL 287 of 5,000; search 0 of 30. Two machines were working. No deliver loop ran as a separate process on ergon at that time, so the callers were other processes with the owner's `gh` login (poimen-server's polling, agent sessions, the other machine). Which ones is not visible.
+- Source: `gh api rate_limit` on `server`, 2026-12-19 06:30 UTC
+- Observation: core 5,000 of 5,000 used, reset at 06:40 UTC; GraphQL 287 of 5,000; search 0 of 30. Two machines were working. No deliver loop ran as a separate process on `server` at that time, so the callers were other processes with the owner's `gh` login (poimen-server's polling, agent sessions, the other machine). Which ones is not visible.
 - Consequence: H2 is the first thing to answer; the proxy's call log (#38) is built before any optimization.
 - Issues: #32, #38
 
@@ -374,3 +374,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - #86 of cartouche has two `item.merge_done` for one merge: a second request was already in the log, and its read found the pull request merged. Only the first names a commit.
 - Consequence: H1 holds for a day in operation, except for the lease loss, which is shown in tests only. H2 is not settled: a `gh` command can send several requests, and the `X-RateLimit-*` headers were not recorded per hour. Both stay with #40. A count of `item.merge_done` is not a count of merges; it has to count items.
 - Issues: #40, #50
+
+## 2026-12-22 A log position does not say what a reader has already seen
+
+- Hypothesis: baseline
+- Source: probe on a throwaway Postgres 18, 2026-12-22: a transaction appended and stayed open for 3 s while a second one appended and committed; `internal/store` at commit d1f7829
+- Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
+- Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
+- Issues: #80, #81

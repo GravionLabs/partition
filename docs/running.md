@@ -152,7 +152,7 @@ No ingress runs, so there is nothing else to stop. Once an ingress is opened by 
 
 ## Remove
 
-Only when the study has no more use for the running setup:
+Only when you no longer need the running setup:
 
 ```sh
 partition token revoke owner server
@@ -170,4 +170,4 @@ Revoking a token stops it at once; the worker holding it cannot pull jobs again.
 
 ## After a reboot
 
-Nothing runs. Repeat steps 1, 5 and 6 to start the study again; the event log lets the dispatcher resume where it stopped.
+Nothing runs. Repeat steps 1, 5 and 6 to start it again; the event log lets the dispatcher resume where it stopped.

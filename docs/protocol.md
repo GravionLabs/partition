@@ -1,6 +1,6 @@
 # Worker protocol
 
-The contract between the dispatcher and a worker, version 1. The headless worker and poimen-server both implement it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
+The contract between the dispatcher and a worker, version 1. The [headless worker](worker.md) implements it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
 
 A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` is a free string.
 
@@ -306,6 +306,57 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `note` | what was run, whether a new test failed without the change, what could not be run |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
+
+## Read side
+
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. It is not built yet (#81); its schemas come with it. It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+
+Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
+
+| Exchange | Request | Answer |
+| :-- | :-- | :-- |
+| state | `GET /v1/state`, no body | 200, the snapshot |
+| events | `GET /v1/events?after=<position>`, or the header `Last-Event-ID` | 200, `text/event-stream`; 400 without a position; 409 for one beyond the last |
+
+The state snapshot. `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none:
+
+```js
+{
+  "version": 1,
+  "position": 128,
+  "read_at": "2026-12-19T10:01:00Z",
+  "workers": [{
+    "user": "owner", "name": "mac", "tags": ["macos"],
+    "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
+    "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
+  }],
+  "items": [{
+    "repo": "GravionLabs/partition", "number": 42, "user": "owner",
+    "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "pull": 57,
+    "flow": { "name": "default", "version": 6 }
+  }],
+  "waiting_jobs": [{
+    "job": "job-18", "repo": "GravionLabs/partition", "number": 43, "user": "owner",
+    "role": "implement", "since": "2026-12-19T10:00:00Z"
+  }],
+  "leases": [{
+    "job": "job-17", "lease": "lease-31", "repo": "GravionLabs/partition", "number": 42, "user": "owner",
+    "worker": "mac", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
+  }]
+}
+```
+
+The event stream. Each event is one message whose `id` is its position; a line that starts with `:` is a comment that keeps the connection open. `item` is `null` for an event of no item, and `worker` is present for a session event only:
+
+```text
+id: 129
+data: {"version":1,"position":129,"time":"2026-12-19T10:01:05Z","type":"item.step_changed","item":{"repo":"GravionLabs/partition","number":42},"data":{"from":"review","to":"merge"}}
+
+id: 131
+data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.started","item":{"repo":"GravionLabs/partition","number":42},"worker":{"user":"owner","name":"mac"},"data":{"v":1,"seq":3,"ts":"2026-12-19T10:01:06Z","run":"01JFG0000000000000000000A1","tone":"info","step":{"name":"test"}}}
+
+: keep-alive
+```
 
 ## The dispatcher
 
