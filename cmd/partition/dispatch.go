@@ -242,6 +242,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}()
 	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 		strings.Join(settings.Repositories(), ", "), *configPath)
+	viewerCtx, stopViewer := context.WithCancel(ctx)
+	viewed := make(chan struct{})
+	go func() {
+		defer close(viewed)
+		if shipper != nil {
+			server.RunViewer(viewerCtx, shipper)
+		}
+	}()
 	// A listener that fails stops the other one.
 	serveCtx, stopServing := context.WithCancel(ctx)
 	defer stopServing()
@@ -260,6 +268,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	stopReacting()
 	<-reacted
 	stopReader()
+	stopViewer()
+	<-viewed
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1

@@ -161,6 +161,14 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 		"harnesses: [{harness: claude, accounts: [personal]}]\ndispatcher_fingerprint: "+fingerprint+"\n", 0o600)
 	_, workerLog, workerDone := start([]string{"worker", "--dispatcher", address.FindString(dispatched.String()), "--token-file", write("worker.token", token+"\n", 0o600), "--config", config})
 	await(t, "result", func() bool { return strings.Contains(workerLog.String(), "result sent") })
+	await(t, "events", func() bool {
+		for _, line := range viewer.Lines("job leased") {
+			if line["type"] == "job.leased" {
+				return true
+			}
+		}
+		return false
+	})
 
 	// Both commands wait for this signal.
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
@@ -193,6 +201,11 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 	viewer.Want("result sent", with("service", "worker"))
 	viewer.Want("request", with("service", "dispatcher", "exchange", "pull", "outcome", "leased"))
 	viewer.Want("request", with("service", "dispatcher", "exchange", "result"))
+	// The dispatcher sends the events of the log beside its lines.
+	viewer.Want("job leased", map[string]string{
+		"service": "dispatcher", "type": "job.leased", "source": "dispatcher",
+		"item": "a/b#1", "repo": "a/b", "worker": "server",
+	})
 	for _, message := range []string{"job leased", "result sent"} {
 		for _, line := range viewer.Lines(message) {
 			if line["job"] == nil || line["lease"] == nil {
