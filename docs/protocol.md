@@ -80,7 +80,7 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
-A dispatcher that does not know `repos` ignores it, so update the dispatcher before the workers.
+A dispatcher that does not know `repos` ignores it ([order of an update](running.md#update)).
 
 The answer holds no job:
 

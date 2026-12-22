@@ -1,0 +1,146 @@
+import { signal } from '@angular/core';
+import { Renewal, Session, Start } from '../app/auth/session';
+import type { ReadEvent, ReadState } from '../app/data/read';
+
+export const origin = 'https://server.example:8444';
+
+export class FakeSession extends Session {
+  readonly name = signal('Alice Doe');
+  starts: Start = 'signedIn';
+  renewal: Renewal = 'renewed';
+  access = 'access-1';
+  renewals = 0;
+  signIns = 0;
+  /** Whether the sign-in can leave for the provider. */
+  reachable = true;
+  signOuts = 0;
+  start = async () => this.starts;
+  signIn = async () => {
+    this.signIns++;
+    return this.reachable;
+  };
+  signOut = () => void this.signOuts++;
+  token = async () => this.access;
+  renew = async () => {
+    this.renewals++;
+    if (this.renewal === 'renewed') {
+      this.access = `access-${this.renewals + 1}`;
+    }
+    return this.renewal;
+  };
+}
+
+export function state(position: number, more: Partial<ReadState> = {}): ReadState {
+  return {
+    version: 1,
+    position,
+    read_at: '2026-12-22T10:00:00Z',
+    workers: [],
+    items: [],
+    waiting_jobs: [],
+    leases: [],
+    ...more,
+  };
+}
+
+export const item = (number: number, step = 'implement') => ({
+  repo: 'acme/shop',
+  number,
+  user: 'alice',
+  step,
+  sessions_used: 0,
+  flow: { name: 'default', version: 1 },
+});
+
+export function event(
+  position: number,
+  type: string,
+  data: Record<string, unknown> = {},
+  number = 42,
+): ReadEvent {
+  return {
+    version: 1,
+    position,
+    time: '2026-12-22T10:00:01Z',
+    type,
+    item: { repo: 'acme/shop', number },
+    data,
+  };
+}
+
+/** A stream the test writes. */
+export class Stream {
+  private controller!: ReadableStreamDefaultController<Uint8Array>;
+  readonly body = new ReadableStream<Uint8Array>({ start: (c) => void (this.controller = c) });
+
+  constructor(
+    readonly after: number,
+    readonly token: string,
+  ) {}
+
+  write(text: string): void {
+    this.controller.enqueue(new TextEncoder().encode(text));
+  }
+
+  send(...events: ReadEvent[]): void {
+    this.write(events.map((e) => `id: ${e.position}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+  }
+
+  end(): void {
+    this.controller.close();
+  }
+
+  drop(): void {
+    this.controller.error(new Error('connection reset'));
+  }
+}
+
+type Answer = Response | Error | Promise<Response>;
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+/** The dispatcher as the app sees it through fetch. */
+export class Dispatcher {
+  /** What GET /v1/state answers now. */
+  snapshot = state(10);
+  /** Answers that come before the usual ones, in order. */
+  readonly states: Answer[] = [];
+  readonly events: Answer[] = [];
+  readonly streams: Stream[] = [];
+  /** Every request with its token. */
+  readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
+
+  get stream(): Stream {
+    return this.streams[this.streams.length - 1];
+  }
+
+  get stateReads(): number {
+    return this.requests.filter((r) => r.url.pathname === '/v1/state').length;
+  }
+
+  readonly fetch: typeof fetch = async (input, init = {}) => {
+    const url = new URL(String(input));
+    const authorization = new Headers(init.headers).get('Authorization') ?? '';
+    this.requests.push({ url, authorization, init });
+    const stream = url.pathname === '/v1/events';
+    const scripted = (stream ? this.events : this.states).shift();
+    if (scripted instanceof Error) {
+      throw scripted;
+    }
+    if (scripted) {
+      // As fetch does, an answer that is still out fails when the request is aborted.
+      const aborted = new Promise<never>((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+      );
+      return Promise.race([scripted, aborted]);
+    }
+    if (!stream) {
+      return json(this.snapshot);
+    }
+    const opened = new Stream(Number(url.searchParams.get('after')), authorization);
+    this.streams.push(opened);
+    return new Response(opened.body, { status: 200 });
+  };
+
+  static answer = json;
+}

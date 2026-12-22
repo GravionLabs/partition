@@ -122,7 +122,7 @@ An approval alone does not say what was looked at, so a criterion the review ove
 - **Only reviews.** The verdict of a repair session has the same shape and needs no evidence, since it approves no code.
 - **What it does not check.** The flow does not know the criteria of the issue, so it does not see that one is missing in the list, and it does not check that a named test exists or was run. The evidence is what a session says, for a person to check. It is in the log, in `result.evidence` of `job.result`.
 
-**Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. Best are the workers first, then the dispatcher:
+**Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. The rule is [the dispatcher first](running.md#update); v6 is the exception to it, and the workers go first:
 
 | Dispatcher | Worker | What happens |
 | :-- | :-- | :-- |
