@@ -35,10 +35,29 @@ A harness has `harness`, `accounts` (exactly one: a job names none), `command` (
 
 ## A job
 
-1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. A local branch with unpushed commits is never reset: the job fails.
+1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
 2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write.
-3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary names no detail; the details are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
-4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless it holds commits no remote has; then it is kept and logged. A `.cleanup` file beside the worktree names it until it is gone, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository. A kept worktree has to be removed by hand, and blocks further jobs on its branch until then.
+3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
+4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository.
+
+## Kept branches
+
+What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`; the worker never removes them.
+
+- When HEAD and the branch of the session differ, or the name is taken, a further branch ends with `-2` and so on. No kept branch is ever overwritten.
+- Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
+- The kept branch is made before anything else moves, so a worker that dies in between loses no commit; the next cleanup goes on.
+
+To look for them and to remove them, in the clone:
+
+```sh
+git branch --list 'partition/kept/*'
+git log origin/<base>..partition/kept/<job>-<lease>
+git worktree remove --force .worktrees/partition-<job>-<lease>   # deletes the uncommitted changes
+git branch -D partition/kept/<job>-<lease>                       # deletes the commits
+```
+
+Until the next session of the branch resets it, the local branch of the item holds the commits too; delete it as well, or they are kept again.
 
 ## Events
 
@@ -56,4 +75,4 @@ The session is reported `cancelled` with a summary that names the limit: nothing
 
 ## Stop
 
-SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). What a stopped session had not pushed is lost.
+SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). The next session does not go on from what a stopped one had not pushed; its commits and changes stay on the machine only when it had [unpushed commits](#kept-branches).

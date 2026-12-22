@@ -113,35 +113,13 @@ func TestWorktreeFollowsTheRef(t *testing.T) {
 	})
 }
 
-func TestUnpushedCommitsKeepTheWorktreeAndTheBranch(t *testing.T) {
-	f := newFixture(t)
-	f.run(job("commit"))
-	if len(f.worktrees()) != 1 {
-		t.Fatalf("worktrees: %v", f.worktrees())
-	}
-	head := git(t, f.clone, "rev-parse", "feat/new")
-
-	// The next job on the branch must not reset it.
-	j := job("ok")
-	j.LeaseID, j.JobID = "lease-32", "job-18"
-	f.run(j)
-	f.dispatcher.snapshot(func() {
-		if got := f.dispatcher.results[1].Outcome; got != protocol.OutcomeFailed {
-			t.Errorf("outcome %s", got)
-		}
-	})
-	if got := git(t, f.clone, "rev-parse", "feat/new"); got != head {
-		t.Errorf("the branch moved from %s to %s", head, got)
-	}
-}
-
 // A repair session is detached at the head of the pull request and pushes from
-// there, also while a kept worktree blocks the branch on this machine.
+// there, also while a kept worktree of the branch is on this machine.
 func TestADetachedSessionPushesToTheBranchOfThePullRequest(t *testing.T) {
 	f := newFixture(t)
-	blocked := job("commit")
-	blocked.Session.Ref = "feat/pr"
-	f.run(blocked)
+	earlier := job("commit")
+	earlier.Session.Ref = "feat/pr"
+	f.run(earlier)
 	kept := f.worktrees()
 
 	j := job("pushdetached")

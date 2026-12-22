@@ -124,9 +124,9 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		if errors.Is(context.Cause(ctx), errShutdown) {
 			return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped before the session started."}, nil
 		}
-		// The details stay on this machine: they may hold paths or URLs.
+		// The error stays on this machine: it may hold paths or URLs.
 		log.Error("worktree not prepared", "error", err)
-		return failed("The worker could not prepare the worktree."), nil
+		return failed("The worker could not prepare the worktree. " + causeOf(err)), nil
 	}
 
 	temp, err := os.MkdirTemp("", "partition-session-")

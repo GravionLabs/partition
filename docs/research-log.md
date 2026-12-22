@@ -327,3 +327,13 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: `statusCheckRollup.state` was `FAILURE` for 23 of the 40. In 18 of them no check had failed, some were `CANCELLED`, because the next merge came before they ended. In 5 a check had failed, in some of them beside a run of the same name that passed. The combined state does not tell these apart. The same query can count the checks by state (`checkRunCountsByState`, `statusContextCountsByState`), over all checks and at a cost of one point.
 - Consequence: the base is red only with a check that failed, timed out, could not start or requires action; cancelled, stale and skipped checks alone leave it unknown ([github-app.md](github-app.md)). A red head on such a base gets a fix session instead of a handover or a wait. The head keeps its rule: a cancelled check is not green.
 - Issues: #126, #117
+
+## 2026-12-22 A stopped session blocked its branch on one machine only, and nobody saw why
+
+- Hypothesis: baseline
+- Source: the fix session of GravionLabs/cartouche#188 on `mac`, 2026-12-22, as described in #132; the code of `internal/worker`; tests with real git repositories
+- Observation:
+  - A restart cancelled the session after it had committed. The worker kept its worktree on the branch and refused the branch from then on, so the next session failed one second after its lease and the item was handed over. On another machine it would have started. The summary named no cause.
+  - Git calls a branch in use also when a rebase or bisect began on it, although HEAD is detached, and `git checkout --detach` refuses during a merge. Detaching a kept worktree with it would have left these cases blocked.
+- Consequence: unpushed commits get the local branch `partition/kept/<job>-<lease>` before anything moves, the worktree is detached and stays with its changes, and the branch of the item is reset ([worker.md](worker.md#kept-branches)). Tests stop the worker after each git command that changes something and find every commit again. The summary of a failed preparation names its cause in a fixed sentence, without a path or output of git. The protocol and the flows stay as they are. Nothing removes kept branches and worktrees, so they add up; how many is not known. Not shown yet: a kept branch in operation.
+- Issues: #132, #95

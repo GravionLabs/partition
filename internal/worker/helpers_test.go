@@ -197,6 +197,13 @@ ok)
 commit)
   git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m local
   result ;;
+commithang)
+  echo base > file; git add file
+  git -c user.name=t -c user.email=t@example.com commit -q -m unfinished
+  echo changed > file; echo new > untracked
+  git rev-parse HEAD > "$TRACE/commit"
+  echo started > "$TRACE/started"
+  exec sleep 30 ;;
 pushdetached)
   git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m repair
   git push -q origin HEAD:feat/pr
