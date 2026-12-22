@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -99,6 +100,57 @@ func TestClaimMatchesTheWorker(t *testing.T) {
 				t.Errorf("claimed %v, want %v", job != nil, c.want)
 			}
 		})
+	}
+}
+
+// prioritized enqueues a job of an item with a priority.
+func prioritized(e *env, repo string, number, priority int, needs ...string) {
+	e.t.Helper()
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		_, err := e.store.EnqueueJob(ctx, tx, JobSpec{
+			User: "owner", Item: ItemRef{Repo: repo, Number: number}, Needs: needs, Priority: priority,
+			Session: protocol.Session{Role: "writer", Harness: "claude"},
+		})
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestClaimTakesTheFirstPriorityThenTheOldest(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(10))
+	prioritized(e, repo, 1, 3)
+	prioritized(e, repo, 2, 3)
+	prioritized(e, repo, 3, 2)
+	prioritized(e, repo, 4, 1)
+	prioritized(e, repo, 5, 1)
+	prioritized(e, repo, 6, 0) // none is the first
+	// Neither needs nor rights give way to a priority.
+	prioritized(e, repo, 7, 1, "gpu")
+	prioritized(e, "GravionLabs/other", 8, 1)
+
+	var got []int
+	for job := e.claim(w, free(1)); job != nil; job = e.claim(w, free(1)) {
+		got = append(got, job.Item.Number)
+	}
+	if want := []int{4, 5, 6, 3, 1, 2}; !slices.Equal(got, want) {
+		t.Errorf("items in the order %v, want %v", got, want)
+	}
+}
+
+// An item has one live lease, also when its second job has the first priority.
+func TestAPriorityDoesNotLeaseAnItemTwice(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(2))
+	prioritized(e, repo, 1, 3)
+	if e.claim(w, free(2)) == nil {
+		t.Fatal("no job")
+	}
+	prioritized(e, repo, 1, 1)
+	if job := e.claim(w, free(1)); job != nil {
+		t.Errorf("claimed %+v, its item is leased", job)
 	}
 }
 

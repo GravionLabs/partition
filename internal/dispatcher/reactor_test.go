@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"reflect"
 	"slices"
@@ -283,6 +284,37 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		t.Errorf("next session %q, want the review", got.Session.Role)
 	}
 	e.none()
+}
+
+// What has begun is finished before another item is started, although the
+// other items waited longer.
+func TestReviewsAndFixesRunBeforeNewItems(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	for _, n := range []int{7, 8, 9} {
+		if err := e.tracker.Accept(e.ctx, ref(n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.react()
+	var got []string
+	take := func() *store.ClaimedJob {
+		job := e.take()
+		got = append(got, fmt.Sprintf("%s #%d", job.Session.Role, job.Item.Number))
+		return job
+	}
+	e.finish(take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
+	e.react()
+	e.finish(take(), `{"verdict":"changes","commit":"`+headA+`","findings":[{"text":"a test is missing"}]}`)
+	e.react()
+	e.finish(take(), `{"branch":"agent/7-delivery","head_commit":"`+headB+`"}`)
+	e.react()
+	e.finish(take(), `{"verdict":"approve","commit":"`+headB+`"}`)
+	e.react()
+	take()
+	want := []string{"implement #7", "review #7", "fix #7", "review #7", "implement #8"}
+	if !slices.Equal(got, want) {
+		t.Errorf("sessions %v, want %v", got, want)
+	}
 }
 
 func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {
