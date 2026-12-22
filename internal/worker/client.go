@@ -3,17 +3,14 @@ package worker
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/pinned"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -49,35 +46,11 @@ type client struct {
 
 // newClient trusts exactly the certificate with the pinned fingerprint.
 func newClient(dispatcher, token, fingerprint string) (*client, error) {
-	u, err := url.Parse(dispatcher)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return nil, fmt.Errorf("dispatcher %q is not an https URL", dispatcher)
+	base, httpClient, err := pinned.Client(dispatcher, fingerprint, requestTimeout)
+	if err != nil {
+		return nil, err
 	}
-	tlsConfig := &tls.Config{
-		MinVersion: tls.VersionTLS13,
-		// The certificate is self-signed: the pin replaces the chain check.
-		InsecureSkipVerify: true,
-		VerifyConnection: func(state tls.ConnectionState) error {
-			if len(state.PeerCertificates) == 0 {
-				return errors.New("the dispatcher sent no certificate")
-			}
-			sum := sha256.Sum256(state.PeerCertificates[0].Raw)
-			if got := "sha256:" + hex.EncodeToString(sum[:]); got != fingerprint {
-				return fmt.Errorf("certificate %s is not the pinned one", got)
-			}
-			return nil
-		},
-	}
-	return &client{
-		base:  strings.TrimSuffix(dispatcher, "/"),
-		token: token,
-		http: &http.Client{
-			Timeout:   requestTimeout,
-			Transport: &http.Transport{TLSClientConfig: tlsConfig, ForceAttemptHTTP2: true},
-			// A redirect would carry the token somewhere else.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	}, nil
+	return &client{base: base, token: token, http: httpClient}, nil
 }
 
 // call sends one exchange and reads the answer into resp. A refused result

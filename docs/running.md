@@ -252,14 +252,26 @@ Compose needs the values of `deploy/.env` for these too, so delete that file aft
 
 ## Read the state
 
-A display reads the state and follows the events with a read token, on the same address and certificate as the workers: [read.md](read.md).
+`partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 (umask 077; partition token create-read owner > owner.read-token)
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
 ```
 
-`partition db migrate` creates its tables; run it after an update, before the dispatcher.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read owner` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `mac` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+
+```sh
+partition status --dispatcher https://<server name>:8443 --token-file owner.read-token --fingerprint sha256:<64 hex>
+```
+
+The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
+
+- **Handed over:** the items that need a person, with the reason.
+- **Running:** the sessions, with item, role, worker and start.
+- **Waiting:** the other open items with their step, and since when a session waits for a worker.
+- **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+
+Merged items are only counted. `--repo <owner/repo>` limits the items and sessions to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Certificates for browsers
 
@@ -337,7 +349,7 @@ On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` 
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>

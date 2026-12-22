@@ -30,6 +30,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "db", "user", "token", "item":
 		return storeCommand(args, stdout, stderr)
+	case "status":
+		return statusCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
 	case "config":
@@ -63,6 +65,9 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
+    [--repo <owner/repo>]        print handed over items, running sessions,
+    [--json]                     waiting items and workers, with a read token
   report --since <time> [--until <time>] [--repo <owner/repo>]
     [--format markdown|json]     print time, sessions, outcome and cost of the
                                  items of a period
