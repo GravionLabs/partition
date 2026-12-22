@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import type { ReadWorker } from '../data/read';
+import type { ReadLease, ReadWorker } from '../data/read';
 import { Ago } from './ago';
-import { silent } from './view';
+import { issue, silent } from './view';
 
 /** The workers with their slots, tags, last heartbeat and accounts at a limit. */
 @Component({
@@ -23,6 +23,19 @@ import { silent } from './view';
       margin: 0.125rem 0;
       font-size: 0.875rem;
       opacity: 0.8;
+    }
+    /* Side by side, as on the page of the workers. */
+    :host(.wide) ul {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+      column-gap: 2rem;
+    }
+    a {
+      color: var(--h-primary-color);
+    }
+    a:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
     }
     .slots {
       display: flex;
@@ -62,6 +75,28 @@ import { silent } from './view';
             </div>
             <p>{{ w.used }} of {{ w.slots }} slots in use · user {{ w.user }}</p>
             <p>Tags: {{ w.tags.join(', ') || 'none' }}</p>
+            @if (sessions()) {
+              @let held = heldBy(w);
+              @for (s of held.shown; track s.lease) {
+                <p class="session">
+                  <a
+                    [href]="href(s)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.data-key]="s.repo + '#' + s.number"
+                    >{{ repos() ? s.repo : '' }}#{{ s.number }} {{ s.role }}</a
+                  >, since <app-ago [at]="s.since" [now]="now()" />
+                </p>
+              }
+              @if (held.outside) {
+                <p>
+                  {{ held.outside }} {{ held.outside === 1 ? 'session' : 'sessions' }} outside this
+                  filter
+                </p>
+              } @else if (!held.shown.length) {
+                <p>No session.</p>
+              }
+            }
             <p>
               @if (w.last_seen) {
                 Last heartbeat <app-ago [at]="w.last_seen" [now]="now()" />
@@ -88,6 +123,24 @@ import { silent } from './view';
 export class Workers {
   readonly workers = input.required<ReadWorker[]>();
   readonly now = input.required<number>();
+  /** The sessions of all workers; without them none is listed. */
+  readonly sessions = input<ReadLease[]>();
+  /** The repository whose sessions are listed, "" for every one. */
+  readonly repo = input('');
+  /** Whether each session names its repository. */
+  readonly repos = input(false);
+
+  protected heldBy(worker: ReadWorker): { shown: ReadLease[]; outside: number } {
+    const held = (this.sessions() ?? []).filter(
+      (s) => s.user === worker.user && s.worker === worker.name,
+    );
+    const shown = held.filter((s) => !this.repo() || s.repo === this.repo());
+    return { shown, outside: held.length - shown.length };
+  }
+
+  protected href(session: ReadLease): string {
+    return issue(session.repo, session.number);
+  }
 
   protected isSilent(worker: ReadWorker): boolean {
     return silent(worker, this.now());
