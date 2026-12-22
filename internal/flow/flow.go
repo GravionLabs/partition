@@ -301,7 +301,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{})
+	r, err := NewRegistry(Default{}, DefaultV2{})
 	if err != nil {
 		panic(err)
 	}
