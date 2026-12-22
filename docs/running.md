@@ -454,6 +454,26 @@ The URL and the fingerprint are those of the workers (step 2). It prints, in thi
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
+## Notifications
+
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+
+```sh
+mkdir -p ~/.config/partition
+(umask 077; cat > ~/.config/partition/notify.url)   # paste the https address, then Ctrl-D
+partition notify test --config partition.yaml
+```
+
+The message leaves the machine: it names the repository and the number of the item, a reason code and the link to the issue, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
+
+- A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
+- A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
+- At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.
+- A message that fails is tried again, after 10 s and then after growing waits of at most 5 minutes. After an hour it is dropped, with a `message dropped after an hour` line in the log of the dispatcher.
+- A restart repeats no message. Only a stop between a delivery and its record can send that one twice.
+
+The notifier runs beside the reaction loop: a receiver that is slow or down holds up no item. A delivery is given 10 seconds.
+
 ## Web app
 
 The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
@@ -487,9 +507,9 @@ On a device with the [CA installed](#install-the-ca-on-a-device), open `https://
 
 ### The control room
 
-The start page shows, in this order: what needs you (items in `handover`, with the reason), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
+The start page shows, in this order: what needs you (items in `handover`, with the reason), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the median time from accepted to merged and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
 
-The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. It does not narrow the workers of the control room. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
+The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
 
 ### The page of an item
 

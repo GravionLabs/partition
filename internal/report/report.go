@@ -67,6 +67,9 @@ func (c *Cost) add(s store.SessionRecord) {
 	c.known++
 }
 
+// Known counts the sessions whose cost is known: those USD is the sum of.
+func (c Cost) Known() int { return c.known }
+
 // merge adds the cost of other sessions.
 func (c *Cost) merge(o Cost) {
 	c.Unknown += o.Unknown
@@ -214,6 +217,25 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, err
 	}
 	return build(records, since, until, repo)
+}
+
+// ReadTotals reads the totals of a period as Read does, of the items the reader
+// may see only; an empty repo means every repository.
+func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
+	since, until time.Time, repo string) (Totals, error) {
+	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	if err != nil {
+		return Totals{}, err
+	}
+	records, err := s.Records(ctx, since, until, repo, eventTypes,
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky})
+	if err != nil {
+		return Totals{}, err
+	}
+	records.Sessions = slices.DeleteFunc(records.Sessions, func(r store.SessionRecord) bool { return !visible[r.Item] })
+	records.Events = slices.DeleteFunc(records.Events, func(e store.Event) bool { return !visible[*e.Item] })
+	r, err := build(records, since, until, repo)
+	return r.Totals, err
 }
 
 // span is a time from, to; to is excluded.

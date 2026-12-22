@@ -36,6 +36,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path and line. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out.
 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
+- **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 
 ## The past of an item
 
@@ -43,9 +44,20 @@ The stream holds the whole log, so a display of one item does not read its past 
 
 The answer names a `position`. While `more` is true, ask again with `after=<position>`. After the last part, `position` is where the stream goes on: every event of the item up to it was in a part, and every later one comes from the stream after it, so none is missed and none comes twice. A display that already follows the stream keeps the events of the item by their position and drops what it has. A position beyond the last one, as after a restored database, is 409: start again from 0.
 
+## Figures of a period
+
+The figures are those of [`partition report`](running.md#report), worked out by the same code, of the items the reader sees in the state only:
+
+- `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
+- `handovers` counts every handover in the period, also of an item that went on since.
+- `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
+- `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
+
+A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings` and `GET /v1/item-events` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events` and `GET /v1/totals` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 

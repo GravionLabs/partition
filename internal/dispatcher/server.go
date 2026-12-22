@@ -100,6 +100,7 @@ type Server struct {
 	wakeup      wakeup
 	people      *people
 	viewerEvery time.Duration
+	keptTotals  totalsCache
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -157,6 +158,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
 	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
 	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
+	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)

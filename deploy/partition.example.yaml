@@ -39,6 +39,14 @@ github:
 #   admin_role: partition-admin
 #   operator_role: partition-operator
 
+# A short message when an item is handed over or a worker falls silent; off
+# without this section. The file, mode 0600, holds one https address, which may
+# hold a secret. What leaves the machine: repository, number, a reason code and
+# the link to the issue, or a count; see docs/configuration.md#notifications.
+# Try it with `partition notify test --config partition.yaml`.
+# notify:
+#   url_file: ~/.config/partition/notify.url
+
 repos:
   - repo: acme/shop
     base: release/next

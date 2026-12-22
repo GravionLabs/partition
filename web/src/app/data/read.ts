@@ -70,6 +70,20 @@ export interface ReadBlockedIssue {
   read_at: string;
 }
 
+/** The figures of a period; a figure without data is null. */
+export interface ReadTotals {
+  version: number;
+  since: string;
+  until: string;
+  repo?: string;
+  read_at: string;
+  merged: number;
+  merged_by_hand: number;
+  handovers: number;
+  median_lead_seconds: number | null;
+  cost: { usd: number | null; sessions: number; sessions_with_cost: number };
+}
+
 export interface ReadEvent {
   version: number;
   position: number;

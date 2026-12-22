@@ -32,6 +32,8 @@ type File struct {
 	GitHub *GitHub `yaml:"github"`
 	// Web is needed by --web-listen; nil leaves the web app out.
 	Web *Web `yaml:"web"`
+	// Notify sends messages to the owner; nil sends none.
+	Notify *Notify `yaml:"notify"`
 	// Repos are the repositories the dispatcher works on.
 	Repos []Repo `yaml:"repos"`
 	// Flows are the named policies.
@@ -180,6 +182,12 @@ func (f *File) check(flows *flow.Registry) error {
 		if err := f.Web.check(f.path); err != nil {
 			return err
 		}
+	}
+	if f.Notify != nil {
+		if f.Notify.URLFile == "" {
+			return errors.New("notify.url_file: is required")
+		}
+		f.Notify.URLFile = expandHome(f.Notify.URLFile, f.path)
 	}
 	if f.GitHub != nil {
 		switch f.GitHub.Reader {

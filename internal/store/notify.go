@@ -1,0 +1,181 @@
+// The messages to the owner (docs/running.md#notifications): the cases there
+// are to tell and which of them were told.
+
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// NotifyCase is one thing to tell the owner about an item.
+type NotifyCase struct {
+	Key     string
+	Reason  string
+	Item    ItemRef
+	Created time.Time
+}
+
+// NotifyScan says what CollectNotifications looks for.
+type NotifyScan struct {
+	Now time.Time
+	// HandoverSince leaves out older handovers, for example those of a time in
+	// which no address was set.
+	HandoverSince time.Time
+	// SilentBefore makes a worker last seen before it silent; zero looks for
+	// no silent worker.
+	SilentBefore time.Time
+	// The reason codes of the cases.
+	Handover, Silent, Back string
+}
+
+// CollectNotifications adds the new cases in one transaction, each once: the
+// handovers since the last call, the workers that fell silent with a live
+// lease or a job waiting for them, and those silent ones that are back. The
+// first call starts at the end of the log.
+func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error {
+	now := utc(scan.Now)
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		var end int64
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(position), 0) FROM event_stream`).Scan(&end); err != nil {
+			return err
+		}
+		var after int64
+		err := tx.QueryRow(ctx, `SELECT stream_position FROM notify_position FOR UPDATE`).Scan(&after)
+		if errors.Is(err, pgx.ErrNoRows) {
+			after = end
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
+			FROM event_stream s JOIN events e ON e.position = s.event_position
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL
+				AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+			ORDER BY s.position
+			ON CONFLICT (key) DO NOTHING`,
+			scan.Handover, now, after, end, utc(scan.HandoverSince), SourceDispatcher); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_position (stream_position) VALUES ($1)
+			ON CONFLICT (only_row) DO UPDATE SET stream_position = excluded.stream_position`, end); err != nil {
+			return err
+		}
+		// The key holds when the worker was last seen, so one silence is one
+		// case. The item is that of its lease, else of the oldest job that
+		// waits for it.
+		if !scan.SilentBefore.IsZero() {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO notify_cases (key, reason, repo, number, worker_id, seen_at, created_at)
+				SELECT 'silent/' || w.id || '/' || (extract(epoch FROM w.last_seen) * 1000000)::bigint,
+					$1, i.repo, i.number, w.id, w.last_seen, $2
+				FROM workers w
+				JOIN users wu ON wu.id = w.user_id
+				CROSS JOIN LATERAL (
+					SELECT repo, number FROM (
+						SELECT 0 AS rank, l.id, l.item_repo AS repo, l.item_number AS number
+						FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL
+						UNION ALL
+						SELECT 1, j.id, j.args->>'repo', (j.args->>'number')::integer
+						FROM river_job j
+						WHERE j.kind = $4 AND j.state = 'available' AND j.args->>'user' = wu.name
+							AND `+repoGranted("w.user_id")+` AND `+needsMet("w.tags")+`
+							AND j.args->'session'->>'harness' IN
+								(SELECT h->>'harness' FROM jsonb_array_elements(w.harnesses) h)
+					) c ORDER BY rank, id LIMIT 1
+				) i
+				WHERE w.revoked_at IS NULL AND w.last_seen < $3
+				ON CONFLICT (key) DO NOTHING`,
+				scan.Silent, now, utc(scan.SilentBefore), JobKind); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'back/' || substr(c.key, length('silent/') + 1), $1, c.repo, c.number, $2
+			FROM notify_cases c JOIN workers w ON w.id = c.worker_id
+			WHERE w.revoked_at IS NULL AND w.last_seen > c.seen_at
+			ON CONFLICT (key) DO NOTHING`, scan.Back, now)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: collect notifications: %w", err)
+	}
+	return nil
+}
+
+// OpenNotifications returns the cases not yet told or dropped, the oldest
+// first.
+func (s *Store) OpenNotifications(ctx context.Context) ([]NotifyCase, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT key, reason, repo, number, created_at FROM notify_cases
+		WHERE done_at IS NULL ORDER BY created_at, key`)
+	if err != nil {
+		return nil, fmt.Errorf("store: open notifications: %w", err)
+	}
+	cases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (NotifyCase, error) {
+		var c NotifyCase
+		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: open notifications: %w", err)
+	}
+	return cases, nil
+}
+
+// SentNotifications returns how many messages were sent after since and
+// whether one of them was a summary.
+func (s *Store) SentNotifications(ctx context.Context, since time.Time) (messages int, summary bool, err error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	err = s.pool.QueryRow(ctx, `
+		SELECT count(DISTINCT message), coalesce(bool_or(summary), false)
+		FROM notify_cases WHERE done_at > $1 AND message IS NOT NULL`, utc(since)).Scan(&messages, &summary)
+	if err != nil {
+		return 0, false, fmt.Errorf("store: sent notifications: %w", err)
+	}
+	return messages, summary, nil
+}
+
+// NotificationsSent marks the cases as told by one message.
+func (s *Store) NotificationsSent(ctx context.Context, keys []string, message string, summary bool, at time.Time) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	if _, err := s.pool.Exec(ctx, `
+		UPDATE notify_cases SET done_at = $2, message = $3, summary = $4 WHERE key = ANY($1)`,
+		keys, utc(at), message, summary); err != nil {
+		return fmt.Errorf("store: notifications sent: %w", err)
+	}
+	return nil
+}
+
+// DropNotifications ends the open cases made at or before createdBy without a
+// message and returns them.
+func (s *Store) DropNotifications(ctx context.Context, createdBy, at time.Time) ([]NotifyCase, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		UPDATE notify_cases SET done_at = $2 WHERE done_at IS NULL AND created_at <= $1
+		RETURNING key, reason, repo, number, created_at`, utc(createdBy), utc(at))
+	if err != nil {
+		return nil, fmt.Errorf("store: drop notifications: %w", err)
+	}
+	cases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (NotifyCase, error) {
+		var c NotifyCase
+		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: drop notifications: %w", err)
+	}
+	return cases, nil
+}
