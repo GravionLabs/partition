@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"regexp"
 	"slices"
@@ -63,6 +64,11 @@ func statusCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	token, err := worker.ReadToken(*tokenFile)
 	if err != nil {
+		// The path of a file error is the value of --token-file.
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			err = fmt.Errorf("token file: %s: %w", pathErr.Op, pathErr.Err)
+		}
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}

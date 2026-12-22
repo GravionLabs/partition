@@ -65,12 +65,13 @@ func TestStatusChecksItsArguments(t *testing.T) {
 		code int
 		want string
 	}{
-		"nothing":     {[]string{"status"}, 2, "usage: partition status"},
-		"an argument": {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "more"}, 2, "usage: partition status"},
-		"fingerprint": {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", secretToken}, 2, "--fingerprint must be"},
-		"repository":  {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "--repo", "partition"}, 2, "--repo must be"},
-		"token mode":  {[]string{"status", "--dispatcher", "https://x", "--token-file", open, "--fingerprint", good}, 1, "it must have 0600"},
-		"no https":    {[]string{"status", "--dispatcher", "http://x", "--token-file", file, "--fingerprint", good}, 1, "not an https URL"},
+		"nothing":                 {[]string{"status"}, 2, "usage: partition status"},
+		"an argument":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "more"}, 2, "usage: partition status"},
+		"fingerprint":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", secretToken}, 2, "--fingerprint must be"},
+		"repository":              {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "--repo", "partition"}, 2, "--repo must be"},
+		"token as the token file": {[]string{"status", "--dispatcher", "https://x", "--token-file", secretToken, "--fingerprint", good}, 1, "token file: stat: "},
+		"token mode":              {[]string{"status", "--dispatcher", "https://x", "--token-file", open, "--fingerprint", good}, 1, "it must have 0600"},
+		"no https":                {[]string{"status", "--dispatcher", "http://x", "--token-file", file, "--fingerprint", good}, 1, "not an https URL"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(tt.args, &stdout, &stderr); code != tt.code || !strings.Contains(stderr.String(), tt.want) {
