@@ -70,6 +70,9 @@ type Options struct {
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
+	// ViewerEvery is how often RunViewer looks for events without a
+	// notification.
+	ViewerEvery time.Duration
 }
 
 // Server serves the worker protocol and the read side.
@@ -91,6 +94,7 @@ type Server struct {
 	streamWrite time.Duration
 	wakeup      wakeup
 	people      *people
+	viewerEvery time.Duration
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -111,6 +115,7 @@ func New(opts Options) (*Server, error) {
 		repoUsers:   opts.RepoUsers,
 		keepAlive:   opts.KeepAlive,
 		streamWrite: opts.StreamWriteTimeout,
+		viewerEvery: opts.ViewerEvery,
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {
@@ -123,6 +128,9 @@ func New(opts Options) (*Server, error) {
 		opts.PersonStreams = DefaultPersonStreams
 	}
 	s.people = newPeople(opts.PersonStreams)
+	if s.viewerEvery <= 0 {
+		s.viewerEvery = DefaultViewerEvery
+	}
 	if s.now == nil {
 		s.now = time.Now
 	}
