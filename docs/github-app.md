@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item and the merge of an approved commit ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, and the merge of an approved commit ([flow.md](flow.md)). The owner's login is never used.
 
 ## Settings of the app
 
@@ -92,7 +92,7 @@ A rate limit answer blocks its quota until the reset: nothing is sent before it,
 
 ## The handover
 
-`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Mirror` writes nothing: an issue has no status.
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
 
 ## The code host
 

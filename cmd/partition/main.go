@@ -28,7 +28,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "help", "-h", "--help":
 		fmt.Fprintln(stdout, usage)
 		return 0
-	case "db", "user", "token":
+	case "db", "user", "token", "item":
 		return storeCommand(args, stdout, stderr)
 	case "config":
 		return configCommand(args, stdout, stderr)
@@ -54,6 +54,9 @@ Commands:
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
+  item resume <user> <owner/repo#n>
+                                 give a handed-over item back: it goes on with
+                                 a review of its pull request
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
@@ -64,5 +67,5 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
                                  run the jobs of the dispatcher until SIGINT
 
-The db, user, token and dispatch commands use the database of
+The db, user, token, item and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

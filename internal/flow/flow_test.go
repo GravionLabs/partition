@@ -197,11 +197,47 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 2 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 3 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
 		t.Errorf("the builtin draft flow: %v %v", f, ok)
+	}
+}
+
+// Version 3 differs from version 2 only after a handover and in what it keeps
+// of a pull request: a closed one is forgotten, an unnamed one remembered.
+func TestTheDefaultFlowV3DecidesLikeV2UntilAHandover(t *testing.T) {
+	s := loadSuite(t, flow.DefaultV2{})
+	same := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
+		t.Helper()
+		if item.Step == flow.StepHandover {
+			return
+		}
+		two, three := flow.DefaultV2{}.Decide(item, ev, policy), flow.DefaultV3{}.Decide(item, ev, policy)
+		closed := ev.Type == flow.EventPullClosed || strings.Contains(string(ev.Payload), `"closed"`)
+		unnamed := !strings.Contains(string(item.State), `"pull"`) && ev.Type == flow.EventPullHeadChanged
+		if closed || unnamed {
+			two.State, three.State = nil, nil
+		}
+		if !reflect.DeepEqual(asJSON(t, two), asJSON(t, three)) {
+			t.Errorf("%s: v2 decides %+v, v3 %+v", where, two, three)
+		}
+	}
+	for i, item := range s.contract.Items {
+		for _, ev := range s.contract.Events {
+			same(item, ev, s.policy, "item "+strconv.Itoa(i)+", "+ev.Type+" at "+strconv.FormatInt(ev.Position, 10))
+		}
+	}
+	for _, seq := range s.sequences {
+		policy, item := s.policy, seq.Item
+		if seq.Policy != nil {
+			policy = *seq.Policy
+		}
+		for i, st := range seq.Steps {
+			same(item, st.Event, policy, seq.Name+", step "+strconv.Itoa(i))
+			item = flow.Apply(item, flow.DefaultV2{}.Decide(item, st.Event, policy))
+		}
 	}
 }
 
@@ -367,7 +403,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

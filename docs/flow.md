@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `mirror` (step), `timer` (name, time).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 and v2 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v3 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v2; v1 stays for the items that started on it, and what differs is marked. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v3; v1 and v2 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -68,6 +68,9 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
 | `implement`, `review`, `fix`, `merge` | `pull_request.merged` of its pull request, or `item.merge_done` | `merged`, whichever comes first; the other is a duplicate |
 | `implement`, `review`, `fix` | a session that ended `cancelled`, because its worker was stopped | the same session again, for any worker; the third in a row gives `handover`. In v1 the first gives `handover` |
+| `handover` | `item.resumed` with an open pull request (v3) | `review` of its head, in full |
+| `handover` | `item.resumed` without one (v3) | `implement` |
+| `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
 | any but `handover`, `merged` | a session that ended `failed`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
 
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
@@ -77,7 +80,8 @@ An outcome of a merge names the position of the event whose decision asked for i
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
 - **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
 - **What has begun is finished first** (v2): a fix has priority 1, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
-- **A handover and a merge are final**: no event moves the item again, and no job is enqueued for it.
+- **A merge is final**: no event moves the item again, and no job is enqueued for it. In v1 and v2 a handover is final too.
+- **A handed-over item can be given back** (v3): `partition item resume <user> <owner/repo#n>` appends `item.resumed` with the user. The budgets and the approval start anew, the sessions used are counted from 0, and the label `agent:handover` goes; the log keeps what was before. While a person has the item, the flow keeps the head and the checks of its pull request, takes a pull request the person opens instead, and forgets one that is closed, but it starts nothing. The command is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, or still has a session running, and for a user without a grant for the repository.
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
@@ -122,7 +126,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **One transaction per event**: the step change, the enqueued jobs, the appended events and the new processed position. A failure enqueues nothing, and the event is handled again.
 - **One goroutine per item**: the transaction holds the advisory lock of the item, so events of an item are never decided twice or out of order.
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
-- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`; `handover` and `mirror` give `tracker.write`.
+- **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`; `handover`, `resume` and `mirror` give `tracker.write`.
 - **Timers fire on the sweep and after each notification.** Every `timer.set` whose time has passed gets one `timer.fired`, keyed per item, name and time, so a restart neither loses nor doubles it. The clock is `ReactorOptions.Now`; a timer fires at most one sweep (30 s) late.
 - **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a conflict or a gate that does not hold give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
@@ -137,13 +141,14 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
 | `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
 | `item.pull_read` | `answer/` and the key of the request |
+| `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>` |
 | `tracker.write_done` | `done/<key of the write>` |
 | `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>` |
 
-The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
+The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, and removes the label when the item is given back ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
 
 ## Configuration
 
@@ -161,6 +166,6 @@ The contract tests and the table tests read JSON from [`testdata/flow/<name>-v<v
 | `contract.json` | items in every step, at and below the budget, and a sample of every subscribed event |
 | `sequences.json` | an item and events, each with the decision it gives; a sequence may bring its own `policy` |
 
-Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
+Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final, except that from `default` v3 on a person gives the item back or merges it (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
 
 The fake tracker and code host of [`internal/fake`](../internal/fake/) let the loop run end to end against the store without GitHub; the code host merges like GitHub, only the head it is given, and appends `pull_request.merged`.

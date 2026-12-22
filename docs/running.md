@@ -114,6 +114,16 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 
 The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
 
+## Give a handed-over item back
+
+An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition item resume <user> <owner/repo#n>
+```
+
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back.
+
 ## Stop
 
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.

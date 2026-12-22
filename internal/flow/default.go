@@ -20,6 +20,7 @@ const (
 	EventChecksCompleted = "checks.completed"
 	EventPullClosed      = "pull_request.closed"
 	EventPullMerged      = "pull_request.merged"
+	EventPullOpened      = "pull_request.opened"
 	// EventStepChanged is appended with every change of the step.
 	EventStepChanged = "item.step_changed"
 )
@@ -43,7 +44,16 @@ const (
 	// EventPullRead is the answer to a read action; its payload is a
 	// PullRead.
 	EventPullRead = "item.pull_read"
+	// EventItemResumed is appended when a person gives a handed-over item
+	// back; its payload is a Resumed. It counts only from the dispatcher.
+	EventItemResumed = "item.resumed"
 )
+
+// Resumed is the payload of EventItemResumed.
+type Resumed struct {
+	// By is the user who gave the item back.
+	By string `json:"by"`
+}
 
 // SourceDispatcher is the source of the events the dispatcher writes itself,
 // among them every job.result. A verdict counts only from there.
@@ -233,7 +243,31 @@ func (f DefaultV2) Decide(item Item, ev Event, policy Policy) Decision {
 	return decideDefault(f.Version(), item, ev, policy)
 }
 
-// priorities are the priorities of the sessions of v2 by role.
+// DefaultV3 is the flow "default" v3. It decides like v2, except that a
+// handover is no longer the end:
+//   - a person gives the item back, and it goes on with a review of the head
+//     of its open pull request, or with an implement session when it has none.
+//     Budgets and approvals start anew;
+//   - a pull request a person merges ends the item as merged.
+//
+// For that it follows the pull request of a handed-over item, and one that was
+// opened before the implement session named it.
+type DefaultV3 struct{ DefaultV2 }
+
+// Version implements Flow.
+func (DefaultV3) Version() int { return 3 }
+
+// Subscribes implements Flow.
+func (f DefaultV3) Subscribes() []string {
+	return append(f.DefaultV2.Subscribes(), EventPullOpened, EventItemResumed)
+}
+
+// Decide implements Flow.
+func (f DefaultV3) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
+// priorities are the priorities of the sessions by role, from v2 on.
 var priorities = map[string]int{RoleFix: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
 
 // defaultState is the state of an item of the default flow.
@@ -280,6 +314,16 @@ type defaultState struct {
 	// Settled is the commit a review approved before a conflict kept it from
 	// being merged; the next review looks only at what came after it.
 	Settled string `json:"settled,omitempty"`
+	// Opened is the pull request of the item GitHub showed while the flow had
+	// none from a session. Only v3 sets it.
+	Opened *openedPull `json:"opened,omitempty"`
+}
+
+// openedPull is a pull request no session named.
+type openedPull struct {
+	Pull   int    `json:"pull"`
+	Head   string `json:"head"`
+	Branch string `json:"branch,omitempty"`
 }
 
 // Payloads of the events the default flow reads.
@@ -319,6 +363,8 @@ type decider struct {
 	ev      Event
 	policy  Policy
 	st      defaultState
+	// reset says that the sessions used are counted anew from this decision.
+	reset bool
 }
 
 // Decide implements Flow.
@@ -330,11 +376,14 @@ func (f Default) Decide(item Item, ev Event, policy Policy) Decision {
 // the version it started with, so what differs asks for the version.
 func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 	d := &decider{version: version, item: item, ev: ev, policy: policy}
-	if item.Step == StepHandover || item.Step == StepMerged {
+	if item.Step == StepMerged || (item.Step == StepHandover && version < 3) {
 		return d.stay()
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
+			if item.Step == StepHandover {
+				return d.stay()
+			}
 			return d.handover("the state of the item cannot be read: " + err.Error())
 		}
 	}
@@ -366,6 +415,8 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 			return d.timer()
 		}
 		return d.pullEvent()
+	case StepHandover:
+		return d.handedOver()
 	}
 	return d.stay()
 }
@@ -380,7 +431,7 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 	if err != nil {
 		panic(err) // defaultState always marshals
 	}
-	dec := Decision{Step: step, State: state, Jobs: jobs, Actions: actions}
+	dec := Decision{Step: step, State: state, Jobs: jobs, Actions: actions, ResetSessions: d.reset}
 	if step != d.item.Step {
 		dec.Actions = append(dec.Actions, Action{Kind: ActionMirror, Step: step})
 		payload, err := json.Marshal(map[string]any{"from": d.item.Step, "to": step, "at": d.ev.Time})
@@ -575,9 +626,12 @@ func (d *decider) accepted() Decision {
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
 		return d.stay()
 	}
-	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: fmt.Sprintf("agent/%d-delivery", d.item.Number)}
+	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.ownBranch()}
 	return d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
 }
+
+// ownBranch is the branch the implement session works on.
+func (d *decider) ownBranch() string { return fmt.Sprintf("agent/%d-delivery", d.item.Number) }
 
 // leaseLost enqueues the session in flight again; it counts as a new one.
 func (d *decider) leaseLost() Decision {
@@ -636,7 +690,7 @@ func (d *decider) result() Decision {
 		if r.Number <= 0 || r.HeadCommit == "" {
 			return d.handover("the implement session named no pull request")
 		}
-		d.st.Pull = r.Number
+		d.st.Pull, d.st.Opened = r.Number, nil
 		d.moveHead(r.HeadCommit)
 		d.takeEarlyChecks()
 		if d.reviewOff() {
@@ -866,7 +920,7 @@ func (d *decider) mergeOutcome() Decision {
 		return d.fix("- the pull request conflicts with " + d.policy.Base + "; merge " + d.policy.Base +
 			" into " + d.st.Branch + " and resolve the conflict\n")
 	case RefusedClosed:
-		return d.handover(fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull))
+		return d.closed()
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {
@@ -912,12 +966,15 @@ func (d *decider) pullEvent() Decision {
 		d.st.EarlyChecks[p.Head] = p.Conclusion
 		return d.to(d.item.Step, nil)
 	}
+	if d.st.Pull == 0 && d.version >= 3 && d.follow(p) {
+		return d.to(d.item.Step, nil)
+	}
 	if d.st.Pull == 0 || p.Pull != d.st.Pull {
 		return d.stay()
 	}
 	switch d.ev.Type {
 	case EventPullClosed:
-		return d.handover(fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull))
+		return d.closed()
 	case EventPullMerged:
 		return d.merged()
 	case EventPullHeadChanged:
@@ -948,4 +1005,116 @@ func (d *decider) pullEvent() Decision {
 		return d.to(d.item.Step, nil)
 	}
 	return d.stay()
+}
+
+// closed hands the item over: its pull request was closed without a merge. v3
+// forgets the pull request, so an item given back starts a new one.
+func (d *decider) closed() Decision {
+	reason := fmt.Sprintf("pull request #%d was closed without a merge", d.st.Pull)
+	if d.version >= 3 {
+		d.forgetPull()
+	}
+	return d.handover(reason)
+}
+
+func (d *decider) forgetPull() {
+	d.st.Pull, d.st.Head, d.st.Checks, d.st.Approved, d.st.Settled = 0, "", "", "", ""
+	d.st.Branch = d.ownBranch()
+}
+
+// follow keeps the pull request GitHub shows for the item while no session
+// has named one. It reports whether the event changed what is kept.
+func (d *decider) follow(p pullPayload) bool {
+	switch d.ev.Type {
+	case EventPullOpened, EventPullHeadChanged:
+		if p.Pull <= 0 || p.Head == "" {
+			return false
+		}
+		d.st.Opened = &openedPull{Pull: p.Pull, Head: p.Head, Branch: p.HeadRef}
+		return true
+	case EventPullClosed:
+		if d.st.Opened != nil && d.st.Opened.Pull == p.Pull {
+			d.st.Opened = nil
+			return true
+		}
+	}
+	return false
+}
+
+// handedOver follows an item a person has: v3 keeps what is known of its pull
+// request, ends the item when the person merges it, and goes on when the
+// person gives it back. Nothing else moves it.
+func (d *decider) handedOver() Decision {
+	switch d.ev.Type {
+	case EventItemResumed:
+		if d.ev.Source != SourceDispatcher {
+			return d.stay()
+		}
+		return d.resumed()
+	case EventMergeDone:
+		// A merge asked for before the handover may still have happened.
+		return d.mergeOutcome()
+	case EventPullOpened, EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged:
+	default:
+		return d.stay()
+	}
+	var p pullPayload
+	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || p.Pull <= 0 {
+		return d.stay()
+	}
+	switch d.ev.Type {
+	case EventPullMerged:
+		// Whichever pull request of the item the person merged.
+		d.st.Pull, d.st.Opened = p.Pull, nil
+		if p.Head != "" {
+			d.moveHead(p.Head)
+		}
+		return d.merged()
+	case EventPullOpened:
+		// A person who opens another pull request replaces the one before.
+		if p.Head == "" {
+			return d.stay()
+		}
+		d.forgetPull()
+		d.follow(p)
+		return d.to(d.item.Step, nil)
+	case EventPullClosed:
+		if d.st.Pull != 0 && p.Pull == d.st.Pull {
+			d.forgetPull()
+			return d.to(d.item.Step, nil)
+		}
+	}
+	return d.pullEvent()
+}
+
+// resumed goes on with an item a person gave back: with a review of the head
+// of its pull request, or from the start when none is open. The budgets start
+// anew, and what was approved before is reviewed in full.
+func (d *decider) resumed() Decision {
+	d.reset, d.item.SessionsUsed = true, 0
+	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
+	d.st.Approved, d.st.Settled = "", ""
+	d.leaveMerge()
+	if o := d.st.Opened; d.st.Pull == 0 && o != nil {
+		d.st.Pull, d.st.Opened = o.Pull, nil
+		if o.Branch != "" {
+			d.st.Branch = o.Branch
+		}
+		d.moveHead(o.Head)
+		d.takeEarlyChecks()
+	}
+	var dec Decision
+	switch {
+	case d.st.Pull == 0:
+		d.forgetPull()
+		dec = d.start(StepImplement, RoleImplement, d.st.Branch, resultPullRequest, "")
+	case d.reviewOff():
+		dec = d.unreviewed()
+	default:
+		dec = d.review()
+	}
+	if dec.Step != StepHandover {
+		dec.Actions = append(dec.Actions, Action{Kind: ActionResume})
+	}
+	return dec
 }

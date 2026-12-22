@@ -28,6 +28,7 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 const (
 	WriteHandover = "handover"
 	WriteMirror   = "mirror"
+	WriteResume   = "resume"
 )
 
 // Write is one write to the tracker.
@@ -84,6 +85,18 @@ func (t *Tracker) Handover(_ context.Context, item store.ItemRef, reason string)
 		t.labels[item] = append(t.labels[item], "agent:handover")
 	}
 	t.writes = append(t.writes, Write{Item: item, Kind: WriteHandover, Text: reason})
+	return nil
+}
+
+// Resume removes the label agent:handover.
+func (t *Tracker) Resume(_ context.Context, item store.ItemRef) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	t.labels[item] = slices.DeleteFunc(t.labels[item], func(l string) bool { return l == "agent:handover" })
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteResume})
 	return nil
 }
 

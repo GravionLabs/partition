@@ -24,6 +24,7 @@ partition db migrate
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
+| `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 

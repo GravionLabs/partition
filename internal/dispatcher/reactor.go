@@ -68,10 +68,12 @@ type CodeHost interface {
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
 }
 
-// Tracker is what the reaction loop writes to the tracker: a handover and the
-// step as a status. A tracker without a status returns nil from Mirror.
+// Tracker is what the reaction loop writes to the tracker: a handover, its end
+// and the step as a status. A tracker without a status returns nil from Mirror.
 type Tracker interface {
 	Handover(ctx context.Context, item store.ItemRef, reason string) error
+	// Resume takes back the mark of a handover; one that is gone is no error.
+	Resume(ctx context.Context, item store.ItemRef) error
 	Mirror(ctx context.Context, item store.ItemRef, step string) error
 }
 
@@ -828,6 +830,8 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 	switch a.Kind {
 	case flow.ActionHandover:
 		return r.tracker.Handover(ctx, ref, a.Reason)
+	case flow.ActionResume:
+		return r.tracker.Resume(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)
 	}
