@@ -11,6 +11,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/protocol/`   | worker protocol and event types              |
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
 | `internal/dispatcher/` | API, lease expiry, reactions; later merge    |
+| `internal/web/`        | serves the web app embedded in the binary    |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
@@ -19,6 +20,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/fake/`       | fake tracker and code host for tests         |
+| `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
 | `deploy/`              | compose files and example files              |
@@ -37,17 +39,19 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 
 ## Commands
 
-Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
+Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the gate: `gofmt -l` empty, `go vet`, `go test` with a database  |
+| `scripts/verify.sh`                     | the gate: web app, `gofmt -l` empty, `go vet`, `go test`         |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 
-`scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+`scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+
+In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui` and `helix-shell` are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 

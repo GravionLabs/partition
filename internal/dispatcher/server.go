@@ -25,6 +25,7 @@ import (
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/web"
 )
 
 // Defaults of Options.
@@ -67,6 +68,8 @@ type Server struct {
 	log         *slog.Logger
 	mux         *http.ServeMux
 	handler     http.Handler
+	// web serves the web app; the worker listener does not have it.
+	web http.Handler
 	// draining is set when the server stops: pull hands out no job.
 	draining atomic.Bool
 }
@@ -102,6 +105,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
 	s.handler = s.logged(http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`))
+	s.web = s.logged(web.Handler())
 	return s, nil
 }
 
@@ -115,6 +119,11 @@ func (s *Server) Mount(pattern string, h http.Handler) {
 // Handler returns the handler of the server: the exchanges and the mounted
 // handlers, each with the request timeout and one log line per request.
 func (s *Server) Handler() http.Handler { return s.handler }
+
+// WebHandler returns the handler of the web app embedded in the binary (ADR
+// 0007), with one log line per request. It is for a listener of its own: the
+// app is not part of Handler.
+func (s *Server) WebHandler() http.Handler { return s.web }
 
 // Serve serves HTTPS on ln until ctx ends and runs the expiry loop meanwhile.
 // When ctx ends, pull hands out no job any more, the listener closes, open

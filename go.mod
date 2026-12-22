@@ -24,3 +24,9 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// Packages of npm may hold Go files; they are not part of this module.
+ignore (
+	./site/node_modules
+	./web/node_modules
+)
