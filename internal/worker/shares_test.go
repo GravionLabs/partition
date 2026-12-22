@@ -236,7 +236,7 @@ func TestShareConfig(t *testing.T) {
 		}
 		return LoadConfig(path)
 	}
-	c, err := load("shares:\n  - {repo: GravionLabs/partition, slots: 2}\n  - {repo: GravionLabs/cartouche, slots: 2}\nlend: true\n")
+	c, err := load("shares:\n  - {repo: acme/shop, slots: 2}\n  - {repo: acme/website, slots: 2}\nlend: true\n")
 	if err != nil || len(c.Shares) != 2 || c.Lend == nil || !*c.Lend {
 		t.Fatalf("%+v, %v", c, err)
 	}

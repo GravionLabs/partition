@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -59,9 +59,9 @@ github:
   webhook_secret_file: ~/.config/partition/webhook.secret
   reconcile: 5m
 repos:
-  - repo: GravionLabs/delivery-sandbox
+  - repo: acme/shop
     base: release/next
-    user: owner
+    user: alice
 ```
 
 | Field | Meaning |
@@ -126,7 +126,7 @@ partition issue ready --check <owner/repo#n>
 
 This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a `Requires:` line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
 
-The format is that of `ready-mark.mts` of GravionLabs/skills: a mark of either one holds.
+Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
 ## The base
 
@@ -162,7 +162,7 @@ An unchanged base answers all three reads with 304, which costs no quota. A toke
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
 - every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
 - every standing acceptance, whatever the copy shows.
@@ -218,7 +218,3 @@ A pull request that changes, adds, deletes or renames a file below `.github/work
 - **The commit**: every file that is not removed names the commit the list is of. One of another commit than the head, or a list with another number of files than `PullState` gave, is a failed read. For a pull request that only removes files the number alone is compared, as GitHub names a commit of the base for those. A head pushed after the read is refused by the `sha` of the merge.
 - A failed read of any page merges nothing and counts as a failed merge call, which is tried again.
 - GitHub lists at most 3000 files. A pull request with more goes to a person at once, without a read.
-
-### delivery-sandbox
-
-Read on 2026-12-19 with the owner's login: the default branch `main` has no branch protection and no ruleset. The ruleset `release (trial #1834)` covers `refs/heads/release/**`, is active, requires the status check `test` and lets only the repository role admin bypass. So the app may merge into `main` with the permissions above, and into a `release/*` branch once `test` is green; it must stay out of the bypass list. Squash, merge commits and rebase are all allowed.

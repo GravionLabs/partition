@@ -1,17 +1,17 @@
 # Running the dispatcher and the workers by hand
 
-This guide takes the owner from nothing to a running dispatcher on `server` with one worker on `server` and one on `mac`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
+This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) describes a webhook ingress; it is not built, and [ADR 0005](adr/0005-go-the-dispatcher-moves-from-study-to-operation.md) keeps the dispatcher in the home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** A webhook ingress, through which GitHub could reach the dispatcher, is not built: the dispatcher stays in a home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
 
 ## Prerequisites
 
 | Where | What |
 | :-- | :-- |
 | `server` (Linux) | Docker with Compose, the `partition` binary, `git`, `gh` logged in, `claude` logged in |
-| `mac` | the `partition` binary, `git`, `gh` logged in, `claude` logged in |
+| `laptop` | the `partition` binary, `git`, `gh` logged in, `claude` logged in |
 
-Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
+Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
 Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer):
 
@@ -73,18 +73,18 @@ partition cert init --host <server name>
 
 `<server name>` is the name or LAN address that the workers use in their `--dispatcher` URL; the certificate is valid for that name only. The command writes `dispatcher.crt` and `dispatcher.key` (mode 0600) and prints the fingerprint, `sha256:<64 hex>`. Keep the fingerprint: each worker pins it in `dispatcher_fingerprint`, and no other certificate is trusted. A new certificate means a new fingerprint and an update of every worker configuration.
 
-## 3. The owner, the repository and the tokens
+## 3. The user, the repository and the tokens
 
 ```sh
-partition user create owner
-partition user grant owner GravionLabs/delivery-sandbox
-(umask 077; partition token create owner server > server.token)
-(umask 077; partition token create owner mac > mac.token)
+partition user create alice
+partition user grant alice acme/shop
+(umask 077; partition token create alice server > server.token)
+(umask 077; partition token create alice laptop > laptop.token)
 ```
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
-`partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `mac.token` to `mac` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
+`partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
 
 ## 4. Configuration
 
@@ -103,11 +103,11 @@ cp deploy/partition.example.yaml partition.yaml
 partition config check partition.yaml
 ```
 
-`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `GravionLabs/delivery-sandbox` and the user `owner`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
+`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `acme/shop` and the user `alice`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
-- `name`: the role, `server` or `mac`;
+- `name`: the role, `server` or `laptop`;
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
@@ -117,8 +117,8 @@ To divide the slots of a worker among repositories, add `shares` and, to keep id
 ```yaml
 slots: 4
 shares:
-  - {repo: GravionLabs/partition, slots: 2}
-  - {repo: GravionLabs/cartouche, slots: 2}
+  - {repo: acme/shop, slots: 2}
+  - {repo: acme/website, slots: 2}
 lend: true
 ```
 
@@ -126,21 +126,9 @@ Two workers on one machine need `repositories` folders of their own, since each 
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
-### An instance that used the old default
-
-Until now the dispatcher took the app from `~/.config/gravionlabs/deliver.json` (or below `XDG_CONFIG_HOME`), or from `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE`. Neither is read any more, and the dispatcher does not start without the new keys. Before you start the updated dispatcher, add to the `github` section of its `partition.yaml` the `appId` and `keyFile` of that file, or of those variables:
-
-```yaml
-github:
-  app_id: <appId>
-  app_key_file: <keyFile>
-```
-
-Or keep the file and name it: `app_config: ~/.config/gravionlabs/deliver.json`. A `keyFile` that others can read is now refused: `chmod 600` it. Then run `partition config check partition.yaml` with the new binary.
-
 ## 5. Start the dispatcher on server
 
-In its own terminal or poimen pane:
+In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents:
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
@@ -156,22 +144,22 @@ On `server`, in its own terminal or pane:
 partition worker --dispatcher https://<server name>:8443 --token-file server.token --config worker.yaml
 ```
 
-On `mac`, with the file copied there, in its own terminal or pane:
+On `laptop`, with the file copied there, in its own terminal or pane:
 
 ```sh
-partition worker --dispatcher https://<server name>:8443 --token-file mac.token --config worker.yaml
+partition worker --dispatcher https://<server name>:8443 --token-file laptop.token --config worker.yaml
 ```
 
 The worker checks the dispatcher's certificate against `dispatcher_fingerprint` and sends only its token. A worker whose token file is not mode 0600, or whose fingerprint does not match, refuses to start or to connect. The session pushes and opens pull requests with the `gh` login of its own machine. See [worker.md](worker.md).
 
-### `no route to host` on mac
+### `no route to host` on laptop
 
-If the worker logs `register failed, tried again` with `connect: no route to host`, but `nc -vz <server name> 8443` on `mac` connects, macOS blocks the worker, not the network. macOS checks the Local Network permission of the app the worker was started from; Apple's own tools such as `nc` and `curl` are not blocked.
+If the worker logs `register failed, tried again` with `connect: no route to host`, but `nc -vz <server name> 8443` on `laptop` connects, macOS blocks the worker, not the network. macOS checks the Local Network permission of the app the worker was started from; Apple's own tools such as `nc` and `curl` are not blocked.
 
 1. Allow that app in System Settings → Privacy & Security → Local Network, then start the worker again.
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
 
-The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
+The permission can be on and the connection still be blocked; then step 2 helps.
 
 ## Logs: Seq on server
 
@@ -282,7 +270,7 @@ The terminal shows what it shows without the flags. The lines go out in batches 
 Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
 
 ```text
-item = 'GravionLabs/partition#147'
+item = 'acme/shop#147'
 ```
 
 shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
@@ -312,13 +300,13 @@ partition issue ready --config partition.yaml <owner/repo#n>
 `partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-(umask 077; partition token create-read owner > owner.read-token)
+(umask 077; partition token create-read alice > alice.read-token)
 ```
 
-The token is shown once; a new one replaces the older one, and `partition token revoke-read owner` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `mac` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
 
 ```sh
-partition status --dispatcher https://<server name>:8443 --token-file owner.read-token --fingerprint sha256:<64 hex>
+partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
 The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
@@ -419,7 +407,7 @@ The running dispatcher goes on with a review of the current head and merges it w
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
 
 ```sh
-partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/cartouche
+partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
 ```
 
 A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
@@ -461,9 +449,9 @@ No ingress runs, so there is nothing else to stop. Once an ingress is opened by 
 Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) first, while `deploy/.env` still exists.
 
 ```sh
-partition token revoke owner server
-partition token revoke owner mac
-partition token revoke-read owner
+partition token revoke alice server
+partition token revoke alice laptop
+partition token revoke-read alice
 docker compose -f deploy/compose.yaml down              # containers only, the data stays
 docker compose -f deploy/compose.yaml down --volumes    # also the database volume: all events are lost
 ```

@@ -1,6 +1,6 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). The owner starts it by hand on `mac` and on `server`; it is no service. Linux and macOS.
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`; it is no service. Linux and macOS.
 
 It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
 
@@ -44,8 +44,8 @@ Without `shares` a free slot takes the next job of any repository, so the busies
 ```yaml
 slots: 4
 shares:
-  - {repo: GravionLabs/partition, slots: 2}
-  - {repo: GravionLabs/cartouche, slots: 2}
+  - {repo: acme/shop, slots: 2}
+  - {repo: acme/website, slots: 2}
 lend: true
 ```
 
@@ -87,7 +87,7 @@ Until the next session of the branch resets it, the local branch of the item hol
 
 ## Events
 
-The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format: `run.started` (profile `partition@1`), `partition.job`, `partition.quota` ([quota](#quota-of-the-login)), `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
+The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run: `run.started` (profile `partition@1`), `partition.job`, `partition.quota` ([quota](#quota-of-the-login)), `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
 
 ## Quota of the login
 
