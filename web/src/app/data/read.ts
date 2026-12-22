@@ -1,0 +1,66 @@
+/** The messages of the read side (docs/protocol.md, "Read side"). */
+export interface ReadWorker {
+  user: string;
+  name: string;
+  tags: string[];
+  slots: number;
+  used: number;
+  free: number;
+  last_seen?: string;
+  accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
+}
+
+export interface ReadItem {
+  repo: string;
+  number: number;
+  title?: string;
+  user: string;
+  step: string;
+  handover_reason?: string;
+  sessions_used: number;
+  pull?: number;
+  flow: { name: string; version: number };
+}
+
+export interface ReadWaitingJob {
+  job: string;
+  repo: string;
+  number: number;
+  user: string;
+  role: string;
+  since: string;
+  needs?: string[];
+  reason?: string;
+}
+
+export interface ReadLease {
+  job: string;
+  lease: string;
+  repo: string;
+  number: number;
+  user: string;
+  worker: string;
+  role: string;
+  since: string;
+  expires_at: string;
+}
+
+export interface ReadState {
+  version: number;
+  position: number;
+  read_at: string;
+  workers: ReadWorker[];
+  items: ReadItem[];
+  waiting_jobs: ReadWaitingJob[];
+  leases: ReadLease[];
+}
+
+export interface ReadEvent {
+  version: number;
+  position: number;
+  time: string;
+  type: string;
+  item: { repo: string; number: number } | null;
+  worker?: { user: string; name: string };
+  data: Record<string, unknown>;
+}
