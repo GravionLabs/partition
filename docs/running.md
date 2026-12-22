@@ -233,7 +233,7 @@ Commits a session had not pushed stay on the old machine, on [kept branches](wor
 
 ### A closed terminal
 
-- **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. It depends on the shell: with zsh, the default of macOS, the signal arrives twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. With bash it arrived once, and the sessions keep their `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
+- **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
 - **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 90 s is stopped. Start the dispatcher again.
 
 ### tmux and poimen
