@@ -26,6 +26,13 @@ const (
 	EventItemAccepted = "item.accepted"
 )
 
+// EventDefectReported and EventDefectWithdrawn name the events of a bug issue,
+// which a report reads over all time. Package events writes them.
+const (
+	EventDefectReported  = "defect.reported"
+	EventDefectWithdrawn = "defect.withdrawn"
+)
+
 // WorkerSource is the source of the session events a worker delivers:
 // worker:<user>/<worker>.
 func WorkerSource(user, worker string) string { return "worker:" + user + "/" + worker }

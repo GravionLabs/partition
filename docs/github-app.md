@@ -91,6 +91,8 @@ Source `github` for both paths, so the same change is one event.
 | `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
+| `defect.reported` | `<repo>#<bug>/defect.reported/<cause, 0 for none>`; after a withdrawal of the pair `/<position of the withdrawal>` follows | a bug issue counts ([bug issues](#bug-issues)) |
+| `defect.withdrawn` | `<repo>#<bug>/defect.withdrawn/<cause>/<position of the report>` | a reported pair counts no more |
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
 - **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).
@@ -182,10 +184,27 @@ Calls per read and repository:
 
 An unchanged base answers all three reads with 304, which costs no quota. A token is replaced about every hour, and the first read with the new one may cost again.
 
+## Bug issues
+
+The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](running.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
+
+A bug issue names its cause in a line `Caused by: #<n>`, where `<n>` is the number of the issue that was delivered, not of its pull request. The line is read like `Requires:`, not in a code fence or an HTML comment; it may be a list item and have backticks, and a line that holds anything but one `#<n>` is no such line. Several lines name several causes. Whether `<n>` is a merged item is judged by the report.
+
+`defect.reported` has `repo`, `issue` (the bug issue), `item` (the cause) and `created_at` (when the bug issue was created), once per pair of issue and cause. A bug issue without a cause is reported too, without `item`, so the report can count those. A bug issue counts while it is open or closed as completed. One closed as not planned or as a duplicate, one that loses the label, is deleted or transferred, and a line that is gone give `defect.withdrawn` with the same payload; what comes back is reported again.
+
+Calls per read and repository, with both readers:
+
+| Call | When | Quota |
+| :-- | :-- | :-- |
+| `GET /repos/{repo}/issues?state=all&labels=bug&sort=created&direction=asc`, one per 100 bug issues, open and closed | every read | REST, conditional |
+| `GET /repos/{repo}/issues/{n}`, one per issue | a reported bug issue is no longer in the list; it is read once before it is withdrawn | REST, conditional |
+
+An unchanged list answers with 304, which costs no quota. In the counts it is part of the route `GET /repos/{repo}/issues`.
+
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head and [the base](#the-base). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 

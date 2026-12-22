@@ -183,6 +183,8 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 | `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}` |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
+The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
+
 A sign-in makes no user and no link. A person on `server` links an account by its `sub`, which the 403 names, to a user; a user may have several accounts, an account one user:
 
 ```sh

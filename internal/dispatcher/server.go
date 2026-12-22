@@ -64,6 +64,9 @@ type Options struct {
 	// StreamWriteTimeout bounds each write of an event stream; a reader that
 	// does not take it is disconnected.
 	StreamWriteTimeout time.Duration
+	// PersonStreams is how many event streams a signed-in person may have
+	// open on the web listener at once.
+	PersonStreams int
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -90,6 +93,7 @@ type Server struct {
 	keepAlive   time.Duration
 	streamWrite time.Duration
 	wakeup      wakeup
+	people      *people
 	viewerEvery time.Duration
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
@@ -120,6 +124,10 @@ func New(opts Options) (*Server, error) {
 	if s.streamWrite <= 0 {
 		s.streamWrite = DefaultStreamWriteTimeout
 	}
+	if opts.PersonStreams <= 0 {
+		opts.PersonStreams = DefaultPersonStreams
+	}
+	s.people = newPeople(opts.PersonStreams)
 	if s.viewerEvery <= 0 {
 		s.viewerEvery = DefaultViewerEvery
 	}
@@ -220,7 +228,8 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 }
 
 // ServeWeb serves HTTPS for the web app and its API on ln until ctx ends. It
-// is a listener of its own beside the one of Serve.
+// is a listener of its own beside the one of Serve, whose RunStream wakes the
+// streams of both.
 func (s *Server) ServeWeb(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
 	if err := checkTLS(tlsConfig); err != nil {
 		return err
@@ -233,6 +242,8 @@ func (s *Server) ServeWeb(ctx context.Context, ln net.Listener, tlsConfig *tls.C
 		return err
 	case <-ctx.Done():
 	}
+	// An open stream would hold the shutdown.
+	s.StopStreams()
 	return s.shutdown(srv, served)
 }
 

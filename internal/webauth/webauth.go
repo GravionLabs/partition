@@ -91,6 +91,10 @@ type Account struct {
 	Sub string
 	// Roles are those of RoleAdmin and RoleOperator the account has.
 	Roles []string
+	// IssuedAt is when the token was made, zero when it does not say.
+	IssuedAt time.Time
+	// Expiry is when the token expires; it is accepted Leeway longer.
+	Expiry time.Time
 }
 
 // Verifier checks access tokens and caches the keys.
@@ -171,7 +175,11 @@ func (v *Verifier) Verify(token string) (Account, error) {
 	case err != nil:
 		return Account{}, &Refusal{ReasonMalformed}
 	}
-	return Account{Sub: claims.Subject, Roles: v.roles(all)}, nil
+	account := Account{Sub: claims.Subject, Roles: v.roles(all), Expiry: claims.Expiry.Time()}
+	if claims.IssuedAt != nil {
+		account.IssuedAt = claims.IssuedAt.Time()
+	}
+	return account, nil
 }
 
 // unsigned reports whether a token names the algorithm none, which the parser
