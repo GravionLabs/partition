@@ -233,6 +233,19 @@ type VerdictResult struct {
 	Verdict  string    `json:"verdict"`
 	Commit   string    `json:"commit"`
 	Findings []Finding `json:"findings"`
+	// Evidence is what a review shows for the acceptance criteria. No result is
+	// refused for it, so an entry may have another shape on the wire.
+	Evidence []Evidence `json:"evidence,omitempty"`
+}
+
+// Evidence says whether a criterion is met, and by which test or place.
+type Evidence struct {
+	Criterion string `json:"criterion"`
+	Met       bool   `json:"met"`
+	Test      string `json:"test,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Symbol    string `json:"symbol,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 // CommitsResult is the result shape commits.

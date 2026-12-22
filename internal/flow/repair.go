@@ -245,9 +245,7 @@ func (d *decider) repaired(r sessionResult, summary string) Decision {
 		if text = strings.TrimPrefix(text, "- "); text == "" {
 			text = "it named no finding"
 		}
-		if all := []rune(text); len(all) > maxDiagnosis {
-			text = string(all[:maxDiagnosis]) + " …"
-		}
+		text = cut(text, maxDiagnosis)
 		dec = d.handover(rep.Reason + "; a repair session looked at it and a person has to decide: " + strings.TrimSuffix(text, "."))
 	default:
 		return d.unrepaired("the repair session gave no verdict")

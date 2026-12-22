@@ -187,7 +187,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV5{}).Roles() {
+	for _, role := range (DefaultV6{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -393,6 +393,9 @@ type defaultState struct {
 	// the red base; Held says that the item has it.
 	Claim int64 `json:"claim,omitempty"`
 	Held  bool  `json:"held,omitempty"`
+	// Unproven says why the approval of the last review did not count; a verdict
+	// that counts clears it. Only v6 sets it.
+	Unproven string `json:"unproven,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -429,6 +432,8 @@ type (
 			Path string `json:"path"`
 			Line int    `json:"line"`
 		} `json:"findings"`
+		// Evidence is raw, so no shape of it makes the result unreadable.
+		Evidence json.RawMessage `json:"evidence"`
 	}
 )
 
@@ -642,6 +647,9 @@ func (d *decider) startReview() Decision {
 	if d.version >= 2 {
 		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope()
 	}
+	if d.version >= 6 {
+		job.Prompt += d.evidenceScope()
+	}
 	return d.session(StepReview, job)
 }
 
@@ -837,17 +845,24 @@ func (d *decider) result() Decision {
 
 // verdict follows a review: changes give a fix; an approval of the head gives
 // the merge step; an approval of an older commit gives a review of the head.
-// Only this verdict, of the flow's own review session, approves a commit.
+// Only this verdict, of the flow's own review session, approves a commit; from
+// v6 on it has to show its evidence.
 func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
-		d.st.Approved, d.st.Settled = "", ""
+		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
 		findings := findingLines(r)
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
 		}
 		return d.fix(findings)
 	case "approve":
+		if d.version >= 6 {
+			if why := lacksEvidence(r.Evidence); why != "" {
+				return d.unproven(why)
+			}
+			d.st.Unproven = ""
+		}
 		d.st.Approved = r.Commit
 		facts := Facts{Head: d.st.Head, Checks: d.st.Checks, Approved: d.st.Approved}
 		if ok, _, _ := CheckGates([]string{GateApprovedCommit}, facts); !ok {
@@ -1441,7 +1456,7 @@ func (d *decider) adoptOpened() bool {
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
-	d.st.Failure = ""
+	d.st.Failure, d.st.Unproven = "", ""
 	d.st.Approved, d.st.Settled = "", ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()

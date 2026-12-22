@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -136,6 +137,31 @@ func TestADetachedSessionPushesToTheBranchOfThePullRequest(t *testing.T) {
 	})
 	if got := f.worktrees(); len(kept) == 0 || !slices.Equal(got, kept) {
 		t.Errorf("worktrees %v, want only %v", got, kept)
+	}
+}
+
+// The evidence of a review reaches the dispatcher as the session wrote it, also
+// in another shape: the flow judges it, not the worker.
+func TestTheEvidenceOfAReviewIsSent(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"evidence":    `[{"criterion":"1","met":true,"test":"TestA"}]`,
+		"badevidence": `"all met"`,
+	} {
+		t.Run(prompt, func(t *testing.T) {
+			f := newFixture(t)
+			j := job(prompt)
+			j.Session.Role, j.Session.ResultSchema = "review", protocol.ResultVerdict
+			j.Session.Ref = git(t, f.origin, "rev-parse", "feat/pr")
+			f.run(j)
+			r := f.result()
+			var got struct{ Evidence json.RawMessage }
+			if err := json.Unmarshal(r.Result, &got); err != nil || r.Outcome != protocol.OutcomeSucceeded || string(got.Evidence) != want {
+				t.Errorf("result %+v with %s, %v", r, r.Result, err)
+			}
+			if args := f.traced("args"); !strings.Contains(args, `"evidence"`) || !strings.Contains(args, "only when the task asks for evidence") {
+				t.Errorf("the session is not told the field: %s", args)
+			}
+		})
 	}
 }
 

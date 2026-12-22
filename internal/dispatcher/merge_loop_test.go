@@ -31,7 +31,7 @@ func (e *reactEnv) toReview() *store.ClaimedJob {
 
 func (e *reactEnv) approve(review *store.ClaimedJob, head string) {
 	e.t.Helper()
-	e.finish(review, `{"verdict":"approve","commit":"`+head+`","findings":[]}`)
+	e.finish(review, `{"verdict":"approve","commit":"`+head+`","findings":[],`+evidence+`}`)
 	e.react()
 }
 

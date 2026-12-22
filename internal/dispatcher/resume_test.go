@@ -83,7 +83,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 	if item := e.itemState(7); item.Step != flow.StepReview || item.SessionsUsed != 0 {
 		t.Errorf("item %+v, want a review with a new budget", item)
 	}
-	e.finish(review, `{"verdict":"approve","commit":"`+headB+`","findings":[]}`)
+	e.finish(review, `{"verdict":"approve","commit":"`+headB+`","findings":[],`+evidence+`}`)
 	e.react()
 	if item := e.itemState(7); item.Step != flow.StepMerged {
 		t.Errorf("item %+v, want it merged", item)

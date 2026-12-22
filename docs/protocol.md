@@ -244,6 +244,32 @@ A session that was stopped has no final figures. It then reports the duration an
 }
 ```
 
+```json result.request verdict
+{
+  "protocol_version": 1,
+  "lease_id": "lease-34",
+  "fencing_token": 34,
+  "outcome": "succeeded",
+  "result": {
+    "verdict": "approve",
+    "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
+    "findings": [],
+    "evidence": [
+      {
+        "criterion": "1 the token is not logged",
+        "met": true,
+        "test": "TestTheTokenIsNotLogged",
+        "path": "internal/worker/run.go",
+        "symbol": "runJob",
+        "note": "Fails without the change."
+      },
+      { "criterion": "2 the docs name it", "met": true, "path": "docs/worker.md", "symbol": "Start" }
+    ]
+  },
+  "summary": "Both criteria are met."
+}
+```
+
 ```json result.request commits
 {
   "protocol_version": 1,
@@ -264,8 +290,22 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit` |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`) |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
+
+### Evidence
+
+`evidence` is a list with one entry per acceptance criterion. A session gives it when its prompt asks for it, as the reviews of `default` v6 do ([flow.md](flow.md#evidence-of-a-review)).
+
+| Field of an entry | Meaning |
+| :-- | :-- |
+| `criterion` | the criterion, by number and short name; required |
+| `met` | whether it is met; required |
+| `test` | the name of the test that shows it; `test` or `path` is required |
+| `path`, `symbol` | the file and the function, type or section in it that meets it |
+| `note` | what was run, whether a new test failed without the change, what could not be run |
+
+The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
 
 ## The dispatcher
 
