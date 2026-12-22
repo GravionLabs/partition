@@ -1,0 +1,69 @@
+# The log viewer Seq on `server`, started and stopped by hand (docs/running.md,
+# "Logs: Seq on server"): UI on port 8444, ingestion on 45341, both over TLS.
+#   docker compose -f deploy/compose.logs.yaml up -d
+#   docker compose -f deploy/compose.logs.yaml stop
+# No restart policy: it runs only while someone started it.
+name: partition-logs # its own project, apart from the database of compose.yaml
+
+services:
+  # Docker publishes a wildcard address on every interface, so Seq starts only
+  # after this check of the address passed.
+  address:
+    image: datalust/seq:2026.2.17959
+    restart: "no"
+    mem_limit: 64m
+    network_mode: none
+    environment:
+      SEQ_BIND_ADDRESS: ${SEQ_BIND_ADDRESS:?set SEQ_BIND_ADDRESS in deploy/.env}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        case "$$SEQ_BIND_ADDRESS" in
+          *[!0-9.]*) ;;
+          10.*.*.* | 192.168.*.* | 172.1[6-9].*.* | 172.2[0-9].*.* | 172.3[01].*.* | 127.*.*.*) exit 0 ;;
+        esac
+        echo "SEQ_BIND_ADDRESS must be a private IPv4 address of server, not '$$SEQ_BIND_ADDRESS'" >&2
+        exit 1
+
+  seq:
+    image: datalust/seq:2026.2.17959
+    restart: "no"
+    mem_limit: 1g
+    depends_on:
+      address:
+        condition: service_completed_successfully
+    environment:
+      # Whoever starts Seq accepts its license terms, not this file.
+      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:?read https://datalust.co/doc/eula-current.pdf, then set SEQ_ACCEPT_EULA=Y in deploy/.env}
+      # The SEQ_FIRSTRUN_ settings count only while the volume is empty.
+      SEQ_FIRSTRUN_ADMINPASSWORDHASH: ${SEQ_ADMIN_PASSWORD_HASH:?set SEQ_ADMIN_PASSWORD_HASH in deploy/.env}
+      SEQ_FIRSTRUN_REQUIREAUTHENTICATIONFORHTTPINGESTION: "true" # an API key
+    # Only the TLS ports of the container; 80 and 5341 are plain HTTP.
+    ports:
+      - "${SEQ_BIND_ADDRESS:?set SEQ_BIND_ADDRESS in deploy/.env}:8444:443" # UI and API
+      - "${SEQ_BIND_ADDRESS:?set SEQ_BIND_ADDRESS in deploy/.env}:45341:45341" # ingestion only
+    # One certificate for both TLS ports. A missing file stops the start.
+    volumes:
+      - seq-data:/data
+      - &cert
+        type: bind
+        source: ${SEQ_CERT_FILE:?set SEQ_CERT_FILE in deploy/.env}
+        target: /data/Certificates/443.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - &key
+        type: bind
+        source: ${SEQ_KEY_FILE:?set SEQ_KEY_FILE in deploy/.env}
+        target: /data/Certificates/443-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - <<: *cert
+        target: /data/Certificates/45341.pem
+      - <<: *key
+        target: /data/Certificates/45341-key.pem
+
+volumes:
+  seq-data:
