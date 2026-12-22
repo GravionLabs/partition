@@ -236,3 +236,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the last line, `result`, has the turns, the cost in US dollars and, per model, the input, output and cache tokens, also those of subagents. A session that is stopped writes no such line. The lines of its answers name input and cache tokens; their output tokens are those of an answer that has only begun.
 - Consequence: a job result carries `usage`. A stopped session reports its duration and the input it is known to have read, and no output, turns or cost; a report has to show such sessions as incomplete and not as cheap. The addition is an optional field, so the version of the protocol stays, and workers and dispatcher can be updated in any order.
 - Issues: #101
+## 2026-12-22 A second flow needs no change of the protocol, the worker or the store
+
+- Hypothesis: H3
+- Source: the pull request of #86, which adds `draft` v1; its contract fixtures, and `TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls` in `internal/dispatcher`, which delivers two items of one repository on two flows over the HTTP API, against Postgres
+- Observation:
+  - Added: `internal/flow/draft.go`, its fixtures in `testdata/flow/draft-v1/` and one entry in `flow.Builtin()`. A label route chooses it, with the routes that existed before.
+  - Changed: the check of `partition.yaml` took every registered gate for every flow. A flow now says whether a policy may add gates (`PolicyGates`, optional like `OptionalSteps`), so gates under `draft` are refused.
+  - Not changed: the `Flow` interface, the protocol and its schemas, the worker, the store, the reaction loop, the contract test, and what `default` v1 and v2 decide.
+  - `draft` reuses the decision helpers of `default` in the same package. A flow in another package or language would have to write its own.
+- Consequence: H3 holds in tests: the flow is replaced per label from configuration alone. Not shown: a real repository delivered with `draft`, and a flow whose sessions return a result shape the protocol does not have; that one would change the protocol.
+- Issues: #86
