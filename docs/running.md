@@ -13,13 +13,40 @@ This guide takes the owner from nothing to a running dispatcher on `server` with
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Build the binary once on each machine from the repository (Go 1.26 or newer):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer):
 
 ```sh
 go build -o partition ./cmd/partition
 ```
 
 Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed.
+
+## Install from a release
+
+Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`:
+
+| Machine | Archive ends in |
+| :-- | :-- |
+| Linux, x86-64 | `linux-amd64.tar.gz` |
+| Linux, ARM | `linux-arm64.tar.gz` |
+| macOS, Apple silicon | `darwin-arm64.tar.gz` |
+| macOS, Intel | `darwin-amd64.tar.gz` |
+
+Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
+
+```sh
+platform=linux-amd64
+cd "$(mktemp -d)"
+gh release download --repo GravionLabs/partition --pattern "*-$platform.tar.gz*"
+sha256sum -c ./*.sha256          # macOS: shasum -a 256 -c ./*.sha256
+tar -xzf ./*.tar.gz
+mkdir -p ~/.local/bin && install -m 755 partition ~/.local/bin/partition
+partition version
+```
+
+The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
+
+To update, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
 
 ## 1. Database on server
 

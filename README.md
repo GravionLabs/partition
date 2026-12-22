@@ -249,6 +249,8 @@ Access to the dispatcher from outside the home LAN (only the webhook ingress, AD
 
 ## Build and run
 
+Each [release](https://github.com/GravionLabs/partition/releases) has archives for Linux and macOS; see [install from a release](docs/running.md#install-from-a-release). From the source:
+
 ```sh
 go build -o partition ./cmd/partition
 ./partition help

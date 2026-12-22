@@ -3,7 +3,9 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, release/next]
+    # A push to main runs the gate from release.yml.
+    branches: [release/next]
+  workflow_call:
 
 permissions:
   contents: read

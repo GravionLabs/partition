@@ -26,6 +26,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
+| `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
