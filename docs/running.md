@@ -87,7 +87,7 @@ In its own terminal or poimen pane:
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. Nothing else on `server` is opened. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
+`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
 
 ## 6. Start the workers
 
@@ -113,6 +113,93 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
 
 The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
+
+## Logs: Seq on server
+
+[Seq](https://datalust.co/docs) is the log viewer. partition does not send anything to it yet ([#147](https://github.com/GravionLabs/partition/issues/147)), and runs the same without it. The free Individual license covers [one person](https://datalust.co/pricing) who uses the web interface; do not share the login.
+
+The UI is on port 8444 and the ingestion on port 45341, both over TLS, on one private IPv4 address of `server`. Plain HTTP is not published.
+
+### Certificate
+
+On `server`, outside the repository. `<server name>` is the name that browsers and workers will use:
+
+```sh
+mkdir -p ~/partition-seq && cd ~/partition-seq
+(umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
+  -keyout seq.key -out seq.crt -subj "/CN=<server name>" \
+  -addext "subjectAltName=DNS:<server name>,IP:<server LAN address>" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "extendedKeyUsage=serverAuth")
+openssl x509 -in seq.crt -noout -fingerprint -sha256
+```
+
+Keep the fingerprint. The certificate is self-signed, so each machine that opens the UI has to trust it once. Copy `seq.crt`, never `seq.key`, to that machine, compare the fingerprint, then:
+
+- **macOS** (Safari, Chrome): `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db seq.crt`
+- **Linux** (Chrome, Chromium; needs `certutil`): `certutil -d sql:$HOME/.pki/nssdb -A -t P,, -n partition-seq -i seq.crt`
+- **Firefox:** open the UI, compare the fingerprint the warning shows, and accept the exception.
+
+`curl` needs no trust store: `curl --cacert seq.crt https://<server name>:8444/`. After 825 days, or for another name, make a new certificate the same way, trust it again and restart Seq.
+
+### Start
+
+Read the [license terms](https://datalust.co/doc/eula-current.pdf) first. Then make the hash of an admin password that you choose; the password goes neither into the shell history nor into a file:
+
+```sh
+(printf 'Password: '; read -rs password; echo
+ printf '%s' "$password" | docker run --rm -i -e ACCEPT_EULA=Y datalust/seq:2026.2.17959 config hash)
+```
+
+Set these in `deploy/.env` (mode 0600, made in step 1):
+
+| Variable | Value |
+| :-- | :-- |
+| `SEQ_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
+| `SEQ_ACCEPT_EULA` | `Y`, when you accept the license terms |
+| `SEQ_ADMIN_PASSWORD_HASH` | the hash, in single quotes |
+| `SEQ_CERT_FILE` | the full path of `seq.crt` |
+| `SEQ_KEY_FILE` | the full path of `seq.key` |
+
+```sh
+docker compose -f deploy/compose.logs.yaml up -d
+docker compose -f deploy/compose.logs.yaml logs seq    # when something is wrong
+```
+
+Compose refuses to start while one of the values is missing.
+
+### First login
+
+Open `https://<server name>:8444/` and log in as `admin` with the password. The hash counts only for the first start of an empty volume; change the password later in the UI.
+
+Then set how long logs are kept: **Data → Storage → Add retention policy**, choose all events, delete them after **14 days**, and save. That policy is stored in the volume, and it is the one place where the 14 days are set. Until it exists Seq deletes nothing.
+
+### An API key that may only ingest
+
+Ingestion without a key is refused. In the UI: **Data → Ingestion → Add API key**, title `partition`, permission **Ingest** and no other. Seq shows the token once. Store it in a file of mode 0600 outside the repository, on each machine that will send:
+
+```sh
+(umask 077; read -rs key && printf '%s\n' "$key" > seq.key.txt)
+```
+
+To try it from `server`, in the directory of `seq.crt`; the event then shows in the UI:
+
+```sh
+printf 'X-Seq-ApiKey: %s\n' "$(cat seq.key.txt)" |
+  curl --cacert seq.crt -H @- -H 'Content-Type: application/vnd.serilog.clef' \
+    --data-binary "{\"@t\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"@m\":\"hello\"}" \
+    https://<server name>:45341/ingest/clef
+```
+
+### Stop and removal
+
+```sh
+docker compose -f deploy/compose.logs.yaml stop              # the logs stay
+docker compose -f deploy/compose.logs.yaml down              # containers only, the volume stays
+docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: logs, login, keys and policy are lost
+```
+
+Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
 ## Give a handed-over item back
 
@@ -147,12 +234,13 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
 2. Ctrl-C in the dispatcher terminal.
 3. The database: `docker compose -f deploy/compose.yaml stop`. The data stays.
+4. The log viewer, if it runs: `docker compose -f deploy/compose.logs.yaml stop`.
 
 No ingress runs, so there is nothing else to stop. Once an ingress is opened by hand, its stop is part of this list.
 
 ## Remove
 
-Only when the study has no more use for the running setup:
+Only when the study has no more use for the running setup. Remove the [log viewer](#stop-and-removal) first, while `deploy/.env` still exists.
 
 ```sh
 partition token revoke owner server

@@ -359,3 +359,16 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: `default` v6 asks for the evidence itself, with the shape, on top of the review prompt of any policy, and judges it; the schema describes the shape and refuses nothing. An approval that does not show every criterion runs the review once more and then goes to a person.
 - Not measured yet: the comparison #142 asks for, rounds, time and cost per review of at least 10 items with those before. v6 has not run, so there are no figures, neither for how often an approval lacks its evidence nor for what it costs to take back a change. `partition report` gives the review rounds per item, and the `usage` in `job.result` the time and cost of each review; a later entry has to compare them. Also not shown: that a session on an old worker follows the prompt against the shape it is told, and that the evidence a session gives is true.
 - Issues: #142, #135
+
+## 2026-12-22 Seq serves TLS itself and is free for one person; its compose file has not run
+
+- Hypothesis: baseline
+- Source: #146; [HTTPS](https://datalust.co/docs/https-tlsssl), [raw events](https://datalust.co/docs/posting-raw-events), [retention](https://datalust.co/docs/retention-policies) and [pricing](https://datalust.co/pricing) of Datalust, read on 2026-12-22; the image `datalust/seq:2026.2.17959`, inspected but not started; `docker compose config` on `deploy/compose.logs.yaml`
+- Observation:
+  - The container serves HTTPS on 443 (UI and API) and 45341 (ingestion only) with certificates in `/data/Certificates`. The image exposes both ports.
+  - Events in compact JSON go to `POST /ingest/clef` with the header `X-Seq-ApiKey`. Without the first-run setting that requires authentication, ingestion takes events without a key.
+  - The Individual license costs nothing and permits one person to access the web interface. The license terms themselves (PDF) were not read.
+  - The pages read name no first-run setting for retention, so the 14 days are a step by hand in the UI.
+  - No Seq was started: the permission mode of the session refused it. Not shown: that Seq loads the PEM certificate and key, that the login and the refusal without a key work, that the address check passes inside the image, and the steps of the guide in the UI.
+- Consequence: the lookups of #146 hold on paper, so it is built as described. The first start by the owner on `server` is its first real test, before #147 sends to it.
+- Issues: #146, #147

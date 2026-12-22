@@ -1,5 +1,5 @@
-// Package deploy holds no code; its test checks the compose file of the
-// database against the rules of AGENTS.md.
+// Package deploy holds no code; its tests check the compose files of the
+// database and the log viewer against the rules of AGENTS.md.
 package deploy
 
 import (
