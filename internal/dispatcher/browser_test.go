@@ -169,6 +169,31 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	b.screenshot("control-room-dark.png")
 
+	// The board and the workers, narrow: many columns scroll inside the board.
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	for path, ready := range map[string]string{
+		"/board":   `document.querySelectorAll('app-board a').length === 200`,
+		"/workers": `document.querySelectorAll('app-workers-page li').length === 1`,
+	} {
+		b.call("Page.navigate", map[string]any{"url": app.URL + path})
+		b.until(path, ready, 30*time.Second)
+		b.expect("no sideways scrolling of "+path+" at 400 px", `document.documentElement.scrollWidth <= 400`)
+		b.eval(`document.querySelector('select').focus()`)
+		b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+		b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+		b.expect("the keyboard goes on into "+path, `!['SELECT', 'BODY'].includes(document.activeElement.tagName)`)
+		b.screenshot(path[1:] + "-narrow.png")
+		b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+		})
+		b.screenshot(path[1:] + ".png")
+		b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+
 	// The address of an item opens it, also after a reload that signs in anew.
 	b.call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})
 	b.until("the item", `document.querySelector('app-item [data-entry]') !== null`, 30*time.Second)

@@ -94,7 +94,7 @@ const outcomes: Record<Session['outcome'], string> = {
     }
   `,
   template: `
-    <p><a routerLink="/">Back to the control room</a></p>
+    <p><a routerLink="/" queryParamsHandling="preserve">Back to the control room</a></p>
     @if (history.status() === 'none') {
       <helix-page-header title="No such item" />
       <p>There is no item at this address, or you may not see it.</p>

@@ -59,7 +59,7 @@ export function repositories(state: ReadState, selected: string): string[] {
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
 
-const issue = (repo: string, number: number) => `https://github.com/${repo}/issues/${number}`;
+export const issue = (repo: string, number: number) => `https://github.com/${repo}/issues/${number}`;
 
 /** The lists of the control room; `repo` narrows them, "" is every repository. */
 export function room(state: ReadState, repo: string): Room {
@@ -112,6 +112,64 @@ export function room(state: ReadState, repo: string): Room {
           href: issue(b.repo, b.number),
         })),
     ],
+  };
+}
+
+export interface Column {
+  step: string;
+  cards: Row[];
+}
+
+export interface Board {
+  columns: Column[];
+  /** Merged items are done: they are counted and get no card. */
+  merged: number;
+}
+
+/**
+ * The steps of the flows in their order; the read side does not carry it. A step
+ * that is not here follows them, by name. Handover is always last.
+ */
+const stepOrder = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge'];
+
+function rank(step: string): number {
+  if (step === 'handover') {
+    return stepOrder.length + 1;
+  }
+  const at = stepOrder.indexOf(step);
+  return at < 0 ? stepOrder.length : at;
+}
+
+/** The columns of the board, one per step that occurs; `repo` narrows them. */
+export function board(state: ReadState, repo: string): Board {
+  const columns = new Map<string, Row[]>();
+  let merged = 0;
+  const items = state.items
+    .filter((i) => !repo || i.repo === repo)
+    .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
+  for (const i of items) {
+    if (i.step === 'merged') {
+      merged++;
+      continue;
+    }
+    const key = `${i.repo}#${i.number}`;
+    const cards = columns.get(i.step) ?? [];
+    columns.set(i.step, cards);
+    cards.push({
+      id: key,
+      key,
+      repo: i.repo,
+      number: i.number,
+      title: i.title ?? '',
+      line: '',
+      href: issue(i.repo, i.number),
+    });
+  }
+  return {
+    columns: [...columns]
+      .map(([step, cards]) => ({ step, cards }))
+      .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
+    merged,
   };
 }
 

@@ -87,7 +87,7 @@ import type { Row } from './view';
         @for (row of rows(); track row.id) {
           <li>
             @if (row.route; as route) {
-              <a [routerLink]="route" [attr.data-key]="row.key">
+              <a [routerLink]="route" queryParamsHandling="preserve" [attr.data-key]="row.key">
                 <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
               </a>
             } @else {
