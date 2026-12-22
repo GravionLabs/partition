@@ -413,3 +413,15 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the REST list of check runs gave 3 failure, 15 skipped and 40 success with `filter=all`, and 11 skipped and 28 success with `filter=latest`. GraphQL `checkRunCountsByState` gave FAILURE 0, SKIPPED 11, SUCCESS 28. With `filter=all` a base whose flaky check passed on the re-run stayed red for the reader while the merge saw it green.
 - Consequence: the reader lists the check runs with `filter=latest`.
 - Issues: #139
+
+## 2026-12-22 A name constraint limits only its own type of name
+
+- Hypothesis: baseline
+- Source: #183; `partition cert ca` probed with Go, OpenSSL 3.5.5 `verify` and NSS `certutil -V` on Linux
+- Observation:
+  - A CA with a permitted DNS name alone can sign for every IP address, and the other way round. The CA of a name therefore excludes `0.0.0.0/0` and `::/0`, and the CA of an address permits only the DNS tree `partition.invalid`.
+  - A DNS constraint also permits the names below it: the CA of `server.lan` can sign for `x.server.lan`.
+  - OpenSSL reads a common name that looks like a host name as a DNS name when the certificate has none, so a certificate for `192.168.1.10` with that common name failed under the CA of the address, while Go accepted it. The server certificates have the common name `partition server`.
+  - All three verifiers accepted the certificate for the permitted name and refused one signed with the key of the CA for another name or address.
+- Consequence: the constraints close both types. Not shown: that Safari, Chrome and Firefox enforce them for a CA installed by hand, and the install and removal steps of the guide on a real device, macOS in particular.
+- Issues: #183
