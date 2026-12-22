@@ -72,7 +72,7 @@ The release takes the newest commit of the base whose checks are green and that 
 
 **Decision:** the branch. It is created when a candidate has passed, nothing is ever pushed to it, and the release pull request goes from it into `main`. partition merges with a merge commit and passes the commit of the candidate as `sha`, so GitHub refuses when the head is another. The branch is deleted when the release ends.
 
-Before it asks for the approval and again right before the merge, partition checks that `main` holds no change the candidate has not: the comparison `<candidate>...main` lists no file. Then the tree of the merge commit is the tree of the candidate. Else the release asks a person to bring `main` into the base, and goes on with a newer commit.
+Before it asks for the approval and again right before the merge, partition checks that `main` holds no change the candidate has not: the comparison `<candidate>...main` lists no file. Then the tree of the merge commit is the tree of the candidate. Else the release asks a person to bring `main` into the base, and goes on with a newer commit; how that candidate counts is in "Limits and what ends the loop".
 
 A fault is fixed on the base, as every change is. The next candidate takes a newer commit, which also holds whatever else was merged meanwhile. Picking only the fixes onto the old candidate was not taken: it releases a combination that was never on the base, and it needs a person at every conflict.
 
@@ -157,19 +157,40 @@ The next candidate starts when every fault issue of this one is merged or closed
 
 - When the report names the closed issue, the dispatcher checks in the log that it is a fault issue of this release that was set aside. Then it creates no issue, writes no comment and releases nothing; the summary for the approval names the fault with that issue. This is so with `propose` and with `release`.
 - When the report names no issue, but the item and the criterion of a fault set aside, it may be the same fault or another one. The dispatcher proposes it with a link to the closed issue and never releases it, so a person decides.
-- A candidate whose only faults were set aside earlier has passed. They do not count as faults of the 3rd candidate either.
+- A candidate whose only faults were set aside earlier has passed. Such a candidate does not count toward the limit below.
 
 An issue closed by a merge is not set aside: when its fault comes back, it is a new fault.
 
 ### Limits and what ends the loop
 
-A release has at most **3 candidates**. When the third has faults that were not set aside, the dispatcher creates their issues as proposals and releases none of them, also with `faults: release`. A person is asked first, with what is open, and chooses:
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **A fixed number of candidates, then a person** | known before the start; bounds the issues released unattended; what was built and found is kept | the number is a guess; the release may wait for a person when one more candidate would do |
+| A limit by cost or time | bounds what is spent | the cost of a session is known only afterwards; time passes while an issue waits for a person or a worker; says nothing about how many issues are released |
+| End as `failed` at the limit | no release waits for a person | the last candidate may be good enough, and only a person can say so; a new release starts the count and the faults set aside from zero |
+| No limit while the faults decrease | stops only when it no longer helps | a session finds other faults each time, so the count is no measure; many small steps release many issues unattended |
+
+**Decision:** 3 candidates, then a person. The first finds the faults of the merged work, the second shows whether the fixes hold, and the third leaves room for one fix that did not. Faults after that suggest that a further round of the same kind may not help, and whether to release with them, go on or give up is a judgment about the product, so a person makes it.
+
+**What counts.** A candidate counts toward the 3 when its test reports faults that were not set aside before; setting them aside afterwards does not undo that. A candidate that passed does not count. Below and in the diagram, the 3rd candidate is the one whose faults would be the third to count, however many were built.
+
+When the 3rd candidate has faults that were not set aside, the dispatcher creates their issues as proposals and releases none of them, also with `faults: release`. A person is asked first, with what is open, and chooses:
 
 - `partition release approve`: release this candidate with its faults; their issues stay proposals,
 - `partition release continue`: allow 3 more candidates; with `faults: release` the dispatcher now releases the faults of this one, by the conditions above, and with `propose` the owner does,
 - `partition release stop`: end the release; the issues stay proposals.
 
-The same holds for the last candidate that a `continue` allowed. So with `faults: release` a release releases at most 6 issues before a person is asked, 3 for each of the first two candidates, and at most 9 more after each such `continue`: those of the candidate it was said for and of the next two. Each fault issue also has the budget of an item. A fault issue that is handed over stays open and the release waits; `release status` says for which one.
+The same holds for the last candidate that a `continue` allowed. So with `faults: release` a release releases at most 6 issues before a person is asked, 3 for each of the first two candidates that count, and at most 9 more after each such `continue`: those of the candidate it was said for and of the next two that count.
+
+**A candidate built because `main` changed.** When `main` holds a change of its own, the release needs another candidate although no fault asked for one. The `continue` that a person says then only goes on with a newer commit; it does not raise the limit, which only a `continue` for faults does. What the next candidate may do follows from the count:
+
+- The candidate before it passed: it did not count, so the next one stands where that one stood. After a 3rd candidate that passed, the next is again the 3rd: when it has faults, a person is asked first and none is released, also with `faults: release`.
+- The candidate before it had faults, all set aside afterwards: it counted, so the next one is one further.
+- The candidate before it was the 3rd, and a person approved it with its faults: the limit is used up, and the next one takes its place as the 3rd. Its faults ask a person again. A proposal of the replaced candidate that the test finds again is a fault of the new one; a `continue` for its faults may release it, as one of the 3 of that candidate.
+
+So the totals of 6 and 9 hold however often `main` changes, and each such candidate is built only after a person said `continue`.
+
+Each fault issue also has the budget of an item. A fault issue that is handed over stays open and the release waits; `release status` says for which one.
 
 A release ends as `released`, `failed` (the build failed, or a person gave up a failed release run), `stopped` (a person) or `empty` (nothing to release). A release that waits for a person does not expire.
 
@@ -264,7 +285,7 @@ stateDiagram-v2
     stopped --> [*]
 ```
 
-An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. Where `continue` leads depends on why the release asks. The 3rd candidate stands for the last one allowed: after a `continue` for its faults that is the 6th, and so on. Red checks that a person ran again and that are green now lead on to `approval`.
+An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. Where `continue` leads depends on why the release asks. The 1st, 2nd and 3rd candidate are counted as in "Limits and what ends the loop", and the 3rd stands for the last one allowed: after a `continue` for its faults that is the 6th, and so on. A `continue` after `main` was brought into the base leaves the count and the limit as they are. Red checks that a person ran again and that are green now lead on to `approval`.
 
 ## What this changes in earlier decisions
 
