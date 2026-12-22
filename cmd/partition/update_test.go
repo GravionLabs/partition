@@ -2,11 +2,13 @@ package main
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -137,12 +139,6 @@ func wantFiles(t *testing.T, path string, want map[string]string) {
 
 func TestUpdateInstallsAndGoesBack(t *testing.T) {
 	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
-	// A process that runs the old binary does not stand in the way.
-	old, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer old.Close()
 
 	code, out, errOut := updateRun()
 	if code != 0 {
@@ -180,6 +176,74 @@ func TestUpdateInstallsAndGoesBack(t *testing.T) {
 		t.Fatalf("--back of the kept one: %s", errOut)
 	}
 	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
+}
+
+// running is a program that stays alive: it answers version as partition 1.0.0
+// and else repeats each line it reads.
+const running = `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println("partition 1.0.0")
+		return
+	}
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		fmt.Println(in.Text())
+	}
+}
+`
+
+func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+	source := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(source, []byte(running), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// go build does not write over a script, so the script goes first.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", path, source).CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	old := exec.Command(path)
+	in, err := old.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := old.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = old.Process.Kill(); _ = old.Wait() })
+	lines := bufio.NewReader(out)
+	wantAlive := func(word string) {
+		t.Helper()
+		if _, err := io.WriteString(in, word+"\n"); err != nil {
+			t.Fatalf("the old process is gone: %v", err)
+		}
+		if got, err := lines.ReadString('\n'); err != nil || got != word+"\n" {
+			t.Fatalf("the old process answers %q, %v", got, err)
+		}
+	}
+	wantAlive("before")
+
+	if code, _, errOut := updateRun(); code != 0 {
+		t.Fatal(errOut)
+	}
+	wantAlive("after")
+	if got, err := exec.Command(path, "version").Output(); err != nil || string(got) != "partition 1.1.0\n" {
+		t.Errorf("version = %q, %v", got, err)
+	}
 }
 
 func TestUpdateVersionAndCheck(t *testing.T) {

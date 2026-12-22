@@ -5,8 +5,15 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -25,33 +32,131 @@ func TestParseVersion(t *testing.T) {
 	}
 }
 
-func TestTooBig(t *testing.T) {
-	t.Parallel()
+// installed is a binary 1.0.0 with a version 0.9.0 kept beside it, and a
+// server with a release 1.1.0.
+func installed(t *testing.T) (*Updater, Release) {
+	t.Helper()
 	var b bytes.Buffer
 	zw := gzip.NewWriter(&b)
 	tw := tar.NewWriter(zw)
-	if err := tw.WriteHeader(&tar.Header{Name: "partition", Size: 100, Typeflag: tar.TypeReg}); err != nil {
+	content := script("1.1.0")
+	if err := tw.WriteHeader(&tar.Header{Name: "partition", Size: int64(len(content)), Typeflag: tar.TypeReg}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tw.Write(make([]byte, 100)); err != nil {
+	if _, err := tw.Write([]byte(content)); err != nil {
 		t.Fatal(err)
 	}
-	if err := tw.Close(); err != nil {
+	if err := errors.Join(tw.Close(), zw.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := binaryOf(b.Bytes(), 99); err == nil || !strings.Contains(err.Error(), "too big") {
-		t.Errorf("unpacked: %v", err)
-	}
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(make([]byte, 100))
+	archive := b.Bytes()
+	sum := sha256.Sum256(archive)
+	const name = "partition-1.1.0-os-arch.tar.gz"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/"+name {
+			_, _ = w.Write(archive)
+			return
+		}
+		_, _ = w.Write([]byte(hex.EncodeToString(sum[:]) + "  " + name + "\n"))
 	}))
 	t.Cleanup(server.Close)
-	u := &Updater{}
-	if _, err := u.get(context.Background(), server.URL, 99); err == nil || !strings.Contains(err.Error(), "too big") {
-		t.Errorf("download: %v", err)
+
+	path := filepath.Join(t.TempDir(), "partition")
+	for file, v := range map[string]string{path: "1.0.0", path + previousSuffix: "0.9.0"} {
+		if err := os.WriteFile(file, []byte(script(v)), mode); err != nil {
+			t.Fatal(err)
+		}
 	}
+	u := &Updater{Path: path, Installed: "1.0.0", OS: "os", Arch: "arch"}
+	release := Release{Version: "1.1.0", assets: map[string]string{
+		name: server.URL + "/" + name, name + ".sha256": server.URL + "/" + name + ".sha256",
+	}}
+	return u, release
+}
+
+// script is a binary that answers version as a partition of that version.
+func script(v string) string { return "#!/bin/sh\necho 'partition " + v + "'\n" }
+
+// wantUnchanged checks that the directory is as installed made it, apart from
+// the entries named in also.
+func wantUnchanged(t *testing.T, path string, also ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	want := append([]string{"partition"}, also...)
+	files := map[string]string{path: "1.0.0"}
+	if len(also) == 0 {
+		want = append(want, "partition.previous")
+		files[path+previousSuffix] = "0.9.0"
+	}
+	if !slices.Equal(names, want) {
+		t.Errorf("files = %v, want %v", names, want)
+	}
+	for file, v := range files {
+		if got, err := os.ReadFile(file); err != nil || string(got) != script(v) {
+			t.Errorf("%s holds %q (%v), want version %s", file, got, err, v)
+		}
+	}
+}
+
+func TestInstallTooBigChangesNothing(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(*Updater){
+		"archive": func(u *Updater) { u.maxArchive = 10 },
+		"binary":  func(u *Updater) { u.maxBinary = 10 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			u, release := installed(t)
+			set(u)
+			_, err := u.Install(context.Background(), release, false)
+			if err == nil || !strings.Contains(err.Error(), "too big") {
+				t.Errorf("err = %v", err)
+			}
+			wantUnchanged(t, u.Path)
+		})
+	}
+}
+
+// As for a binary of another owner in a sticky directory: files can be made
+// beside it, but the rename onto it is refused.
+func TestInstallRefusedRenameChangesNothing(t *testing.T) {
+	t.Parallel()
+	u, release := installed(t)
+	path, err := resolve(u.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.rename = func(from, to string) error {
+		if to == path {
+			return fs.ErrPermission
+		}
+		return os.Rename(from, to)
+	}
+	_, err = u.Install(context.Background(), release, false)
+	if !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), "cannot replace") {
+		t.Errorf("err = %v", err)
+	}
+	wantUnchanged(t, u.Path)
+}
+
+func TestInstallThatCannotKeepChangesNothing(t *testing.T) {
+	t.Parallel()
+	u, release := installed(t)
+	previous := u.Path + previousSuffix
+	// No file can be renamed onto a directory.
+	if err := errors.Join(os.Remove(previous), os.Mkdir(previous, mode)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := u.Install(context.Background(), release, false)
+	if err == nil || !strings.Contains(err.Error(), "keeping the binary before") {
+		t.Errorf("err = %v", err)
+	}
+	wantUnchanged(t, u.Path, "partition.previous")
 }

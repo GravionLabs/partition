@@ -60,7 +60,10 @@ type Updater struct {
 	// HTTP is a client with a timeout of its own when nil.
 	HTTP *http.Client
 
+	// The tests set these; the zero value is the limit of the constants and
+	// os.Rename.
 	maxArchive, maxBinary int64
+	rename                func(from, to string) error
 }
 
 // Release is a release on the server.
@@ -161,12 +164,21 @@ func (u *Updater) Install(ctx context.Context, release Release, force bool) (str
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(kept)
-	if err := os.Rename(kept, path+previousSuffix); err != nil {
-		return "", fmt.Errorf("keeping the binary before: %w", err)
+	// The binary first: a refused rename onto it leaves the version kept
+	// before as it is.
+	rename := u.rename
+	if rename == nil {
+		rename = os.Rename
 	}
-	if err := os.Rename(staged.Name(), path); err != nil {
+	if err := rename(staged.Name(), path); err != nil {
+		_ = os.Remove(kept)
 		return "", fmt.Errorf("cannot replace %s: %w", path, err)
+	}
+	if err := rename(kept, path+previousSuffix); err != nil {
+		if undo := rename(kept, path); undo != nil {
+			return "", fmt.Errorf("%s is replaced, but the binary before is left at %s: %w", path, kept, errors.Join(err, undo))
+		}
+		return "", fmt.Errorf("keeping the binary before: %w", err)
 	}
 	return path, nil
 }
@@ -232,37 +244,29 @@ func stage(path string) (*os.File, error) {
 	return f, nil
 }
 
-// keep makes a second name, or where that is refused a copy, of the file of
-// path under a new name beside it.
+// keep copies the file of path to a new name beside it. A copy and no hard
+// link: it belongs to the one who updates, so it can be removed again, also in
+// a sticky directory where the binary is of another owner.
 func keep(path string) (string, error) {
-	f, err := stage(path)
+	out, err := stage(path)
 	if err != nil {
 		return "", err
 	}
-	name := f.Name()
-	if err := errors.Join(f.Close(), os.Remove(name)); err != nil {
-		return "", err
-	}
-	if os.Link(path, name) == nil {
-		return name, nil
-	}
-	if err := copyFile(path, name); err != nil {
-		_ = os.Remove(name)
+	if err := copyInto(out, path); err != nil {
+		_ = os.Remove(out.Name())
 		return "", fmt.Errorf("keeping the binary before: %w", err)
 	}
-	return name, nil
+	return out.Name(), nil
 }
 
-func copyFile(from, to string) error {
+// copyInto writes the file of from into out, with the mode of a binary, and
+// closes out.
+func copyInto(out *os.File, from string) error {
 	in, err := os.Open(from)
 	if err != nil {
-		return err
+		return errors.Join(err, out.Close())
 	}
 	defer in.Close()
-	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
 	_, err = io.Copy(out, in)
 	return errors.Join(err, out.Chmod(mode), out.Sync(), out.Close())
 }
