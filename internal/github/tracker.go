@@ -206,6 +206,36 @@ var (
 	releaseTagR  = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 )
 
+// The Touches: line names the files an issue plans to change. It is read like
+// Requires:, outside code fences and HTML comments.
+var (
+	touchesLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Touches:(.*)$`)
+	// bracketed is a remark after a path, such as (new). A bracket with no
+	// space before it belongs to the path, as in app/[id]/page.tsx.
+	bracketed = regexp.MustCompile(`(^|[ \t])(\([^()]*(\)|$)|\[[^\[\]]*(\]|$))`)
+)
+
+// parseTouches returns the paths of the Touches: lines, separated by commas,
+// each once and without a leading ./ or backticks. What has a space in it is
+// text and no path.
+func parseTouches(body string) []string {
+	var out []string
+	for _, line := range touchesLine.FindAllStringSubmatch(examples.ReplaceAllString(body, ""), -1) {
+		text := bracketed.ReplaceAllString(strings.ReplaceAll(line[1], "`", ""), "$1")
+		for _, path := range strings.Split(text, ",") {
+			path = strings.TrimSpace(path)
+			for strings.HasPrefix(path, "./") {
+				path = strings.TrimPrefix(path, "./")
+			}
+			if path == "" || strings.ContainsAny(path, " \t") || slices.Contains(out, path) {
+				continue
+			}
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
 // requirement names a closed milestone or a released Feature of a repository.
 type requirement struct {
 	repo      string

@@ -63,6 +63,9 @@ type Item struct {
 	// Waiting is how many open issues of the repository waited for the item at
 	// its acceptance, directly or through others; absent counts as none.
 	Waiting int `json:"waiting,omitempty"`
+	// Paths are those of the Touches: line of the issue at acceptance, the
+	// files it plans to change; absent counts as no overlap with any item.
+	Paths []string `json:"paths,omitempty"`
 }
 
 // Pull is the payload of the pull request events.

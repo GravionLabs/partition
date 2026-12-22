@@ -30,6 +30,8 @@ type SessionArgs struct {
 	Session protocol.Session `json:"session"`
 	// Waiting is JobSpec.Waiting; a job without it has none.
 	Waiting int `json:"waiting,omitempty"`
+	// Paths is JobSpec.Paths.
+	Paths []string `json:"paths,omitempty"`
 	// Cause is JobSpec.Cause.
 	Cause int64 `json:"cause,omitempty"`
 }
@@ -49,6 +51,9 @@ type JobSpec struct {
 	// Waiting is how many issues wait for the item. Of the jobs of one
 	// priority the one with the most is taken first, then the oldest.
 	Waiting int
+	// Paths are the files the item plans to change. A job whose paths overlap
+	// those of items in work is taken after one that overlaps less.
+	Paths []string
 	// Cause is the position of the event the flow decided on when it asked for
 	// the job; zero when it is not known.
 	Cause int64
@@ -75,7 +80,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
-		Waiting: spec.Waiting, Cause: spec.Cause,
+		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -87,6 +92,8 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 type Capabilities struct {
 	FreeSlots int
 	Accounts  []protocol.Account
+	// Work tells which items are in work. The zero value compares no paths.
+	Work InWork
 }
 
 // HasOpenJobTx reports whether a job of the item waits or runs, in the
@@ -156,8 +163,10 @@ type ClaimedJob struct {
 // tags, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
-// for an hour or longer are taken by age, then the others by the number of
-// issues that wait for their item, then by age. No match is nil.
+// for an hour or longer are taken by age, then the others by the least overlap
+// of their paths with those of the items in work, then by the number of issues
+// that wait for their item, then by age. Overlap is a preference: it never
+// leaves a slot empty. No match is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -233,10 +242,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, nil
 	}
 
-	var jobID int64
-	var rawArgs []byte
-	err = tx.QueryRow(ctx, `
-		SELECT j.id, j.args FROM river_job j
+	// Every job that matches, in the order without the overlap.
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, j.priority,
+			-- The queue time is that of the database, which River sets too.
+			j.scheduled_at <= now() - $6::interval,
+			j.args->>'repo', (j.args->>'number')::integer,
+			coalesce(j.args->'paths', '[]')
+		FROM river_job j
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
 		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
@@ -246,14 +259,37 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			SELECT 1 FROM leases l WHERE l.released_at IS NULL
 			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
 		ORDER BY j.priority,
-			-- The queue time is that of the database, which River sets too.
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id
-		LIMIT 1
-		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest).Scan(&jobID, &rawArgs)
-	if errors.Is(err, pgx.ErrNoRows) {
+			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest)
+	if err != nil {
+		return nil, err
+	}
+	candidates, err := pgx.CollectRows(rows, scanCandidate)
+	if err != nil {
+		return nil, err
+	}
+	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {
+		return nil, err
+	}
+
+	var jobID int64
+	var rawArgs []byte
+	for _, c := range candidates {
+		// Another claim may hold the job or have taken it: the next one then.
+		err = tx.QueryRow(ctx, `
+			SELECT j.id, j.args FROM river_job j
+			WHERE j.id = $1 AND j.state = 'available'
+			  AND NOT EXISTS (
+				SELECT 1 FROM leases l WHERE l.released_at IS NULL
+				  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
+			FOR UPDATE OF j SKIP LOCKED`, c.job).Scan(&jobID, &rawArgs)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
+	}
+	if len(candidates) == 0 || errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
