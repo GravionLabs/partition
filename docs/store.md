@@ -33,6 +33,12 @@ partition db migrate
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 
+## Numbering migrations
+
+A file in `internal/store/migrations/` is named `<number>_<name>.sql`. The numbers are 1, 2, 3 and so on: a new migration takes the number after the highest one in `release/next`. Two files with one number, or a number that no file has, are an error that names the files; `partition db migrate` then writes nothing, and a test without a database fails, so CI turns red.
+
+Two branches built side by side can take the same number, and git sees no conflict. The migration that is already in `release/next` keeps its number. The other one is renamed to the next free number, in its own branch before the merge, or by a follow-up pull request when both are merged. A migration in `release/next` is not renumbered: a database records the numbers it has applied, not the names. A database that ran a branch's migration under the old number skips the file that now has that number, so create such a database again.
+
 ## Tables
 
 | Table | Holds |
