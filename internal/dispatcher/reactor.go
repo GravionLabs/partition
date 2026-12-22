@@ -104,6 +104,16 @@ type Tracker interface {
 	Close(ctx context.Context, item store.ItemRef, pull int) error
 }
 
+// InWork tells a claim which items are in work, those whose files the new
+// items should stay away from: a merged or handed-over item is not, and nor is
+// a withdrawn one.
+func InWork() store.InWork {
+	return store.InWork{
+		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
+		Ended: []string{flow.StepMerged, flow.StepHandover},
+	}
+}
+
 // ReactorOptions configure a Reactor.
 type ReactorOptions struct {
 	// Store holds the log, the items and the jobs. Required.
@@ -456,15 +466,16 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
 
 	for _, job := range d.Jobs {
-		waiting := 0
+		var accepted events.Item
 		if job.Priority >= flow.PriorityStart {
 			var err error
-			if waiting, err = r.waiting(ctx, tx, item.Ref); err != nil {
+			if accepted, err = r.lastAcceptance(ctx, tx, item.Ref); err != nil {
 				return err
 			}
 		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
-			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: waiting,
+			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
+			Paths: accepted.Paths,
 			Cause: ev.Position,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
@@ -475,7 +486,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 		r.log.Info("job enqueued", "item", item.Ref.String(), "job", jobPrefix+strconv.FormatInt(id, 10),
-			"role", job.Role, "tier", job.Tier, "sessions_used", item.SessionsUsed, "waiting", waiting)
+			"role", job.Role, "tier", job.Tier, "sessions_used", item.SessionsUsed, "waiting", accepted.Waiting)
 	}
 	prefix := fmt.Sprintf("flow/%s/%d/", item.Ref, ev.Position)
 	for _, e := range d.Events {
@@ -624,24 +635,24 @@ func (r *Reactor) claim(ctx context.Context, tx store.Tx, ref store.ItemRef, ev 
 	return r.appendTx(ctx, tx, ref, typ, fmt.Sprintf("claim/%s/%d/%d", ref, ev.Position, index), payload)
 }
 
-// waiting returns how many issues waited for the item at its last acceptance;
-// an acceptance without the number counts as none.
-func (r *Reactor) waiting(ctx context.Context, tx store.Tx, ref store.ItemRef) (int, error) {
+// lastAcceptance returns the payload of the last item.accepted of the item,
+// zero when there is none.
+func (r *Reactor) lastAcceptance(ctx context.Context, tx store.Tx, ref store.ItemRef) (events.Item, error) {
+	var item events.Item
 	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 	if err != nil {
-		return 0, err
+		return item, err
 	}
 	for _, ev := range slices.Backward(all) {
 		if ev.Type != events.ItemAccepted {
 			continue
 		}
-		var item events.Item
 		if err := json.Unmarshal(ev.Payload, &item); err != nil {
-			return 0, fmt.Errorf("event %d: %w", ev.Position, err)
+			return item, fmt.Errorf("event %d: %w", ev.Position, err)
 		}
-		return item.Waiting, nil
+		break
 	}
-	return 0, nil
+	return item, nil
 }
 
 func (r *Reactor) appendTx(ctx context.Context, tx store.Tx, item store.ItemRef, typ, key string, payload json.RawMessage) error {

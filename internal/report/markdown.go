@@ -32,6 +32,7 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Sessions", sessions(t.Sessions)},
 		{"Stopped sessions", fmt.Sprint(t.Stopped)},
 		{"Conflicts", fmt.Sprint(t.Conflicts)},
+		{"Conflicts per merged item", ratio(t.ConflictsPerMerged)},
 		{"Repair sessions", t.Repairs.String()},
 		{"Lease losses", fmt.Sprint(t.LeaseLosses)},
 		{"Double takes", fmt.Sprint(t.DoubleTakes)},
@@ -112,6 +113,13 @@ func (c Cost) String() string {
 // cell keeps a text of a session or a person on one line of a table.
 func cell(text string) string {
 	return strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "|", `\|`)
+}
+
+func ratio(f *float64) string {
+	if f == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", *f)
 }
 
 func optional(s *Seconds) string {

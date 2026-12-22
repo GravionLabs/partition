@@ -528,7 +528,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		return
 	}
 	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
-		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos,
+		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: InWork(),
 	})
 	if errors.Is(err, store.ErrRevokedToken) || errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "revoked_token" })

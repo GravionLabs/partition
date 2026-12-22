@@ -122,7 +122,10 @@ type Totals struct {
 	MedianLead *Seconds       `json:"median_lead_seconds"`
 	Sessions   map[string]int `json:"sessions"`
 	Conflicts  int            `json:"conflicts"`
-	Repairs    Repairs        `json:"repairs"`
+	// ConflictsPerMerged is the conflicts in the period of the items merged in
+	// it, by partition or by hand, per such item; nil when none was merged.
+	ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
+	Repairs            Repairs  `json:"repairs"`
 	// Stopped are the sessions that ended cancelled.
 	Stopped int `json:"stopped_sessions"`
 	// LeaseLosses are the leases that expired in the period.
@@ -265,6 +268,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 
 	var leads []time.Duration
+	mergedConflicts := 0
 	for ref, evs := range itemEvents {
 		item, err := buildItem(ref, evs, itemSessions[ref], period)
 		if err != nil {
@@ -278,6 +282,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Totals.Conflicts += item.Conflicts
 		out.Totals.Handovers += item.handovers
 		out.Totals.Repairs.GaveBack += item.gaveBack
+		if (item.Outcome == Merged || item.Outcome == MergedByHand) && item.inPeriod {
+			mergedConflicts += item.Conflicts
+		}
 		switch {
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
@@ -298,6 +305,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
 	out.Totals.MedianLead = median(leads)
+	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
+		per := float64(mergedConflicts) / float64(n)
+		out.Totals.ConflictsPerMerged = &per
+	}
 
 	slots := map[string]int{}
 	for _, w := range records.Workers {
