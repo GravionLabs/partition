@@ -1,25 +1,52 @@
 # Running the dispatcher and the workers by hand
 
-This guide takes the owner from nothing to a running dispatcher on `server` with one worker on `server` and one on `mac`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
+This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) describes a webhook ingress; it is not built, and [ADR 0005](adr/0005-go-the-dispatcher-moves-from-study-to-operation.md) keeps the dispatcher in the home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** A webhook ingress, through which GitHub could reach the dispatcher, is not built: the dispatcher stays in a home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
 
 ## Prerequisites
 
 | Where | What |
 | :-- | :-- |
 | `server` (Linux) | Docker with Compose, the `partition` binary, `git`, `gh` logged in, `claude` logged in |
-| `mac` | the `partition` binary, `git`, `gh` logged in, `claude` logged in |
+| `laptop` | the `partition` binary, `git`, `gh` logged in, `claude` logged in |
 
-Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
+Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Build the binary once on each machine from the repository (Go 1.26 or newer):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer):
 
 ```sh
 go build -o partition ./cmd/partition
 ```
 
 Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed.
+
+## Install from a release
+
+Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`:
+
+| Machine | Archive ends in |
+| :-- | :-- |
+| Linux, x86-64 | `linux-amd64.tar.gz` |
+| Linux, ARM | `linux-arm64.tar.gz` |
+| macOS, Apple silicon | `darwin-arm64.tar.gz` |
+| macOS, Intel | `darwin-amd64.tar.gz` |
+
+Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
+
+```sh
+platform=linux-amd64
+cd "$(mktemp -d)"
+gh release download --repo GravionLabs/partition --pattern "*-$platform.tar.gz*"
+sha256sum -c ./*.sha256          # macOS: shasum -a 256 -c ./*.sha256
+tar -xzf ./*.tar.gz
+mkdir -p ~/.local/bin && install -m 755 partition ~/.local/bin/partition
+partition version
+```
+
+The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
+
+To update, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
 
 ## 1. Database on server
 
@@ -46,20 +73,28 @@ partition cert init --host <server name>
 
 `<server name>` is the name or LAN address that the workers use in their `--dispatcher` URL; the certificate is valid for that name only. The command writes `dispatcher.crt` and `dispatcher.key` (mode 0600) and prints the fingerprint, `sha256:<64 hex>`. Keep the fingerprint: each worker pins it in `dispatcher_fingerprint`, and no other certificate is trusted. A new certificate means a new fingerprint and an update of every worker configuration.
 
-## 3. The owner, the repository and the tokens
+## 3. The user, the repository and the tokens
 
 ```sh
-partition user create owner
-partition user grant owner GravionLabs/delivery-sandbox
-(umask 077; partition token create owner server > server.token)
-(umask 077; partition token create owner mac > mac.token)
+partition user create alice
+partition user grant alice acme/shop
+(umask 077; partition token create alice server > server.token)
+(umask 077; partition token create alice laptop > laptop.token)
 ```
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
-`partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `mac.token` to `mac` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
+`partition token create` shows each token once; the store keeps only its hash. Run it on `server`, where the database is. Give `laptop.token` to `laptop` over a channel you trust, and keep it at mode 0600 there. Never paste a token into a commit, an issue or a log.
 
 ## 4. Configuration
+
+First [create your GitHub App](github-app.md#create-your-app) and, after copying the example below, set its id and key file in `partition.yaml`; the key file must have mode 0600:
+
+```yaml
+github:
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
+```
 
 On `server`:
 
@@ -68,20 +103,32 @@ cp deploy/partition.example.yaml partition.yaml
 partition config check partition.yaml
 ```
 
-`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `GravionLabs/delivery-sandbox` and the user `owner`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
+`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `acme/shop` and the user `alice`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
-- `name`: the role, `server` or `mac`;
+- `name`: the role, `server` or `laptop`;
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
+
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+
+```yaml
+slots: 4
+shares:
+  - {repo: acme/shop, slots: 2}
+  - {repo: acme/website, slots: 2}
+lend: true
+```
+
+Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
 ## 5. Start the dispatcher on server
 
-In its own terminal or poimen pane:
+In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents:
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
@@ -97,22 +144,22 @@ On `server`, in its own terminal or pane:
 partition worker --dispatcher https://<server name>:8443 --token-file server.token --config worker.yaml
 ```
 
-On `mac`, with the file copied there, in its own terminal or pane:
+On `laptop`, with the file copied there, in its own terminal or pane:
 
 ```sh
-partition worker --dispatcher https://<server name>:8443 --token-file mac.token --config worker.yaml
+partition worker --dispatcher https://<server name>:8443 --token-file laptop.token --config worker.yaml
 ```
 
 The worker checks the dispatcher's certificate against `dispatcher_fingerprint` and sends only its token. A worker whose token file is not mode 0600, or whose fingerprint does not match, refuses to start or to connect. The session pushes and opens pull requests with the `gh` login of its own machine. See [worker.md](worker.md).
 
-### `no route to host` on mac
+### `no route to host` on laptop
 
-If the worker logs `register failed, tried again` with `connect: no route to host`, but `nc -vz <server name> 8443` on `mac` connects, macOS blocks the worker, not the network. macOS checks the Local Network permission of the app the worker was started from; Apple's own tools such as `nc` and `curl` are not blocked.
+If the worker logs `register failed, tried again` with `connect: no route to host`, but `nc -vz <server name> 8443` on `laptop` connects, macOS blocks the worker, not the network. macOS checks the Local Network permission of the app the worker was started from; Apple's own tools such as `nc` and `curl` are not blocked.
 
 1. Allow that app in System Settings → Privacy & Security → Local Network, then start the worker again.
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
 
-The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
+The permission can be on and the connection still be blocked; then step 2 helps.
 
 ## Logs: Seq on server
 
@@ -223,7 +270,7 @@ The terminal shows what it shows without the flags. The lines go out in batches 
 Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
 
 ```text
-item = 'GravionLabs/partition#147'
+item = 'acme/shop#147'
 ```
 
 shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
@@ -237,6 +284,39 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 ```
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
+
+## Mark an issue as ready
+
+The dispatcher takes an issue only with the accept label of its repository and a ready mark for its current text ([why and how](github-app.md#the-ready-mark)). On a machine with your `gh` login, read the issue and accept it:
+
+```sh
+partition issue ready --config partition.yaml <owner/repo#n>
+```
+
+`--config` names the accept label of the repository; without it the label is `ready`. `--check` instead says whether the issue would be accepted and why not. Neither needs the database or the dispatcher.
+
+## Read the state
+
+`partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+(umask 077; partition token create-read alice > alice.read-token)
+```
+
+The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+
+```sh
+partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
+```
+
+The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
+
+- **Handed over:** the items that need a person, with the reason.
+- **Running:** the sessions, with item, role, worker and start.
+- **Waiting:** the other open items with their step, and since when a session waits for a worker.
+- **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+
+Merged items are only counted. `--repo <owner/repo>` limits the items and sessions to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Certificates for browsers
 
@@ -314,7 +394,7 @@ On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` 
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>
@@ -327,19 +407,33 @@ The running dispatcher goes on with a review of the current head and merges it w
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
 
 ```sh
-partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/cartouche
+partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
 ```
 
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for the [research log](research-log.md); `--format json` gives the data.
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
 
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
-- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge.
+- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### Counted figures
+
+A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.
+
+| Figure | How to read it | JSON field |
+| :-- | :-- | :-- |
+| Events by source and type | Every event of the period. With `--repo`, those of its items and of the repository itself. | `events` |
+| Refused results of lost leases | Results that came after their lease had expired. A result resent after it was taken is not one. It is missing only when the period has no event at all. | `refused_results_of_lost_leases` |
+| From a GitHub event as read to the lease | Median and maximum over the sessions started in the period that an event of GitHub caused, directly or through a read of the pull request, a merge or a claim. It begins when the event was read, not when GitHub changed: the interval of the reader is not in it. It has the time in the queue. A session that follows from the result of another one or from a timer is not counted, nor is one whose job was made before this was recorded. | `github_event_to_lease` |
+| Calls of the dispatcher | Per route and token, with those answered `304`. Always of all repositories. The dispatcher records them once an hour and when it stops, so the time they cover, which the report names, can begin before the period and end after it, and lacks what a killed dispatcher had not recorded. | `dispatcher_calls` |
+| Quota per window | The greatest `used` that workers read before each `reset` of `core` and `graphql`: everything the login used, also what is not of partition, and always of all repositories. Windows are not added up over workers, as all machines share the login. A window of 2,500 or more is marked (`high`). One marked *seen in part* (`partial`) reaches out of the period or was not read in its last 6 minutes, so more may have been used. No session, no reading: then partition uses nothing of the quota. A reading that saw nothing used opens no window. | `quota` |
+
+The quota readings of a worker and the calls of a dispatcher are in the report only once both run a version that records them.
 
 ## Stop
 
@@ -355,8 +449,9 @@ No ingress runs, so there is nothing else to stop. Once an ingress is opened by 
 Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) first, while `deploy/.env` still exists.
 
 ```sh
-partition token revoke owner server
-partition token revoke owner mac
+partition token revoke alice server
+partition token revoke alice laptop
+partition token revoke-read alice
 docker compose -f deploy/compose.yaml down              # containers only, the data stays
 docker compose -f deploy/compose.yaml down --volumes    # also the database volume: all events are lost
 ```

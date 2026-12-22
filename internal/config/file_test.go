@@ -310,8 +310,35 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
-	if err != nil || name != "default" || p.User != "owner" || p.Base != "release/next" {
+	name, p, err := f.Route("acme/shop", nil)
+	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
+	}
+}
+
+func TestLoadGitHubApp(t *testing.T) {
+	const rest = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The app id may be written as a number.
+	path := writeFile(t, rest+"github: {app_id: 123456, app_key_file: keys/app.pem}\n")
+	f, err := Load(path, flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.GitHub.AppID != "123456" || f.GitHub.AppKeyFile != filepath.Join(filepath.Dir(path), "keys", "app.pem") {
+		t.Errorf("github %+v", f.GitHub)
+	}
+	f, err = Load(writeFile(t, rest+"github: {app_id: \"1\", app_key_file: ~/app.pem}\n"), flow.Builtin())
+	if err != nil || f.GitHub.AppKeyFile != filepath.Join(home, "app.pem") {
+		t.Errorf("home: %+v, %v", f, err)
+	}
+	for _, keys := range []string{"app_id: 1", "app_key_file: k", "app_id: 1, app_key_file: k"} {
+		_, err := Load(writeFile(t, rest+"github: {app_config: app.json, "+keys+"}\n"), flow.Builtin())
+		if err == nil || !strings.Contains(err.Error(), "github.app_config") {
+			t.Errorf("app_config with %s: %v", keys, err)
+		}
 	}
 }

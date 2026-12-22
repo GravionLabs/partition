@@ -1,5 +1,6 @@
 // Package report turns the event log of a period into the figures of a run:
-// time, sessions, rounds, conflicts, outcome and cost per item and in total.
+// time, sessions, rounds, conflicts, outcome and cost per item and in total,
+// and what was counted of events, calls and quota.
 package report
 
 import (
@@ -121,7 +122,10 @@ type Totals struct {
 	MedianLead *Seconds       `json:"median_lead_seconds"`
 	Sessions   map[string]int `json:"sessions"`
 	Conflicts  int            `json:"conflicts"`
-	Repairs    Repairs        `json:"repairs"`
+	// ConflictsPerMerged is the conflicts in the period of the items merged in
+	// it, by partition or by hand, per such item; nil when none was merged.
+	ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
+	Repairs            Repairs  `json:"repairs"`
 	// Stopped are the sessions that ended cancelled.
 	Stopped int `json:"stopped_sessions"`
 	// LeaseLosses are the leases that expired in the period.
@@ -162,6 +166,7 @@ type Report struct {
 	Items   []Item    `json:"items"`
 	Workers []Worker  `json:"workers"`
 	Bases   []Base    `json:"bases"`
+	Measured
 }
 
 // Read reads the report of a period from the store; an empty repo means every
@@ -222,6 +227,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		Totals: Totals{Sessions: map[string]int{}},
 	}
 	var err error
+	if out.Measured, err = measure(records, since, until); err != nil {
+		return Report{}, err
+	}
 	if out.Bases, err = buildBases(records.RepoEvents, period); err != nil {
 		return Report{}, err
 	}
@@ -260,6 +268,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 
 	var leads []time.Duration
+	mergedConflicts := 0
 	for ref, evs := range itemEvents {
 		item, err := buildItem(ref, evs, itemSessions[ref], period)
 		if err != nil {
@@ -273,6 +282,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Totals.Conflicts += item.Conflicts
 		out.Totals.Handovers += item.handovers
 		out.Totals.Repairs.GaveBack += item.gaveBack
+		if (item.Outcome == Merged || item.Outcome == MergedByHand) && item.inPeriod {
+			mergedConflicts += item.Conflicts
+		}
 		switch {
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
@@ -293,6 +305,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
 	out.Totals.MedianLead = median(leads)
+	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
+		per := float64(mergedConflicts) / float64(n)
+		out.Totals.ConflictsPerMerged = &per
+	}
 
 	slots := map[string]int{}
 	for _, w := range records.Workers {

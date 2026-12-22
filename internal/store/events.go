@@ -40,6 +40,14 @@ const (
 	EventTimerFired = "timer.fired"
 )
 
+// Types of the events that only measure: the quota a worker read during a
+// session and the calls the dispatcher counted. They wake nobody, and no flow
+// decides on them.
+const (
+	EventQuota       = "partition.quota"
+	EventGitHubCalls = "github.calls"
+)
+
 // ItemRef names an item: a repository (owner/name) and a number in it.
 type ItemRef struct {
 	Repo   string
@@ -129,6 +137,9 @@ func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64,
 	}
 	if err != nil {
 		return 0, false, fmt.Errorf("store: append event: %w", err)
+	}
+	if ev.Type == EventQuota || ev.Type == EventGitHubCalls {
+		return position, false, nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, NotifyChannel, strconv.FormatInt(position, 10)); err != nil {
 		return 0, false, err

@@ -97,7 +97,7 @@ func pinaxSource(t *testing.T, f *fake, p Pinax) (*Source, *memory, *syncBuffer)
 	t.Helper()
 	out := &syncBuffer{}
 	log := &memory{}
-	s, err := NewSource(newClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, slog.New(slog.NewTextHandler(out, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

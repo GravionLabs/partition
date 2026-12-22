@@ -20,6 +20,9 @@ There is one dispatcher and one store. Workers run on as many machines as you li
 <Workflow />
 
 1. An issue is **accepted** when it has the accept label and a ready mark for its current text, and nothing open blocks it.
+
+   The mark is a comment that holds a hash of the text of the issue. The label alone is not enough: the author of an issue in a public repository can edit the text after the label was set, and the text becomes the task of an agent. After an edit the mark no longer holds. A person with write access sets both with `partition issue ready <owner/repo#n>`, which shows the text and asks first; [the ready mark](/github-app#the-ready-mark) has the details.
+
 2. A worker **implements** it on a branch and opens a pull request.
 3. A second session **reviews** the exact commit.
 4. When the review finds something, a session **fixes** it, and the new commit is reviewed again.

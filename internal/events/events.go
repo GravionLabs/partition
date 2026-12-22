@@ -6,6 +6,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -29,6 +30,22 @@ const (
 	BaseGreen = "base.green"
 )
 
+// Calls is the payload of store.EventGitHubCalls: the calls of the dispatcher
+// to GitHub from Since to the time of the event.
+type Calls struct {
+	Since time.Time `json:"since"`
+	Calls []Call    `json:"calls"`
+}
+
+// Call counts the calls of one route with one token. Token names the token,
+// such as installation:owner/repo; it is never the token itself.
+type Call struct {
+	Route       string `json:"route"`
+	Token       string `json:"token"`
+	Calls       int    `json:"calls"`
+	NotModified int    `json:"not_modified"`
+}
+
 // Conclusions of ChecksCompleted.
 const (
 	ConclusionSuccess = "success"
@@ -46,6 +63,9 @@ type Item struct {
 	// Waiting is how many open issues of the repository waited for the item at
 	// its acceptance, directly or through others; absent counts as none.
 	Waiting int `json:"waiting,omitempty"`
+	// Paths are those of the Touches: line of the issue at acceptance, the
+	// files it plans to change; absent counts as no overlap with any item.
+	Paths []string `json:"paths,omitempty"`
 }
 
 // Pull is the payload of the pull request events.

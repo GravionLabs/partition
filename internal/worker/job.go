@@ -186,6 +186,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 
 	limited, stop := context.WithTimeoutCause(ctx, time.Duration(w.config.TimeLimit), errTimeLimit)
 	defer stop()
+	readLast := w.watchQuota(log, events)
 	end := run.run(limited)
 	atLimit := end.err != nil && !end.resetsAt.IsZero()
 	if atLimit {
@@ -193,6 +194,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		w.limits.set(harness, end.resetsAt)
 		w.pulling.Unlock()
 	}
+	// Nothing is sent under a lost lease, so nothing is read for it.
+	readLast(!errors.Is(context.Cause(ctx), errLeaseLost))
 	// Every way a session ends reports what it used.
 	defer func() { result.usage = end.usage.report(end.duration) }()
 

@@ -1,6 +1,6 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). The owner starts it by hand on `mac` and on `server`; it is no service. Linux and macOS.
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`; it is no service. Linux and macOS.
 
 It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
 
@@ -26,6 +26,8 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `name` | sent with `register`, informational | `worker` |
 | `tags` | matched against the `needs:<tag>` labels | none |
 | `slots` | sessions at once | required |
+| `shares` | [divides the slots](#shares) among repositories: a list of `repo` (`owner/repo`) and `slots`, at least 1, their sum at most `slots` | none |
+| `lend` | whether a slot of an idle share goes to another repository; only with `shares` | `true` |
 | `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
 | `worktree_dir` | worktree directory inside a clone | `.worktrees` |
 | `dispatcher_fingerprint` | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted | required |
@@ -34,6 +36,28 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses` | see below; only `claude` | required |
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
+
+## Shares
+
+Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` divides the slots of this worker:
+
+```yaml
+slots: 4
+shares:
+  - {repo: acme/shop, slots: 2}
+  - {repo: acme/website, slots: 2}
+lend: true
+```
+
+- While a slot is free, the worker asks first for jobs of the repositories whose share is not used up (`repos` of [pull](protocol.md#pull)). A share so comes before the priority and age of a job, which order the jobs inside a pull.
+- With `lend: true`, when none of them has a job, it asks once more for any repository. A lent slot is not taken back: its session ends as usual, then the slot goes to a repository whose share is not used up.
+- With `lend: false` the slots of a share without work stay free.
+- Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
+- Repositories are compared without case. The shares are read at start; they count the sessions of this worker only.
+
+**Update the dispatcher first, then the workers.** An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
+
+Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
 
 ## A job
 
@@ -63,7 +87,13 @@ Until the next session of the branch resets it, the local branch of the item hol
 
 ## Events
 
-The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format: `run.started` (profile `partition@1`), `partition.job`, `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
+The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run: `run.started` (profile `partition@1`), `partition.job`, `partition.quota` ([quota](#quota-of-the-login)), `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
+
+## Quota of the login
+
+While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
+
+A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
 
 ## Lease
 

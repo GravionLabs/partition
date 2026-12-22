@@ -175,9 +175,9 @@ func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT e.item_repo, e.item_number
 		FROM events e LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
-		WHERE e.item_repo IS NOT NULL AND e.position > coalesce(i.processed_position, 0)
+		WHERE e.item_repo IS NOT NULL AND e.position > coalesce(i.processed_position, 0) AND e.type <> $1
 		GROUP BY e.item_repo, e.item_number
-		ORDER BY min(e.position)`)
+		ORDER BY min(e.position)`, EventQuota)
 	if err != nil {
 		return nil, err
 	}

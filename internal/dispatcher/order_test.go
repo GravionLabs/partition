@@ -50,3 +50,35 @@ func TestAnItemThatManyWaitForStartsFirst(t *testing.T) {
 		t.Errorf("sessions %v, want %v", got, want)
 	}
 }
+
+// Item 8 changes a file of item 7, which is in review: 9 starts first, though
+// it is newer, and 8 starts as there is nothing else.
+func TestAnItemThatSharesFilesWithOneInWorkStartsLater(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.AcceptTouching(e.ctx, ref(7), "internal/store/"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
+	for n, path := range map[int]string{8: "internal/store/jobs.go", 9: "docs/"} {
+		if err := e.tracker.AcceptTouching(e.ctx, ref(n), path); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+	}
+	var got []string
+	for range 3 {
+		job, err := e.store.ClaimJob(e.ctx, e.worker, store.Capabilities{FreeSlots: 1, Work: InWork()})
+		if err != nil || job == nil {
+			t.Fatalf("claim: %+v, %v", job, err)
+		}
+		got = append(got, fmt.Sprintf("%s #%d", job.Session.Role, job.Item.Number))
+		if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeCancelled, Summary: "s"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"review #7", "implement #9", "implement #8"}
+	if !slices.Equal(got, want) {
+		t.Errorf("sessions %v, want %v", got, want)
+	}
+}

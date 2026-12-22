@@ -7,7 +7,15 @@ name: server
 tags: [linux]
 # Sessions at once.
 slots: 2
-# Where clones live; a missing one is cloned with gh.
+# Divides the slots among repositories; without it any job fills any slot.
+# lend (default true) lets an idle share be used by the others. See
+# docs/worker.md, and update the dispatcher before the workers. With slots: 4:
+# shares:
+#   - {repo: acme/shop, slots: 2}
+#   - {repo: acme/website, slots: 2}
+# lend: true
+# Where clones live; a missing one is cloned with gh. Two workers on one
+# machine need folders of their own, since each removes leftover worktrees.
 repositories: ~/Source/{owner}/{repo}
 # The fingerprint `partition cert init` printed.
 dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000

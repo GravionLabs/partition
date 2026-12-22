@@ -1,0 +1,299 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/store/storetest"
+)
+
+// secretToken stands for a token no output may hold.
+const secretToken = "ptr_SECRET-do-not-print"
+
+func tokenFileWith(t *testing.T, token string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "read-token")
+	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func runStatus(t *testing.T, url, tokenFile, fingerprint string, more ...string) (int, string, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	args := append([]string{"status", "--dispatcher", url, "--token-file", tokenFile, "--fingerprint", fingerprint}, more...)
+	code := run(args, &stdout, &stderr)
+	return code, stdout.String(), stderr.String()
+}
+
+// inOrder checks that the parts appear one after the other.
+func inOrder(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	rest := text
+	for _, part := range parts {
+		_, after, found := strings.Cut(rest, part)
+		if !found {
+			t.Fatalf("%q is missing or out of order in:\n%s", part, text)
+		}
+		rest = after
+	}
+}
+
+func TestStatusChecksItsArguments(t *testing.T) {
+	file := tokenFileWith(t, secretToken)
+	good := "sha256:" + strings.Repeat("0", 64)
+	open := filepath.Join(t.TempDir(), "open")
+	if err := os.WriteFile(open, []byte(secretToken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		args []string
+		code int
+		want string
+	}{
+		"nothing":                 {[]string{"status"}, 2, "usage: partition status"},
+		"an argument":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "more"}, 2, "usage: partition status"},
+		"fingerprint":             {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", secretToken}, 2, "--fingerprint must be"},
+		"repository":              {[]string{"status", "--dispatcher", "https://x", "--token-file", file, "--fingerprint", good, "--repo", "partition"}, 2, "--repo must be"},
+		"token as the token file": {[]string{"status", "--dispatcher", "https://x", "--token-file", secretToken, "--fingerprint", good}, 1, "token file: stat: "},
+		"token mode":              {[]string{"status", "--dispatcher", "https://x", "--token-file", open, "--fingerprint", good}, 1, "it must have 0600"},
+		"no https":                {[]string{"status", "--dispatcher", "http://x", "--token-file", file, "--fingerprint", good}, 1, "not an https URL"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := run(tt.args, &stdout, &stderr); code != tt.code || !strings.Contains(stderr.String(), tt.want) {
+			t.Errorf("%s: %d %q, want %d %q", name, code, stderr.String(), tt.code, tt.want)
+		}
+		if strings.Contains(stdout.String()+stderr.String(), "SECRET") {
+			t.Errorf("%s: the token is in %q", name, stderr.String())
+		}
+	}
+}
+
+func TestStatusNamesTheCauseOfAFailure(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An answer that echoes the token must not reach the terminal.
+		status := http.StatusUnauthorized
+		if strings.HasPrefix(r.URL.Path, "/broken/") {
+			status = http.StatusBadGateway
+		}
+		http.Error(w, "\x1b[2Junknown token "+r.Header.Get("Authorization"), status)
+	}))
+	defer server.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := "https://" + listener.Addr().String()
+	listener.Close()
+
+	file := tokenFileWith(t, secretToken)
+	pin := dispatcher.Fingerprint(server.Certificate().Raw)
+	for name, tt := range map[string]struct{ url, pin, want string }{
+		"unreachable": {gone, pin, "cannot reach the dispatcher"},
+		"fingerprint": {server.URL, "sha256:" + strings.Repeat("0", 64), "wrong fingerprint"},
+		"token":       {server.URL, pin, "refused the token (401: [2Junknown token Bearer [token])"},
+		"status":      {server.URL + "/broken", pin, "answered 502"},
+	} {
+		code, stdout, stderr := runStatus(t, tt.url, file, tt.pin)
+		if code != 1 || !strings.Contains(stderr, tt.want) || stdout != "" {
+			t.Errorf("%s: %d %q %q, want %q", name, code, stdout, stderr, tt.want)
+		}
+		if strings.Contains(stderr, "SECRET") || strings.Contains(stderr, "\x1b") {
+			t.Errorf("%s: %q", name, stderr)
+		}
+	}
+}
+
+func TestPrintStatus(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	at := func(age time.Duration) *time.Time { v := now.Add(-age); return &v }
+	state := protocol.ReadState{
+		ReadAt: now,
+		Workers: []protocol.ReadWorker{
+			{User: "owner", Name: "server", Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute)},
+			{User: "owner", Name: "mac", Slots: 1, Free: 1, LastSeen: at(2*time.Minute + time.Second),
+				AccountsAtLimit: []protocol.LimitAccount{{Harness: "claude", Account: "personal", ResetsAt: at(-time.Hour)}}},
+			{User: "owner", Name: "new"},
+		},
+		Items: []protocol.ReadItem{
+			{Repo: "o/r", Number: 1, Step: "handover", HandoverReason: "the budget\nis used up"},
+			{Repo: "o/r", Number: 2, Step: "implement"},
+			{Repo: "o/r", Number: 3, Step: "review"},
+			{Repo: "o/r", Number: 4, Step: "checks"},
+			{Repo: "o/r", Number: 5, Step: "merged"},
+		},
+		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute)}},
+		Leases:      []protocol.ReadLease{{Repo: "o/r", Number: 2, Role: "implement", User: "owner", Worker: "server", Since: *at(5 * time.Minute)}},
+	}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(),
+		"Handed over (1)", "o/r#1", "the budget is used up",
+		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)",
+		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", "o/r#4", "checks",
+		"Workers (3)", "owner/server", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
+		"owner/mac", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
+		"owner/new", "never seen  SILENT",
+		"Merged items: 1")
+	if strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestStatusAgainstTheDispatcher(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := store.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := dispatcher.New(dispatcher.Options{Store: s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewTLSServer(server.Handler())
+	t.Cleanup(ts.Close)
+	pin := dispatcher.Fingerprint(ts.Certificate().Raw)
+
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(s.CreateUser(ctx, "owner"))
+	for _, repo := range []string{"GravionLabs/partition", "GravionLabs/other"} {
+		must(s.GrantRepo(ctx, "owner", repo))
+	}
+	workerToken, err := s.CreateToken(ctx, "owner", "server")
+	must(err)
+	// The worker registers and takes the job of item 2, as partition worker does.
+	post := func(path string, message protocol.Message, into any) {
+		t.Helper()
+		body, err := protocol.Encode(message)
+		must(err)
+		req, err := http.NewRequest(http.MethodPost, ts.URL+path, bytes.NewReader(body))
+		must(err)
+		req.Header.Set("Authorization", "Bearer "+workerToken)
+		res, err := ts.Client().Do(req)
+		must(err)
+		defer res.Body.Close()
+		data, err := io.ReadAll(res.Body)
+		must(err)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, res.StatusCode, data)
+		}
+		must(json.Unmarshal(data, into))
+	}
+	header := protocol.Header{ProtocolVersion: protocol.Version}
+	accounts := []string{"personal"}
+	var registered protocol.RegisterResponse
+	post(protocol.PathRegister, &protocol.RegisterRequest{Header: header, Name: "server", Tags: []string{"linux"},
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: accounts}}, Slots: 1}, &registered)
+
+	put := func(repo string, number int, step, role string) {
+		t.Helper()
+		ref := store.ItemRef{Repo: repo, Number: number}
+		must(s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+			if role != "" {
+				if _, err := s.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: ref, Session: protocol.Session{
+					Role: role, Prompt: "p", Ref: "main", Base: "main", Tier: "standard", Harness: "claude",
+					ResultSchema: protocol.ResultPullRequest,
+				}}); err != nil {
+					return err
+				}
+			}
+			return s.PutItem(ctx, tx, store.Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1,
+				Step: step, State: json.RawMessage(`{}`)})
+		}))
+	}
+	put("GravionLabs/partition", 2, "implement", "implement")
+	var pulled protocol.PullResponse
+	post(protocol.PathPull, &protocol.PullRequest{Header: header, FreeSlots: 1,
+		Accounts: []protocol.Account{{Harness: "claude", Account: "personal"}}}, &pulled)
+	if pulled.Job == nil {
+		t.Fatal("no job")
+	}
+	put("GravionLabs/partition", 1, "handover", "")
+	_, _, err = s.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: "handover-1", Type: dispatcher.EventTrackerWrite,
+		Item:    &store.ItemRef{Repo: "GravionLabs/partition", Number: 1},
+		Payload: json.RawMessage(`{"action":{"kind":"handover","reason":"the checks failed"}}`),
+	})
+	must(err)
+	put("GravionLabs/partition", 3, "review", "review")
+	put("GravionLabs/partition", 4, "merged", "")
+	put("GravionLabs/other", 9, "checks", "")
+
+	readToken, err := s.CreateReadToken(ctx, "owner", false)
+	must(err)
+	file := tokenFileWith(t, readToken)
+	status := func(more ...string) string {
+		t.Helper()
+		code, stdout, stderr := runStatus(t, ts.URL, file, pin, more...)
+		if code != 0 || stderr != "" {
+			t.Fatalf("status %v: %d %q", more, code, stderr)
+		}
+		if strings.Contains(stdout, readToken) || strings.Contains(stdout, workerToken) {
+			t.Fatalf("a token is in the output:\n%s", stdout)
+		}
+		return stdout
+	}
+
+	all := status()
+	inOrder(t, all,
+		"Handed over (1)", "GravionLabs/partition#1", "the checks failed",
+		"Running (1)", "GravionLabs/partition#2", "implement", "owner/server", "since ",
+		"Waiting (2)", "GravionLabs/other#9", "checks", "GravionLabs/partition#3", "review session waits",
+		"Workers (1)", "owner/server", "tags linux", "slots 1 used, 0 free", "last heartbeat",
+		"Merged items: 1")
+	if strings.Contains(all, "SILENT") {
+		t.Errorf("a fresh worker is silent:\n%s", all)
+	}
+	if one := status("--repo", "gravionlabs/OTHER"); strings.Contains(one, "partition#") ||
+		!strings.Contains(one, "GravionLabs/other#9") || !strings.Contains(one, "Merged items: 0") {
+		t.Errorf("one repository:\n%s", one)
+	}
+	for _, tt := range []struct {
+		args  []string
+		items int
+	}{{[]string{"--json"}, 5}, {[]string{"--json", "--repo", "GravionLabs/other"}, 1}} {
+		out := status(tt.args...)
+		must(protocol.ValidateReadState([]byte(out)))
+		var state protocol.ReadState
+		must(json.Unmarshal([]byte(out), &state))
+		if len(state.Items) != tt.items || len(state.Workers) != 1 {
+			t.Errorf("%v: %s", tt.args, out)
+		}
+	}
+
+	// A worker token is not a read token.
+	code, _, stderr := runStatus(t, ts.URL, tokenFileWith(t, workerToken), pin)
+	if code != 1 || !strings.Contains(stderr, "refused the token") || strings.Contains(stderr, workerToken) {
+		t.Errorf("worker token: %d %q", code, stderr)
+	}
+}

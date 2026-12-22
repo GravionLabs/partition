@@ -5,26 +5,31 @@
 request_timeout: 30s
 
 github:
+  # Your own GitHub App and the file with its private key, mode 0600; see
+  # docs/github-app.md. PARTITION_GITHUB_APP_ID and
+  # PARTITION_GITHUB_APP_KEY_FILE come first.
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
   # The label that makes an issue work for partition, default ready. With
-  # agent:auto, ready stays with people and the deliver loop. The ready mark is
+  # agent:auto, the label ready stays free for your own use. The ready mark is
   # required with any label.
   # accept_label: agent:auto
   # Labels that keep an issue from being accepted; this is the default.
   # skip_labels: [interactive, needs-decision]
   # Where the reader takes its candidate issues from: rest (default) or pinax,
-  # which needs pinax 0.13.0 or newer on PATH.
+  # which needs pinax 0.13.0 or newer on PATH (a local read copy of GitHub
+  # issues, https://github.com/GravionLabs/pinax).
   # reader: rest
-  # The file with the GitHub App; without it gravionlabs/deliver.json of the
-  # machine.
-  # app_config: ~/.config/gravionlabs/deliver.json
+  # Instead of app_id and app_key_file: a JSON file shared with another tool.
+  # app_config: app.json
   # Without a webhook secret the dispatcher only reads.
   # webhook_secret_file: webhook.secret
 
 repos:
-  - repo: GravionLabs/delivery-sandbox
+  - repo: acme/shop
     base: release/next
-    user: owner
+    user: alice
     # Override the values of the github section for this repository.
     # accept_label: ready
     # skip_labels: [interactive]

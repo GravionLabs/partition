@@ -37,6 +37,12 @@ type Config struct {
 	Tags []string `yaml:"tags"`
 	// Slots is how many sessions run at once.
 	Slots int `yaml:"slots"`
+	// Shares divides the slots among repositories; without them any job fills
+	// any slot.
+	Shares []Share `yaml:"shares"`
+	// Lend says whether a slot of a share may go to another repository while
+	// its own has no job; nil is true. It needs Shares.
+	Lend *bool `yaml:"lend"`
 	// Repositories is where clones live, with {owner} and {repo}, for example
 	// ~/Source/{owner}/{repo}.
 	Repositories string `yaml:"repositories"`
@@ -50,6 +56,13 @@ type Config struct {
 	TimeLimit Duration `yaml:"time_limit"`
 	// Grace is how long running sessions may finish after SIGINT.
 	Grace Duration `yaml:"grace"`
+}
+
+// Share is how many slots are kept for one repository.
+type Share struct {
+	// Repo is owner/repo, compared without case.
+	Repo  string `yaml:"repo"`
+	Slots int    `yaml:"slots"`
 }
 
 // Harness is a coding agent with the one account it is logged in with.
@@ -129,6 +142,9 @@ func (c *Config) complete() error {
 	if c.Slots < 1 {
 		return errors.New("slots must be at least 1")
 	}
+	if err := c.checkShares(); err != nil {
+		return err
+	}
 	if !filepath.IsLocal(c.WorktreeDir) {
 		return errors.New("worktree_dir must be a path inside the clone")
 	}
@@ -165,6 +181,33 @@ func (c *Config) complete() error {
 		if h.Command == "" {
 			h.Command = h.Harness
 		}
+	}
+	return nil
+}
+
+func (c *Config) checkShares() error {
+	if c.Lend != nil && len(c.Shares) == 0 {
+		return errors.New("lend needs shares")
+	}
+	seen := map[string]bool{}
+	left := c.Slots
+	for _, s := range c.Shares {
+		_, name, _ := strings.Cut(s.Repo, "/")
+		if !repoPattern.MatchString(s.Repo) || name == "." || name == ".." {
+			return fmt.Errorf("shares: repo %q is not owner/repo", s.Repo)
+		}
+		if seen[strings.ToLower(s.Repo)] {
+			return fmt.Errorf("shares: repo %q is named twice", s.Repo)
+		}
+		seen[strings.ToLower(s.Repo)] = true
+		if s.Slots < 1 {
+			return fmt.Errorf("shares: the share of %s must be at least 1", s.Repo)
+		}
+		// Counting down cannot overflow as a sum could.
+		if s.Slots > left {
+			return fmt.Errorf("shares: their sum is above slots, %d", c.Slots)
+		}
+		left -= s.Slots
 	}
 	return nil
 }

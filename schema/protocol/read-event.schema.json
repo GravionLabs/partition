@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-event.schema.json",
+  "title": "read event",
+  "type": "object",
+  "required": [
+    "version",
+    "position",
+    "time",
+    "type",
+    "item",
+    "data"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "time": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "type": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "item": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "repo",
+            "number"
+          ],
+          "properties": {
+            "repo": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "number": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "worker": {
+      "type": "object",
+      "required": [
+        "user",
+        "name"
+      ],
+      "properties": {
+        "user": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "data": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "number": {
+          "$ref": "#/$defs/value"
+        },
+        "required_tags": {
+          "$ref": "#/$defs/value"
+        },
+        "waiting": {
+          "$ref": "#/$defs/value"
+        },
+        "pull": {
+          "$ref": "#/$defs/value"
+        },
+        "head": {
+          "$ref": "#/$defs/value"
+        },
+        "head_ref": {
+          "$ref": "#/$defs/value"
+        },
+        "base_ref": {
+          "$ref": "#/$defs/value"
+        },
+        "conclusion": {
+          "$ref": "#/$defs/value"
+        },
+        "job": {
+          "$ref": "#/$defs/value"
+        },
+        "lease": {
+          "$ref": "#/$defs/value"
+        },
+        "worker": {
+          "$ref": "#/$defs/value"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/value"
+        },
+        "outcome": {
+          "$ref": "#/$defs/value"
+        },
+        "summary": {
+          "$ref": "#/$defs/value"
+        },
+        "from": {
+          "$ref": "#/$defs/value"
+        },
+        "to": {
+          "$ref": "#/$defs/value"
+        },
+        "commit": {
+          "$ref": "#/$defs/value"
+        },
+        "reason": {
+          "$ref": "#/$defs/value"
+        },
+        "conflict": {
+          "$ref": "#/$defs/value"
+        },
+        "conflicts": {
+          "$ref": "#/$defs/value"
+        },
+        "repairs": {
+          "$ref": "#/$defs/value"
+        },
+        "budget": {
+          "$ref": "#/$defs/value"
+        },
+        "cause": {
+          "$ref": "#/$defs/value"
+        },
+        "name": {
+          "$ref": "#/$defs/value"
+        },
+        "until": {
+          "$ref": "#/$defs/value"
+        },
+        "kind": {
+          "$ref": "#/$defs/value"
+        },
+        "step": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/value"
+            },
+            {
+              "type": "object",
+              "required": [],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/value"
+                },
+                "n": {
+                  "$ref": "#/$defs/value"
+                },
+                "total": {
+                  "$ref": "#/$defs/value"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/value"
+        },
+        "v": {
+          "$ref": "#/$defs/value"
+        },
+        "seq": {
+          "$ref": "#/$defs/value"
+        },
+        "ts": {
+          "$ref": "#/$defs/value"
+        },
+        "run": {
+          "$ref": "#/$defs/value"
+        },
+        "tone": {
+          "$ref": "#/$defs/value"
+        },
+        "needsYou": {
+          "$ref": "#/$defs/value"
+        },
+        "done": {
+          "$ref": "#/$defs/value"
+        },
+        "total": {
+          "$ref": "#/$defs/value"
+        },
+        "result": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [],
+              "properties": {
+                "number": {
+                  "$ref": "#/$defs/value"
+                },
+                "head_commit": {
+                  "$ref": "#/$defs/value"
+                },
+                "branch": {
+                  "$ref": "#/$defs/value"
+                },
+                "commit": {
+                  "$ref": "#/$defs/value"
+                },
+                "verdict": {
+                  "$ref": "#/$defs/value"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "usage": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "duration_ms": {
+              "$ref": "#/$defs/value"
+            },
+            "turns": {
+              "$ref": "#/$defs/value"
+            },
+            "cost_usd": {
+              "$ref": "#/$defs/value"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "model": {
+                    "$ref": "#/$defs/value"
+                  },
+                  "input_tokens": {
+                    "$ref": "#/$defs/value"
+                  },
+                  "output_tokens": {
+                    "$ref": "#/$defs/value"
+                  },
+                  "cache_read_tokens": {
+                    "$ref": "#/$defs/value"
+                  },
+                  "cache_write_tokens": {
+                    "$ref": "#/$defs/value"
+                  },
+                  "cost_usd": {
+                    "$ref": "#/$defs/value"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "agent": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "harness": {
+              "$ref": "#/$defs/value"
+            },
+            "model": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "additionalProperties": false
+        },
+        "partition": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "job": {
+              "$ref": "#/$defs/value"
+            },
+            "lease": {
+              "$ref": "#/$defs/value"
+            },
+            "item": {
+              "$ref": "#/$defs/value"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "value": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

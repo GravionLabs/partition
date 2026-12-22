@@ -1,6 +1,29 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). Your own login is never used by it.
+
+## Create your app
+
+partition has no app of its own and no default: each instance uses the app of the person who runs it.
+
+1. On GitHub open Settings → Developer settings → GitHub Apps → New GitHub App; for an organization, its settings instead of yours. Give it a name that is free on GitHub and any homepage URL. Switch **Webhook → Active** off unless an ingress is open.
+2. Under **Permissions**, set the repository permissions of [the table](#settings-of-the-app); where it names a permission as read and as write, choose *Read and write*. Under **Subscribe to events**, tick its events (GitHub shows them only with an active webhook). Choose **Only on this account**, then **Create GitHub App**.
+3. Note the **App ID** on the page of the app. Under **Private keys**, choose **Generate a private key**; GitHub downloads a `.pem` file. Keep it outside the repository on the machine of the dispatcher, at mode 0600:
+
+   ```sh
+   mkdir -p ~/.config/partition
+   mv <downloaded>.pem ~/.config/partition/app.pem
+   chmod 600 ~/.config/partition/app.pem
+   ```
+
+4. On the page of the app choose **Install App**, then the account, and select the repositories: every configured one and every one a `Requires:` line names.
+5. Put id and key file into `partition.yaml`, then run `partition config check partition.yaml`:
+
+   ```yaml
+   github:
+     app_id: 123456
+     app_key_file: ~/.config/partition/app.pem
+   ```
 
 ## Settings of the app
 
@@ -15,13 +38,15 @@
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else.
+
+`PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
+
+To share the app with another tool, name a JSON file of this form in `github.app_config` instead of the two keys; together with them it is refused. A `keyCommand` is not supported.
 
 ```json
-{ "app": { "appId": "123456", "keyFile": "~/.config/gravionlabs/deliver-app.pem" } }
+{ "app": { "appId": "123456", "keyFile": "~/.config/partition/app.pem" } }
 ```
-
-`DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first. A `keyCommand` of the loop is not supported.
 
 ## Configuration
 
@@ -29,18 +54,22 @@ The `github` section of `partition.yaml` ([configuration.md](configuration.md)):
 
 ```yaml
 github:
-  webhook_secret_file: ~/.config/gravionlabs/webhook.secret
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
+  webhook_secret_file: ~/.config/partition/webhook.secret
   reconcile: 5m
 repos:
-  - repo: GravionLabs/delivery-sandbox
+  - repo: acme/shop
     base: release/next
-    user: owner
+    user: alice
 ```
 
 | Field | Meaning |
 | :-- | :-- |
 | `repos` | the repositories read; a delivery of another one is acknowledged and ignored |
-| `github.app_config` | the file with the `app` above, instead of the one of the deliver loop |
+| `github.app_id` | the App ID of [your app](#create-your-app) |
+| `github.app_key_file` | the file with its private key, mode 0600 |
+| `github.app_config` | a file shared with another tool that names both, instead of the two keys |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
@@ -63,16 +92,41 @@ Source `github` for both paths, so the same change is one event.
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
-- **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
+- **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
+- **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
 - **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+
+## The ready mark
+
+The accept label alone accepts nothing. The author of an issue in a public repository can edit its text after a person set the label, and the text becomes the task of an agent. The mark records which text a person accepted: after an edit it no longer holds, and an accepted issue is withdrawn.
+
+It is a comment that starts with `<!-- ready: sha256=<64 hex> -->`, the SHA-256 of the body with LF line endings. It holds when the last such comment by an owner, member or collaborator with write access has the hash of the current body. The title is not hashed.
+
+A person sets it with partition:
+
+```sh
+partition issue ready <owner/repo#n>
+```
+
+The command shows the title and the text, asks for a yes (`--yes` skips the question), writes the comment and adds the accept label. Control characters and invisible characters of the text are shown as `\u{…}`. It hashes the text it showed; when the title or the text has changed by then, it writes nothing. It edits its own marker comment when that is the one that counts, else it adds one. A second run changes nothing. It writes with the login of the person, `GH_TOKEN` or else `gh auth token`, never with the GitHub App, since the mark is the decision of a person; a login without write access is told so before anything is written.
+
+The accept label is `ready` unless `--config <partition.yaml>` names another one for the repository. Give that flag wherever `github.accept_label` or `repos[].accept_label` is set ([configuration.md](configuration.md)).
+
+```sh
+partition issue ready --check <owner/repo#n>
+```
+
+This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a `Requires:` line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
+
+Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
 ## The base
 
@@ -108,7 +162,7 @@ An unchanged base answers all three reads with 304, which costs no quota. A toke
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
 - every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
 - every standing acceptance, whatever the copy shows.
@@ -120,6 +174,8 @@ The child gets the read token of the repository in `GH_TOKEN`, never in an argum
 When `pinax` is missing, exits with an error, takes too long or answers something else, the reader logs `pinax failed, reading with REST` with the reason and reads this repository with REST. Each refresh is logged as `pinax refresh` with `outcome`, `rest_calls` and `graphql_points`; `rest_calls` counts the requests pinax sent, those answered `304` included.
 
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
+
+Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](running.md#counted-figures) sums them. The requests of pinax are not among them.
 
 ## The handover
 
@@ -162,7 +218,3 @@ A pull request that changes, adds, deletes or renames a file below `.github/work
 - **The commit**: every file that is not removed names the commit the list is of. One of another commit than the head, or a list with another number of files than `PullState` gave, is a failed read. For a pull request that only removes files the number alone is compared, as GitHub names a commit of the base for those. A head pushed after the read is refused by the `sha` of the merge.
 - A failed read of any page merges nothing and counts as a failed merge call, which is tried again.
 - GitHub lists at most 3000 files. A pull request with more goes to a person at once, without a read.
-
-### delivery-sandbox
-
-Read on 2026-12-19 with the owner's login: the default branch `main` has no branch protection and no ruleset. The ruleset `release (trial #1834)` covers `refs/heads/release/**`, is active, requires the status check `test` and lets only the repository role admin bypass. So the app may merge into `main` with the permissions above, and into a `release/*` branch once `test` is green; it must stay out of the bypass list. Squash, merge commits and rebase are all allowed.

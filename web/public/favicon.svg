@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The P of partition; the gap between stem and bowl is the partition. Edges sit on a grid of 16 pixels. -->
+  <linearGradient id="berry" x2="1" y2="1"><stop stop-color="#8f1d55" /><stop offset="1" stop-color="#3d0a2b" /></linearGradient>
+  <rect width="512" height="512" rx="112" fill="url(#berry)" />
+  <rect x="96" y="96" width="96" height="320" rx="24" fill="#fff1e6" />
+  <path d="M240 96H304A112 112 0 0 1 304 320H240V240H304A32 32 0 0 0 304 176H240Z" fill="#5eead4" />
+</svg>

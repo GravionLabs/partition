@@ -10,20 +10,25 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/`            | packages of the binary, see below            |
 | `internal/protocol/`   | worker protocol and event types              |
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
-| `internal/dispatcher/` | API, lease expiry, reactions; later merge    |
+| `internal/dispatcher/` | API, read side, lease expiry, reactions      |
+| `internal/web/`        | serves the web app embedded in the binary    |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
+| `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/fake/`       | fake tracker and code host for tests         |
+| `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
+| `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
+| `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
@@ -31,23 +36,28 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
-| `docs/research-log.md` | findings of the second study, one entry each |
+| `docs/web-app/`        | mock-up of the web app, with pictures        |
+| `docs/research-log/`   | findings of the second study, one file each |
+| `docs/research-log.md` | the findings before that folder, closed      |
+| `docs/*_test.go`       | tests of the documents                       |
 | `site/`                | the public site: own pages, and pages written from `docs/` |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
 
-Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
+Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js as in `web/.nvmrc` with npm for the web app; Go builds and tests run without it.
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the gate: `gofmt -l` empty, `go vet`, `go test` with a database  |
+| `scripts/verify.sh`                     | the gate: web app, `gofmt -l` empty, `go vet`, `go test`         |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 
-`scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+`scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+
+In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui` and `helix-shell` are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
@@ -63,7 +73,7 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
 - Name machines by role, `server` and `mac`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
-- Every finding goes into the [research log](docs/research-log.md).
+- Every finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited. An issue or pull request that says a finding is in the research log means this folder.
 - GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed from here.
 - Issue levels as in GravionLabs: `[Objective]`, `[Feature]`, `[PBI]`; there is no Task level.
 - Work on a branch from `release/next`; a pull request targets `release/next`.

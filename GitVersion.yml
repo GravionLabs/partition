@@ -1,0 +1,7 @@
+# The version of a release (.github/workflows/release.yml); no version is committed.
+# The bump comes from Conventional Commits (versioning/determine-version of GravionLabs/ci): fix = patch,
+# feat = minor, type! or BREAKING CHANGE = major. next-version seeds the first release only. The "v" is optional
+# in tag-prefix, as next-version has none; the tag study-1 is no version.
+mode: ContinuousDeployment
+next-version: 0.1.0
+tag-prefix: "[vV]?"

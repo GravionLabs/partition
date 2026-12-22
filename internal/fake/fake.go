@@ -81,6 +81,11 @@ func (t *Tracker) AcceptWaiting(ctx context.Context, item store.ItemRef, waiting
 	return t.accept(ctx, item, events.Item{Waiting: waiting})
 }
 
+// AcceptTouching appends item.accepted for an item whose issue names the paths.
+func (t *Tracker) AcceptTouching(ctx context.Context, item store.ItemRef, paths ...string) error {
+	return t.accept(ctx, item, events.Item{Paths: paths})
+}
+
 func (t *Tracker) accept(ctx context.Context, item store.ItemRef, payload events.Item) error {
 	hash := "fake-" + strconv.Itoa(item.Number)
 	key := events.AcceptedKey(item.Repo, item.Number, hash)

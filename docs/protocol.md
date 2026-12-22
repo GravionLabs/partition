@@ -35,7 +35,7 @@ The worker announces its name, its tags, its harnesses with their accounts and i
 ```json register.request
 {
   "protocol_version": 1,
-  "name": "mac",
+  "name": "laptop",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
   "slots": 2
@@ -45,7 +45,7 @@ The worker announces its name, its tags, its harnesses with their accounts and i
 The answer names the user and the worker the token belongs to:
 
 ```json register.response
-{ "protocol_version": 1, "accepted": true, "user": "owner", "worker": "mac" }
+{ "protocol_version": 1, "accepted": true, "user": "alice", "worker": "laptop" }
 ```
 
 or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protocol_version`.
@@ -69,6 +69,19 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
+`repos` is optional and lists repositories (`owner/name`, compared without case): the dispatcher then hands out a job of one of them only, and everything else that limits a claim holds as without it. Without `repos` every repository is meant; an empty list is refused. A worker with [shares](worker.md#shares) sends it:
+
+```json pull.request
+{
+  "protocol_version": 1,
+  "free_slots": 2,
+  "accounts": [{ "harness": "claude", "account": "personal", "at_limit": false }],
+  "repos": ["acme/shop", "acme/website"]
+}
+```
+
+A dispatcher that does not know `repos` ignores it, so update the dispatcher before the workers.
+
 The answer holds no job:
 
 ```json pull.response
@@ -85,9 +98,9 @@ or one job with its lease:
     "lease_id": "lease-31",
     "fencing_token": 31,
     "lease_expires_at": "2026-12-19T10:02:00Z",
-    "user": "owner",
+    "user": "alice",
     "session": {
-      "repo": "GravionLabs/partition",
+      "repo": "acme/shop",
       "item": "42",
       "role": "writer",
       "prompt": "Write the change for item 42.",
@@ -134,7 +147,7 @@ After `lease_lost` the worker stops the session. The same holds for `lease_lost`
 
 ## events
 
-A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused. The dispatcher stores each event in the log with the source `worker:<user>/<worker>` of the token and the key `<lease>/<id>`, `<lease>` being the number of the lease id.
+A batch of session events in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run. Each entry has an `id`, unique within the lease, and the `event`. The id is beside the event, not in it: agent-events uses `id` inside an event for its own purpose. A resent batch is stored once; an id twice in one batch is refused. The dispatcher stores each event in the log with the source `worker:<user>/<worker>` of the token and the key `<lease>/<id>`, `<lease>` being the number of the lease id.
 
 ```json events.request
 {
@@ -187,6 +200,9 @@ Schema: [`partition-profile.schema.json`](../schema/protocol/partition-profile.s
 | `type` | Fields under `partition` | Tone | When |
 | :-- | :-- | :-- | :-- |
 | `partition.job` | `job` (the job id), `lease` (the lease id), `item` | `neutral` | once per run, after `run.started`: the run belongs to this job |
+| `partition.quota` | `core` and `graphql`, each with `used`, `limit` and `reset` (seconds since 1970) as `gh api rate_limit` names them; at least one of the two | `neutral` | when a session starts, every five minutes while it runs, and when it ends ([worker.md](worker.md#quota-of-the-login)) |
+
+A `partition.quota` only measures: the dispatcher stores it like every event of a session, but it wakes no reaction loop and no flow decides on it. It has no login and no token.
 
 ## result
 
@@ -309,7 +325,7 @@ The field is additive: a result without it stays valid, and the protocol version
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. It is not built yet (#81); its schemas come with it. It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json) and [`read-event.schema.json`](../schema/protocol/read-event.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -326,22 +342,22 @@ The state snapshot. `pull`, `handover_reason`, `last_seen` and `resets_at` are l
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
   "workers": [{
-    "user": "owner", "name": "mac", "tags": ["macos"],
+    "user": "alice", "name": "laptop", "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
   "items": [{
-    "repo": "GravionLabs/partition", "number": 42, "user": "owner",
+    "repo": "acme/shop", "number": 42, "user": "alice",
     "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "pull": 57,
     "flow": { "name": "default", "version": 6 }
   }],
   "waiting_jobs": [{
-    "job": "job-18", "repo": "GravionLabs/partition", "number": 43, "user": "owner",
+    "job": "job-18", "repo": "acme/shop", "number": 43, "user": "alice",
     "role": "implement", "since": "2026-12-19T10:00:00Z"
   }],
   "leases": [{
-    "job": "job-17", "lease": "lease-31", "repo": "GravionLabs/partition", "number": 42, "user": "owner",
-    "worker": "mac", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
+    "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",
+    "worker": "laptop", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
   }]
 }
 ```
@@ -350,17 +366,17 @@ The event stream. Each event is one message whose `id` is its position; a line t
 
 ```text
 id: 129
-data: {"version":1,"position":129,"time":"2026-12-19T10:01:05Z","type":"item.step_changed","item":{"repo":"GravionLabs/partition","number":42},"data":{"from":"review","to":"merge"}}
+data: {"version":1,"position":129,"time":"2026-12-19T10:01:05Z","type":"item.step_changed","item":{"repo":"acme/shop","number":42},"data":{"from":"review","to":"merge"}}
 
 id: 131
-data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.started","item":{"repo":"GravionLabs/partition","number":42},"worker":{"user":"owner","name":"mac"},"data":{"v":1,"seq":3,"ts":"2026-12-19T10:01:06Z","run":"01JFG0000000000000000000A1","tone":"info","step":{"name":"test"}}}
+data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.started","item":{"repo":"acme/shop","number":42},"worker":{"user":"alice","name":"laptop"},"data":{"v":1,"seq":3,"ts":"2026-12-19T10:01:06Z","run":"01JFG0000000000000000000A1","tone":"info","step":{"name":"test"}}}
 
 : keep-alive
 ```
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). The owner starts it by hand on `server`; it is no service.
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`; it is no service.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint
@@ -369,7 +385,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-- **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only.
+- **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only, and HTTP/1.1 only, so a stalled reader of the event stream holds a connection of its own, which the dispatcher can close.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
 - **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the repositories and their users, the flows and policies, `request_timeout` (default 30 s) and the optional `github` section. An unknown key, or an unknown name of a flow, role, gate, prompt file or user, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
 - **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.

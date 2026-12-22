@@ -27,8 +27,35 @@
       }
     },
     {
+      "if": { "properties": { "type": { "const": "partition.quota" } }, "required": ["type"] },
+      "then": {
+        "required": ["partition"],
+        "properties": {
+          "partition": {
+            "type": "object",
+            "anyOf": [{ "required": ["core"] }, { "required": ["graphql"] }],
+            "properties": {
+              "core": { "$ref": "#/$defs/quota" },
+              "graphql": { "$ref": "#/$defs/quota" }
+            }
+          }
+        }
+      }
+    },
+    {
       "if": { "properties": { "type": { "type": "string", "pattern": "^partition\\." } }, "required": ["type"] },
       "else": { "properties": { "partition": false } }
     }
-  ]
+  ],
+  "$defs": {
+    "quota": {
+      "type": "object",
+      "required": ["used", "limit", "reset"],
+      "properties": {
+        "used": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1 },
+        "reset": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
 }
