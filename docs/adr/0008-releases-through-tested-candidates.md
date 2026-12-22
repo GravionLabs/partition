@@ -1,0 +1,234 @@
+# ADR 0008: Release candidates are built, tested and released by a flow of their own
+
+- Status: Proposed
+- Date: 2026-12-22
+- Issues: #103, #216
+- Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md)
+
+## Context
+
+partition ends with the merge into the base of a repository. From there a person opens the release pull request, waits for green checks while further merges move its head, merges it and watches the release run. Nobody uses the merged result before it reaches its users.
+
+The owner asked on 2026-12-22 for a loop: build a candidate, test it, turn its faults into issues, deliver them, build the next candidate, release when one passes.
+
+Facts that shape the decision:
+
+- The release pull request has the base as its head, so every merge moves it.
+- A release is a merge commit on the default branch (`main` below), and its tag is on that commit. So the tag of the last release is not an ancestor of the base.
+- GitHub starts a workflow by `workflow_dispatch` for a branch or a tag, not for a bare commit, and only when the workflow file is on the default branch. The answer holds the id of the run.
+- The GitHub App of partition reads Actions and does not ask for the `workflows` permission ([github-app.md](../github-app.md)).
+- A ready mark counts only from an owner, member or collaborator with write access, which the app is not.
+
+## Decision
+
+A release is a run of a flow `release` for one repository. It is decided like the flow of an item: pure decisions over events, stored with their version. It takes one commit of the base, has the workflows of the repository build it as a candidate, has a session try the candidate, turns its faults into issues and, once a person approves, merges that commit into `main`.
+
+Items go on being delivered and merged meanwhile. Their flow does not change.
+
+### What stands for a release
+
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **A third kind `release` beside `issue` and `task`** | event log, reactor, jobs and timers are used as they are; `merge` and writes stay forbidden to tasks | one more migration; every query by kind gets a third case |
+| A kind of task | no migration | a task flow has one session and may not merge (ADR 0006) |
+| Tables of its own | items stay untouched | event log and reactor exist twice |
+
+**Decision:** the kind. A release is written `owner/repo#release-<n>`, with numbers from a sequence of their own. One release per repository is open at a time.
+
+### Start
+
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **A person asks** | no release, and no cost of a test, that nobody wants | merged work waits until somebody asks |
+| A schedule | regular releases | needs a rule for an empty or unfinished base |
+| A number of merged items | follows the work | counts items, not whether they belong together |
+
+**Decision:** a person asks, with `partition release start <owner/repo>`. A second start returns the release that runs. A schedule or a number of items can be added per repository later, each with its own decision; they would only start a release, never approve it.
+
+### The commit
+
+The release takes the newest commit of the base whose checks are green and that is not in a release yet. Without such a commit it waits for the checks, and when the base holds nothing new it ends at once. The items of the release are those whose merge is between the last release and that commit.
+
+### How it stays on one commit
+
+| Option | For | Against |
+| :-- | :-- | :-- |
+| The release pull request has the base as head | what a person does today | every merge moves the head, checks and test are of another commit |
+| No merge into the base while a release runs | one head | work stops for hours, a fix of a candidate included |
+| **A branch `partition/release-<n>` at the commit of the candidate** | the head does not move; work goes on | one more branch |
+| Merge the commit into `main` without a pull request | no branch | no checks, no record, refused by a ruleset that asks for a pull request |
+
+**Decision:** the branch. It is created when a candidate has passed, nothing is ever pushed to it, and the release pull request goes from it into `main`. partition merges with a merge commit and passes the commit of the candidate as `sha`, so GitHub refuses when the head is another. The branch is deleted when the release ends.
+
+Before it asks for the approval and again right before the merge, partition checks that `main` holds no change the candidate has not: the comparison `<candidate>...main` lists no file. Then the tree of the merge commit is the tree of the candidate. Else the release asks a person to bring `main` into the base, and goes on with a newer commit.
+
+A fault is fixed on the base, as every change is. The next candidate takes a newer commit, which also holds whatever else was merged meanwhile. Picking only the fixes onto the old candidate was not taken: it releases a combination that was never on the base, and it needs a person at every conflict.
+
+**This replaces the rule of #103 that no item of the repository is in work.** A candidate holds only merged commits, so an open item is simply not in it, and with work going on there may never be a moment without one. The price: a feature delivered in part can be released. The test and the approval are what guards against it.
+
+### Who builds
+
+The workflows of the repository. partition builds nothing and holds no key of a registry. `partition.yaml` names per repository:
+
+```yaml
+repos:
+  - repo: acme/shop
+    release:
+      candidate_workflow: candidate.yml   # absent: see "Without candidates"
+      release_workflow: release.yml       # absent: the merge ends the release
+      test: true
+      faults: propose                     # or release
+```
+
+**Starting.** `POST /repos/{repo}/actions/workflows/{candidate_workflow}/dispatches` with the base as `ref` and the inputs `commit` and `request`, a name of this release and candidate. So the workflow that runs is the one on the base; a person merged every change of it. The workflow has to:
+
+- have `run-name` contain `request`, and refuse a commit that is not on the base,
+- run the gate, build the commit, and publish a pre-release that is never the latest one, with the tag `candidate/<version>` on that commit and each file with a `.sha256` file beside it,
+- succeed when a candidate of that commit exists already, without a second one,
+- keep the job that runs the code of the commit apart from the job that may write the release.
+
+The tag does not match the version tags of `GitVersion.yml` and `cliff.toml` of this repository; a repository with other patterns has to see to that. Notes of a candidate are taken from the range `<tag of the last release>..<commit>`, since that tag is not an ancestor of the base.
+
+**Finding.** partition keeps the run id of the answer. After a restart between the call and its record it looks for a run of that workflow with `request` in its name before it starts one. When the run succeeded, the candidate is the pre-release whose tag `candidate/…` points at the commit, and its files are the assets of that pre-release. A run that fails, does not finish within 60 minutes or succeeds without such a pre-release ends the release as `failed`, with the link to the run.
+
+**Rights.** The app needs **Actions: write**, which the owner has to accept on the installation; today it reads Actions. It is used in a token of its own for the dispatch only. The permission would also let its holder cancel, rerun and disable workflows. Contents: write and Pull requests: write, for the branch and the pull request, the app has already. It does not ask for `workflows`.
+
+**The files that are released are built again.** The release workflow builds from the merge commit on `main`: the same tree as the candidate, another version and other bytes. Publishing the files of the candidate instead was not taken: the version is built into a binary, and a release that runs today would have to change.
+
+### The test
+
+The release starts a task of ADR 0006 of the new kind `candidate`, with the release and the number of the candidate as its cause. It uses the way of the acceptance session of #141: it gets the items with their criteria and what changed since the last candidate, downloads the files, checks their SHA-256 and uses the product as a user would. A worker with the tools it needs is chosen by tags.
+
+| Option for what the session does with faults | For | Against |
+| :-- | :-- | :-- |
+| It writes the issues itself, as `acceptance` does | no new result | limits and duplicates rest on the prompt |
+| **It reports them, and the dispatcher writes the issues** | the dispatcher counts, checks and limits | a new result shape, and workers have to be updated first |
+| A `verdict` with a text per finding | no protocol change | no item and no criterion can be checked |
+
+**Decision:** it reports. The result shape `report` holds the commit, per item and criterion `works`, `fails` or `untried` with what was done, and per fault a title, steps, what was expected, what happened and, when known, the item, the criterion and the open issue that has it. The candidate task writes nothing to GitHub. That is a rule of its prompt, since the session has the login of the worker (ADR 0006); it runs code that nobody has used yet on that machine.
+
+An item that could not be tried is named in the summary and never counted as working. A test task that fails is started once more, since it wrote nothing; the second failure asks a person.
+
+### How faults become work
+
+The dispatcher creates one issue per fault, with the label `bug`, the steps, what was expected and what happened, `Caused by: #<item>` when known, and a mark of the release. A fault with an open issue gets a comment there.
+
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **Proposed: no ready mark, no accept label; the owner releases it** | no work that nobody saw | the release waits for the owner |
+| Released by the dispatcher, within limits | the loop runs without a person | a text that a session wrote starts sessions unattended |
+| Released by the test session | no new code | the session that finds a fault would order its own work, without a limit that holds |
+
+**Decision:** proposed, which is the default (`faults: propose`). A repository may set `faults: release`. Then the dispatcher releases a fault only when all of this holds, and proposes every other one:
+
+- it names an item of this candidate and a criterion that the issue of that item has, and the report says it `fails`,
+- it has no open issue yet,
+- it is among the first 3 released for this candidate.
+
+To release, the dispatcher sets the mark and the accept label and records `release.fault_released` with the issue and the SHA-256 of its text. The reader accepts a mark of the app only when the log holds that record; every other mark counts as before. No session sets `ready` or the accept label: the rule of ADR 0006 stands.
+
+The next candidate starts when every fault issue of this one is merged or closed, and takes the newest green commit that holds those merges. A person sets a fault aside by closing its issue. When all are set aside and none was fixed, there is nothing new to build: the same candidate waits for the approval, and the summary names what was set aside.
+
+### Limits and what ends the loop
+
+A release has at most **3 candidates**. When the third has faults, a person is asked, with what is open, and chooses:
+
+- `partition release approve`: release this candidate with its faults,
+- `partition release continue`: allow 3 more candidates,
+- `partition release stop`.
+
+So with `faults: release` a release releases at most 9 issues without a person, until a person says `continue`. Each fault issue also has the budget of an item. A fault issue that is handed over stays open and the release waits; `release status` says for which one.
+
+A release ends as `released`, `failed` (build or release run), `stopped` (a person) or `empty` (nothing to release). A release that waits for a person does not expire.
+
+`partition release stop` works until partition has asked for the merge, and while a person has the merge. It closes the pull request and deletes the branch; candidates and fault issues stay. Closing the release pull request by hand stops the release too. A person who merges a pull request from the base into `main` meanwhile ends the release as `stopped`.
+
+### Approval
+
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **A person approves each release** | nothing reaches users that nobody looked at | the release waits |
+| A repository may release by itself when a candidate passes | the loop needs no one | the test of a session is the only guard of `main` |
+| A review or label on the release pull request | no command | a session with the login of a person could give it |
+
+**Decision:** a person approves every release with `partition release approve <user> <owner/repo> <candidate>`, where the user is that of the repository and the candidate its version. It is refused when that candidate is not the one that waits. Candidates need no approval, since they reach nobody by themselves. A person who merges the release pull request on GitHub has approved by doing so.
+
+The command writes to the database, as `partition item resume` does. A session that runs on `server` with access to the database could call it; that is not fenced by this decision.
+
+The approval is asked for once the checks of the release pull request are green, with a short summary: the items, what was tried, what could not be, and the faults set aside. Red checks ask a person, who runs them again or stops. A merge that a ruleset refuses is left to a person.
+
+### The release run
+
+After the merge partition follows the run of `release_workflow` for the merge commit and records version and link, or the failed job with its link. It does not run it again by itself: a person does, and `release status` follows the new attempt. A merge is not taken back.
+
+### Releases that change workflow files
+
+A release whose commit changes a file below `.github/workflows/` against `main` is built, tested and approved like every other, but **a person merges it**, as for an item. partition opens the pull request, hands it over with its link, sees the merge and goes on with the release run. GitHub lists the `workflows` permission also for creating a branch; when it refuses the branch, the hand-over names the commit and the command that creates it, and partition opens the pull request afterwards.
+
+The candidate workflow has to be on `main` before GitHub starts it. So the release that brings it there is made by hand.
+
+### Without candidates
+
+| Repository | What a release does |
+| :-- | :-- |
+| no `release` section | none; `release start` is refused and says so |
+| no `candidate_workflow` (no build, or a site only) | the commit is the candidate: the test session builds and starts it as the `AGENTS.md` of the repository says, as in #141; then branch, pull request, approval and merge as above. An approval names the commit |
+| `test: false` (nothing that can be tried) | no test; the summary says that nothing was tried |
+| no `release_workflow` | the merge ends the release as `released` |
+
+A site built from `main` needs no release workflow of its own unless the owner wants the run followed; then it is named there.
+
+### Steps
+
+```mermaid
+stateDiagram-v2
+    [*] --> choosing: release start
+    choosing --> empty: nothing new on the base
+    choosing --> building: green commit
+    choosing --> testing: no candidate workflow
+    choosing --> preparing: no candidate workflow and test false
+    building --> testing: candidate published
+    building --> preparing: test false
+    building --> failed: build failed or timed out
+    testing --> preparing: passed
+    testing --> fixing: faults
+    testing --> asking: faults in the 3rd candidate, or the test failed twice
+    fixing --> choosing: faults merged
+    fixing --> preparing: all faults set aside
+    asking --> choosing: continue
+    asking --> preparing: approve, or checks green again
+    preparing --> approval: checks green
+    preparing --> asking: checks red, or main has changes of its own
+    approval --> merging: approved
+    merging --> releasing: merged, by partition or a person
+    releasing --> released: release run succeeded, or none
+    releasing --> failed: release run failed
+    choosing --> stopped: taken back by a person
+    building --> stopped: taken back
+    testing --> stopped: taken back
+    fixing --> stopped: taken back
+    asking --> stopped: taken back
+    preparing --> stopped: taken back
+    approval --> stopped: taken back
+    merging --> stopped: taken back while a person has the merge
+    empty --> [*]
+    released --> [*]
+    failed --> [*]
+    stopped --> [*]
+```
+
+An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. `continue` in `asking` also starts the failed test again, and after `main` was brought into the base it chooses a newer commit. Red checks that a person ran again and that are green now lead on to `approval`.
+
+## What this changes in earlier decisions
+
+- **ADR 0004:** a third kind, and a second flow of the dispatcher that merges, here into `main`. The merge stays behind gates read right before the call.
+- **ADR 0006:** the new task kind `candidate`, which writes nothing; the result shape `report`; `release.fault_released` and the mark of the app, which the dispatcher sets and no task.
+
+## Consequences
+
+- #218 and #220 need a migration for the kind, after that of #209.
+- Workers have to know the result shape `report` before the dispatcher starts a `candidate` task.
+- The owner accepts Actions: write for the app before the first candidate.
+- With `faults: propose` the loop waits for the owner once per candidate with faults.
+- With `faults: release`, a fault that a session got wrong is delivered and merged like any other issue. The limits bound how many.
+- Candidates cost a build and a test session each, at most 3 of each per release until a person says to go on.
