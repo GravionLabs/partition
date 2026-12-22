@@ -81,6 +81,8 @@ type Client struct {
 	cache   map[string]cached
 	blocked map[string]time.Time
 	counts  map[routeToken]*CallCount
+	// releases holds the release checks of blocked issues, by Feature.
+	releases map[string]release
 }
 
 type cached struct {
@@ -128,6 +130,7 @@ func newClient(opts ClientOptions) *Client {
 		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
+		releases: map[string]release{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL

@@ -66,37 +66,104 @@ func TestAnIssueThatWaitsForABlockerIsListedAndAppendsNothing(t *testing.T) {
 	equal(t, listedRefs(restarted), wantBlocked)
 }
 
+// requiresFeature makes issue 7 require the completed Feature 9, whose PBI is
+// in no release yet.
+func (f *fake) requiresFeature(issue m) {
+	issue["body"] = "Requires: " + repo + "#9"
+	f.set("/issues/7", issue)
+	f.set("/issues/7/comments?per_page=100", []m{markJSON(issue["body"].(string), "OWNER", "owner")})
+	f.set("/issues/9", m{"number": 9, "title": "[Feature] y", "state": "closed", "state_reason": "completed"})
+	f.set("/issues/9/sub_issues?per_page=100", []m{{
+		"number": 10, "title": "[PBI] z", "state": "closed", "closed_at": "2026-12-01T00:00:00Z",
+		"repository_url": "https://api.github.com/repos/" + repo, "milestone": m{"title": "M2 (1.2.0)"},
+	}})
+	f.set("/tags?per_page=100", []m{})
+	f.graphql = `{"data":{"repository":{"issue":null},"search":{"nodes":[]}}}`
+}
+
+// releaseByTag tags the version of the milestone of the PBI of Feature 9.
+func (f *fake) releaseByTag() {
+	f.set("/tags?per_page=100", []m{{"name": "v1.2.0"}})
+	f.set("/git/ref/tags/v1.2.0", m{"ref": "refs/tags/v1.2.0"})
+}
+
+// releaseByCommit puts the merge commit of the PBI of Feature 9 in a release.
+func (f *fake) releaseByCommit() {
+	f.graphql = `{"data":{"repository":{"issue":null},"search":{"nodes":[{"title":"feat (#10)","mergeCommit":{"oid":"abc"}}]}}}`
+	f.set("/tags?per_page=100", []m{{"name": "v1.1.0"}})
+	f.set("/compare/v1.1.0...abc?per_page=1", m{"status": "behind"})
+}
+
 func TestAnUnchangedBlockedIssueCostsNoQuota(t *testing.T) {
-	for name, parent := range map[string]bool{"without a parent": false, "with a parent": true} {
+	for name, c := range map[string]struct {
+		setup  func(f *fake, issue m)
+		listed bool
+	}{
+		"without a parent": {func(*fake, m) {}, true},
+		"with a parent": {func(f *fake, issue m) {
+			issue["parent_issue_url"] = "https://api.github.com/repos/" + repo + "/issues/5"
+			f.set("/issues/7", issue)
+			f.set("/issues/7/parent", issueJSON(5, "open", ""))
+		}, true},
+		"requires an unreleased Feature": {(*fake).requiresFeature, false},
+		"requires a Feature released by its tag": {func(f *fake, issue m) {
+			f.requiresFeature(issue)
+			f.releaseByTag()
+		}, true},
+		"requires a Feature released by its commit": {func(f *fake, issue m) {
+			f.requiresFeature(issue)
+			f.releaseByCommit()
+		}, true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
-			issue := f.blockedIssue7(body7)
-			if parent {
-				issue["parent_issue_url"] = "https://api.github.com/repos/" + repo + "/issues/5"
-				f.set("/issues/7", issue)
-				f.set("/issues/7/parent", issueJSON(5, "open", ""))
-			}
+			c.setup(f, f.blockedIssue7(body7))
 			s, _ := newSource(t, f)
+			want := []string{}
+			if c.listed {
+				want = []string{wantBlocked}
+			}
 			reconcile(t, s)
+			equal(t, listedRefs(s), want...)
 			s.client.TakeCounts()
 
 			f.advance(1)
 			reconcile(t, s)
 
-			equal(t, listedRefs(s), wantBlocked)
+			equal(t, listedRefs(s), want...)
 			seen := 0
-			for _, c := range s.client.TakeCounts() {
-				if !strings.Contains(c.Route, "/issues") && !strings.Contains(c.Route, "/collaborators") {
+			for _, n := range s.client.TakeCounts() {
+				if !slices.ContainsFunc([]string{"/issues", "/collaborators", "/graphql", "/tags", "/compare"},
+					func(part string) bool { return strings.Contains(n.Route, part) }) {
 					continue
 				}
 				seen++
-				if c.Calls != c.NotModified {
-					t.Errorf("%s: %d calls, %d not modified", c.Route, c.Calls, c.NotModified)
+				if n.Calls != n.NotModified {
+					t.Errorf("%s: %d calls, %d not modified", n.Route, n.Calls, n.NotModified)
 				}
 			}
 			if seen == 0 {
 				t.Error("nothing was read")
 			}
+		})
+	}
+}
+
+func TestAReleaseOfARequiredFeatureListsTheBlockedIssue(t *testing.T) {
+	for name, release := range map[string]func(*fake){
+		"by its tag": (*fake).releaseByTag, "by its commit": (*fake).releaseByCommit,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.requiresFeature(f.blockedIssue7(body7))
+			s, _ := newSource(t, f)
+			reconcile(t, s)
+			equal(t, listedRefs(s))
+
+			release(f)
+			reconcile(t, s)
+
+			equal(t, listedRefs(s), wantBlocked)
 		})
 	}
 }

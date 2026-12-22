@@ -43,7 +43,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.
 
-The list is what the last read found, by the reader or a webhook of the issue. An issue leaves it when a read finds it accepted, closed, without the label or held back by something else. A blocker that closes shows at the next read. A read that fails leaves the list as it is.
+The list is what the last read found, by the reader or a webhook of the issue. An issue leaves it when a read finds it accepted, closed, without the label or held back by something else. A blocker that closes shows at the next read. A read that fails leaves the list as it is. Whether a `Requires:` line that names a completed Feature is met is checked again only when that Feature, its sub-issues or the tags changed, or after a restart. Acceptance always checks.
 
 `unread_repos` names the repositories whose issues the dispatcher has not read completely since it started: what waits there is unknown, not nothing. A dispatcher without a `github` section reads none.
 

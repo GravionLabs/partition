@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,6 +42,7 @@ type issue struct {
 	State         string     `json:"state"`
 	StateReason   string     `json:"state_reason"`
 	ClosedAt      *time.Time `json:"closed_at"`
+	UpdatedAt     *time.Time `json:"updated_at"`
 	Labels        []label    `json:"labels"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
@@ -316,6 +318,10 @@ func (i issue) namesNoParent() bool { return i.SubIssues != nil && i.ParentURL =
 
 // requiresMet checks the Requires: lines of the item and of its Feature.
 func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
+	return c.requires(ctx, repo, i, c.askRelease)
+}
+
+func (c *Client) requires(ctx context.Context, repo string, i issue, released releaseCheck) (bool, error) {
 	requirements := parseRequires(i.Body)
 	var parent issue
 	err := c.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
@@ -326,23 +332,24 @@ func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, e
 	case parent.isKind("feature"):
 		requirements = append(requirements, parseRequires(parent.Body)...)
 	}
-	return c.allMet(ctx, requirements)
+	return c.allMet(ctx, requirements, released)
 }
 
 // requiresMetBlocked is requiresMet for an issue that a blocker holds back.
 // It is asked at every read, so it does not ask for a parent GitHub does not
 // name: that answer is a 404, which has no ETag and counts against the quota
-// each time. Acceptance still asks.
+// each time. For the same reason it remembers whether a completed Feature is
+// released, see rememberedRelease. Acceptance still asks.
 func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
 	if i.namesNoParent() {
-		return c.allMet(ctx, parseRequires(i.Body))
+		return c.allMet(ctx, parseRequires(i.Body), c.rememberedRelease)
 	}
-	return c.requiresMet(ctx, repo, i)
+	return c.requires(ctx, repo, i, c.rememberedRelease)
 }
 
-func (c *Client) allMet(ctx context.Context, requirements []requirement) (bool, error) {
+func (c *Client) allMet(ctx context.Context, requirements []requirement, released releaseCheck) (bool, error) {
 	for _, r := range requirements {
-		met, err := c.met(ctx, r)
+		met, err := c.met(ctx, r, released)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}
@@ -353,7 +360,61 @@ func (c *Client) allMet(ctx context.Context, requirements []requirement) (bool, 
 	return true, nil
 }
 
-func (c *Client) met(ctx context.Context, r requirement) (bool, error) {
+// completedFeature is a closed Feature a requirement names, as far as its
+// release depends on it: its last PBI or Bug and the repository of that one.
+type completedFeature struct {
+	ref     string
+	feature issue
+	below   []issue
+	repo    string
+	last    issue
+}
+
+// releaseCheck reports whether a release holds the completed Feature.
+type releaseCheck func(context.Context, completedFeature) (bool, error)
+
+func (c *Client) askRelease(ctx context.Context, f completedFeature) (bool, error) {
+	return c.shipped(ctx, f.repo, f.last)
+}
+
+// release is what the last check of a completed Feature found, from the reads
+// that hash to of.
+type release struct {
+	of      [sha256.Size]byte
+	shipped bool
+}
+
+// rememberedRelease is askRelease, but asks again only when the Feature, its
+// sub-issues or the tags changed: all three are read conditionally, while
+// shipped sends a GraphQL query and tag lookups that answer 404, which count
+// against the quota each time.
+func (c *Client) rememberedRelease(ctx context.Context, f completedFeature) (bool, error) {
+	tags, err := c.tags(ctx, f.repo)
+	if err != nil {
+		return false, err
+	}
+	data, err := json.Marshal([]any{f.feature, f.below, tags})
+	if err != nil {
+		return false, err
+	}
+	of := sha256.Sum256(data)
+	c.mu.Lock()
+	held, have := c.releases[f.ref]
+	c.mu.Unlock()
+	if have && held.of == of {
+		return held.shipped, nil
+	}
+	shipped, err := c.shipped(ctx, f.repo, f.last)
+	if err != nil {
+		return false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.releases[f.ref] = release{of: of, shipped: shipped}
+	return shipped, nil
+}
+
+func (c *Client) met(ctx context.Context, r requirement, released releaseCheck) (bool, error) {
 	if r.feature == 0 {
 		type milestone struct {
 			Title string `json:"title"`
@@ -397,7 +458,9 @@ func (c *Client) met(ctx context.Context, r requirement) (bool, error) {
 	if repo == "" {
 		repo = r.repo
 	}
-	return c.shipped(ctx, repo, *last)
+	return released(ctx, completedFeature{
+		ref: r.repo + "#" + strconv.Itoa(r.feature), feature: feature, below: below, repo: repo, last: *last,
+	})
 }
 
 // shipped: the version of its milestone is tagged, or the newest release tag
@@ -503,12 +566,20 @@ func (c *Client) mergeCommits(ctx context.Context, repo string, number int) ([]s
 	return commits, nil
 }
 
+type tag struct {
+	Name   string `json:"name"`
+	Commit struct {
+		SHA string `json:"sha"`
+	} `json:"commit"`
+}
+
+func (c *Client) tags(ctx context.Context, repo string) ([]tag, error) {
+	return list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+}
+
 // newestRelease is the highest v<x.y.z> tag; a pre-release is none.
 func (c *Client) newestRelease(ctx context.Context, repo string) (string, error) {
-	type tag struct {
-		Name string `json:"name"`
-	}
-	tags, err := list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+	tags, err := c.tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}
