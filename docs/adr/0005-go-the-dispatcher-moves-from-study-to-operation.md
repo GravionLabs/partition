@@ -1,6 +1,6 @@
 # ADR 0005: Go: the dispatcher moves from study to operation
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Issues: #50, #32, #40, #90
 - Applies: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md)

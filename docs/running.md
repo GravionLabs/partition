@@ -2,7 +2,7 @@
 
 This guide takes the owner from nothing to a running dispatcher on `server` with one worker on `server` and one on `mac`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) is `Proposed`, so the webhook ingress it proposes is not open. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the owner accepts the ingress, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md) describes a webhook ingress; it is not built, and [ADR 0005](adr/0005-go-the-dispatcher-moves-from-study-to-operation.md) keeps the dispatcher in the home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
 
 ## Prerequisites
 

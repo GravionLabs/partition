@@ -1,6 +1,6 @@
 # ADR 0004: Events, dispatcher, workers and jobs
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Issues: #32, #33, #54
 - Scope: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md)

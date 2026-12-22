@@ -1,6 +1,6 @@
 # ADR 0006: Sessions that deliver no issue
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Issues: #135, #137
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md)
