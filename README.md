@@ -1,10 +1,19 @@
 # partition
 
-Research by GravionLabs into an **event-driven multi-user, multi-agent system**: several people, each with their own agents on several machines, deliver work as autonomously as one person does today with [poimen](https://github.com/GravionLabs/poimen) and the deliver loop.
+partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at the same time. A dispatcher holds the state of every issue, workers run the sessions (implement, review, fix), and the dispatcher merges only the commit its own review approved.
 
-poimen is built for one person who runs several agents on one or more machines. partition asks what changes when the work, the machines and the agents are shared: who takes which item, how agents learn that something happened, and how nothing is done twice. The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) builds the core of it and ends with a go or stop ADR.
+It is research by GravionLabs into an **event-driven multi-user, multi-agent system**: can the agents of several people on several machines deliver as autonomously as one person does with [poimen](https://github.com/GravionLabs/poimen) and the deliver loop, without doing anything twice? The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) builds the core of it and ends with a go or stop ADR by 2027-01-09. Until then partition is an experiment, started by hand in one home LAN, and not a product.
 
-This README is the overview of what the study builds. The decisions behind it are in the Objective (`## Decisions`, refined with the owner on 2026-12-19); the design is recorded in ADR 0004 (written by #34). The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
+## State
+
+| | |
+| :-- | :-- |
+| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix and merge, flows and policies from `partition.yaml`, a run on `server` and `mac` together |
+| Shown so far | Two machines deliver at the same time without a double take, and few GitHub calls are needed ([research log](docs/research-log.md), entries of 2026-12-22) |
+| Still open | A full working day with the quota per hour, a lease loss with `mac` asleep ([#40](https://github.com/GravionLabs/partition/issues/40)), a second flow ([#86](https://github.com/GravionLabs/partition/issues/86)), jobs only for the own user ([#87](https://github.com/GravionLabs/partition/issues/87)) |
+| Delivered with it | [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and, since 2026-12-22, [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor |
+
+Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md), the design in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
 ## Why
 
@@ -17,9 +26,9 @@ The answer this study tries: **everything that happens is an event in one log**.
 
 ## Principles
 
-- **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive as webhooks; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format (core plus a `partition.` profile), so poimen and other displays read the same stream.
+- **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format (core plus a `partition.` profile), so poimen and other displays read the same stream.
 - **Agents react to events.** A flow subscribes roles to event types (`pull_request.opened` → review, `check.failed` → fix). A reaction becomes a job; no agent polls.
-- **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. The study runs with one user (the owner); a second user needs no change to the protocol.
+- **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. The study runs with one user (the owner); a second user should need no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
 - **Started by hand.** No service, no autostart, no restart policy during the study.
 
@@ -29,14 +38,13 @@ Two machines take part: `server`, a Linux machine that runs the dispatcher, the 
 
 | Part | Where | What it does |
 | :-- | :-- | :-- |
-| `partition dispatch` | server | Takes in webhooks and other events, runs the flow of each item, hands out jobs with leases, merges approved commits |
+| `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item, hands out jobs with leases, merges approved commits |
 | Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers |
 | `partition worker` | mac, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result |
-| poimen-server | mac, server (week 2) | A second worker of the same protocol: sessions run as worktree agents in poimen |
 
-Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The mac takes part while it is at home. During the study only [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) is delivered.
+Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The mac takes part while it is at home.
 
-Webhooks need an endpoint GitHub can reach, which the home LAN is not. How they get in (a relay that the server pulls from, or a tunnel) is decided in ADR 0004; until then one reader with the app token and ETags turns GitHub changes into the same events.
+One reader with the token of a GitHub App and ETags turns GitHub changes into events; every run so far used it alone. Webhooks give the same events with the same keys, but need an endpoint GitHub can reach, which the home LAN is not; [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md) proposes a tunnel.
 
 ## Architecture
 
@@ -48,7 +56,7 @@ flowchart LR
   end
 
   subgraph server["server (Linux)"]
-    I[event ingress<br/>webhooks or reader]
+    I[event ingress<br/>reader or webhooks]
     D[partition dispatch<br/>flows]
     DB[(Postgres + River<br/>event log, items, jobs,<br/>users, workers)]
     WE[partition worker<br/>user A]
@@ -56,7 +64,6 @@ flowchart LR
 
   subgraph mac["mac (macOS)"]
     WM[partition worker<br/>user A]
-    P[poimen-server<br/>week 2]
   end
 
   X[worker of user B<br/>later]
@@ -70,7 +77,6 @@ flowchart LR
   D -- "merge of<br/>approved commit" --> C
   WE -- "HTTPS + token<br/>pull / heartbeat / events / result" --> D
   WM -- "HTTPS + token" --> D
-  P -. "same protocol" .-> D
   X -. "same protocol,<br/>own token" .-> D
   WE -- "push branch, open PR<br/>(user's login)" --> C
   WM -- "push branch, open PR<br/>(user's login)" --> C
@@ -168,7 +174,7 @@ The dispatcher merges only the commit its own review approved; no label or comme
 
 ## Built to change
 
-Two things are expected to change after the study, so the design keeps them behind seams.
+Two things are expected to change, so the design keeps them behind seams.
 
 **The flow.** The first study showed that a declarative workflow language needs code escape hatches for the control flow ([ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md)). So the flow is code, but exchangeable:
 
@@ -178,7 +184,7 @@ Two things are expected to change after the study, so the design keeps them behi
 - An item finishes on the flow version it started with.
 - Flows are Go in this repository first. The planned extension point is a flow as a subprocess speaking JSON over stdio (for example TypeScript, to reuse code of GravionLabs/skills), and an `exec:<script>` gate for the gate scripts there.
 
-**The tracker** (proposed, to be settled in ADR 0004). GitHub is the first adapter, not the model:
+**The tracker.** GitHub is the first adapter, not the model:
 
 ```mermaid
 classDiagram
@@ -223,24 +229,28 @@ classDiagram
 
 ## Plan
 
-| Week | Feature | What |
-| :-- | :-- | :-- |
-| 1 | [#33](https://github.com/GravionLabs/partition/issues/33) (M004) | Protocol, store, dispatcher, GitHub reader, flow, config, merge, headless worker, start by hand, measurement day |
-| 2 | [GravionLabs/poimen#2360](https://github.com/GravionLabs/poimen/issues/2360) | poimen-server speaks the same protocol |
-| 3 | [#50](https://github.com/GravionLabs/partition/issues/50) | Findings and the go or stop ADR |
-| — | [#51](https://github.com/GravionLabs/partition/issues/51) | Caching proxy, parked: only if the measurement asks for it |
+| Issue | What |
+| :-- | :-- |
+| [#33](https://github.com/GravionLabs/partition/issues/33) | The core: built, except for the open points above |
+| [#40](https://github.com/GravionLabs/partition/issues/40) | The measurement of one working day |
+| [#50](https://github.com/GravionLabs/partition/issues/50) | Findings and the go or stop ADR, 2027-01-09 at the latest |
+| [#94](https://github.com/GravionLabs/partition/issues/94) | After a go: disturbances, figures, release and learning |
+| [#79](https://github.com/GravionLabs/partition/issues/79) | A read side for displays |
+| [#51](https://github.com/GravionLabs/partition/issues/51) | Caching proxy, parked: only if the measurement asks for it |
 
-Time box: 2026-12-19 to 2027-01-09. Every finding goes into the [research log](docs/research-log.md).
+partition keeps its own workers: poimen-server does not become one. Handing an item over to a person in poimen is part of [#90](https://github.com/GravionLabs/partition/issues/90).
 
 ## Out of scope
 
 Running with more than one user (the model and the protocol support it, the study runs with the owner), a web interface, access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), services or autostart, a declarative workflow language, changes to GravionLabs/skills.
 
-## Build
+## Build and run
 
 ```sh
 go build -o partition ./cmd/partition
-./partition version
+./partition help
 ```
+
+[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand. More: [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
