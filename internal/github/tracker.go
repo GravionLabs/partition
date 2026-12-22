@@ -4,7 +4,8 @@ package github
 // 0022 of GravionLabs/skills, as planner/scripts/ready-mark.mts verifies it),
 // what holds it back and which tags it requires. The text of an issue is data.
 // Its only writes are the handover of an item, the close of a merged one and,
-// where a tracker has one, the status.
+// where a tracker has one, the status. The ready mark is written by a person
+// only (ready.go).
 
 import (
 	"context"
@@ -102,25 +103,26 @@ var (
 	trusted = []string{"OWNER", "MEMBER", "COLLABORATOR"}
 )
 
-// markHolds reports whether the last ready marker of an author with write
-// access holds the hash. A failed read is an error, never "no mark": a
-// withdrawal cannot be taken back.
-func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string) (bool, error) {
-	type comment struct {
-		Body        string `json:"body"`
-		Association string `json:"author_association"`
-		User        *struct {
-			Login string `json:"login"`
-		} `json:"user"`
-	}
-	comments, err := list[comment](ctx, c, repo, "/issues/{n}/comments",
+// comment is a comment of an issue, as far as the ready mark needs it.
+type comment struct {
+	ID          int64  `json:"id"`
+	Body        string `json:"body"`
+	Association string `json:"author_association"`
+	User        *struct {
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+func (c *Client) comments(ctx context.Context, repo string, number int) ([]comment, error) {
+	return list[comment](ctx, c, repo, "/issues/{n}/comments",
 		"/issues/"+strconv.Itoa(number)+"/comments?per_page=100")
-	if err != nil {
-		return false, err
-	}
-	for _, co := range slices.Backward(comments) {
-		match := marker.FindStringSubmatch(co.Body)
-		if match == nil || !slices.Contains(trusted, co.Association) || co.User == nil || co.User.Login == "" {
+}
+
+// countingMark returns the index of the last ready marker of an author with
+// write access, the one that counts, or -1.
+func (c *Client) countingMark(ctx context.Context, repo string, comments []comment) (int, error) {
+	for i, co := range slices.Backward(comments) {
+		if !marker.MatchString(co.Body) || !slices.Contains(trusted, co.Association) || co.User == nil || co.User.Login == "" {
 			continue
 		}
 		var answer struct {
@@ -132,13 +134,36 @@ func (c *Client) markHolds(ctx context.Context, repo string, number int, hash st
 			continue
 		}
 		if err != nil {
-			return false, err
+			return -1, err
 		}
 		if answer.Permission == "write" || answer.Permission == "admin" {
-			return match[1] == hash, nil
+			return i, nil
 		}
 	}
-	return false, nil
+	return -1, nil
+}
+
+// markedHash is the hash of a marker comment, empty for any other comment.
+func markedHash(body string) string {
+	if match := marker.FindStringSubmatch(body); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
+// markHolds reports whether the last ready marker of an author with write
+// access holds the hash. A failed read is an error, never "no mark": a
+// withdrawal cannot be taken back.
+func (c *Client) markHolds(ctx context.Context, repo string, number int, hash string) (bool, error) {
+	comments, err := c.comments(ctx, repo, number)
+	if err != nil {
+		return false, err
+	}
+	i, err := c.countingMark(ctx, repo, comments)
+	if err != nil || i < 0 {
+		return false, err
+	}
+	return markedHash(comments[i].Body) == hash, nil
 }
 
 func (c *Client) issue(ctx context.Context, repo string, number int) (issue, error) {

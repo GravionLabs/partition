@@ -24,7 +24,7 @@ func baseSource(t *testing.T, f *fake, log *memory) *Source {
 	t.Helper()
 	f.set("/issues?state=open&labels=ready&per_page=100", []m{})
 	f.pulls()
-	s, err := NewSource(newClient(t, f), log, []string{repo}, nil)
+	s, err := NewSource(newAppClient(t, f), log, []string{repo}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,14 +235,14 @@ func TestTheReaderAndTheMergeJudgeABaseAlike(t *testing.T) {
 			runs = append(runs, checkRun(string(rune('a'+i)), state))
 		}
 		f.base(sha1, runs...)
-		read, err := newClient(t, f).readBase(context.Background(), repo, branch)
+		read, err := newAppClient(t, f).readBase(context.Background(), repo, branch)
 		if err != nil {
 			t.Fatal(err)
 		}
 		f.graphql = `{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + sha1 + `","mergeable":"MERGEABLE",
 			"baseRef":{"target":{"statusCheckRollup":{"contexts":{"checkRunCountsByState":[{"state":"FAILURE","count":0}` +
 			counts(strings.ToUpper(states)) + `]}}}},"commits":{"nodes":[{"commit":{"oid":"` + sha1 + `","statusCheckRollup":null}}]}}}}}`
-		merge, err := newClient(t, f).PullFacts(context.Background(), repo, 12)
+		merge, err := newAppClient(t, f).PullFacts(context.Background(), repo, 12)
 		if err != nil {
 			t.Fatal(err)
 		}

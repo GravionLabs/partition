@@ -92,7 +92,7 @@ Source `github` for both paths, so the same change is one event.
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
-- **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
+- **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).
 - **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
@@ -103,6 +103,30 @@ Source `github` for both paths, so the same change is one event.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+
+## The ready mark
+
+The accept label alone accepts nothing. The author of an issue in a public repository can edit its text after a person set the label, and the text becomes the task of an agent. The mark records which text a person accepted: after an edit it no longer holds, and an accepted issue is withdrawn.
+
+It is a comment that starts with `<!-- ready: sha256=<64 hex> -->`, the SHA-256 of the body with LF line endings. It holds when the last such comment by an owner, member or collaborator with write access has the hash of the current body. The title is not hashed.
+
+A person sets it with partition:
+
+```sh
+partition issue ready <owner/repo#n>
+```
+
+The command shows the title and the text, asks for a yes (`--yes` skips the question), writes the comment and adds the accept label. Control characters and invisible characters of the text are shown as `\u{…}`. It hashes the text it showed; when the title or the text has changed by then, it writes nothing. It edits its own marker comment when that is the one that counts, else it adds one. A second run changes nothing. It writes with the login of the person, `GH_TOKEN` or else `gh auth token`, never with the GitHub App, since the mark is the decision of a person; a login without write access is told so before anything is written.
+
+The accept label is `ready` unless `--config <partition.yaml>` names another one for the repository. Give that flag wherever `github.accept_label` or `repos[].accept_label` is set ([configuration.md](configuration.md)).
+
+```sh
+partition issue ready --check <owner/repo#n>
+```
+
+This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a `Requires:` line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
+
+The format is that of `ready-mark.mts` of GravionLabs/skills: a mark of either one holds.
 
 ## The base
 

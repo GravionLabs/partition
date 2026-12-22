@@ -35,7 +35,7 @@ func TestHandoverLabelsAndCommentsWithATokenThatWritesIssuesOnly(t *testing.T) {
 	f := newFake(t)
 	f.set("/issues/7", issueJSON(7, "open", "x"))
 	got := posts(f)
-	c := newClient(t, f)
+	c := newAppClient(t, f)
 	// A read first, so the write needs a token of its own.
 	if _, err := c.issue(context.Background(), repo, 7); err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestHandoverFailsWhenTheCommentFails(t *testing.T) {
 		}
 		return false
 	}
-	err := newClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
+	err := newAppClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 502") || labels != 1 {
 		t.Errorf("Handover = %v after %d label posts, want the 502 of the comment", err, labels)
 	}
@@ -105,7 +105,7 @@ func TestHandoverNeedsAnAppThatMayWriteIssues(t *testing.T) {
 		}
 		return false
 	}
-	err := newClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
+	err := newAppClient(t, f).Handover(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "r")
 	if err == nil || !strings.Contains(err.Error(), "may not write the issues") {
 		t.Errorf("Handover = %v", err)
 	}
@@ -116,7 +116,7 @@ func TestHandoverNeedsAnAppThatMayWriteIssues(t *testing.T) {
 
 func TestMirrorWritesNothingOnGitHub(t *testing.T) {
 	f := newFake(t)
-	if err := newClient(t, f).Mirror(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "review"); err != nil {
+	if err := newAppClient(t, f).Mirror(context.Background(), store.ItemRef{Repo: repo, Number: 7}, "review"); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.calls) != 0 {
@@ -137,7 +137,7 @@ func TestResumeRemovesTheLabelAndToleratesThatItIsGone(t *testing.T) {
 			w.Write([]byte(`[]`))
 			return true
 		}
-		err := newClient(t, f).Resume(context.Background(), store.ItemRef{Repo: repo, Number: 7})
+		err := newAppClient(t, f).Resume(context.Background(), store.ItemRef{Repo: repo, Number: 7})
 		if (err != nil) != wantErr {
 			t.Errorf("HTTP %d: Resume = %v", status, err)
 		}

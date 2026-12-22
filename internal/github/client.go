@@ -1,7 +1,9 @@
 // Package github is the GitHub adapter of the dispatcher: the event source
 // (webhooks and a reconciling reader), the reads of the tracker and the code
 // host, the handover of an item, the merge of an approved commit and the close
-// of its issue. It uses installation tokens of a GitHub App only: read tokens,
+// of its issue. It uses installation tokens of a GitHub App, except for the
+// ready mark, which a person sets with their own login (NewPersonClient). Of the
+// app it asks: read tokens,
 // for the handover and the close a token that may write issues and nothing else, and for the merge one that may
 // write contents and pull requests and nothing else.
 package github
@@ -72,6 +74,9 @@ type Client struct {
 	mintMu sync.Mutex
 	tokens map[string]installationToken
 
+	// person is the token of a person; a client with one uses no app.
+	person string
+
 	mu      sync.Mutex
 	cache   map[string]cached
 	blocked map[string]time.Time
@@ -101,9 +106,26 @@ func NewClient(opts ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	c := newClient(opts)
+	c.appID, c.key = opts.AppID, key
+	return c, nil
+}
+
+// NewPersonClient returns a client that reads and writes with the token of a
+// person and never with an app. AppID and Key of the options are not used.
+func NewPersonClient(token string, opts ClientOptions) (*Client, error) {
+	if token == "" {
+		return nil, errors.New("github: a client needs a token")
+	}
+	c := newClient(opts)
+	c.person = token
+	return c, nil
+}
+
+func newClient(opts ClientOptions) *Client {
 	c := &Client{
-		appID: opts.AppID, key: key, apiURL: strings.TrimSuffix(opts.APIURL, "/"),
-		http: opts.HTTP, now: opts.Now, log: opts.Logger,
+		apiURL: strings.TrimSuffix(opts.APIURL, "/"),
+		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
 	}
@@ -119,7 +141,7 @@ func NewClient(opts ClientOptions) (*Client, error) {
 	if c.log == nil {
 		c.log = slog.New(slog.DiscardHandler)
 	}
-	return c, nil
+	return c
 }
 
 // request is one HTTP call. route is the template that names it in counts and
@@ -291,6 +313,10 @@ func (c *Client) TakeCounts() []CallCount {
 // with a new token when GitHub refuses the held one.
 func (c *Client) installation(ctx context.Context, repo, resource string, r request) (answer, error) {
 	owner, _, _ := strings.Cut(strings.ToLower(repo), "/")
+	if c.person != "" {
+		r.tokenName, r.quota, r.bearer = "person", owner+"/"+resource, c.person
+		return c.send(ctx, r)
+	}
 	r.tokenName, r.quota = "installation:"+tokenKey(repo, r.scope), owner+"/"+resource
 	for attempt := 0; ; attempt++ {
 		token, err := c.token(ctx, repo, r.scope)
