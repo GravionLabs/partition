@@ -28,6 +28,8 @@ type SessionArgs struct {
 	// Needs are the tags a worker must have, from the needs:<tag> labels.
 	Needs   []string         `json:"needs"`
 	Session protocol.Session `json:"session"`
+	// Waiting is JobSpec.Waiting; a job without it has none.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -40,9 +42,16 @@ type JobSpec struct {
 	Needs   []string
 	Session protocol.Session
 	// Priority orders the jobs a worker may take, from 1, the first, to 4;
-	// zero is 1. Jobs of one priority are taken in the order they came.
+	// zero is 1.
 	Priority int
+	// Waiting is how many issues wait for the item. Of the jobs of one
+	// priority the one with the most is taken first, then the oldest.
+	Waiting int
 }
+
+// waitingLongest is the time in the queue from which on a job goes before every
+// newer one of its priority, whatever waits for it.
+const waitingLongest = time.Hour
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
 // id. The session's repo and item are set from the item.
@@ -61,6 +70,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
+		Waiting: spec.Waiting,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -140,8 +150,9 @@ type ClaimedJob struct {
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
 // tags, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
-// match, the one with the first priority is taken, then the oldest. No match
-// is nil.
+// match, those of the first priority come first. Among them the ones that wait
+// for an hour or longer are taken by age, then the others by the number of
+// issues that wait for their item, then by age. No match is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -219,9 +230,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		  AND NOT EXISTS (
 			SELECT 1 FROM leases l WHERE l.released_at IS NULL
 			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
-		ORDER BY j.priority, j.scheduled_at, j.id
+		ORDER BY j.priority,
+			-- The queue time is that of the database, which River sets too.
+			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
+			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
+				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
+			j.scheduled_at, j.id
 		LIMIT 1
-		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName).Scan(&jobID, &rawArgs)
+		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest).Scan(&jobID, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

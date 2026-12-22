@@ -180,6 +180,11 @@ const (
 	PriorityLast  = 4
 )
 
+// PriorityStart is the priority of a session that starts an item. From it on
+// a job carries how many issues wait for its item, which orders the jobs of one
+// priority; sessions of an item that has begun keep the order they came in.
+const PriorityStart = 3
+
 // Action is a step outside the store: a merge, a handover to a person or its
 // end, a mirror of the step to the tracker, a timer, a read of a pull request or
 // the end of a job that waits.

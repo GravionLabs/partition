@@ -302,3 +302,10 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: `item.withdrawn` was in the log since #45, but no flow followed it: an item whose issue was closed was built, reviewed and merged all the same. Setting the label again gave no event, because the key held only the hash of the text. A withdrawal can also arrive between a merge that was asked for and its call, between the call and its record, and while a session runs or waits for a worker; a changed text gives the withdrawal and the new acceptance in one read.
 - Consequence: the key of an acceptance after a withdrawal ends with the position of that withdrawal in the log. The id of the label event, as proposed then, is not needed. `default` v4 hands a withdrawn item over, starts it anew after a new acceptance and waits for what is in flight before it does. The check right before the merge call is in the reaction loop, since a flow decides only on the next event. Not shown yet: a withdrawal on a real repository. One that reaches the log during the merge call itself comes too late and leaves the item merged.
 - Issues: #118, #45
+## 2026-12-22 What waits for an issue can be counted at its acceptance with few reads
+
+- Hypothesis: baseline
+- Source: `GET /repos/GravionLabs/cartouche/issues/210/dependencies/blocking` with the owner's login, read once for #120
+- Observation: the route lists the issues that wait directly, six for #210, with an ETag. Each issue in it, and the issue itself, has `issue_dependencies_summary` with the number it blocks, so an issue that blocks none needs no read, and a walk asks only the issues that block others.
+- Consequence: the reader counts once, right before the acceptance, at most 20 conditional reads, and the number goes with `item.accepted` into the job. The order is one of the queue, so no flow changes. The number is not counted again and may be old. Not measured yet: how much earlier waiting issues start in operation.
+- Issues: #120, #95

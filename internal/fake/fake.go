@@ -73,6 +73,15 @@ func (t *Tracker) Accept(ctx context.Context, item store.ItemRef, tags ...string
 // AcceptLabeled appends item.accepted for the item with its labels and its
 // required tags.
 func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels []string, tags ...string) error {
+	return t.accept(ctx, item, events.Item{RequiredTags: tags, Labels: labels})
+}
+
+// AcceptWaiting appends item.accepted for an item that so many issues wait for.
+func (t *Tracker) AcceptWaiting(ctx context.Context, item store.ItemRef, waiting int) error {
+	return t.accept(ctx, item, events.Item{Waiting: waiting})
+}
+
+func (t *Tracker) accept(ctx context.Context, item store.ItemRef, payload events.Item) error {
 	hash := "fake-" + strconv.Itoa(item.Number)
 	key := events.AcceptedKey(item.Repo, item.Number, hash)
 	t.mu.Lock()
@@ -81,8 +90,8 @@ func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels 
 	}
 	t.accepted[item] = key
 	t.mu.Unlock()
-	return appendEvent(ctx, t.log, events.ItemAccepted, key, &item,
-		events.Item{Number: item.Number, BodySHA256: hash, RequiredTags: tags, Labels: labels})
+	payload.Number, payload.BodySHA256 = item.Number, hash
+	return appendEvent(ctx, t.log, events.ItemAccepted, key, &item, payload)
 }
 
 // Block makes the item wait for the blocker: Read accepts it once the blocker

@@ -449,8 +449,15 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
 
 	for _, job := range d.Jobs {
+		waiting := 0
+		if job.Priority >= flow.PriorityStart {
+			var err error
+			if waiting, err = r.waiting(ctx, tx, item.Ref); err != nil {
+				return err
+			}
+		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
-			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority,
+			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: waiting,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
 				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,
@@ -460,7 +467,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 		r.log.Info("job enqueued", "item", item.Ref.String(), "job", jobPrefix+strconv.FormatInt(id, 10),
-			"role", job.Role, "tier", job.Tier, "sessions_used", item.SessionsUsed)
+			"role", job.Role, "tier", job.Tier, "sessions_used", item.SessionsUsed, "waiting", waiting)
 	}
 	prefix := fmt.Sprintf("flow/%s/%d/", item.Ref, ev.Position)
 	for _, e := range d.Events {
@@ -513,6 +520,26 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		r.log.Info("step changed", "item", item.Ref.String(), "from", in.Step, "to", d.Step)
 	}
 	return nil
+}
+
+// waiting returns how many issues waited for the item at its last acceptance;
+// an acceptance without the number counts as none.
+func (r *Reactor) waiting(ctx context.Context, tx store.Tx, ref store.ItemRef) (int, error) {
+	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
+	if err != nil {
+		return 0, err
+	}
+	for _, ev := range slices.Backward(all) {
+		if ev.Type != events.ItemAccepted {
+			continue
+		}
+		var item events.Item
+		if err := json.Unmarshal(ev.Payload, &item); err != nil {
+			return 0, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		return item.Waiting, nil
+	}
+	return 0, nil
 }
 
 func (r *Reactor) appendTx(ctx context.Context, tx store.Tx, item store.ItemRef, typ, key string, payload json.RawMessage) error {
