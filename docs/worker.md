@@ -34,6 +34,8 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `time_limit` | a longer session is stopped and reported `failed`; the protocol carries no limit per job | `1h` |
 | `grace` | time running sessions get after SIGINT | `10m` |
 | `harnesses` | see below; only `claude` | required |
+| `session_logs` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer | `on` |
+| `session_logs_except` | repositories, `owner/repo`, whose sessions are not sent; compared without case | none |
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
 
@@ -94,6 +96,37 @@ The worker writes a run in the [agent-events](https://github.com/GravionLabs/age
 While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
 
 A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
+
+## The course of a session
+
+With a log viewer (the three `--logs-` flags) the worker also sends what a session did, so one can read why it decided something. These lines carry `repo`, `item`, `job`, `lease` and `role` and go to the viewer only: not to the terminal, not to the dispatcher, not into the event log, not to GitHub. Without a viewer nothing of this happens. `session_logs: off` switches it off, `session_logs_except` leaves repositories out. `item = '<owner/repo>#<n>' and @m like 'session%'` shows the course.
+
+### What is sent
+
+| Line | Holds |
+| :-- | :-- |
+| `session text` | a text of the assistant, also of a subagent |
+| `session tool call` | the name of the tool and its input |
+| `session tool result` | whether the call failed, and the beginning of its output |
+| `session end` | the outcome, the summary and the last text of the session |
+
+- A text is cut at 4,000 characters, also an input and the last text; a tool result at 1,000. A cut one ends with `[cut]`. Of an output longer than 64 KiB only the beginning is looked at.
+- Prompts and thinking are not sent. A field `prompt` of a tool call, such as the task of a subagent, is left out.
+- Contents of files are not sent, only their paths. Of `Read`, `Write`, `Edit` and the notebook tools only the path of the input goes out, and no output. No output goes out either of `Grep` when it shows the matching lines, of a shell command that prints files (such as `cat`, `head`, `sed` or `grep` with a file, `git diff` or `git show`), or of an MCP tool that reads or writes files. The text of a here-document in a command is left out.
+- A line of the harness that cannot be read is dropped. A result whose call was not seen goes without its output.
+- The viewer takes lines from a bounded buffer: what it does not take is lost. It never holds up a session, its result or its lease. It keeps the lines as long as it keeps the others ([running.md](running.md#logs-seq-on-server)).
+
+### What is filtered
+
+Each of these is replaced by `[redacted]`, before a text is cut, also when a line break splits it:
+
+- the token of the worker and the key of the viewer;
+- the values of environment variables of the worker whose names contain `TOKEN`, `KEY`, `SECRET` or `PASSWORD`, when they have at least 6 characters;
+- GitHub tokens, Anthropic keys, partition tokens, JSON web tokens;
+- private key blocks, `Authorization` and API key headers, `Bearer` and `Basic` credentials;
+- users and passwords in URLs.
+
+**A secret in an unknown form can get through.** The filter knows the values and shapes above, not every secret: a password in a command line or a configuration, a key of another service that is in no environment variable, or one that is encoded passes. Telling which command prints a file is a guess too: a script of its own that prints one is not recognized. Who may read the viewer may read what the sessions did. When a secret got through, delete the lines in the viewer and replace the secret; where that risk is not acceptable, use `session_logs: off` or `session_logs_except`.
 
 ## Lease
 

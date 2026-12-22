@@ -34,7 +34,8 @@ const (
 	bufferLines = 4096
 	batchLines  = 500
 	batchBytes  = 1 << 20
-	maxText     = 8 << 10
+	// maxText holds the longest text of a session, 4,000 characters.
+	maxText     = 20 << 10
 	sendEvery   = time.Second
 	sendTimeout = 10 * time.Second
 	// closeTimeout bounds how long a stop sends what the buffer holds.
@@ -339,6 +340,8 @@ type handler struct {
 	// fields are the attributes of the viewer, keys with their group.
 	fields []slog.Attr
 	group  string
+	// quiet keeps the lines out of the terminal, see Session.
+	quiet bool
 }
 
 func (h *handler) Enabled(ctx context.Context, level slog.Level) bool {
@@ -346,7 +349,10 @@ func (h *handler) Enabled(ctx context.Context, level slog.Level) bool {
 }
 
 func (h *handler) Handle(ctx context.Context, r slog.Record) error {
-	err := h.terminal.Handle(ctx, r)
+	var err error
+	if !h.quiet {
+		err = h.terminal.Handle(ctx, r)
+	}
 	h.shipper.add(h.encode(r))
 	return err
 }

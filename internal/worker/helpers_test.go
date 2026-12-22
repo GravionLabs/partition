@@ -248,6 +248,7 @@ release)
   echo started > "$TRACE/running-$repo-$$"
   while [ ! -e "$TRACE/go-$repo-$$" ]; do sleep 0.02; done
   result ;;
+course) cat "$COURSE"; result ;;
 slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
 esac
 `

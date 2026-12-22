@@ -1,0 +1,224 @@
+package worker
+
+import (
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/logs"
+	"github.com/GravionLabs/partition/internal/logs/logstest"
+)
+
+// courseLines is the stream-json of a session that handles secrets and files.
+func courseLines(t *testing.T) string {
+	t.Helper()
+	var lines []string
+	add := func(kind string, blocks ...map[string]any) {
+		data, err := json.Marshal(map[string]any{"type": kind, "message": map[string]any{"content": blocks}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, string(data))
+	}
+	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	use := func(id, name string, input map[string]any) map[string]any {
+		return map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}
+	}
+	result := func(id string, failed bool, content any) map[string]any {
+		return map[string]any{"type": "tool_result", "tool_use_id": id, "is_error": failed, "content": content}
+	}
+	add("user", text("THE-PROMPT"))
+	add("assistant",
+		map[string]any{"type": "thinking", "thinking": "THE-THOUGHT"},
+		text("I look at it. "+testToken+" env-secret-value ghp_0123456789\nabcdefghij "+logstest.Key))
+	add("assistant",
+		use("t1", "Bash", map[string]any{"command": "go test ./..."}),
+		use("t2", "Read", map[string]any{"file_path": "/w/read.go", "limit": 3}),
+		use("t3", "Write", map[string]any{"file_path": "/w/new.go", "content": "FILE-CONTENT"}),
+		use("t4", "Edit", map[string]any{"file_path": "/w/edit.go", "old_string": "FILE-OLD", "new_string": "FILE-NEW"}),
+		use("t5", "Bash", map[string]any{"command": "cat .env"}),
+		use("t6", "Bash", map[string]any{"command": "cat > x <<'EOF'\nFILE-HEREDOC\nEOF\necho done"}),
+		use("t7", "Agent", map[string]any{"description": "look", "prompt": "THE-SUBPROMPT"}))
+	add("user",
+		result("t1", true, strings.Repeat("o", 995)+testToken+" more"),
+		result("t2", false, "FILE-READ"),
+		result("t3", false, "FILE-WRITTEN"),
+		result("t4", true, "String to replace not found: FILE-OLD"),
+		result("t5", false, []map[string]any{{"type": "text", "text": "FILE-CAT"}}),
+		result("t9", false, "FILE-UNKNOWN"))
+	add("assistant", text(strings.Repeat("l", 4100)))
+	lines = append(lines, `{"type":"assistant","message":{"content":[{"type":"text","text":"BROKEN-LINE"`,
+		`not JSON BROKEN-LINE`, `{"type":"assistant","message":{"content":"BROKEN-LINE"}}`,
+		`{"type":"result","is_error":false,"num_turns":2,"result":"Finished with env-secret-value."}`)
+	path := filepath.Join(t.TempDir(), "stream.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// runCourse runs one session against a viewer and returns what it was sent.
+func runCourse(t *testing.T, url, fingerprint string, change func(*Config)) (*fixture, func()) {
+	t.Helper()
+	f := newFixture(t)
+	t.Setenv("COURSE", courseLines(t))
+	t.Setenv("SOME_API_KEY", "env-secret-value")
+	shipper, err := logs.New(logs.Options{
+		URL: url, Key: logstest.Key, Fingerprint: fingerprint, Service: "worker",
+		Terminal: slog.NewTextHandler(f, nil),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(shipper.Close)
+	f.worker.log = shipper.Logger()
+	if change != nil {
+		change(&f.worker.config)
+	}
+	f.run(job("course"))
+	return f, shipper.Close
+}
+
+var courseMessages = []string{"session text", "session tool call", "session tool result", "session end"}
+
+func TestCourseOfASessionReachesTheViewerFiltered(t *testing.T) {
+	viewer := logstest.New(t)
+	f, flush := runCourse(t, viewer.URL(), viewer.Fingerprint(), nil)
+	flush()
+
+	about := map[string]string{"repo": "owner/repo", "item": "owner/repo#42", "job": "job-17", "lease": "lease-31", "role": "writer"}
+	for _, message := range courseMessages {
+		viewer.Want(message, about)
+	}
+	raw := viewer.Raw()
+	for _, secret := range []string{
+		testToken, "env-secret-value", "ghp_", "abcdefghij", logstest.Key, "THE-PROMPT", "THE-THOUGHT", "THE-SUBPROMPT",
+		"FILE-", "BROKEN-LINE",
+	} {
+		if strings.Contains(raw, secret) {
+			t.Errorf("%q was sent", secret)
+		}
+	}
+	viewer.Want("session tool call", map[string]string{"tool": "Bash", "input": `{"command":"go test ./..."}`})
+	viewer.Want("session tool call", map[string]string{"tool": "Read", "input": `{"file_path":"/w/read.go"}`})
+	viewer.Want("session tool call", map[string]string{"tool": "Write", "input": `{"file_path":"/w/new.go"}`})
+	viewer.Want("session tool call", map[string]string{"tool": "Edit", "input": `{"file_path":"/w/edit.go"}`})
+	viewer.Want("session tool call", map[string]string{"tool": "Bash", "input": `{"command":"cat \u003e x \u003c\u003c'EOF'\n[not sent]\nEOF\necho done"}`})
+	viewer.Want("session tool call", map[string]string{"tool": "Agent", "input": `{"description":"look","prompt":"[not sent]"}`})
+	viewer.Want("session end", map[string]string{"outcome": "succeeded", "summary": "Done.", "text": "Finished with [redacted]."})
+	viewer.Want("session text", map[string]string{"text": strings.Repeat("l", 4000) + " [cut]"})
+
+	results := map[any]map[string]any{}
+	for _, line := range viewer.Lines("session tool result") {
+		results[line["call"]] = line
+	}
+	if len(results) != 6 {
+		t.Fatalf("%d results, want 6", len(results))
+	}
+	if out, _ := results["t1"]["output"].(string); results["t1"]["failed"] != true ||
+		out != strings.Repeat("o", 995)+"[reda [cut]" {
+		t.Errorf("t1 = %v", results["t1"])
+	}
+	for _, call := range []string{"t2", "t3", "t4", "t5", "t9"} {
+		if results[call]["output"] != notSent {
+			t.Errorf("%s = %v", call, results[call])
+		}
+	}
+	// The terminal and the dispatcher get nothing of the course.
+	f.logsMu.Lock()
+	terminal := f.logs.String()
+	f.logsMu.Unlock()
+	f.dispatcher.snapshot(func() {
+		for _, text := range append([]string{terminal}, f.dispatcher.bodies...) {
+			if strings.Contains(text, "I look at it") || strings.Contains(text, "go test ./...") {
+				t.Errorf("the course left for another place: %s", text)
+			}
+		}
+	})
+}
+
+func TestCourseIsSwitchedOff(t *testing.T) {
+	for name, change := range map[string]func(*Config){
+		"off":             func(c *Config) { c.SessionLogs = "off" },
+		"repository left": func(c *Config) { c.SessionLogsExcept = []string{"a/b", "Owner/Repo"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			viewer := logstest.New(t)
+			_, flush := runCourse(t, viewer.URL(), viewer.Fingerprint(), change)
+			flush()
+			for _, message := range courseMessages {
+				if n := len(viewer.Lines(message)); n != 0 {
+					t.Errorf("%d lines %q", n, message)
+				}
+			}
+			if len(viewer.Lines("result sent")) != 1 {
+				t.Error("the log of the worker did not reach the viewer")
+			}
+		})
+	}
+}
+
+func TestCourseDoesNotChangeTheSession(t *testing.T) {
+	type seen struct {
+		outcome, result, summary string
+		usage                    any
+		heartbeatsLost           int
+	}
+	outcome := func(t *testing.T, down bool, change func(*Config)) seen {
+		viewer := logstest.New(t)
+		url := viewer.URL()
+		if down {
+			url = "https://127.0.0.1:1"
+		}
+		f, _ := runCourse(t, url, viewer.Fingerprint(), change)
+		r := f.result()
+		if r.Usage == nil || r.Usage.DurationMS == nil {
+			t.Fatal("no usage")
+		}
+		r.Usage.DurationMS = nil
+		return seen{string(r.Outcome), string(r.Result), r.Summary, *r.Usage, f.dispatcher.afterLoss}
+	}
+	var on, off, down seen
+	t.Run("on", func(t *testing.T) { on = outcome(t, false, nil) })
+	t.Run("off", func(t *testing.T) { off = outcome(t, false, func(c *Config) { c.SessionLogs = "off" }) })
+	t.Run("down", func(t *testing.T) { down = outcome(t, true, nil) })
+	if on.outcome != "succeeded" || !reflect.DeepEqual(on, off) || !reflect.DeepEqual(on, down) {
+		t.Errorf("on = %+v\noff = %+v\ndown = %+v", on, off, down)
+	}
+}
+
+func TestPrintsFiles(t *testing.T) {
+	for command, want := range map[string]bool{
+		"cat .env": true, "head -n 20 a.go": true, "cd x && sed -n '1,9p' a.go": true, "/bin/cat a": true,
+		`grep -E "a|b" file`: true, "grep -rn foo": true, "rg foo": true, "git diff": true, "git -C x show HEAD:a": true,
+		"git log -p": true, "find . | xargs cat": true, "wc -l < a; cat < b": true, "FOO=1 cat a": true,
+		"go test ./...": false, "go test ./... 2>&1 | tail -20": false, "go vet ./... | grep error": false,
+		"git status": false, "git log --oneline -3": false, "ls -la": false, "cat > x <<EOF\ncat y\nEOF": false,
+		"make | head -n 5 > out.txt": false,
+	} {
+		if got := printsFiles(command); got != want {
+			t.Errorf("printsFiles(%q) = %v", command, got)
+		}
+	}
+}
+
+func TestSessionLogsOfTheConfiguration(t *testing.T) {
+	good := "slots: 1\nrepositories: /r/{owner}/{repo}\nharnesses: [{harness: claude, accounts: [a]}]\n" +
+		"dispatcher_fingerprint: sha256:" + strings.Repeat("a", 64) + "\n"
+	for extra, ok := range map[string]bool{
+		"": true, "session_logs: off\n": true, "session_logs: on\n": true,
+		"session_logs_except: [a/b]\n": true, "session_logs: never\n": false, "session_logs_except: [b]\n": false,
+	} {
+		path := filepath.Join(t.TempDir(), "worker.yaml")
+		if err := os.WriteFile(path, []byte(good+extra), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadConfig(path); (err == nil) != ok {
+			t.Errorf("%q: %v", extra, err)
+		}
+	}
+}

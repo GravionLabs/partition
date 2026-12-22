@@ -1,0 +1,95 @@
+package logs
+
+import (
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/logs/logstest"
+)
+
+func TestFilterReplacesSecrets(t *testing.T) {
+	const known = "value-of-a-known-secret"
+	f := NewFilter(known, "short", "")
+	for name, tc := range map[string]struct{ text, secret string }{
+		"known value":               {"a " + known + " b", known},
+		"known, split":              {"a value-of-a-kn\nown-secret b", "own-secret"},
+		"known, split and indented": {"a value-of-a-kn\r\n    own-secret b", "own-secret"},
+		"GitHub token":              {"x ghp_0123456789abcdefghij y", "0123456789"},
+		"GitHub token, split":       {"see\nghp_01234\n56789abcdefghij", "56789abc"},
+		"GitHub prefix, split":      {"gh\no_0123456789abcdefghij", "0123456789"},
+		"fine-grained token":        {"github_pat_0123456789_abcdefghij", "0123456789"},
+		"installation token":        {"ghs_0123456789abcdefghij", "0123456789"},
+		"Anthropic key":             {"sk-ant-api03-abcdefghij", "abcdefghij"},
+		"Anthropic key, split":      {"sk-ant-api03-abc\ndefghij", "defghij"},
+		"partition token":           {"ptn_AAAAbbbbCCCCddddEEEE", "CCCC"},
+		"web token, split":          {"eyJhbGciOiJSUzI1NiJ9.eyJpc3Mi\nOiIxIn0.c2lnbmF0dXJl", "c2lnbmF0"},
+		"private key":               {"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----", "MIIEow"},
+		"private key without end":   {"-----BEGIN OPENSSH PRIVATE KEY-----\nMIIEowIBAAKCAQEA", "MIIEow"},
+		"private key without start": {"MIIEowIBAAKCAQEA\n-----END PRIVATE KEY-----", "MIIEow"},
+		"header":                    {"Authorization: token abc123def", "abc123def"},
+		"header on two lines":       {"authorization:\n  token abc123def", "abc123def"},
+		"bearer on two lines":       {"Bearer\nabc123def456", "abc123def456"},
+		"API key header":            {"x-api-key: abc123def", "abc123def"},
+		"URL password":              {"https://user:pa55word@github.com/a/b", "pa55word"},
+		"URL password with @":       {"postgres://user:pa@55word@db/x", "55word"},
+		"URL password, split":       {"https://user:pa55\nword@github.com/a/b", "word@"},
+		"URL token":                 {"https://abcdef123456@github.com", "abcdef123456"},
+	} {
+		if got := f.Clean(tc.text); strings.Contains(got, tc.secret) || !strings.Contains(got, redacted) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, text := range []string{"nothing secret\nhere, a short word", "https://github.com/a/b", "git@github.com:a/b"} {
+		if got := f.Clean(text); got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
+func TestFilterComesBeforeCutting(t *testing.T) {
+	const known = "value-of-a-known-secret"
+	f := NewFilter(known)
+	for name, secret := range map[string]string{"known": known, "shape": "ghp_0123456789abcdefghij"} {
+		// The cut falls into the middle of the secret.
+		got := f.Cut(strings.Repeat("a", 995)+secret+" rest", 1000)
+		if strings.Contains(got, secret[:5]) || !strings.HasSuffix(got, " [cut]") {
+			t.Errorf("%s: %q", name, got[990:])
+		}
+	}
+	if got := f.Cut(strings.Repeat("ü", 4000), 4000); got != strings.Repeat("ü", 4000) {
+		t.Error("a text of exactly the limit was cut")
+	}
+	if got := f.Cut(strings.Repeat("ü", 4001), 4000); got != strings.Repeat("ü", 4000)+" [cut]" {
+		t.Error("a long text was not cut at 4,000 characters")
+	}
+	// A secret at the end of the window that is looked at.
+	long := "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----" + strings.Repeat(" ", filterWindow)
+	long = long[:filterWindow-10] + known
+	if got := f.Cut(long, filterWindow); strings.Contains(got, "value-of") {
+		t.Errorf("a part of a secret was sent: %q", got[len(got)-40:])
+	}
+}
+
+func TestSessionLinesGoToTheViewerOnly(t *testing.T) {
+	if _, _, ok := Session(slog.New(slog.DiscardHandler)); ok {
+		t.Error("a session without a viewer")
+	}
+	viewer := logstest.New(t)
+	terminal := &buffer{}
+	s := shipper(t, viewer.URL(), viewer.Fingerprint(), terminal, 0)
+	log, filter, ok := Session(Context(s.Logger(), slog.String("item", "a/b#1")), "token-of-the-worker")
+	if !ok {
+		t.Fatal("no session")
+	}
+	if got := filter.Clean(logstest.Key + " token-of-the-worker"); got != redacted+" "+redacted {
+		t.Errorf("Clean = %q", got)
+	}
+	long := strings.Repeat("ü", 4000)
+	log.Info("session text", "text", long)
+	s.Close()
+	viewer.Want("session text", map[string]string{"item": "a/b#1", "service": "worker", "text": long})
+	if terminal.String() != "" {
+		t.Errorf("the terminal shows %q", terminal.String())
+	}
+}

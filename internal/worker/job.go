@@ -180,6 +180,9 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		events.emit("step.started", "info", map[string]any{"step": map[string]any{"name": name, "n": tools}})
 		note.set(fmt.Sprintf("tool call %d: %s", tools, name))
 	}
+	run.course = w.course(job)
+	// The named result is what the job reports, however the session ended.
+	defer func() { run.course.end(result) }()
 	note.set("session running")
 	events.emit("progress", "info", map[string]any{"done": 1, "total": 2, "label": "session running"})
 	events.flush()
