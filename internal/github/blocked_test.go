@@ -82,6 +82,22 @@ func (f *fake) requiresFeature(issue m) {
 	f.graphql = `{"data":{"repository":{"issue":null},"search":{"nodes":[]}}}`
 }
 
+// requires makes issue 7 carry one Requires: line, with a mark that holds.
+func (f *fake) requires(issue m, of string) {
+	issue["body"] = "Requires: " + of
+	f.set("/issues/7", issue)
+	f.set("/issues/7/comments?per_page=100", []m{markJSON(issue["body"].(string), "OWNER", "owner")})
+}
+
+// featureRequires gives issue 7 the Feature 5 with one Requires: line.
+func (f *fake) featureRequires(issue m, of string) {
+	issue["parent_issue_url"] = "https://api.github.com/repos/" + repo + "/issues/5"
+	f.set("/issues/7", issue)
+	feature := issueJSON(5, "open", "Requires: "+of)
+	feature["title"] = "[Feature] x"
+	f.set("/issues/7/parent", feature)
+}
+
 // releaseByTag tags the version of the milestone of the PBI of Feature 9.
 func (f *fake) releaseByTag() {
 	f.set("/tags?per_page=100", []m{{"name": "v1.2.0"}})
@@ -106,6 +122,15 @@ func TestAnUnchangedBlockedIssueCostsNoQuota(t *testing.T) {
 			f.set("/issues/7", issue)
 			f.set("/issues/7/parent", issueJSON(5, "open", ""))
 		}, true},
+		"requires an issue that does not exist": {func(f *fake, issue m) {
+			f.requires(issue, repo+"#99")
+		}, false},
+		"the Feature requires an issue that does not exist": {func(f *fake, issue m) {
+			f.featureRequires(issue, repo+"#99")
+		}, false},
+		"requires a milestone of a repository that does not exist": {func(f *fake, issue m) {
+			f.requires(issue, "acme/gone@M001 released")
+		}, false},
 		"requires an unreleased Feature": {(*fake).requiresFeature, false},
 		"requires a Feature released by its tag": {func(f *fake, issue m) {
 			f.requiresFeature(issue)
@@ -164,6 +189,50 @@ func TestAReleaseOfARequiredFeatureListsTheBlockedIssue(t *testing.T) {
 			release(f)
 			reconcile(t, s)
 
+			equal(t, listedRefs(s), wantBlocked)
+		})
+	}
+}
+
+func TestAMissingRequirementIsAskedAgain(t *testing.T) {
+	found := func(f *fake) {
+		f.set("/issues/99", m{"number": 99, "title": "[Feature] y", "state": "closed", "state_reason": "completed"})
+		f.set("/issues/99/sub_issues?per_page=100", []m{{
+			"number": 10, "title": "[PBI] z", "state": "closed", "milestone": m{"title": "M2 (1.2.0)"},
+		}})
+		f.releaseByTag()
+	}
+	for name, c := range map[string]struct {
+		setup  func(f *fake, issue m)
+		change func(f *fake, issue m)
+	}{
+		"when the body of the issue changes": {
+			func(f *fake, issue m) { f.requires(issue, repo+"#99") },
+			func(f *fake, issue m) { f.requires(issue, repo+"#99\n\nmore") },
+		},
+		"when the body of the Feature changes": {
+			func(f *fake, issue m) { f.featureRequires(issue, repo+"#99") },
+			func(f *fake, issue m) { f.featureRequires(issue, repo+"#99\n\nmore") },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			issue := f.blockedIssue7(body7)
+			c.setup(f, issue)
+			s, _ := newSource(t, f)
+			reconcile(t, s)
+
+			found(f)
+			reconcile(t, s)
+			equal(t, listedRefs(s))
+
+			// A restart forgets it.
+			restarted, _ := newSource(t, f)
+			reconcile(t, restarted)
+			equal(t, listedRefs(restarted), wantBlocked)
+
+			c.change(f, issue)
+			reconcile(t, s)
 			equal(t, listedRefs(s), wantBlocked)
 		})
 	}

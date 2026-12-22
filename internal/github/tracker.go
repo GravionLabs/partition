@@ -298,6 +298,25 @@ type requirement struct {
 	repo      string
 	milestone string
 	feature   int
+	// by is the issue whose line names it, see requirementsOf.
+	by string
+}
+
+// named is a requirement with the hash of the body that names it.
+type named struct {
+	requirement
+	body string
+}
+
+// requirementsOf are the requirements the body of an issue names.
+func requirementsOf(repo string, i issue) []named {
+	by, body := strings.ToLower(repo)+"#"+strconv.Itoa(i.Number), bodyHash(i.Body)
+	var out []named
+	for _, r := range parseRequires(i.Body) {
+		r.by = by
+		out = append(out, named{requirement: r, body: body})
+	}
+	return out
 }
 
 // parseRequires drops a line that is neither form or names no repository.
@@ -342,11 +361,11 @@ func (i issue) namesNoParent() bool { return i.SubIssues != nil && i.ParentURL =
 
 // requiresMet checks the Requires: lines of the item and of its Feature.
 func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
-	return c.requires(ctx, repo, i, c.askRelease)
+	return c.requires(ctx, repo, i, c.askMet)
 }
 
-func (c *Client) requires(ctx context.Context, repo string, i issue, released releaseCheck) (bool, error) {
-	requirements := parseRequires(i.Body)
+func (c *Client) requires(ctx context.Context, repo string, i issue, met requirementCheck) (bool, error) {
+	requirements := requirementsOf(repo, i)
 	var parent issue
 	err := c.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
 	switch {
@@ -354,26 +373,35 @@ func (c *Client) requires(ctx context.Context, repo string, i issue, released re
 	case err != nil:
 		return false, err
 	case parent.isKind("feature"):
-		requirements = append(requirements, parseRequires(parent.Body)...)
+		of := parent.repo()
+		if of == "" {
+			of = repo
+		}
+		requirements = append(requirements, requirementsOf(of, parent)...)
 	}
-	return c.allMet(ctx, requirements, released)
+	return allMet(ctx, requirements, met)
 }
 
 // requiresMetBlocked is requiresMet for an issue that a blocker holds back.
 // It is asked at every read, so it does not ask for a parent GitHub does not
 // name: that answer is a 404, which has no ETag and counts against the quota
-// each time. For the same reason it remembers whether a completed Feature is
-// released, see rememberedRelease. Acceptance still asks.
+// each time. For the same reason it remembers what a requirement names in vain
+// and whether a completed Feature is released, see rememberedMet and
+// rememberedRelease. Acceptance still asks.
 func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
 	if i.namesNoParent() {
-		return c.allMet(ctx, parseRequires(i.Body), c.rememberedRelease)
+		return allMet(ctx, requirementsOf(repo, i), c.rememberedMet)
 	}
-	return c.requires(ctx, repo, i, c.rememberedRelease)
+	return c.requires(ctx, repo, i, c.rememberedMet)
 }
 
-func (c *Client) allMet(ctx context.Context, requirements []requirement, released releaseCheck) (bool, error) {
+// requirementCheck reports whether a requirement is met.
+type requirementCheck func(context.Context, named) (bool, error)
+
+// allMet: what a requirement names and GitHub does not find is not met.
+func allMet(ctx context.Context, requirements []named, check requirementCheck) (bool, error) {
 	for _, r := range requirements {
-		met, err := c.met(ctx, r, released)
+		met, err := check(ctx, r)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}
@@ -382,6 +410,29 @@ func (c *Client) allMet(ctx context.Context, requirements []requirement, release
 		}
 	}
 	return true, nil
+}
+
+func (c *Client) askMet(ctx context.Context, r named) (bool, error) {
+	return c.met(ctx, r.requirement, c.askRelease)
+}
+
+// rememberedMet is askMet for a blocked issue. A 404 has no ETag, so what was
+// not found is asked again only when the body that names it changed, or after
+// a restart.
+func (c *Client) rememberedMet(ctx context.Context, r named) (bool, error) {
+	c.mu.Lock()
+	body, missing := c.missing[r.requirement]
+	c.mu.Unlock()
+	if missing && body == r.body {
+		return false, nil
+	}
+	met, err := c.met(ctx, r.requirement, c.rememberedRelease)
+	if errors.Is(err, ErrNotFound) {
+		c.mu.Lock()
+		c.missing[r.requirement] = r.body
+		c.mu.Unlock()
+	}
+	return met, err
 }
 
 // completedFeature is a closed Feature a requirement names, as far as its

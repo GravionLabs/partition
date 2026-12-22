@@ -83,6 +83,9 @@ type Client struct {
 	counts  map[routeToken]*CallCount
 	// releases holds the release checks of blocked issues, by Feature.
 	releases map[string]release
+	// missing holds what the requirements of blocked issues name in vain, with
+	// the hash of the body that names it.
+	missing map[requirement]string
 }
 
 type cached struct {
@@ -130,7 +133,7 @@ func newClient(opts ClientOptions) *Client {
 		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
-		releases: map[string]release{},
+		releases: map[string]release{}, missing: map[requirement]string{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL
