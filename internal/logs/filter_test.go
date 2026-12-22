@@ -31,6 +31,12 @@ func TestFilterReplacesSecrets(t *testing.T) {
 		"header on two lines":       {"authorization:\n  token abc123def", "abc123def"},
 		"bearer on two lines":       {"Bearer\nabc123def456", "abc123def456"},
 		"API key header":            {"x-api-key: abc123def", "abc123def"},
+		"Basic header, split value": {"Authorization: Basic dXNlcjpwYXNz\nd29yZDEyMzQ1Ng==", "d29yZDEy"},
+		"token header, split value": {"Authorization: token abc123\ndef456ghi", "def456"},
+		"header, split in three":    {"Authorization: token abc\r\ndef\r\nghi456\" https://a", "ghi456"},
+		"bearer, split value":       {"Bearer abc123def456\nghi789jkl", "ghi789"},
+		"bearer, split early":       {"Bearer abc\n123def456", "123def456"},
+		"API key, split value":      {"x-api-key: abc123\n  def456", "def456"},
 		"URL password":              {"https://user:pa55word@github.com/a/b", "pa55word"},
 		"URL password with @":       {"postgres://user:pa@55word@db/x", "55word"},
 		"URL password, split":       {"https://user:pa55\nword@github.com/a/b", "word@"},
@@ -38,6 +44,16 @@ func TestFilterReplacesSecrets(t *testing.T) {
 	} {
 		if got := f.Clean(tc.text); strings.Contains(got, tc.secret) || !strings.Contains(got, redacted) {
 			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// What follows a value and is no part of it stays.
+	for text, kept := range map[string]string{
+		"Authorization: token abc123\nHost: example.com":   "\nHost: example.com",
+		"Bearer abc123def456\n\nThe next paragraph":        "\n\nThe next paragraph",
+		`-H "x-api-key: abc123" \` + "\nhttps://a.example": "\nhttps://a.example",
+	} {
+		if got := f.Clean(text); !strings.HasSuffix(got, kept) || strings.Contains(got, "abc123") {
+			t.Errorf("%q became %q", text, got)
 		}
 	}
 	for _, text := range []string{"nothing secret\nhere, a short word", "https://github.com/a/b", "git@github.com:a/b"} {

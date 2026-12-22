@@ -198,7 +198,12 @@ func TestPrintsFiles(t *testing.T) {
 		"git log -p": true, "find . | xargs cat": true, "wc -l < a; cat < b": true, "FOO=1 cat a": true,
 		"go test ./...": false, "go test ./... 2>&1 | tail -20": false, "go vet ./... | grep error": false,
 		"git status": false, "git log --oneline -3": false, "ls -la": false, "cat > x <<EOF\ncat y\nEOF": false,
-		"make | head -n 5 > out.txt": false,
+		"make | head -n 5 > out.txt":    false,
+		"find . -print0 | xargs -0 cat": true, "ls | xargs -n1 cat": true, `find . -name .env -exec cat {} \;`: true,
+		`echo "$(cat .env)"`: true, "echo \"`cat .env`\"": true, `echo "$(<.env)"`: true, `x="$(cat "$(pwd)/a")"`: true,
+		"timeout 5 cat .env": true, "bash -c 'cat .env'": true, `sh -lc "cd x; git show HEAD:a"`: true, "sudo -u a cat .env": true,
+		"timeout 600 go test ./...": false, "bash scripts/verify.sh": false, `echo "$(date)"`: false,
+		`find . -name '*.go'`: false, "find . -name '*.o' -exec rm {} +": false,
 	} {
 		if got := printsFiles(command); got != want {
 			t.Errorf("printsFiles(%q) = %v", command, got)

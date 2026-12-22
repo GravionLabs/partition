@@ -112,7 +112,7 @@ With a log viewer (the three `--logs-` flags) the worker also sends what a sessi
 
 - A text is cut at 4,000 characters, also an input and the last text; a tool result at 1,000. A cut one ends with `[cut]`. Of an output longer than 64 KiB only the beginning is looked at.
 - Prompts and thinking are not sent. A field `prompt` of a tool call, such as the task of a subagent, is left out.
-- Contents of files are not sent, only their paths. Of `Read`, `Write`, `Edit` and the notebook tools only the path of the input goes out, and no output. No output goes out either of `Grep` when it shows the matching lines, of a shell command that prints files (such as `cat`, `head`, `sed` or `grep` with a file, `git diff` or `git show`), or of an MCP tool that reads or writes files. The text of a here-document in a command is left out.
+- Contents of files are not sent, only their paths. Of `Read`, `Write`, `Edit` and the notebook tools only the path of the input goes out, and no output. No output goes out either of `Grep` when it shows the matching lines, of a shell command that prints files (such as `cat`, `head`, `sed` or `grep` with a file, `git diff` or `git show`, also within `$(…)` or run by `xargs`, `find -exec`, `timeout` or `bash -c`), or of an MCP tool that reads or writes files. The text of a here-document in a command is left out.
 - A line of the harness that cannot be read is dropped. A result whose call was not seen goes without its output.
 - The viewer takes lines from a bounded buffer: what it does not take is lost. It never holds up a session, its result or its lease. It keeps the lines as long as it keeps the others ([running.md](running.md#logs-seq-on-server)).
 
@@ -125,6 +125,8 @@ Each of these is replaced by `[redacted]`, before a text is cut, also when a lin
 - GitHub tokens, Anthropic keys, partition tokens, JSON web tokens;
 - private key blocks, `Authorization` and API key headers, `Bearer` and `Basic` credentials;
 - users and passwords in URLs.
+
+The value of a header and a `Bearer` or `Basic` credential may go on in the next lines: the first word of a following line is replaced with it, unless it names a header. That can replace a word that was no part of it.
 
 **A secret in an unknown form can get through.** The filter knows the values and shapes above, not every secret: a password in a command line or a configuration, a key of another service that is in no environment variable, or one that is encoded passes. Telling which command prints a file is a guess too: a script of its own that prints one is not recognized. Who may read the viewer may read what the sessions did. When a secret got through, delete the lines in the viewer and replace the secret; where that risk is not acceptable, use `session_logs: off` or `session_logs_except`.
 

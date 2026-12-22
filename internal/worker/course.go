@@ -271,27 +271,68 @@ var shortFlags = regexp.MustCompile(`^-[A-Za-z]+$`)
 
 var number = regexp.MustCompile(`^[+-]?\d+[a-zA-Z]?$`)
 
+// runners run a command that is among their arguments.
+var runners = []string{"xargs", "timeout", "bash", "sh", "zsh", "dash", "eval", "nice", "stdbuf", "parallel", "watch", "ssh", "su"}
+
+// gitPrints are the arguments with which git prints contents.
+var gitPrints = []string{"diff", "show", "blame", "cat-file", "grep", "-p", "--patch"}
+
+// substitution starts a command within another, also between double quotes.
+var substitution = regexp.MustCompile("\\$\\(|`")
+
 // printsFiles guesses whether a shell command prints the content of a file.
 func printsFiles(command string) bool {
-	for _, words := range shellCommands(heredocsLeftOut(command)) {
+	command = heredocsLeftOut(command)
+	if commandPrints(command) {
+		return true
+	}
+	for _, m := range substitution.FindAllStringIndex(command, -1) {
+		inner, _, _ := strings.Cut(command[m[1]:], "\n")
+		// $(<file) is the content of the file.
+		if strings.HasPrefix(strings.TrimSpace(inner), "<") || commandPrints(inner) {
+			return true
+		}
+	}
+	return false
+}
+
+// runsPrinter reports whether a word of the arguments of a runner names a
+// command that prints contents.
+func runsPrinter(args []string) bool {
+	var words []string
+	for _, a := range args {
+		words = append(words, strings.FieldsFunc(a, func(r rune) bool { return strings.ContainsRune(" \t\n;|&()<>$`\"'=", r) })...)
+	}
+	git := slices.ContainsFunc(words, func(w string) bool { return base(w) == "git" })
+	return slices.ContainsFunc(words, func(w string) bool {
+		_, ok := printers[base(w)]
+		return ok || git && slices.Contains(gitPrints, w)
+	})
+}
+
+func commandPrints(command string) bool {
+	for _, words := range shellCommands(command) {
 		// Variables and wrappers stand before the command.
-		for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains([]string{"sudo", "env", "time", "nohup", "command", "xargs", "then", "do", "else"}, words[0])) {
-			// xargs hands the printer the files.
-			if words[0] == "xargs" && len(words) > 1 {
-				if _, ok := printers[base(words[1])]; ok {
-					return true
-				}
-			}
+		for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains([]string{"sudo", "env", "time", "nohup", "command", "then", "do", "else"}, words[0])) {
 			words = words[1:]
 		}
 		if len(words) == 0 {
 			continue
 		}
 		name, args := base(words[0]), words[1:]
+		// A flag here is that of a wrapper, and the command follows it.
+		runs := slices.Contains(runners, name) || strings.HasPrefix(words[0], "-") ||
+			name == "find" && slices.ContainsFunc(args, func(a string) bool {
+				return slices.Contains([]string{"-exec", "-execdir", "-ok", "-okdir"}, a)
+			})
+		if runs {
+			if runsPrinter(args) {
+				return true
+			}
+			continue
+		}
 		if name == "git" {
-			if slices.ContainsFunc(args, func(a string) bool {
-				return slices.Contains([]string{"diff", "show", "blame", "cat-file", "grep", "-p", "--patch"}, a)
-			}) {
+			if slices.ContainsFunc(args, func(a string) bool { return slices.Contains(gitPrints, a) }) {
 				return true
 			}
 			continue

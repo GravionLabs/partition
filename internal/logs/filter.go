@@ -61,9 +61,36 @@ var blockShapes = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----.*?(-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)`),
 	// The end of a block whose beginning is missing.
 	regexp.MustCompile(`(?s)^.*-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----`),
-	// A header with its value, also when that is on the next line.
-	regexp.MustCompile(`(?i)(authorization|x-seq-apikey|x-api-key)["']?\s*[:=]\s*[^\r\n]*`),
-	regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`),
+}
+
+// A header with its value, also when that is on the next line, and a token
+// after its scheme. Both values may go on in the next lines, see continued.
+var (
+	headerShape = regexp.MustCompile(`(?i)(authorization|x-seq-apikey|x-api-key)["']?\s*[:=]\s*[^\r\n]*`)
+	schemeShape = regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]+)`)
+)
+
+// endsValue says that a text ends within a value: a quote or the like closes it.
+var endsValue = regexp.MustCompile(`[A-Za-z0-9._~+/=-]$`)
+
+// nextPart is what may be the rest of a value in the line after it.
+var nextPart = regexp.MustCompile(`^[ \t]*\r?\n[ \t]*[A-Za-z0-9._~+/=-]+`)
+
+// continued returns where the value that ends at end really ends: a line break
+// may split it. The first word of a following line is taken as its rest, unless
+// it names a header. That may replace a word too many, never one too few.
+func continued(text string, end int) int {
+	for endsValue.MatchString(strings.TrimRight(text[max(end-64, 0):end], " \t")) {
+		m := nextPart.FindStringIndex(text[end:])
+		if m == nil {
+			return end
+		}
+		if rest := text[end+m[1]:]; rest == ":" || len(rest) > 1 && rest[0] == ':' && strings.IndexByte(" \t\r\n", rest[1]) >= 0 {
+			return end
+		}
+		end += m[1]
+	}
+	return end
 }
 
 // Shapes of one word, looked for also with the line breaks removed. They have
@@ -104,6 +131,15 @@ func (f *Filter) Clean(text string) string {
 	for _, shape := range blockShapes {
 		for _, m := range shape.FindAllStringIndex(text, -1) {
 			found = append(found, same(m[0], m[1]))
+		}
+	}
+	for _, m := range headerShape.FindAllStringIndex(text, -1) {
+		found = append(found, same(m[0], continued(text, m[1])))
+	}
+	for _, m := range schemeShape.FindAllStringSubmatchIndex(text, -1) {
+		// A shorter word is no token.
+		if end := continued(text, m[1]); end-m[2] >= 8 {
+			found = append(found, same(m[0], end))
 		}
 	}
 	if joined, at := joinLines(text); at != nil {
