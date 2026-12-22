@@ -54,6 +54,9 @@ type harnessEnd struct {
 	err error
 	// resetsAt is set when the output says the account is at its limit.
 	resetsAt time.Time
+	usage    usageCount
+	// duration is zero when the harness did not start.
+	duration time.Duration
 }
 
 func (h harnessRun) command() *exec.Cmd {
@@ -102,6 +105,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 		end.err = err
 		return end
 	}
+	started := time.Now()
 	pid := cmd.Process.Pid
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -122,7 +126,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	}
 	// Nothing the session started outlives it.
 	_ = signalGroup(pid, syscall.SIGKILL)
-	end.err = err
+	end.err, end.duration = err, time.Since(started)
 	if err != nil && end.resetsAt.IsZero() {
 		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
 			end.resetsAt = reset
@@ -131,7 +135,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	return end
 }
 
-// read takes the tool uses and the limit message from a line of stream-json.
+// read takes the tool uses, the limit message and the usage from a line of
+// stream-json.
 func (h harnessRun) read(line []byte, end *harnessEnd) {
 	var msg struct {
 		Type    string `json:"type"`
@@ -148,6 +153,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 	if json.Unmarshal(line, &msg) != nil {
 		return
 	}
+	end.usage.read(msg.Type, line)
 	switch msg.Type {
 	case "assistant":
 		var content []struct {

@@ -192,6 +192,17 @@ Schema: [`partition-profile.schema.json`](../schema/protocol/partition-profile.s
 
 Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has the shape named by `result_schema` of the job; it is required when the outcome is `succeeded` and may be left out otherwise. `summary` has at most three sentences; a sentence ends at `.`, `!` or `?` followed by white space or the end of the text.
 
+`usage` is optional and says what the session used. A worker that does not send it is accepted, and a value it does not know is left out, never estimated. It holds no content of the session.
+
+| Field of `usage` | Meaning |
+| :-- | :-- |
+| `duration_ms` | how long the harness ran, measured by the worker |
+| `turns` | turns of the session |
+| `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
+
+A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+
 ```json result.request pull_request
 {
   "protocol_version": 1,
@@ -199,7 +210,22 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
   "fencing_token": 31,
   "outcome": "succeeded",
   "result": { "number": 57, "head_commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d" },
-  "summary": "Added the protocol. The tests pass."
+  "summary": "Added the protocol. The tests pass.",
+  "usage": {
+    "duration_ms": 184200,
+    "turns": 41,
+    "cost_usd": 1.84,
+    "models": [
+      {
+        "model": "claude-opus-5-6",
+        "input_tokens": 120,
+        "output_tokens": 18400,
+        "cache_read_tokens": 2100000,
+        "cache_write_tokens": 96000,
+        "cost_usd": 1.84
+      }
+    ]
+  }
 }
 ```
 
@@ -233,7 +259,7 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 { "protocol_version": 1, "status": "ok" }
 ```
 
-A result on a lease that no longer holds (an old fencing token, a released or expired lease, a lease of another worker) has status 409 and the body `{ "protocol_version": 1, "status": "lease_lost" }`. The dispatcher appends it to the log as `job.result_refused`; a resent refusal is stored once. A taken result completes the job and appends `job.result` with the result in one transaction. A result whose shape is not the job's `result_schema` has status 400.
+A result on a lease that no longer holds (an old fencing token, a released or expired lease, a lease of another worker) has status 409 and the body `{ "protocol_version": 1, "status": "lease_lost" }`. The dispatcher appends it to the log as `job.result_refused`; a resent refusal is stored once. A taken result completes the job and appends `job.result` with the result and the usage in one transaction. A result whose shape is not the job's `result_schema` has status 400.
 
 | Shape | Fields |
 | :-- | :-- |
