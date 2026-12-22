@@ -68,7 +68,8 @@ type scope int
 const (
 	// scopeRead reads and writes nothing.
 	scopeRead scope = iota
-	// scopeIssues writes issues and nothing else: the handover.
+	// scopeIssues writes issues and nothing else: the handover and
+	// the close.
 	scopeIssues
 	// scopeMerge writes contents and pull requests and nothing else: the
 	// merge of a pull request.

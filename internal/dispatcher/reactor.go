@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -32,8 +33,8 @@ const (
 	// EventPullReadRequested records a read action of a flow; its outcome is
 	// flow.EventPullRead.
 	EventPullReadRequested = "item.pull_read_requested"
-	// EventTrackerWrite asks for a handover or mirror write to the tracker,
-	// done after the commit.
+	// EventTrackerWrite asks for a write to the tracker, a handover, a mirror
+	// or a close, done after the commit.
 	EventTrackerWrite = "tracker.write"
 	// EventTrackerWriteDone and EventTrackerWriteFailed are its outcomes. A
 	// failed write is tried again after the next event of the item.
@@ -47,6 +48,21 @@ const (
 	keyMergeDone    = "merged/"
 	keyMergeRefused = "refused/"
 	keyMergeFailed  = "failed/"
+)
+
+// keyWriteDone is the prefix of the key of the outcome of a write that is
+// done; the id of the write, which is its key, follows.
+const keyWriteDone = "done/"
+
+// writeClose is the kind of the tracker write that closes the issue of an item
+// the dispatcher merged. No flow asks for it: it follows from the merge.
+const writeClose = "close"
+
+// The wait before a failed close is tried again without an event of its item,
+// which a merged item may never get. It doubles with each failure.
+const (
+	closeRetry    = time.Minute
+	closeRetryMax = time.Hour
 )
 
 // keyPullRead is the prefix of the key of the answer to a read request.
@@ -75,6 +91,10 @@ type Tracker interface {
 	// Resume takes back the mark of a handover; one that is gone is no error.
 	Resume(ctx context.Context, item store.ItemRef) error
 	Mirror(ctx context.Context, item store.ItemRef, step string) error
+	// Close closes the issue as completed with a comment that names the merged
+	// pull request. One that is closed already is left alone, and a repeated
+	// call repeats nothing.
+	Close(ctx context.Context, item store.ItemRef, pull int) error
 }
 
 // ReactorOptions configure a Reactor.
@@ -93,6 +113,12 @@ type ReactorOptions struct {
 	// CodeHost merges; nil fails each merge, and the failure is recorded as
 	// an event.
 	CodeHost CodeHost
+	// CloseIssues says whether a merge by the dispatcher closes the issue of
+	// the item in this repository; nil closes none.
+	CloseIssues func(repo string) bool
+	// Closed is called after such a close with the repository, so that its
+	// reader can look for the issues that waited. It must not block. May be nil.
+	Closed func(repo string)
 	// Now is the clock of the timers; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
@@ -118,9 +144,22 @@ type Reactor struct {
 	pause   time.Duration
 	log     *slog.Logger
 
+	closeIssues func(repo string) bool
+	closed      func(repo string)
+	mu          sync.Mutex
+	// retries holds the closes that failed in this process. After a restart
+	// each open close is tried at once.
+	retries map[store.ItemRef]retry
+
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
 	fault func(ctx context.Context, tx store.Tx) error
+}
+
+// retry is when a failed write is tried again, and the wait that led there.
+type retry struct {
+	at   time.Time
+	wait time.Duration
 }
 
 // NewReactor returns a reaction loop.
@@ -131,6 +170,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
+		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -149,6 +189,12 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	if r.log == nil {
 		r.log = slog.New(slog.DiscardHandler)
+	}
+	if r.closeIssues == nil {
+		r.closeIssues = func(string) bool { return false }
+	}
+	if r.closed == nil {
+		r.closed = func(string) {}
 	}
 	return r, nil
 }
@@ -190,8 +236,8 @@ func (r *Reactor) Run(ctx context.Context) {
 }
 
 // ProcessAll fires the timers that are due, then processes every item with
-// an event after its processed position or a merge without an outcome. An
-// item that fails is logged and skipped; the others go on.
+// an event after its processed position, a merge without an outcome or a close
+// that is not done and whose wait is over. An item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
 	failed := r.fireTimers(ctx)
 	items, err := r.store.ItemsBehind(ctx)
@@ -208,13 +254,18 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
-	for _, ref := range append(open, reads...) {
+	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = slices.DeleteFunc(closes, r.closeWaits)
+	for _, ref := range slices.Concat(open, reads, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
 		}
 	}
 	for _, ref := range items {
-		if err := r.ProcessItem(ctx, ref); err != nil {
+		if err := r.processItem(ctx, ref, slices.Contains(closes, ref)); err != nil {
 			r.log.Error("reaction failed", "item", ref.String(), "error", err)
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
@@ -230,6 +281,12 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 // event, not in a loop. The outcomes are events of the item; the loop decides
 // them in turn.
 func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
+	return r.processItem(ctx, ref, false)
+}
+
+// processItem is ProcessItem; with closeDue an open close of the item is done
+// even when there is no new event.
+func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue bool) error {
 	due, last := false, int64(0)
 	for {
 		ev, err := r.step(ctx, ref)
@@ -246,11 +303,11 @@ func (r *Reactor) ProcessItem(ctx context.Context, ref store.ItemRef) error {
 		}
 		// The outcomes of the writes are events of the item: the loop
 		// handles them without writing again.
-		ran, err := r.act(ctx, ref, last, due)
+		ran, err := r.act(ctx, ref, last, due, closeDue)
 		if err != nil || !ran {
 			return err
 		}
-		due = false
+		due, closeDue = false, false
 	}
 }
 
@@ -470,7 +527,8 @@ type write struct {
 }
 
 // act does the merges and the reads of the item without an outcome and, when
-// writes are due, the tracker writes that are not done yet. It records each outcome as
+// writes are due, the tracker writes that are not done yet; closeDue makes only
+// a close due. It records each outcome as
 // an event right after its call, in a transaction of its own:
 // tracker.write_done, or tracker.write_failed with the error keyed by the
 // triggering position; item.merge_done, item.merge_refused or
@@ -479,7 +537,7 @@ type write struct {
 // call to GitHub: a slow call does not run into the query timeout, and a
 // recorded outcome is never rolled back by a later one. It reports whether it
 // did anything.
-func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, writesDue bool) (bool, error) {
+func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, writesDue, closeDue bool) (bool, error) {
 	ran := false
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 		var writes []write
@@ -493,21 +551,31 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		if err != nil {
 			return err
 		}
-		if !writesDue {
-			writes = nil
-		}
+		writes = slices.DeleteFunc(writes, func(w write) bool {
+			return !writesDue && (!closeDue || w.Action.Kind != writeClose)
+		})
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0
-		// An outcome that ran out of time is recorded all the same.
-		record := func(typ, key string, payload any) error {
+		// An outcome that ran out of time is recorded all the same, in one
+		// transaction with the writes that follow from it.
+		record := func(typ, key string, payload any, follow ...write) error {
 			data, err := json.Marshal(payload)
 			if err != nil {
 				return err
 			}
 			return held.InTx(context.WithoutCancel(ctx), func(ctx context.Context, tx store.Tx) error {
-				_, _, err := r.store.AppendEventTx(ctx, tx, store.NewEvent{
-					Source: store.SourceDispatcher, Key: key, Type: typ, Item: &ref, Payload: data,
-				})
-				return err
+				if err := r.appendTx(ctx, tx, ref, typ, key, data); err != nil {
+					return err
+				}
+				for _, w := range follow {
+					body, err := json.Marshal(w)
+					if err != nil {
+						return err
+					}
+					if err := r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body); err != nil {
+						return err
+					}
+				}
+				return nil
 			})
 		}
 		for _, m := range merges {
@@ -517,7 +585,15 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}[typ]
 			r.log.Info("merge", "item", ref.String(), "pull", m.Pull, "head", m.Head, "outcome", typ,
 				"reason", outcome.Reason, "error", outcome.Error)
-			if err := record(typ, prefix+m.key, outcome); err != nil {
+			// Only a merge call that succeeded names a commit. A pull request
+			// found merged may be the merge of a person, whose issue stays.
+			var follow []write
+			if typ == flow.EventMergeDone && outcome.Commit != "" && r.closeIssues(ref.Repo) {
+				follow = append(follow, write{
+					ID: fmt.Sprintf("write/%s/%s", m.key, writeClose), Action: flow.Action{Kind: writeClose, Pull: m.Pull},
+				})
+			}
+			if err := record(typ, prefix+m.key, outcome, follow...); err != nil {
 				return fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
 			}
 		}
@@ -537,7 +613,10 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		for _, w := range writes {
 			failure := r.write(ctx, ref, w.Action)
 			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
-			typ, key := EventTrackerWriteDone, "done/"+w.ID
+			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
+			if w.Action.Kind == writeClose {
+				r.closeTried(ref, failure)
+			}
 			if failure != nil {
 				r.log.Warn("tracker write failed", "item", ref.String(), "kind", w.Action.Kind, "error", failure)
 				outcome["error"] = failure.Error()
@@ -548,10 +627,34 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if err := record(typ, key, outcome); err != nil {
 				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
 			}
+			if w.Action.Kind == writeClose && failure == nil {
+				r.closed(ref.Repo)
+			}
 		}
 		return nil
 	})
 	return ran, err
+}
+
+// closeWaits reports whether the close of an item failed and its wait is not
+// over.
+func (r *Reactor) closeWaits(ref store.ItemRef) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now().Before(r.retries[ref].at)
+}
+
+// closeTried sets the wait after a failed close, and forgets it after one that
+// is done.
+func (r *Reactor) closeTried(ref store.ItemRef, failure error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if failure == nil {
+		delete(r.retries, ref)
+		return
+	}
+	wait := min(max(2*r.retries[ref].wait, closeRetry), closeRetryMax)
+	r.retries[ref] = retry{at: r.now().Add(wait), wait: wait}
 }
 
 // mergeRequest is the payload of item.merge_requested: the merge action and
@@ -834,6 +937,8 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Resume(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)
+	case writeClose:
+		return r.tracker.Close(ctx, ref, a.Pull)
 	}
 	return fmt.Errorf("unknown tracker write %q", a.Kind)
 }

@@ -61,3 +61,18 @@ func TestRefusedLabels(t *testing.T) {
 		})
 	}
 }
+
+func TestCloseIssuesIsOffUnlessTheRepositorySetsIt(t *testing.T) {
+	f, err := Load(writeFile(t, withLabels("", ", close_issues: true")), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for repo, want := range map[string]bool{"gravionlabs/OTHER": true, "GravionLabs/delivery-sandbox": false, "a/b": false} {
+		if got := f.CloseIssues(repo); got != want {
+			t.Errorf("CloseIssues(%s) = %v", repo, got)
+		}
+	}
+	if _, err := Load(writeFile(t, withLabels("", ", close_issues: sometimes")), flow.Builtin()); err == nil {
+		t.Error("a value that is no boolean is accepted")
+	}
+}

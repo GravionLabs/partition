@@ -54,6 +54,9 @@ type Repo struct {
 	AcceptLabel *string `yaml:"accept_label"`
 	// SkipLabels replaces github.skip_labels.
 	SkipLabels []string `yaml:"skip_labels"`
+	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
+	// it itself only when Base is the default branch.
+	CloseIssues bool `yaml:"close_issues"`
 }
 
 // FlowSpec is one named policy of flows.
@@ -365,6 +368,13 @@ func (f *File) Base(repo string) string {
 		return ""
 	}
 	return f.Repos[i].Base
+}
+
+// CloseIssues reports whether a merge by the dispatcher closes the issue in a
+// repository; false for one that is not listed.
+func (f *File) CloseIssues(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i >= 0 && f.Repos[i].CloseIssues
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue

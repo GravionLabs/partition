@@ -73,3 +73,17 @@ func TestOpenRequestsAreTheItemsWithARequestWithoutAnOutcome(t *testing.T) {
 		t.Errorf("open %v, %v; want none", open, err)
 	}
 }
+
+func TestOpenWritesAreTheItemsWithAWriteOfTheKindThatIsNotDone(t *testing.T) {
+	e := newEnv(t)
+	seven, eight, nine := ItemRef{Repo: repo, Number: 7}, ItemRef{Repo: repo, Number: 8}, ItemRef{Repo: repo, Number: 9}
+	e.appendPayload(SourceDispatcher, "write/7", "tracker.write", &seven, `{"id":"write/7","action":{"kind":"close"}}`)
+	e.appendPayload(SourceDispatcher, "write/8", "tracker.write", &eight, `{"id":"write/8","action":{"kind":"handover"}}`)
+	e.appendPayload(SourceDispatcher, "write/9", "tracker.write", &nine, `{"id":"write/9","action":{"kind":"close"}}`)
+	e.append(SourceDispatcher, "failed/write/7/0", "tracker.write_failed", &seven)
+	e.append(SourceDispatcher, "done/write/9", "tracker.write_done", &nine)
+	open, err := e.store.OpenWrites(e.ctx, "tracker.write", "close", "done/")
+	if err != nil || !reflect.DeepEqual(open, []ItemRef{seven}) {
+		t.Errorf("open %v, %v; want 7", open, err)
+	}
+}

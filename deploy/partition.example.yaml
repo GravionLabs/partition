@@ -28,6 +28,9 @@ repos:
     # Override the values of the github section for this repository.
     # accept_label: ready
     # skip_labels: [interactive]
+    # Close the issue after a merge by the dispatcher. GitHub does it itself
+    # only when base is the default branch.
+    # close_issues: true
 
 flows:
   standard:

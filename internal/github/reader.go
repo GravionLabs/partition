@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -23,16 +24,67 @@ const CountsEvery = 10 * time.Minute
 func (s *Source) Reconcile(ctx context.Context) error {
 	var failures []error
 	for _, repo := range s.list {
-		for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls} {
-			err := read(ctx, repo)
-			var limit *RateLimitError
-			if errors.As(err, &limit) {
-				return limit
-			}
-			if err != nil {
-				failures = append(failures, fmt.Errorf("%s: %w", repo, err))
-			}
+		err := s.reconcileRepo(ctx, repo)
+		var limit *RateLimitError
+		if errors.As(err, &limit) {
+			return limit
 		}
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
+}
+
+// reconcileRepo is Reconcile for one repository. It is the read a Wake before
+// it asked for; one during it asks for another.
+func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
+	s.mu.Lock()
+	delete(s.due, repo)
+	s.mu.Unlock()
+	var failures []error
+	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls} {
+		err := read(ctx, repo)
+		var limit *RateLimitError
+		if errors.As(err, &limit) {
+			return limit
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// Wake makes Run read a repository at once instead of at the next interval. It
+// never blocks. Calls before the read begins are one read; during a rate limit
+// the read after its reset is that one.
+func (s *Source) Wake(repo string) {
+	name, ok := s.repos[strings.ToLower(repo)]
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	s.due[name] = true
+	s.mu.Unlock()
+	select {
+	case s.woken <- struct{}{}:
+	default:
+	}
+}
+
+// reconcileWoken reads the repositories Wake named. A rate limit stops it.
+func (s *Source) reconcileWoken(ctx context.Context) error {
+	s.mu.Lock()
+	repos := slices.Sorted(maps.Keys(s.due))
+	s.mu.Unlock()
+	var failures []error
+	for _, repo := range repos {
+		s.logger.Info("reading at once", "repo", repo)
+		err := s.reconcileRepo(ctx, repo)
+		var limit *RateLimitError
+		if errors.As(err, &limit) {
+			return limit
+		}
+		failures = append(failures, err)
 	}
 	return errors.Join(failures...)
 }
@@ -175,14 +227,17 @@ func (s *Source) wait(err error, interval time.Duration) time.Duration {
 	return interval
 }
 
-// Run reconciles at once and then every interval until ctx ends, and writes
-// the counts every CountsEvery. A failed reconcile is logged and the next one
+// Run reconciles at once and then every interval until ctx ends, reads a
+// repository in between after a Wake, and writes the counts every CountsEvery.
+// A read after a Wake leaves the interval as it is, unless it meets a rate
+// limit: then the next reconcile comes at the reset, and none before it. A failed reconcile is logged and the next one
 // runs as usual.
 func (s *Source) Run(ctx context.Context, interval time.Duration) {
 	counts := time.NewTicker(CountsEvery)
 	defer counts.Stop()
 	next := time.NewTimer(0)
 	defer next.Stop()
+	var limit *RateLimitError
 	for {
 		select {
 		case <-ctx.Done():
@@ -190,8 +245,21 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 			return
 		case <-counts.C:
 			s.LogCounts()
+		case <-s.woken:
+			if limit != nil {
+				continue
+			}
+			err := s.reconcileWoken(ctx)
+			if err != nil && ctx.Err() == nil {
+				s.logger.Error("reading at once failed", "error", err)
+			}
+			if errors.As(err, &limit) {
+				next.Reset(s.wait(err, interval))
+			}
 		case <-next.C:
 			err := s.Reconcile(ctx)
+			limit = nil
+			errors.As(err, &limit)
 			wait := s.wait(err, interval)
 			if err != nil && ctx.Err() == nil {
 				s.logger.Error("reconcile failed", "error", err, "next_in", wait.Round(time.Second))

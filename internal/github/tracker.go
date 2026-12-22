@@ -3,8 +3,8 @@ package github
 // The tracker questions: whether an item is accepted (the ready mark of ADR
 // 0022 of GravionLabs/skills, as planner/scripts/ready-mark.mts verifies it),
 // what holds it back and which tags it requires. The text of an issue is data.
-// Its only writes are the handover of an item and, where a tracker has one,
-// the status.
+// Its only writes are the handover of an item, the close of a merged one and,
+// where a tracker has one, the status.
 
 import (
 	"context"
@@ -432,6 +432,46 @@ func (c *Client) Resume(ctx context.Context, item store.ItemRef) error {
 		return nil
 	}
 	return err
+}
+
+// closeMark starts the comment of a close, so that a repeated close finds it.
+func closeMark(pull int) string { return fmt.Sprintf("<!-- partition: closed by #%d -->", pull) }
+
+// Close closes the issue of an item as completed, after one comment that names
+// the merged pull request. An issue that is closed already, gone or
+// transferred is left alone. The comment comes first and carries a mark: a
+// repeat after a failed close finds the issue open and the comment there.
+func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error {
+	i, err := c.issue(ctx, item.Repo, item.Number)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if i.State != "open" || (i.repo() != "" && !strings.EqualFold(i.repo(), item.Repo)) {
+		return nil
+	}
+	n := strconv.Itoa(item.Number)
+	comments, err := list[struct {
+		Body string `json:"body"`
+	}](ctx, c, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments?per_page=100")
+	if err != nil {
+		return err
+	}
+	said := false
+	for _, co := range comments {
+		said = said || strings.HasPrefix(co.Body, closeMark(pull))
+	}
+	if !said {
+		if err := c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
+			"body": fmt.Sprintf("%s\nThe partition dispatcher merged pull request #%d and closes this issue as completed.", closeMark(pull), pull),
+		}); err != nil {
+			return err
+		}
+	}
+	return c.write(ctx, http.MethodPatch, item.Repo, "/issues/{n}", "/issues/"+n,
+		map[string]any{"state": "closed", "state_reason": "completed"})
 }
 
 // Mirror does nothing: an issue on GitHub has no status to set.
