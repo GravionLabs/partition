@@ -27,7 +27,7 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| The web app shows the state | one page without data; the listener answers only who is signed in (`GET /v1/me`) | [#169](https://github.com/GravionLabs/partition/issues/169), [#171](https://github.com/GravionLabs/partition/issues/171), [#172](https://github.com/GravionLabs/partition/issues/172), [#173](https://github.com/GravionLabs/partition/issues/173), [#174](https://github.com/GravionLabs/partition/issues/174) |
+| The web app shows the state | one page without data; its listener already [serves a signed-in person](read.md#a-signed-in-person) who is signed in (`GET /v1/me`), state, event stream and findings; the app does not show them | [#171](https://github.com/GravionLabs/partition/issues/171), [#172](https://github.com/GravionLabs/partition/issues/172), [#173](https://github.com/GravionLabs/partition/issues/173), [#174](https://github.com/GravionLabs/partition/issues/174) |
 | Sign-in in the web app | the app does not sign anybody in; Keycloak's account page does | [#211](https://github.com/GravionLabs/partition/issues/211) |
 | Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
 | Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
@@ -437,7 +437,7 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app is [one page without data](#not-built-yet) so far, so you need this only to try the sign-in. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app is [one page without data](#not-built-yet) so far, but the listener already serves the [read side to a signed-in person](read.md#a-signed-in-person). It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
@@ -464,7 +464,7 @@ A signed-in person reads the [state, the event stream and the findings](read.md#
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page and the one page of the web app; a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the one page of the web app and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
 
 **Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
 
