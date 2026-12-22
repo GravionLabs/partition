@@ -136,6 +136,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge.
+- **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.

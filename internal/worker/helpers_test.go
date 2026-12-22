@@ -197,6 +197,10 @@ ok)
 commit)
   git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m local
   result ;;
+pushdetached)
+  git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m repair
+  git push -q origin HEAD:feat/pr
+  echo '{"verdict":"approve","commit":"'"$(git rev-parse HEAD)"'","findings":[]}' > "$PARTITION_RESULT" ;;
 usage) usage_messages; usage_result 0.5; result ;;
 usagefail) usage_result 0.25; exit 1 ;;
 usagebad) usage_result -1; result ;;

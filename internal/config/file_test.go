@@ -125,6 +125,33 @@ func TestStepsOff(t *testing.T) {
 	}
 }
 
+// The step and the role repair are set like the others.
+func TestTheRepairIsConfigured(t *testing.T) {
+	file := writeFile(t, strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {repair: off}\n", 1))
+	f, err := Load(file, flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || !slices.Equal(p.StepsOff, []string{"repair"}) {
+		t.Errorf("steps off %v, %v", p.StepsOff, err)
+	}
+	if _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompts["repair"], "gh run rerun") {
+		t.Errorf("policy %+v, %v, want the repair with its prompt", p, err)
+	}
+
+	content := strings.Replace(validFile, "    roles:\n", "    roles:\n      repair: {prompt: repair.md, tier: standard}\n", 1)
+	file = writeFile(t, content)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(file), "repair.md"), []byte("Look at {findings}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = Load(file, flow.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompts["repair"] != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
+		t.Errorf("policy %+v, %v", p, err)
+	}
+}
+
 func TestTheFirstRouteWins(t *testing.T) {
 	f, err := Load(writeFile(t, strings.Replace(validFile, "  - {repo: gravionlabs/OTHER", "  - {policy: standard}\n  - {repo: gravionlabs/OTHER", 1)), flow.Builtin())
 	if err != nil {
@@ -213,8 +240,8 @@ func TestLoadRefuses(t *testing.T) {
 		{"negative duration", "45s", "-1s", "is not positive"},
 		{"two documents", "request_timeout: 45s", "request_timeout: 45s\n---", "more than one YAML document"},
 		{"steps as a list", "    flow: default\n    roles", "    flow: default\n    steps: [review]\n    roles", "cannot unmarshal"},
-		{"a step that is not optional", "    flow: default\n    roles", "    flow: default\n    steps: {implement: off}\n    roles", `flows.careful.steps.implement: flow default has no optional step "implement"; its optional steps are [review]`},
-		{"a step neither on nor off", "    flow: default\n    roles", "    flow: default\n    steps: {review: maybe}\n    roles", `flows.careful.steps.review: "maybe" is not on or off; the optional steps are [review]`},
+		{"a step that is not optional", "    flow: default\n    roles", "    flow: default\n    steps: {implement: off}\n    roles", `flows.careful.steps.implement: flow default has no optional step "implement"; its optional steps are [review repair]`},
+		{"a step neither on nor off", "    flow: default\n    roles", "    flow: default\n    steps: {review: maybe}\n    roles", `flows.careful.steps.review: "maybe" is not on or off; the optional steps are [review repair]`},
 		{"unknown flow", "flow: default", "flow: waterfall", `.flow: no flow "waterfall"`},
 		{"no flow", "    flow: default\n  careful", "    budget: 1\n  careful", `flows.standard.flow: no flow ""`},
 		{"unknown role", "fix: {}", "deploy: {}", `flows.careful.roles.deploy: flow default has no role "deploy"`},

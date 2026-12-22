@@ -56,7 +56,7 @@ func (e *reactEnv) refused(user, want string) {
 }
 
 func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.none()
 	// The person repairs the branch, then gives the item back.
@@ -114,7 +114,7 @@ func TestAnItemGivenBackIsReviewedAndMerged(t *testing.T) {
 }
 
 func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleImplement)
 	if err := e.resume("owner"); err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestAnItemWithoutAPullRequestStartsAgain(t *testing.T) {
 }
 
 func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	if _, err := e.host.Merge(e.ctx, repo, 12, headA, "squash"); err != nil {
 		t.Fatal(err)
@@ -143,14 +143,14 @@ func TestAPullRequestAPersonMergesEndsTheItem(t *testing.T) {
 
 func TestAResumeIsRefusedWithAReason(t *testing.T) {
 	t.Run("no grant", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
+		e := newReactEnv(t, repairOff())
 		e.handOver(flow.RoleImplement)
 		e.token("guest", "laptop", "guest/own")
 		e.refused("guest", "is not granted to user")
 		e.refused("nobody", "is not granted to user")
 	})
 	t.Run("not handed over", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
+		e := newReactEnv(t, repairOff())
 		e.refused("owner", "not found")
 		if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 			t.Fatal(err)
@@ -159,13 +159,13 @@ func TestAResumeIsRefusedWithAReason(t *testing.T) {
 		e.refused("owner", "its step is implement")
 	})
 	t.Run("withdrawn", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
+		e := newReactEnv(t, repairOff())
 		e.handOver(flow.RoleImplement)
 		e.withdraw()
 		e.refused("owner", "is withdrawn")
 	})
 	t.Run("a session still runs", func(t *testing.T) {
-		e := newReactEnv(t, ReactorOptions{})
+		e := newReactEnv(t, repairOff())
 		if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
 			t.Fatal(err)
 		}

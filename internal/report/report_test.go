@@ -279,6 +279,33 @@ func TestALostLeaseCountsAndItsLateUsageToo(t *testing.T) {
 	}
 }
 
+func TestRepairSessionsAreCountedWithWhatTheyGaveBack(t *testing.T) {
+	w := newWorld(t)
+	repair := func(from, n int, to string, cost float64) {
+		w.at(from, ref(n), store.SourceDispatcher, flow.EventStepChanged, `{"from":"merge","to":"repair"}`)
+		w.end(from+2, w.start(from, ref(n), flow.RoleRepair), protocol.OutcomeSucceeded, cost)
+		w.at(from+2, ref(n), store.SourceDispatcher, flow.EventStepChanged, `{"from":"repair","to":"`+to+`"}`)
+	}
+	for n := 1; n <= 3; n++ {
+		w.accept(0, ref(n))
+	}
+	repair(10, 1, flow.StepMerge, 0.5)
+	repair(20, 2, flow.StepHandover, 0.25)
+	repair(30, 3, flow.StepReview, -1)
+	r := w.report(0, 60, "")
+	if got := r.Totals.Repairs; got.Sessions != 3 || got.GaveBack != 2 || got.Cost.String() != "$0.75 and 1 unknown" {
+		t.Errorf("repairs %+v", got)
+	}
+	if got := w.report(15, 60, "").Totals.Repairs; got.Sessions != 2 || got.GaveBack != 1 {
+		t.Errorf("repairs of a later period %+v", got)
+	}
+	var b bytes.Buffer
+	w.must(r.Markdown(&b))
+	if want := "| Repair sessions | 3, 2 gave the item back, cost $0.75 and 1 unknown |"; !strings.Contains(b.String(), want) {
+		t.Errorf("no %q in\n%s", want, b.String())
+	}
+}
+
 func TestTheRepositoryFiltersEverything(t *testing.T) {
 	w := newWorld(t)
 	delivered(w)

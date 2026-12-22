@@ -83,7 +83,7 @@ func TestAnApprovalWaitsForTheChecksAndMergesAfterOneRead(t *testing.T) {
 }
 
 func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.approve(e.toReview(), headA)
 	e.clock.Advance(59 * time.Minute)
 	e.react()
@@ -143,7 +143,7 @@ func (e *reactEnv) restart() {
 // waitForRedBase brings item 7 to the wait for a red base.
 func waitForRedBase(t *testing.T) *reactEnv {
 	t.Helper()
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.host.BaseChecks(events.ConclusionFailure)
 	e.approve(e.toReview(), headA)
 	e.checks(events.ConclusionFailure)

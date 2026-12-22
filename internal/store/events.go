@@ -287,6 +287,31 @@ func (s *Store) NextEventTx(ctx context.Context, tx Tx, item ItemRef, position i
 	return &events[0], nil
 }
 
+// LastNamedTx returns the last event of the dispatcher among the types with the
+// name in its payload, of any item of a repository, or nil. It takes a lock on
+// the name in the repository until the caller's transaction ends, so what the
+// caller appends for it is decided by one transaction at a time.
+func (s *Store) LastNamedTx(ctx context.Context, tx Tx, repo, name string, types ...string) (*Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "name:"+repo+"/"+name); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE item_repo = $1 AND source = $2 AND type = ANY($3) AND payload->>'name' = $4
+		ORDER BY position DESC LIMIT 1`, repo, SourceDispatcher, types, name)
+	if err != nil {
+		return nil, fmt.Errorf("store: last event of %q: %w", name, err)
+	}
+	events, err := pgx.CollectRows(rows, scanEvent)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return &events[0], nil
+}
+
 func scanEvent(row pgx.CollectableRow) (Event, error) {
 	var ev Event
 	var repo *string

@@ -175,7 +175,7 @@ func TestAMergeAskedForBeforeAWithdrawalIsNotDone(t *testing.T) {
 
 // An item a person has starts anew when its issue is accepted again.
 func TestANewAcceptanceOfAHandedOverItemStartsItAnew(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{})
+	e := newReactEnv(t, repairOff())
 	e.handOver(flow.RoleReview)
 	e.withdraw()
 	e.react()

@@ -33,6 +33,9 @@ const (
 	// EventPullReadRequested records a read action of a flow; its outcome is
 	// flow.EventPullRead.
 	EventPullReadRequested = "item.pull_read_requested"
+	// EventClaimReleased records the end of a claim a flow gave back; its
+	// payload is a flow.Claim.
+	EventClaimReleased = "item.claim_released"
 	// EventTrackerWrite asks for a write to the tracker, a handover, a mirror
 	// or a close, done after the commit.
 	EventTrackerWrite = "tracker.write"
@@ -504,6 +507,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			err = r.appendTx(ctx, tx, item.Ref, store.EventTimerSet, fmt.Sprintf("timer/%s/%s/%s", item.Ref, a.Name, at), payload)
 		case flow.ActionDropJob:
 			err = r.store.DropJobTx(ctx, tx, item.Ref)
+		case flow.ActionClaim, flow.ActionRelease:
+			err = r.claim(ctx, tx, item.Ref, ev, a, i)
 		default:
 			id := fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i)
 			body, merr := json.Marshal(map[string]any{"id": id, "action": json.RawMessage(action)})
@@ -520,6 +525,40 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		r.log.Info("step changed", "item", item.Ref.String(), "from", in.Step, "to", d.Step)
 	}
 	return nil
+}
+
+// claim answers a claim of an item on a name in its repository, or ends the one
+// it has. The claims are in the log only: the last of the events that grant or
+// release a name says which item has it and until when. The lock on the name
+// makes the answer hold when two items ask at the same time.
+func (r *Reactor) claim(ctx context.Context, tx store.Tx, ref store.ItemRef, ev *store.Event, a flow.Action, index int) error {
+	last, err := r.store.LastNamedTx(ctx, tx, ref.Repo, a.Name, flow.EventClaimed, EventClaimReleased)
+	if err != nil {
+		return err
+	}
+	c := flow.Claim{Request: ev.Position, Name: a.Name, Until: a.At.UTC()}
+	typ := flow.EventClaimed
+	var held flow.Claim
+	if last != nil {
+		if err := json.Unmarshal(last.Payload, &held); err != nil {
+			return fmt.Errorf("event %d: %w", last.Position, err)
+		}
+	}
+	own := last != nil && *last.Item == ref
+	switch {
+	case a.Kind == flow.ActionRelease && !own:
+		return nil
+	case a.Kind == flow.ActionRelease:
+		typ = EventClaimReleased
+	case last != nil && !own && ev.Time.Before(held.Until):
+		typ, c.Until, c.By = flow.EventClaimRefused, held.Until, last.Item.String()
+	}
+	payload, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	r.log.Info("claim", "item", ref.String(), "name", a.Name, "outcome", typ, "until", c.Until, "by", c.By)
+	return r.appendTx(ctx, tx, ref, typ, fmt.Sprintf("claim/%s/%d/%d", ref, ev.Position, index), payload)
 }
 
 // waiting returns how many issues waited for the item at its last acceptance;

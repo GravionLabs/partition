@@ -135,6 +135,32 @@ func TestUnpushedCommitsKeepTheWorktreeAndTheBranch(t *testing.T) {
 	}
 }
 
+// A repair session is detached at the head of the pull request and pushes from
+// there, also while a kept worktree blocks the branch on this machine.
+func TestADetachedSessionPushesToTheBranchOfThePullRequest(t *testing.T) {
+	f := newFixture(t)
+	blocked := job("commit")
+	blocked.Session.Ref = "feat/pr"
+	f.run(blocked)
+	kept := f.worktrees()
+
+	j := job("pushdetached")
+	j.LeaseID, j.JobID = "lease-32", "job-18"
+	j.Session.Role, j.Session.ResultSchema = "repair", protocol.ResultVerdict
+	j.Session.Ref = git(t, f.origin, "rev-parse", "feat/pr")
+	f.run(j)
+	f.dispatcher.snapshot(func() {
+		got := f.dispatcher.results[1]
+		if head := git(t, f.origin, "rev-parse", "feat/pr"); got.Outcome != protocol.OutcomeSucceeded ||
+			head == j.Session.Ref || !strings.Contains(string(got.Result), head) {
+			t.Errorf("result %+v, head %s, want the pushed commit", got, head)
+		}
+	})
+	if got := f.worktrees(); len(kept) == 0 || !slices.Equal(got, kept) {
+		t.Errorf("worktrees %v, want only %v", got, kept)
+	}
+}
+
 func TestSessionFailures(t *testing.T) {
 	for prompt, summary := range map[string]string{
 		"noresult": "The session wrote no valid result file.",
