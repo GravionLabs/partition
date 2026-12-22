@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseVersion(t *testing.T) {
@@ -159,4 +160,26 @@ func TestInstallThatCannotKeepChangesNothing(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	wantUnchanged(t, u.Path, "partition.previous")
+}
+
+// Linux does not run a file that is open for writing; elsewhere this passes at
+// once.
+func TestVersionOfWaitsForABusyBinary(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "partition")
+	if err := os.WriteFile(path, []byte(script("1.0.0")), mode); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	time.AfterFunc(100*time.Millisecond, func() { closed <- writer.Close() })
+	if got, err := versionOf(context.Background(), path); err != nil || got != "1.0.0" {
+		t.Errorf("versionOf = %q, %v", got, err)
+	}
+	if err := <-closed; err != nil {
+		t.Fatal(err)
+	}
 }

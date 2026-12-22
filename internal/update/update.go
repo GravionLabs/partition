@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -43,6 +44,7 @@ const (
 
 	httpTimeout  = 5 * time.Minute
 	trialTimeout = 30 * time.Second
+	busyPause    = 10 * time.Millisecond
 )
 
 var versionForm = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
@@ -275,11 +277,24 @@ func copyInto(out *os.File, from string) error {
 func versionOf(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, trialTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "version")
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	if err != nil {
-		return "", err
+	var out []byte
+	for {
+		cmd := exec.CommandContext(ctx, path, "version")
+		cmd.WaitDelay = time.Second
+		var err error
+		if out, err = cmd.Output(); err == nil {
+			break
+		}
+		// A process forked while the file was written holds it open until its
+		// own exec, and so long Linux refuses to run it (golang/go#22315).
+		if !errors.Is(err, syscall.ETXTBSY) {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", err
+		case <-time.After(busyPause):
+		}
 	}
 	version, ok := strings.CutPrefix(strings.TrimSuffix(string(out), "\n"), "partition ")
 	if !ok || strings.Contains(version, "\n") {
