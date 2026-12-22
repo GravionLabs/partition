@@ -42,7 +42,7 @@ const bookkeeping =
   /^(timer\..*|tracker\.write_done|item\.(claimed|claim_refused|claim_released|pull_read.*)|partition\.quota|github\.calls)$/;
 
 /** Events of a session that say nothing beyond the session itself. */
-const quiet = /^(progress|run\..*|step\.finished|partition\.quota)$/;
+const quiet = /^(progress|run\..*|step\.finished|partition\.(job|quota))$/;
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const number = (value: unknown) => (typeof value === 'number' ? value : undefined);

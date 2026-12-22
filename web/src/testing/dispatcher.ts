@@ -125,6 +125,11 @@ export class Dispatcher {
     const url = new URL(String(input));
     const authorization = new Headers(init.headers).get('Authorization') ?? '';
     this.requests.push({ url, authorization, init });
+    // As the read side does, a number that is none of an item is refused.
+    const number = url.searchParams.get('number');
+    if (number !== null && !/^[1-9]\d*$/.test(number)) {
+      return json({ error: 'repo=<owner/repo> and number=<n> are required' }, 400);
+    }
     if (url.pathname === '/v1/item-events') {
       const part = this.itemParts[url.searchParams.get('after') ?? '0'];
       if (part instanceof Error) {

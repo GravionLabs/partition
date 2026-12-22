@@ -148,6 +148,18 @@ describe('ItemPage', () => {
     expect(element.querySelector('app-item [data-entry]')).toBeNull();
   });
 
+  it.each(['abc', '0'])('has no item for the number %s and stops asking', async (number) => {
+    dispatcher.snapshot = state(16);
+    await render(`/items/acme/shop/${number}`);
+    expect(page()).toContain('There is no item at this address, or you may not see it.');
+
+    const asked = () =>
+      dispatcher.requests.filter((r) => /item-events|findings/.test(r.url.pathname)).length;
+    const before = asked();
+    await settle(3 * retryAfter);
+    expect(asked()).toBe(before);
+  });
+
   it('asks again for a part it could not read', async () => {
     dispatcher.itemParts = { 0: new TypeError('offline') };
     await render();

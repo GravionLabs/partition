@@ -128,7 +128,8 @@ export class ItemEvents {
   private async get<T>(path: string, signal: AbortSignal): Promise<T | 'none' | 'failed'> {
     try {
       const response = await this.api.get(path, signal);
-      if (response.status === 404) {
+      // 400: the address holds no number of an item, so asking again is no use.
+      if (response.status === 404 || response.status === 400) {
         return 'none';
       }
       return response.ok ? ((await response.json()) as T) : 'failed';

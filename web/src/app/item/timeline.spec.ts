@@ -1,4 +1,4 @@
-import { findings, recorded } from '../../testing/item-events';
+import { findings, recorded, workerSession } from '../../testing/item-events';
 import { steps, timeline, type Note, type Session } from './timeline';
 
 const sessions = () =>
@@ -48,6 +48,18 @@ describe('timeline', () => {
       'Step new to implement.',
       'Accepted.',
     ]);
+  });
+
+  it('knows every event of a session of the worker', () => {
+    const entries = timeline(workerSession);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      outcome: 'succeeded',
+      tools: 1,
+      lastTool: 'Bash',
+      others: [],
+    });
   });
 
   it('keeps a session without a result running', () => {

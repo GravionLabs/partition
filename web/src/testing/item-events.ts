@@ -54,6 +54,35 @@ export const recorded: ReadEvent[] = [
   at(16, 19, 'job.result', { job: 4, lease: 4, outcome: 'cancelled', summary: '' }),
 ];
 
+// One session as the worker sends it: recorded from a run of the worker code
+// (job "ok" of internal/worker's tests, with a gh that names the quota) and cut
+// to the fields the read side passes on. Positions, times and run ids are set
+// by hand, as are job.leased and job.result of the dispatcher around it.
+const run = '01a2a01a-4218-7b74-a16c-130fc84c9c5e';
+
+function sent(position: number, type: string, data: Record<string, unknown>): ReadEvent {
+  return at(position, 1, type, { job: 5, lease: 5, v: 1, run, ...data }, 'mac');
+}
+
+export const workerSession: ReadEvent[] = [
+  at(1, 0, 'job.leased', { job: 5, lease: 5, worker: 'mac', role: 'implement' }),
+  sent(2, 'run.started', { seq: 1, tone: 'neutral', agent: { harness: 'claude', model: '' } }),
+  sent(3, 'partition.job', {
+    seq: 2,
+    tone: 'neutral',
+    partition: { job: 'job-5', lease: 'lease-5', item: '42' },
+  }),
+  sent(4, 'progress', { seq: 3, tone: 'info', done: 1, total: 2 }),
+  sent(5, 'partition.quota', { seq: 4, tone: 'neutral', partition: {} }),
+  sent(6, 'step.started', { seq: 5, tone: 'info', step: { n: 1, name: 'Bash' } }),
+  sent(7, 'partition.quota', { seq: 6, tone: 'neutral', partition: {} }),
+  // The run of the session itself, forwarded from AGENT_EVENTS_DIR.
+  sent(8, 'run.started', { run: 'inner', seq: 1, tone: 'neutral' }),
+  sent(9, 'progress', { seq: 7, tone: 'info', done: 2, total: 2 }),
+  sent(10, 'run.finished', { seq: 8, tone: 'success', outcome: 'succeeded' }),
+  at(11, 2, 'job.result', { job: 5, lease: 5, outcome: 'succeeded', summary: 'Done.' }),
+];
+
 export const findings: ReadFindings = {
   version: 1,
   repo: 'acme/shop',
