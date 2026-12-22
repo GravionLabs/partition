@@ -35,19 +35,23 @@ type PullState struct {
 	// Rollup is the combined state of the checks, empty without any.
 	Rollup string
 	Checks []Check
-	// BaseRollup is the combined state of the checks of the head commit of
-	// the base branch, empty without any.
-	BaseRollup string
+	// BaseChecks counts the check runs and commit statuses of the head commit
+	// of the base branch by their state, all of them, however many there are.
+	BaseChecks map[string]int
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable baseRef{target{... on Commit{statusCheckRollup{state}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // PullState reads head, mergeable state and check results in one query. It
 // fails rather than answer with a part of the checks or with those of another
 // commit: a merge is confirmed with it.
 func (c *Client) PullState(ctx context.Context, repo string, number int) (PullState, error) {
+	type count struct {
+		State string `json:"state"`
+		Count int    `json:"count"`
+	}
 	var data struct {
 		Repository struct {
 			PullRequest *struct {
@@ -57,7 +61,10 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				BaseRef    *struct {
 					Target struct {
 						Rollup *struct {
-							State string `json:"state"`
+							Contexts struct {
+								Runs     []count `json:"checkRunCountsByState"`
+								Statuses []count `json:"statusContextCountsByState"`
+							} `json:"contexts"`
 						} `json:"statusCheckRollup"`
 					} `json:"target"`
 				} `json:"baseRef"`
@@ -102,7 +109,11 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	}
 	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
-		state.BaseRollup = p.BaseRef.Target.Rollup.State
+		contexts := p.BaseRef.Target.Rollup.Contexts
+		state.BaseChecks = map[string]int{}
+		for _, n := range append(contexts.Runs, contexts.Statuses...) {
+			state.BaseChecks[n.State] += n.Count
+		}
 	}
 	if len(p.Commits.Nodes) != 1 || p.Commits.Nodes[0].Commit.OID != p.HeadRefOid {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: its last commit is not its head", repo, number)
@@ -152,13 +163,30 @@ func (p PullState) Conclusion() string {
 	return events.ConclusionSuccess
 }
 
-// rollupConclusion maps a combined state of checks to a conclusion.
-func rollupConclusion(state string) string {
-	switch state {
-	case "SUCCESS":
+// BaseConclusion says what the checks of the base show about its code. It is
+// events.ConclusionFailure with at least one check that failed, whatever the
+// others gave, and events.ConclusionSuccess when at least one passed and the
+// others passed or were skipped. Else it is empty: a check that was cancelled,
+// went stale or still runs shows nothing. The combined state of GitHub is no
+// help, it calls a commit with a cancelled check a FAILURE.
+func (p PullState) BaseConclusion() string {
+	success, unknown := false, false
+	for state, n := range p.BaseChecks {
+		if n == 0 {
+			continue
+		}
+		switch state {
+		case "FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED":
+			return events.ConclusionFailure
+		case "SUCCESS", "NEUTRAL":
+			success = true
+		case "SKIPPED":
+		default:
+			unknown = true
+		}
+	}
+	if success && !unknown {
 		return events.ConclusionSuccess
-	case "FAILURE", "ERROR":
-		return events.ConclusionFailure
 	}
 	return ""
 }
@@ -173,7 +201,7 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 	}
 	return events.PullState{
 		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
-		Checks: p.Conclusion(), BaseChecks: rollupConclusion(p.BaseRollup),
+		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(),
 	}, nil
 }
 

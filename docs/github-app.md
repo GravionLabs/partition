@@ -106,7 +106,15 @@ After the close the reader reads this repository once, items and pull requests, 
 
 ## The code host
 
-`PullState(repo, pr)` returns state, head commit, mergeable state, the check runs and commit statuses of the head and the combined state of the checks of the base in one GraphQL query. It fails when the checks are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, and empty while one runs or none has started.
+`PullState(repo, pr)` returns state, head commit, mergeable state, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+
+The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
+
+- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test.
+- `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
+- Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
+
+The counts cover all checks of the base, also more than 100.
 
 ## The merge
 

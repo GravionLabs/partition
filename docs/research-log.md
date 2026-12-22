@@ -320,3 +320,10 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - A repair can itself fail. Handing over then would make a red base worse than the wait of v4 for every item in turn, for example with a `gh` login that has expired.
 - Consequence: `default` v5 with the role `repair`; v4 is unchanged, since items may already run on it. A flow asks the dispatcher for a claim on a name, the answer is an event of the item, and the flow stays a function of its item and its events. The claim is in the log, without a new table. The repair of a base comes before the wait, and one without a verdict falls back to the wait. An approval of a repair approves no code. Not shown yet: a repair on a real repository, so neither how often one gives an item back nor what it costs is known; the limits of the prompt are rules for the session, which has the rights of the worker's login.
 - Issues: #122, #117, #95
+## 2026-12-22 Most base commits that GitHub calls failed only had cancelled checks
+
+- Hypothesis: baseline
+- Source: the checks of the last 40 commits of `release/next` of GravionLabs/cartouche, read with GraphQL for #126; the handover of GravionLabs/cartouche#210 as given there
+- Observation: `statusCheckRollup.state` was `FAILURE` for 23 of the 40. In 18 of them no check had failed, some were `CANCELLED`, because the next merge came before they ended. In 5 a check had failed, in some of them beside a run of the same name that passed. The combined state does not tell these apart. The same query can count the checks by state (`checkRunCountsByState`, `statusContextCountsByState`), over all checks and at a cost of one point.
+- Consequence: the base is red only with a check that failed, timed out, could not start or requires action; cancelled, stale and skipped checks alone leave it unknown ([github-app.md](github-app.md)). A red head on such a base gets a fix session instead of a handover or a wait. The head keeps its rule: a cancelled check is not green.
+- Issues: #126, #117
