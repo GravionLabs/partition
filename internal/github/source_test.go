@@ -370,3 +370,39 @@ func TestWebhookAnswers500WhenTheAppendFails(t *testing.T) {
 		t.Errorf("code %d, want 500", code)
 	}
 }
+
+// An edited title accepts nothing again; the next acceptance has it.
+func TestAnEditedTitleShowsAtTheNextAcceptance(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.pulls()
+	s, log := newSource(t, f)
+	reconcile(t, s)
+
+	edit := func(body string) {
+		f.ready(body)
+		issue := issueJSON(7, "open", body, "ready")
+		issue["title"] = "edited"
+		f.set("/issues?state=open&labels=ready&per_page=100", []m{issue})
+		f.set("/issues/7", issue)
+		reconcile(t, s)
+		deliver(t, s, "issues", "issues_labeled.json", secret)
+	}
+	titleOf := func(i int) string {
+		var item events.Item
+		if err := json.Unmarshal(log.events[i].Payload, &item); err != nil {
+			t.Fatal(err)
+		}
+		return item.Title
+	}
+	edit(body7)
+	equal(t, log.keys(), accepted(hash7))
+	if got := titleOf(0); got != "[PBI] feat: x" {
+		t.Errorf("title %q", got)
+	}
+	edit("second text")
+	equal(t, log.keys(), accepted(hash7), withdrawn(hash7), accepted(bodyHash("second text"))+"/2")
+	if got := titleOf(2); got != "edited" {
+		t.Errorf("title %q", got)
+	}
+}

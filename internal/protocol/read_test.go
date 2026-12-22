@@ -42,6 +42,25 @@ func TestTheDocumentedReadMessagesAreValid(t *testing.T) {
 	}
 }
 
+func TestAStateOfTheFirstVersionIsStillRead(t *testing.T) {
+	const state = `{"version":1,"position":1,"read_at":"2026-12-19T10:00:00Z","workers":[],"leases":[],
+		"items":[{"repo":"o/r","number":1,"user":"u","step":"new","sessions_used":0,"flow":{"name":"default","version":1}}],
+		"waiting_jobs":[{"job":"job-1","repo":"o/r","number":1,"user":"u","role":"implement","since":"2026-12-19T10:00:00Z"}]}`
+	if err := ValidateReadState([]byte(state)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestTheDocumentedFindingsAreValid(t *testing.T) {
+	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindAllStringSubmatch(readSide(t), -1)
+	if len(found) != 2 {
+		t.Fatal("no example of the findings")
+	}
+	if err := ValidateReadFindings([]byte(found[1][1])); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestInvalidReadMessagesAreRefused(t *testing.T) {
 	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"data":{}}`
 	if err := ValidateReadEvent([]byte(event)); err != nil {

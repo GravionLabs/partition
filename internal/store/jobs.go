@@ -89,6 +89,23 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	return res.Job.ID, nil
 }
 
+// The rules that keep a job j from a worker. The claim and the reason of a
+// waiting job (waiting.go) share them, with usableHarnesses and hasFreeSlot.
+
+// repoGranted holds when the repository of j is granted to the user.
+func repoGranted(userID string) string {
+	return `j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = ` + userID + `)`
+}
+
+// needsMet holds when a worker with the tags has every tag j needs.
+func needsMet(tags string) string {
+	return `ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ ` + tags
+}
+
+// hasFreeSlot reports whether a worker with that many live leases takes one
+// more.
+func hasFreeSlot(live, slots int) bool { return live < slots }
+
 // Capabilities is what a worker reports when it asks for a job.
 type Capabilities struct {
 	FreeSlots int
@@ -235,7 +252,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM leases WHERE worker_id = $1 AND released_at IS NULL`, workerID).Scan(&live); err != nil {
 		return nil, err
 	}
-	if live >= slots {
+	if !hasFreeSlot(live, slots) {
 		return nil, nil
 	}
 	usable, err := usableHarnesses(harnesses, caps.Accounts)
@@ -264,10 +281,10 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		FROM river_job j
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
-		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
+		  AND `+repoGranted("$2")+`
 		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
 		  AND j.args->'session'->>'harness' = ANY($3)
-		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
+		  AND `+needsMet("$4::text[]")+`
 		  AND NOT EXISTS (
 			SELECT 1 FROM leases l WHERE l.released_at IS NULL
 			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)

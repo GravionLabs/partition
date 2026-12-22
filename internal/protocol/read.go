@@ -14,6 +14,23 @@ const ReadVersion = 1
 const (
 	PathState  = "/v1/state"
 	PathStream = "/v1/events"
+	// PathFindings takes the query parameters repo and number.
+	PathFindings = "/v1/findings"
+)
+
+// WorkerSilentAfter is how long after it was last seen a worker counts as
+// silent.
+const WorkerSilentAfter = 2 * time.Minute
+
+// Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
+// that applies.
+const (
+	WaitNoWorker         = "no_worker"
+	WaitNoWorkerSeen     = "no_worker_seen"
+	WaitNoWorkerWithTags = "no_worker_with_tags"
+	WaitNoFreeSlot       = "no_free_slot"
+	WaitAccountsAtLimit  = "accounts_at_limit"
+	WaitQueued           = "queued"
 )
 
 // ReadState is the answer of GET /v1/state.
@@ -50,6 +67,7 @@ type LimitAccount struct {
 type ReadItem struct {
 	Repo           string   `json:"repo"`
 	Number         int      `json:"number"`
+	Title          string   `json:"title,omitempty"`
 	User           string   `json:"user"`
 	Step           string   `json:"step"`
 	HandoverReason string   `json:"handover_reason,omitempty"`
@@ -72,6 +90,10 @@ type ReadWaitingJob struct {
 	User   string    `json:"user"`
 	Role   string    `json:"role"`
 	Since  time.Time `json:"since"`
+	// Needs are the tags a worker must have; Reason is one of the Wait codes.
+	// A dispatcher of an older release sends neither.
+	Needs  []string `json:"needs"`
+	Reason string   `json:"reason,omitempty"`
 }
 
 // ReadLease is a running lease.
@@ -85,6 +107,25 @@ type ReadLease struct {
 	Role      string    `json:"role"`
 	Since     time.Time `json:"since"`
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// ReadFindings is the answer of GET /v1/findings: the reviews of one item,
+// the oldest first.
+type ReadFindings struct {
+	Version int          `json:"version"`
+	Repo    string       `json:"repo"`
+	Number  int          `json:"number"`
+	Reviews []ReadReview `json:"reviews"`
+}
+
+// ReadReview is the verdict of one review session.
+type ReadReview struct {
+	Job     string    `json:"job"`
+	Time    time.Time `json:"time"`
+	Verdict string    `json:"verdict"`
+	// Commit is the reviewed commit; the lines of the findings are those of it.
+	Commit   string    `json:"commit"`
+	Findings []Finding `json:"findings"`
 }
 
 // ReadEvent is one message of the stream.
@@ -116,6 +157,14 @@ type ReadWorkerRef struct {
 func ValidateReadState(data []byte) error {
 	if _, err := check("read-state.schema.json", data); err != nil {
 		return fmt.Errorf("read state: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadFindings checks the findings of an item against their schema.
+func ValidateReadFindings(data []byte) error {
+	if _, err := check("read-findings.schema.json", data); err != nil {
+		return fmt.Errorf("read findings: %w", err)
 	}
 	return nil
 }

@@ -13,11 +13,11 @@ import (
 
 // SourceGitHub is the source of every event derived from GitHub. Webhooks and
 // the reconciling reader share it, so their equal keys are duplicates.
-const SourceGitHub = "github"
+const SourceGitHub = store.SourceGitHub
 
 // Types of the events of GitHub.
 const (
-	ItemAccepted    = "item.accepted"
+	ItemAccepted    = store.EventItemAccepted
 	ItemWithdrawn   = "item.withdrawn"
 	PullOpened      = "pull_request.opened"
 	PullHeadChanged = "pull_request.head_changed"
@@ -59,6 +59,10 @@ const (
 type Item struct {
 	Number     int    `json:"number"`
 	BodySHA256 string `json:"body_sha256"`
+	// Title is the title of the issue at acceptance. It is no part of the key:
+	// an edited title alone accepts nothing again. Items accepted before the
+	// event carried it have none.
+	Title string `json:"title,omitempty"`
 	// RequiredTags are the needs:<tag> labels, required of the item's jobs.
 	RequiredTags []string `json:"required_tags,omitempty"`
 	// Labels are all labels of the issue at acceptance, as GitHub names them.

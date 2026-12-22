@@ -23,7 +23,7 @@ A user sees their own workers and items. The user of an item is its stored owner
 
 ## Exchanges
 
-Both are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
+All are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
 
 ```sh
 curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" https://<server name>:8443/v1/state
@@ -32,6 +32,27 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 - **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction.
 - **`GET /v1/events?after=<position>`** answers with a `text/event-stream` of the events after the position. The header `Last-Event-ID` wins over `after`. `after=0` is the whole log. A request without a position is 400; a position beyond the last one, as after a restored database, is 409: read the state again.
+
+- **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path and line. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out.
+
+## What an item is
+
+`title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
+
+## Why a job waits
+
+A waiting job names the tags it `needs` and a `reason`, the first of these that applies:
+
+| `reason` | Means |
+| :-- | :-- |
+| `no_worker` | no worker of its user, not revoked, may work in its repository |
+| `no_worker_seen` | none of them was seen in the last two minutes |
+| `no_worker_with_tags` | none of those has every tag the job needs |
+| `no_free_slot` | none of those has a free slot |
+| `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
+| `queued` | none of the above: the job was just queued, or waits for another job of its item |
+
+The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
 
 ## How to follow
 
