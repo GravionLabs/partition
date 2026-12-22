@@ -172,7 +172,7 @@ type Action struct {
 	// Step is the step a mirror sets.
 	Step string `json:"step,omitempty"`
 	// Pull, Head and Gates name what a merge merges and what must hold first,
-	// Method how it merges. A read names Pull only.
+	// Method how it merges. A read names Pull and the Head it is meant for.
 	Pull   int      `json:"pull,omitempty"`
 	Head   string   `json:"head,omitempty"`
 	Gates  []string `json:"gates,omitempty"`
@@ -256,8 +256,8 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a merge needs a pull request, a head and gates")
 		case a.Kind == ActionMerge && !slices.Contains(MergeMethods, a.Method):
 			return fmt.Errorf("flow: unknown merge method %q", a.Method)
-		case a.Kind == ActionReadPull && a.Pull <= 0:
-			return errors.New("flow: a read needs a pull request")
+		case a.Kind == ActionReadPull && (a.Pull <= 0 || a.Head == ""):
+			return errors.New("flow: a read needs a pull request and a head")
 		case a.Kind == ActionTimer && (a.Name == "" || a.At.IsZero()):
 			return errors.New("flow: a timer needs a name and a time")
 		case a.Kind == ActionHandover && a.Reason == "":

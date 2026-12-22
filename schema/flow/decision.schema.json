@@ -64,7 +64,7 @@
         },
         {
           "if": { "properties": { "kind": { "const": "read_pull" } } },
-          "then": { "required": ["pull"] }
+          "then": { "required": ["pull", "head"] }
         }
       ]
     },

@@ -235,13 +235,60 @@ func TestAReadWithoutAnAnswerDoesNotHoldUpTheReview(t *testing.T) {
 	}
 }
 
+// stopHost ends the context of the reaction loop during a read.
+type stopHost struct {
+	CodeHost
+	stop context.CancelFunc
+}
+
+func (h stopHost) PullFacts(ctx context.Context, repo string, number int) (events.PullState, error) {
+	h.stop()
+	return events.PullState{}, ctx.Err()
+}
+
+// A stop during the read is no answer: after the restart the read is done and
+// finds the conflict.
+func TestAReadCutOffByAStopIsDoneAgain(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	implement := e.take()
+	if err := e.host.Push(e.ctx, ref(7), 12, headA, "agent/7-delivery"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.host.Conflict(repo, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	e.finish(implement, `{"number":12,"head_commit":"`+headA+`"}`)
+	ctx, stop := context.WithCancel(e.ctx)
+	defer stop()
+	e.reactor.host = stopHost{CodeHost: e.host, stop: stop}
+	_ = e.reactor.ProcessAll(ctx)
+	if ctx.Err() == nil {
+		t.Fatal("the read did not happen")
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventPullRead); n != 0 {
+		t.Errorf("%d answers recorded for a read a stop cut off", n)
+	}
+	e.reactor.host = e.host
+	e.react()
+	if job := e.take(); e.step() != flow.StepFix || !strings.Contains(job.Session.Prompt, "conflicts with main") {
+		t.Errorf("step %s, session %+v, want the conflict solved", e.step(), job.Session)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'conflicts' = '1'`, flow.EventConflictSession); n != 1 {
+		t.Errorf("%d events name the first conflict session, want 1", n)
+	}
+}
+
 func TestAReadRequestOpenAtARestartIsAnsweredOnce(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	e.toReview()
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
 		pos, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
 			Source: store.SourceDispatcher, Key: "read/" + ref(7).String() + "/999", Type: EventPullReadRequested, Item: ptr(ref(7)),
-			Payload: []byte(`{"request":999,"pull":12}`),
+			Payload: []byte(`{"request":999,"pull":12,"head":"` + headA + `"}`),
 		})
 		if err != nil {
 			return err

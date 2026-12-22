@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -95,6 +96,36 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 				t.Errorf("merged %q, want the approved head with squash", host.merged[0])
 			}
 		})
+	}
+}
+
+// Right after a push GitHub may answer for the head before it, or not know
+// yet whether there is a conflict.
+func TestAPullRequestIsReadAgainUntilTheAnswerIsForItsHead(t *testing.T) {
+	stale, unknown, clean := open(headA, ""), open(headB, ""), open(headB, "")
+	stale.Mergeable, unknown.Mergeable = events.Conflicting, events.Unknown
+	host := &stubHost{reads: []events.PullState{stale, unknown, clean}}
+	r := &Reactor{host: host, pause: time.Millisecond}
+	got := r.readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7}, readRequest{Request: 9, Pull: 12, Head: headB})
+	if got != (flow.PullRead{Request: 9, Pull: 12, Head: headB}) || host.read != 3 {
+		t.Errorf("answer %+v after %d reads", got, host.read)
+	}
+
+	host = &stubHost{reads: []events.PullState{stale, stale, stale}}
+	got = (&Reactor{host: host, pause: time.Millisecond}).readPull(context.Background(), store.ItemRef{Repo: repo, Number: 7},
+		readRequest{Request: 9, Pull: 12, Head: headB})
+	if got.Head != headA || got.Error == "" || host.read != conflictReads {
+		t.Errorf("answer %+v after %d reads, want an error", got, host.read)
+	}
+}
+
+func TestAMergeWithoutChecksAsksAgainForAConflict(t *testing.T) {
+	unknown, conflicting := open(headA, ""), open(headA, "")
+	unknown.Mergeable, conflicting.Mergeable = events.Unknown, events.Conflicting
+	host := &stubHost{reads: []events.PullState{unknown, conflicting}}
+	typ, o := (&Reactor{host: host, pause: time.Millisecond}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, approvedA)
+	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedConflict || host.read != 2 {
+		t.Errorf("merge = %s %+v after %d reads", typ, o, host.read)
 	}
 }
 

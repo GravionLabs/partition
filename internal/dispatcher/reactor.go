@@ -422,7 +422,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			}
 			err = r.appendTx(ctx, tx, item.Ref, EventMergeRequested, fmt.Sprintf("merge/%s/%d", item.Ref, ev.Position), payload)
 		case flow.ActionReadPull:
-			payload, merr := json.Marshal(readRequest{Request: ev.Position, Pull: a.Pull})
+			payload, merr := json.Marshal(readRequest{Request: ev.Position, Pull: a.Pull, Head: a.Head})
 			if merr != nil {
 				return merr
 			}
@@ -521,6 +521,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		}
 		for _, q := range reads {
 			answer := r.readPull(ctx, ref, q.readRequest)
+			if err := ctx.Err(); err != nil {
+				// A stop is no answer: the request stays open and is done
+				// again after the restart.
+				return err
+			}
 			r.log.Info("pull request read", "item", ref.String(), "pull", q.Pull, "head", answer.Head,
 				"conflict", answer.Conflict, "error", answer.Error)
 			if err := record(flow.EventPullRead, keyPullRead+q.key, answer); err != nil {
@@ -563,8 +568,9 @@ type pendingMerge struct {
 
 // readRequest is the payload of item.pull_read_requested.
 type readRequest struct {
-	Request int64 `json:"request"`
-	Pull    int   `json:"pull"`
+	Request int64  `json:"request"`
+	Pull    int    `json:"pull"`
+	Head    string `json:"head"`
 }
 
 // pendingRead is a read request without an answer and the key of its event.
@@ -647,7 +653,20 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 
 var errNoCodeHost = errors.New("no code host is configured")
 
-// readPull asks whether a pull request conflicts with its base. A read that
+// waitForAnswer pauses before a pull request is read again. It reports false
+// when the context ended.
+func (r *Reactor) waitForAnswer(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(r.pause):
+		return true
+	}
+}
+
+// readPull asks whether a pull request conflicts with its base. It asks again
+// while the code host does not know or still answers for another head, as it
+// may right after a push. A read that
 // fails or stays without an answer is reported as such, not tried forever:
 // the read before the merge comes later.
 func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest) flow.PullRead {
@@ -657,13 +676,9 @@ func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest
 		return answer
 	}
 	for i := range conflictReads {
-		if i > 0 {
-			select {
-			case <-ctx.Done():
-				answer.Error = ctx.Err().Error()
-				return answer
-			case <-time.After(r.pause):
-			}
+		if i > 0 && !r.waitForAnswer(ctx) {
+			answer.Error = ctx.Err().Error()
+			return answer
 		}
 		state, err := r.host.PullFacts(ctx, ref.Repo, q.Pull)
 		if err != nil {
@@ -671,11 +686,14 @@ func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest
 			return answer
 		}
 		answer.Head, answer.Conflict = state.Head, state.Mergeable == events.Conflicting
-		if state.State != events.StateOpen || state.Mergeable != events.Unknown {
+		if state.State != events.StateOpen || (state.Head == q.Head && state.Mergeable != events.Unknown) {
 			return answer
 		}
 	}
 	answer.Error = "the code host does not know yet whether the pull request conflicts"
+	if answer.Head != q.Head {
+		answer.Error = "the code host answers for another head"
+	}
 	return answer
 }
 
@@ -695,6 +713,18 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if err != nil {
 		o.Error = err.Error()
 		return flow.EventMergeFailed, o
+	}
+	// Without checks it matters whether there is a conflict: GitHub starts none
+	// for a pull request with one, and the wait for them would be in vain.
+	for i := 1; i < conflictReads && state.State == events.StateOpen && state.Mergeable == events.Unknown && state.Checks == ""; i++ {
+		if !r.waitForAnswer(ctx) {
+			o.Error = ctx.Err().Error()
+			return flow.EventMergeFailed, o
+		}
+		if state, err = r.host.PullFacts(ctx, ref.Repo, m.Pull); err != nil {
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		}
 	}
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o

@@ -37,6 +37,9 @@ const (
 	EventMergeDone    = "item.merge_done"
 	EventMergeRefused = "item.merge_refused"
 	EventMergeFailed  = "item.merge_failed"
+	// EventConflictSession is appended with every session that solves a
+	// conflict; its payload holds their number so far.
+	EventConflictSession = "item.conflict_session"
 	// EventPullRead is the answer to a read action; its payload is a
 	// PullRead.
 	EventPullRead = "item.pull_read"
@@ -486,7 +489,7 @@ func (d *decider) review() Decision {
 	d.leaveMerge()
 	if d.version >= 2 && !d.reviewOff() {
 		d.st.Job, d.st.Read = nil, d.ev.Position
-		return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull})
+		return d.to(StepReview, nil, Action{Kind: ActionReadPull, Pull: d.st.Pull, Head: d.st.Head})
 	}
 	return d.startReview()
 }
@@ -524,10 +527,10 @@ func (d *decider) pullRead() Decision {
 		return d.stay()
 	}
 	d.st.Read = 0
-	if r.Head != "" {
-		d.moveHead(r.Head)
-	}
-	if r.Conflict {
+	// Right after a push the read may still find the head before it, and a new
+	// head may have come since: a conflict counts only for the head the review
+	// is meant for. A head the flow does not know yet comes with its event.
+	if r.Conflict && r.Head == d.st.Head {
 		return d.solveConflict()
 	}
 	return d.startReview()
@@ -553,7 +556,13 @@ func (d *decider) solveConflict() Decision {
 	job.Counted = false
 	d.st.Conflicts++
 	d.st.Solving = true
-	return d.session(StepFix, job)
+	dec := d.session(StepFix, job)
+	payload, err := json.Marshal(map[string]any{"pull": d.st.Pull, "head": d.st.Head, "conflicts": d.st.Conflicts, "budget": budget})
+	if err != nil {
+		panic(err)
+	}
+	dec.Events = append(dec.Events, NewEvent{Type: EventConflictSession, Key: "conflict_session", Payload: payload})
+	return dec
 }
 
 func (d *decider) fix(findings string) Decision {
