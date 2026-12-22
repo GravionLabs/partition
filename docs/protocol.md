@@ -69,6 +69,19 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
+`repos` is optional and lists repositories (`owner/name`, compared without case): the dispatcher then hands out a job of one of them only, and everything else that limits a claim holds as without it. Without `repos` every repository is meant; an empty list is refused. A worker with [shares](worker.md#shares) sends it:
+
+```json pull.request
+{
+  "protocol_version": 1,
+  "free_slots": 2,
+  "accounts": [{ "harness": "claude", "account": "personal", "at_limit": false }],
+  "repos": ["GravionLabs/partition", "GravionLabs/cartouche"]
+}
+```
+
+A dispatcher that does not know `repos` ignores it, so update the dispatcher before the workers.
+
 The answer holds no job:
 
 ```json pull.response
