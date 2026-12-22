@@ -1,50 +1,23 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  signal,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
-import { map } from 'rxjs';
 import { DashboardStore } from '../data/dashboard.store';
 import { KeepFocus } from './keep-focus';
+import { injectNow, injectRepoFilter } from './page';
+import { RepoFilter } from './repo-filter';
 import { Rows } from './rows';
 import { Today } from './today';
-import { repositories, room } from './view';
+import { room } from './view';
 import { Workers } from './workers';
-
-/** How often the relative times move. */
-export const tickEvery = 5_000;
 
 /** The start page: what needs a person, what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
-  imports: [HelixPageHeader, KeepFocus, Rows, Today, Workers],
+  imports: [HelixPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
       display: block;
       container-type: inline-size;
-    }
-    .filter {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-    }
-    select {
-      max-width: 100%;
-      min-height: 2.5rem;
-      font: inherit;
-      color: var(--h-text-color);
-      background: var(--h-content-background);
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
     }
     .columns {
       display: grid;
@@ -98,17 +71,7 @@ export const tickEvery = 5_000;
         an issue; it appears here by itself.
       </p>
     } @else if (store.state(); as state) {
-      <div class="filter">
-        <label for="repo">Repository</label>
-        <select id="repo" (change)="filter($any($event.target).value)">
-          <option value="" [selected]="!repo()">All repositories</option>
-          @for (name of repos(); track name) {
-            <option [value]="name" [selected]="name === repo()">
-              {{ name }}
-            </option>
-          }
-        </select>
-      </div>
+      <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       @if (lists(); as lists) {
         <div class="columns">
           <div class="lists" appKeepFocus>
@@ -120,7 +83,7 @@ export const tickEvery = 5_000;
                 [rows]="lists.needs"
                 empty="Nothing needs you."
                 [now]="now()"
-                [repos]="named()"
+                [repos]="filter.named()"
               />
             </section>
             <section aria-labelledby="running">
@@ -131,7 +94,7 @@ export const tickEvery = 5_000;
                 [rows]="lists.running"
                 empty="Nothing is running."
                 [now]="now()"
-                [repos]="named()"
+                [repos]="filter.named()"
               />
             </section>
             <section aria-labelledby="waiting">
@@ -142,7 +105,7 @@ export const tickEvery = 5_000;
                 [rows]="lists.waiting"
                 empty="Nothing is waiting."
                 [now]="now()"
-                [repos]="named()"
+                [repos]="filter.named()"
               />
               @if (unread().length) {
                 <p>
@@ -159,7 +122,7 @@ export const tickEvery = 5_000;
               </h2>
               <app-workers [workers]="state.workers" [now]="now()" />
             </section>
-            <app-today [repo]="repo()" [now]="now()" />
+            <app-today [repo]="filter.repo()" [now]="now()" />
           </aside>
         </div>
       }
@@ -168,47 +131,18 @@ export const tickEvery = 5_000;
 })
 export class ControlRoom {
   protected readonly store = inject(DashboardStore);
-  private readonly router = inject(Router);
-
-  protected readonly repo = toSignal(
-    inject(ActivatedRoute).queryParamMap.pipe(map((query) => query.get('repo') ?? '')),
-    { initialValue: '' },
-  );
+  protected readonly filter = injectRepoFilter();
+  protected readonly now = injectNow();
   protected readonly nothing = computed(
     () => this.store.empty() && !this.store.state()?.blocked_issues?.length,
   );
   protected readonly lists = computed(() => {
     const state = this.store.state();
-    return state && room(state, this.repo());
+    return state && room(state, this.filter.repo());
   });
-  protected readonly repos = computed(() => {
-    const state = this.store.state();
-    return state ? repositories(state, this.repo()) : [];
-  });
-  protected readonly named = computed(() => !this.repo() && this.repos().length > 1);
   protected readonly unread = computed(() =>
-    (this.store.state()?.unread_repos ?? []).filter((r) => !this.repo() || r === this.repo()),
+    (this.store.state()?.unread_repos ?? []).filter(
+      (r) => !this.filter.repo() || r === this.filter.repo(),
+    ),
   );
-
-  private readonly readAt = computed(() => this.store.state()?.read_at);
-  /** How far the clock of the dispatcher is ahead of this one. */
-  private readonly skew = computed(() => {
-    const at = this.readAt();
-    return at ? Date.parse(at) - Date.now() : 0;
-  });
-  private readonly tick = signal(Date.now());
-  /** The time of the dispatcher, whose times the page shows. */
-  protected readonly now = computed(() => this.tick() + this.skew());
-
-  constructor() {
-    const timer = setInterval(() => this.tick.set(Date.now()), tickEvery);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
-  }
-
-  protected filter(repo: string): void {
-    void this.router.navigate([], {
-      queryParams: { repo: repo || null },
-      queryParamsHandling: 'merge',
-    });
-  }
 }

@@ -95,7 +95,13 @@ export class App {
   private readonly darkMode = viewChild.required<TemplateRef<unknown>>('darkMode');
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
   protected readonly navGroups: HelixNavGroup[] = [
-    { items: [{ label: 'Control room', icon: 'pi pi-home', routerLink: '/' }] },
+    {
+      items: [
+        { label: 'Control room', icon: 'pi pi-home', routerLink: '/' },
+        { label: 'Board', icon: 'pi pi-objects-column', routerLink: '/board' },
+        { label: 'Workers', icon: 'pi pi-server', routerLink: '/workers' },
+      ],
+    },
   ];
   protected readonly topbarActions = computed<HelixTopbarActionConfig[]>(() => [
     { action: { id: 'darkMode', template: this.darkMode() } },
