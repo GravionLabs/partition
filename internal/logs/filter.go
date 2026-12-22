@@ -155,12 +155,24 @@ func (f *Filter) Clean(text string) string {
 			found = append(found, same(m[0], m[1]))
 		}
 	}
+	// A match that ends within the value before it is replaced with that value:
+	// walking on from it again would take quadratic time. One that only starts
+	// there is not skipped, its token may stand behind that value.
+	end := 0
 	for _, m := range headerShape.FindAllStringIndex(text, -1) {
-		found = append(found, same(m[0], continued(text, m[1])))
+		if m[1] <= end {
+			continue
+		}
+		end = continued(text, m[1])
+		found = append(found, same(m[0], end))
 	}
+	end = 0
 	for _, m := range schemeShape.FindAllStringSubmatchIndex(text, -1) {
+		if m[1] <= end {
+			continue
+		}
 		// A shorter word is no token.
-		if end := continued(text, m[1]); end-m[2] >= 8 {
+		if end = continued(text, m[1]); end-m[2] >= 8 {
 			found = append(found, same(m[0], end))
 		}
 	}

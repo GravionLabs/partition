@@ -236,11 +236,21 @@ func (c *course) clean(v any) any {
 
 var heredoc = regexp.MustCompile(`(?:^|[^<])<<-?\s*\\?["']?([A-Za-z_]\w*)`)
 
+// arithmetic is an expression of the shell, where << is a shift.
+var arithmetic = regexp.MustCompile("\\(\\([^\"'`]*?\\)\\)")
+
 // heredocsLeftOut removes the text of the here-documents of a command: it is
 // most often the content of a file.
 func heredocsLeftOut(command string) string {
+	left, _ := cutHeredocs(command)
+	return left
+}
+
+// cutHeredocs is heredocsLeftOut and says whether every here-document ends. If
+// not, what was removed may be commands: the << was none of a here-document.
+func cutHeredocs(command string) (left string, ended bool) {
 	if !strings.Contains(command, "<<") {
-		return command
+		return command, true
 	}
 	var out []string
 	var open []string // the words that end the here-documents, in order
@@ -259,11 +269,11 @@ func heredocsLeftOut(command string) string {
 		if strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		for _, m := range heredoc.FindAllStringSubmatch(line, -1) {
+		for _, m := range heredoc.FindAllStringSubmatch(arithmetic.ReplaceAllString(line, " "), -1) {
 			open = append(open, m[1])
 		}
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(out, "\n"), len(open) == 0
 }
 
 // closers end a group of commands whose output may be redirected as a whole.
@@ -399,8 +409,8 @@ var substitution = regexp.MustCompile("\\$\\(|`")
 
 // printsFiles guesses whether a shell command prints the content of a file.
 func printsFiles(command string) bool {
-	command = heredocsLeftOut(command)
-	if commandPrints(command) {
+	command, ended := cutHeredocs(command)
+	if !ended || commandPrints(command) {
 		return true
 	}
 	for _, m := range substitution.FindAllStringIndex(command, -1) {
@@ -440,12 +450,20 @@ func printsPullDiff(args []string) bool {
 // prefixes stand before a command: wrappers and words of the shell.
 var prefixes = []string{"sudo", "env", "time", "nohup", "command", "exec", "then", "do", "else", "elif", "if", "while", "until", "{", "!"}
 
+// readers read their input into variables, which another command may print.
+var readers = []string{"read", "mapfile", "readarray"}
+
 func commandPrints(command string) bool {
 	for _, c := range shellCommands(command) {
 		words := c.words
 		// Variables and wrappers stand before the command.
 		for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains(prefixes, words[0])) {
 			words = words[1:]
+		}
+		// The input of a group, or of the shell after exec, is that of any
+		// command in it. The end of a subshell has no words.
+		if c.input && (len(words) == 0 || slices.Contains(closers, words[0]) || slices.Contains(readers, words[0])) {
+			return true
 		}
 		if len(words) == 0 {
 			continue
@@ -457,7 +475,8 @@ func commandPrints(command string) bool {
 				return slices.Contains([]string{"-exec", "-execdir", "-ok", "-okdir"}, a)
 			})
 		if runs {
-			if runsPrinter(args) {
+			// An argument may be a whole script.
+			if runsPrinter(args) || slices.ContainsFunc(args, commandPrints) {
 				return true
 			}
 			continue

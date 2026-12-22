@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/logs/logstest"
 )
@@ -123,5 +124,26 @@ func TestSessionLinesGoToTheViewerOnly(t *testing.T) {
 	viewer.Want("session text", map[string]string{"item": "a/b#1", "service": "worker", "text": long})
 	if terminal.String() != "" {
 		t.Errorf("the terminal shows %q", terminal.String())
+	}
+}
+
+// The filter runs in the reader of the harness output, so its time must not
+// grow with the square of a text.
+func TestFilterWalksRepeatedSchemesOnce(t *testing.T) {
+	f := NewFilter()
+	for _, line := range []string{"Bearer\n", "Basic \n", "authorization=\n", "x-api-key=a\n", "Bearer a\n"} {
+		text := strings.Repeat(line, filterWindow/len(line)+1)
+		start := time.Now()
+		f.Cut(text, 1000)
+		// It takes far below a second; walking again from every match took 36.
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%q repeated took %s", line, took)
+		}
+	}
+	// A match that starts within the value before it has its own token.
+	for _, text := range []string{"Bearer abcdefgh\nBearer SECRET-VALUE", "Bearer\nBearer\nBearer SECRET-VALUE", "Authorization: a\nx-api-key= SECRET-VALUE"} {
+		if got := f.Clean(text); strings.Contains(got, "SECRET") {
+			t.Errorf("Clean(%q) = %q", text, got)
+		}
 	}
 }

@@ -235,6 +235,19 @@ func TestPrintsFiles(t *testing.T) {
 		"bash -c 'git log -u'": true, "git push -u origin x": false, "git add -u": false,
 		// The diff of a pull request.
 		"gh pr diff 249": true, "gh -R a/b pr diff 249": true, "bash -c 'gh pr diff 1'": true, "gh pr view 249": false,
+		// A file that a group of commands reads.
+		`while read -r l; do echo "$l"; done < notes.txt`: true, "while read l; do\n echo $l\ndone <notes.txt | head": true,
+		"{ read l; echo $l; } < notes.txt": true, "(read l; echo $l) < notes.txt": true, "if read l; then echo $l; fi < notes.txt": true,
+		"case a in a) read l; echo $l;; esac < notes.txt": true, "while read -u 3 l; do echo $l; done 3< notes.txt": true,
+		"exec < notes.txt; read l; echo $l": true, "read l < notes.txt; echo $l": true, "mapfile -t a < notes.txt; echo ${a[@]}": true,
+		`bash -c 'while read l; do echo "$l"; done < notes.txt'`: true,
+		"for i in 1 2; do go test ./...; done":                   false, "ls | while read l; do echo $l; done > out.txt": false,
+		"bash -c 'for i in 1 2; do go test ./...; done'": false, "(cd x && go test ./...) 2>&1": false,
+		// A shift is no here-document, and one without an end may be none.
+		"echo $((1<<n))\ncat notes.txt": true, "((x = 1 << n))\ncat notes.txt": true, "echo $(((1<<n)+(1<<m)))\ncat notes.txt": true,
+		"echo $((1<<n))\ncat notes.txt\ncat > x <<n\na\nn": true, "echo $((1 +\n1<<n))\ncat notes.txt": true,
+		"let 'x=1<<n'\ncat notes.txt": true, "echo $((1<<n))\ngo test ./...": false,
+		"echo $((1<<n)); cat > x <<EOF\ncat y\nEOF": false,
 	} {
 		if got := printsFiles(command); got != want {
 			t.Errorf("printsFiles(%q) = %v", command, got)
