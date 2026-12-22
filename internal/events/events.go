@@ -90,6 +90,8 @@ type PullState struct {
 	Checks string
 	// BaseChecks is the same for the head commit of the base branch.
 	BaseChecks string
+	// ChangedFiles is the number of files the pull request changes.
+	ChangedFiles int
 }
 
 // subject is the start of every key: <repo>#<n>/ with the number of the item

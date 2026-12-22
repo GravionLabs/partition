@@ -79,9 +79,13 @@ const (
 )
 
 // CodeHost is what the merge needs of the code host: one read of a pull
-// request right before the merge, and the merge of exactly one head commit.
+// request right before the merge, whether a person has to do it, and the merge
+// of exactly one head commit.
 type CodeHost interface {
 	PullFacts(ctx context.Context, repo string, number int) (events.PullState, error)
+	// NeedsPerson says why only a person may merge the pull request with these
+	// facts, empty when the dispatcher may.
+	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -521,10 +525,68 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
+	if d.Step == flow.StepMerged && in.Step != flow.StepMerged && r.closeIssues(item.Ref.Repo) {
+		if err := r.closeForPerson(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
 	if d.Step != in.Step {
 		r.log.Info("step changed", "item", item.Ref.String(), "from", in.Step, "to", d.Step)
 	}
 	return nil
+}
+
+// closeForPerson asks for the close of the issue when a person merged the pull
+// request because the dispatcher had left it to them: its merge was refused for
+// the workflow files under the standing acceptance of the issue. Any other
+// merge of a person closes nothing.
+func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.ItemRef, ev *store.Event) error {
+	var merged struct {
+		Pull int `json:"pull"`
+	}
+	if err := json.Unmarshal(ev.Payload, &merged); err != nil {
+		return err
+	}
+	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
+	if err != nil {
+		return err
+	}
+	refused, since := "", int64(0)
+	for _, e := range all {
+		switch {
+		case e.Type == EventTrackerWrite:
+			// The merge of the dispatcher brings its close with it. GitHub's
+			// event of that merge can be in the log before it.
+			var w write
+			if err := json.Unmarshal(e.Payload, &w); err != nil {
+				return fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if w.Action.Kind == writeClose {
+				return nil
+			}
+		case e.Position > ev.Position:
+		case e.Source == events.SourceGitHub && (e.Type == events.ItemAccepted || e.Type == events.ItemWithdrawn):
+			// What was refused before is not what the issue asks for now.
+			refused, since = "", e.Position
+		case e.Source == store.SourceDispatcher && e.Type == flow.EventMergeRefused:
+			var o flow.MergeOutcome
+			if err := json.Unmarshal(e.Payload, &o); err != nil {
+				return fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if o.Reason == flow.RefusedWorkflowFiles && o.Pull == merged.Pull && o.Request > since {
+				refused = e.Key
+			}
+		}
+	}
+	if refused == "" {
+		return nil
+	}
+	w := write{ID: fmt.Sprintf("write/%s/%s", refused, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}
+	body, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	return r.appendTx(ctx, tx, ref, EventTrackerWrite, w.ID, body)
 }
 
 // claim answers a claim of an item on a name in its repository, or ends the one
@@ -898,8 +960,8 @@ func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest
 }
 
 // merge does one merge request: one read of the pull request, the gates
-// judged by that read, and the merge of exactly the approved head. A merge
-// call that fails is followed by a second read, so a merge GitHub did is
+// judged by that read, the question whether a person has to merge it, and the
+// merge of exactly the approved head. A merge call that fails is followed by a second read, so a merge GitHub did is
 // recorded as done, and one it did not is recorded as failed and asked for
 // again by the flow; a merge is never done twice or recorded without having
 // happened.
@@ -928,6 +990,14 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
+	}
+	switch why, err := r.host.NeedsPerson(ctx, ref.Repo, m.Pull, state); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
+	case why != "":
+		o.Reason, o.Error = flow.RefusedWorkflowFiles, why
+		return flow.EventMergeRefused, o
 	}
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.
