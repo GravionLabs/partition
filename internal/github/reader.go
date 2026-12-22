@@ -1,7 +1,9 @@
 package github
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,10 +14,17 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
-// CountsEvery is the interval of the counts in the log.
-const CountsEvery = 10 * time.Minute
+// CountsEvery is the interval of the counts in the log, RecordEvery that of
+// the calls in the event log.
+const (
+	CountsEvery = 10 * time.Minute
+	RecordEvery = time.Hour
+	// recordTimeout bounds the last record of a reader that stops.
+	recordTimeout = 10 * time.Second
+)
 
 // Reconcile reads every repository once: the open issues with its accept label
 // and the standing acceptances, the open pull requests with those the log
@@ -230,13 +239,19 @@ func (s *Source) wait(err error, interval time.Duration) time.Duration {
 }
 
 // Run reconciles at once and then every interval until ctx ends, reads a
-// repository in between after a Wake, and writes the counts every CountsEvery.
+// repository in between after a Wake, writes the counts every CountsEvery and
+// records the calls in the event log every RecordEvery and at its end.
 // A read after a Wake leaves the interval as it is, unless it meets a rate
 // limit: then the next reconcile comes at the reset, and none before it. A failed reconcile is logged and the next one
 // runs as usual.
 func (s *Source) Run(ctx context.Context, interval time.Duration) {
 	counts := time.NewTicker(CountsEvery)
 	defer counts.Stop()
+	record := time.NewTicker(s.recordEvery)
+	defer record.Stop()
+	s.mu.Lock()
+	s.recordedAt = s.client.now()
+	s.mu.Unlock()
 	next := time.NewTimer(0)
 	defer next.Stop()
 	var limit *RateLimitError
@@ -244,9 +259,15 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 		select {
 		case <-ctx.Done():
 			s.LogCounts()
+			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+			defer cancel()
+			s.recordCalls(last)
 			return
 		case <-counts.C:
 			s.LogCounts()
+		case <-record.C:
+			s.LogCounts()
+			s.recordCalls(ctx)
 		case <-s.woken:
 			if limit != nil {
 				continue
@@ -272,12 +293,63 @@ func (s *Source) Run(ctx context.Context, interval time.Duration) {
 }
 
 // LogCounts writes the counts since the last call: one line per route and
-// token, one per path.
+// token, one per path. It keeps the calls for the next record.
 func (s *Source) LogCounts() {
-	for _, n := range s.client.TakeCounts() {
+	calls := s.client.TakeCounts()
+	s.mu.Lock()
+	s.unrecorded = addCounts(s.unrecorded, calls)
+	s.mu.Unlock()
+	for _, n := range calls {
 		s.logger.Info("github calls", "route", n.Route, "token", n.Token, "calls", n.Calls, "not_modified", n.NotModified)
 	}
 	for via, n := range s.TakeCounts() {
 		s.logger.Info("github events", "via", string(via), "new", n.New, "duplicate", n.Duplicate)
 	}
+}
+
+// addCounts adds counts to a sum per route and token.
+func addCounts(sum map[routeToken]CallCount, counts []CallCount) map[routeToken]CallCount {
+	if sum == nil {
+		sum = map[routeToken]CallCount{}
+	}
+	for _, n := range counts {
+		key := routeToken{n.Route, n.Token}
+		held := sum[key]
+		sum[key] = CallCount{Route: n.Route, Token: n.Token, Calls: held.Calls + n.Calls, NotModified: held.NotModified + n.NotModified}
+	}
+	return sum
+}
+
+// recordCalls appends the calls since the last record to the event log, also
+// when there were none: that is a count of zero, not a missing one. What could
+// not be appended goes into the next record.
+func (s *Source) recordCalls(ctx context.Context) {
+	now := s.client.now().UTC()
+	s.mu.Lock()
+	sum, since := s.unrecorded, s.recordedAt.UTC()
+	s.unrecorded = nil
+	s.mu.Unlock()
+	record := events.Calls{Since: since, Calls: []events.Call{}}
+	for _, n := range sum {
+		record.Calls = append(record.Calls, events.Call{Route: n.Route, Token: n.Token, Calls: n.Calls, NotModified: n.NotModified})
+	}
+	slices.SortFunc(record.Calls, func(a, b events.Call) int {
+		return cmp.Or(cmp.Compare(a.Route, b.Route), cmp.Compare(a.Token, b.Token))
+	})
+	payload, err := json.Marshal(record)
+	if err == nil {
+		_, _, err = s.log.AppendEvent(ctx, store.NewEvent{
+			Source: store.SourceDispatcher, Key: "github_calls/" + strconv.FormatInt(time.Now().UnixNano(), 10),
+			Type: store.EventGitHubCalls, Payload: payload,
+		})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		s.logger.Warn("github calls not recorded", "error", err)
+		counts := slices.Collect(maps.Values(sum))
+		s.unrecorded = addCounts(s.unrecorded, counts)
+		return
+	}
+	s.recordedAt = now
 }

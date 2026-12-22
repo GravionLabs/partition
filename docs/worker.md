@@ -63,7 +63,13 @@ Until the next session of the branch resets it, the local branch of the item hol
 
 ## Events
 
-The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format: `run.started` (profile `partition@1`), `partition.job`, `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
+The worker writes a run in the [agent-events](https://github.com/GravionLabs/agent-events) format: `run.started` (profile `partition@1`), `partition.job`, `partition.quota` ([quota](#quota-of-the-login)), `progress`, one `step.started` per tool call (its name only, no content) and `run.finished`. Lines in `*.jsonl` files below `AGENT_EVENTS_DIR` are forwarded too; `partition@1` is added to the profiles of their `run.started`, and a line the dispatcher would refuse is dropped and logged. Events go out with every heartbeat; a batch that was not accepted is sent again with the same ids.
+
+## Quota of the login
+
+While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
+
+A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
 
 ## Lease
 

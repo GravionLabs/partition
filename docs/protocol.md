@@ -187,6 +187,9 @@ Schema: [`partition-profile.schema.json`](../schema/protocol/partition-profile.s
 | `type` | Fields under `partition` | Tone | When |
 | :-- | :-- | :-- | :-- |
 | `partition.job` | `job` (the job id), `lease` (the lease id), `item` | `neutral` | once per run, after `run.started`: the run belongs to this job |
+| `partition.quota` | `core` and `graphql`, each with `used`, `limit` and `reset` (seconds since 1970) as `gh api rate_limit` names them; at least one of the two | `neutral` | when a session starts, every five minutes while it runs, and when it ends ([worker.md](worker.md#quota-of-the-login)) |
+
+A `partition.quota` only measures: the dispatcher stores it like every event of a session, but it wakes no reaction loop and no flow decides on it. It has no login and no token.
 
 ## result
 

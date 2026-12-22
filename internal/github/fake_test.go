@@ -235,6 +235,10 @@ func (l *memory) keys() []string {
 	defer l.mu.Unlock()
 	var out []string
 	for _, ev := range l.events {
+		// The record of the calls is no event of GitHub.
+		if ev.Type == store.EventGitHubCalls {
+			continue
+		}
 		if ev.Source != events.SourceGitHub {
 			panic("source " + ev.Source)
 		}

@@ -325,6 +325,7 @@ func newFixture(t *testing.T) *fixture {
 	f.worker.timing = timing{
 		heartbeat: 20 * time.Millisecond, leaseTimeout: 5 * time.Second, killAfter: 200 * time.Millisecond,
 		pull: 10 * time.Millisecond, retry: 10 * time.Millisecond,
+		quota: time.Hour, quotaTimeout: 5 * time.Second,
 	}
 	t.Cleanup(func() {
 		if t.Failed() {

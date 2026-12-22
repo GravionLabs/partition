@@ -1,5 +1,6 @@
 // Package report turns the event log of a period into the figures of a run:
-// time, sessions, rounds, conflicts, outcome and cost per item and in total.
+// time, sessions, rounds, conflicts, outcome and cost per item and in total,
+// and what was counted of events, calls and quota.
 package report
 
 import (
@@ -162,6 +163,7 @@ type Report struct {
 	Items   []Item    `json:"items"`
 	Workers []Worker  `json:"workers"`
 	Bases   []Base    `json:"bases"`
+	Measured
 }
 
 // Read reads the report of a period from the store; an empty repo means every
@@ -222,6 +224,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		Totals: Totals{Sessions: map[string]int{}},
 	}
 	var err error
+	if out.Measured, err = measure(records, since, until); err != nil {
+		return Report{}, err
+	}
 	if out.Bases, err = buildBases(records.RepoEvents, period); err != nil {
 		return Report{}, err
 	}

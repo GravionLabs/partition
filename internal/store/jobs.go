@@ -30,6 +30,8 @@ type SessionArgs struct {
 	Session protocol.Session `json:"session"`
 	// Waiting is JobSpec.Waiting; a job without it has none.
 	Waiting int `json:"waiting,omitempty"`
+	// Cause is JobSpec.Cause.
+	Cause int64 `json:"cause,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -47,6 +49,9 @@ type JobSpec struct {
 	// Waiting is how many issues wait for the item. Of the jobs of one
 	// priority the one with the most is taken first, then the oldest.
 	Waiting int
+	// Cause is the position of the event the flow decided on when it asked for
+	// the job; zero when it is not known.
+	Cause int64
 }
 
 // waitingLongest is the time in the queue from which on a job goes before every
@@ -70,7 +75,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
-		Waiting: spec.Waiting,
+		Waiting: spec.Waiting, Cause: spec.Cause,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
