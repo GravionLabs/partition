@@ -130,6 +130,9 @@ type request struct {
 	bearer, tokenName, quota string
 	// scope is what the token may write; scopeRead for a read.
 	scope scope
+	// uncached keeps the answer of a large read that is not repeated out of
+	// the cache.
+	uncached bool
 }
 
 type answer struct {
@@ -155,7 +158,7 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 	if r.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	conditional := have && r.method == http.MethodGet && r.tokenName != "app"
+	conditional := have && !r.uncached && r.method == http.MethodGet && r.tokenName != "app"
 	if conditional {
 		req.Header.Set("If-None-Match", held.etag)
 	}
@@ -188,7 +191,7 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 		return answer{}, fmt.Errorf("github: %s %s: HTTP %d%s", r.method, r.route, res.StatusCode, refusal(r, body))
 	}
 	out := answer{body: body, link: res.Header.Get("Link")}
-	if etag := res.Header.Get("ETag"); etag != "" && r.method == http.MethodGet && r.tokenName != "app" {
+	if etag := res.Header.Get("ETag"); etag != "" && !r.uncached && r.method == http.MethodGet && r.tokenName != "app" {
 		c.mu.Lock()
 		c.cache[r.tokenName+" "+r.url] = cached{etag: etag, body: out.body, link: out.link}
 		c.mu.Unlock()
@@ -338,14 +341,17 @@ func (c *Client) write(ctx context.Context, method, repo, route, path string, bo
 	return err
 }
 
-// pages reads every page of a resource and hands each body to decode.
-func (c *Client) pages(ctx context.Context, repo, route, path string, decode func([]byte) error) error {
+// pages reads every page of a resource and hands each body to decode; uncached
+// reads them without the cache.
+func (c *Client) pages(ctx context.Context, repo, route, path string, uncached bool, decode func([]byte) error) error {
 	next := c.apiURL + "/repos/" + repo + path
 	for page := 0; next != ""; page++ {
 		if page == maxPages {
 			return fmt.Errorf("github: /repos/{repo}%s: more than %d pages", route, maxPages)
 		}
-		a, err := c.installation(ctx, repo, "core", request{method: http.MethodGet, route: "/repos/{repo}" + route, url: next})
+		a, err := c.installation(ctx, repo, "core", request{
+			method: http.MethodGet, route: "/repos/{repo}" + route, url: next, uncached: uncached,
+		})
 		if err != nil {
 			return err
 		}
@@ -364,7 +370,7 @@ func (c *Client) pages(ctx context.Context, repo, route, path string, decode fun
 // list reads every page of an array.
 func list[T any](ctx context.Context, c *Client, repo, route, path string) ([]T, error) {
 	var all []T
-	err := c.pages(ctx, repo, route, path, func(body []byte) error {
+	err := c.pages(ctx, repo, route, path, false, func(body []byte) error {
 		var page []T
 		if err := json.Unmarshal(body, &page); err != nil {
 			return err

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -38,10 +39,12 @@ type PullState struct {
 	// BaseChecks counts the check runs and commit statuses of the head commit
 	// of the base branch by their state, all of them, however many there are.
 	BaseChecks map[string]int
+	// ChangedFiles is the number of files the pull request changes.
+	ChangedFiles int
 }
 
 const pullStateQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){
-state headRefOid mergeable baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
+state headRefOid mergeable changedFiles baseRef{target{... on Commit{statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}} commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage}
 nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}}}}`
 
 // PullState reads head, mergeable state and check results in one query. It
@@ -58,6 +61,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 				State      string `json:"state"`
 				HeadRefOid string `json:"headRefOid"`
 				Mergeable  string `json:"mergeable"`
+				Files      int    `json:"changedFiles"`
 				BaseRef    *struct {
 					Target struct {
 						Rollup *struct {
@@ -107,7 +111,7 @@ func (c *Client) PullState(ctx context.Context, repo string, number int) (PullSt
 	if p == nil {
 		return PullState{}, fmt.Errorf("github: pull request %s#%d: %w", repo, number, ErrNotFound)
 	}
-	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable}
+	state := PullState{State: p.State, Head: p.HeadRefOid, Mergeable: p.Mergeable, ChangedFiles: p.Files}
 	if p.BaseRef != nil && p.BaseRef.Target.Rollup != nil {
 		contexts := p.BaseRef.Target.Rollup.Contexts
 		state.BaseChecks = map[string]int{}
@@ -201,8 +205,88 @@ func (c *Client) PullFacts(ctx context.Context, repo string, number int) (events
 	}
 	return events.PullState{
 		State: p.State, Head: p.Head, Mergeable: p.Mergeable,
-		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(),
+		Checks: p.Conclusion(), BaseChecks: p.BaseConclusion(), ChangedFiles: p.ChangedFiles,
 	}, nil
+}
+
+const (
+	// workflowDir holds the workflows of a repository. They run with its
+	// secrets, so a person merges what changes them.
+	workflowDir = ".github/workflows/"
+	// maxFiles is how many files of a pull request GitHub lists.
+	maxFiles = 3000
+	// maxNamed is how many of the workflow files a reason names.
+	maxNamed = 3
+)
+
+// NeedsPerson says why a person has to merge the pull request, and is empty
+// when none has to: it changes, adds, deletes or renames a file below
+// .github/workflows/, or more files than GitHub lists. facts is the read the
+// merge is judged by. One request per 100 files; GraphQL would answer with
+// facts, but does not name the old path of a renamed file.
+//
+// The list does not say which commit it is of, but each file that is not
+// removed does. A list with another commit or another number of files than
+// facts is an error, so no merge follows from an older head; from a newer one
+// none can, since Merge names the head.
+func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
+	if facts.ChangedFiles > maxFiles {
+		return fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
+			number, facts.ChangedFiles, maxFiles), nil
+	}
+	const route = "/pulls/{number}/files"
+	var found []string
+	files := 0
+	err := c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
+		var page []struct {
+			Name     string `json:"filename"`
+			Previous string `json:"previous_filename"`
+			Status   string `json:"status"`
+			Contents string `json:"contents_url"`
+		}
+		if err := json.Unmarshal(body, &page); err != nil {
+			return err
+		}
+		files += len(page)
+		for _, f := range page {
+			// A removed file names a commit of the base.
+			if f.Status != "removed" {
+				contents, err := url.Parse(f.Contents)
+				if err != nil {
+					return err
+				}
+				if ref := contents.Query().Get("ref"); ref != facts.Head {
+					return fmt.Errorf("the files of #%d are those of commit %q, not of its head %s", number, ref, facts.Head)
+				}
+			}
+			switch {
+			case strings.HasPrefix(f.Name, workflowDir):
+				found = append(found, f.Name)
+			case f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir):
+				found = append(found, f.Previous)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if files != facts.ChangedFiles {
+		return "", fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
+	}
+	if len(found) == 0 {
+		return "", nil
+	}
+	more := ""
+	if n := len(found) - maxNamed; n > 0 {
+		found, more = found[:maxNamed], fmt.Sprintf(" and %d more", n)
+	}
+	for i, name := range found {
+		// The reason becomes a comment: as code a name is only text.
+		found[i] = "`" + strings.ReplaceAll(strings.Trim(strconv.Quote(name), `"`), "`", "'") + "`"
+	}
+	return fmt.Sprintf("pull request #%d changes %s%s; workflows run with the secrets of the repository, so a person has to merge it",
+		number, strings.Join(found, ", "), more), nil
 }
 
 // mergeMethods are the merge methods GitHub knows.

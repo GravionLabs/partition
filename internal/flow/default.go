@@ -70,6 +70,10 @@ const (
 	RefusedClosed        = "closed"
 	// RefusedWithdrawn: the issue was taken back after the merge was asked for.
 	RefusedWithdrawn = "withdrawn"
+	// RefusedWorkflowFiles: only a person merges a pull request that changes
+	// workflow files. No version treats it on its own: like every reason a
+	// version does not know, it hands the item over at once with the Error.
+	RefusedWorkflowFiles = "workflow_files"
 )
 
 // MergeOutcome is the payload of the outcomes of a merge action.

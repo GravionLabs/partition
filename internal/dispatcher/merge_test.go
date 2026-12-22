@@ -18,6 +18,15 @@ type stubHost struct {
 	mergeErr error
 	read     int
 	merged   []string
+	// person and personErr answer NeedsPerson, asked counts its calls.
+	person    string
+	personErr error
+	asked     int
+}
+
+func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (string, error) {
+	h.asked++
+	return h.person, h.personErr
 }
 
 func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
@@ -88,6 +97,10 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 				if o.Commit == "" {
 					t.Error("the merge commit is not recorded")
 				}
+			}
+			// The files are asked for only when nothing else keeps the merge.
+			if host.asked != wantMerges {
+				t.Errorf("asked %d times whether a person has to merge, want %d", host.asked, wantMerges)
 			}
 			if len(host.merged) != wantMerges || host.read != 1 {
 				t.Errorf("%d merges after %d reads; want %d after one read", len(host.merged), host.read, wantMerges)
