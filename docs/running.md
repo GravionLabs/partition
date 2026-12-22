@@ -116,7 +116,7 @@ The permission can be on and the connection still be blocked, as seen with poime
 
 ## Logs: Seq on server
 
-[Seq](https://datalust.co/docs) is the log viewer. partition does not send anything to it yet ([#147](https://github.com/GravionLabs/partition/issues/147)), and runs the same without it. The free Individual license covers [one person](https://datalust.co/pricing) who uses the web interface; do not share the login.
+[Seq](https://datalust.co/docs) is the log viewer. The dispatcher and the workers [send their log lines](#send-the-log-lines) to it when asked to, and run the same without it. The free Individual license covers [one person](https://datalust.co/pricing) who uses the web interface; do not share the login.
 
 The UI is on port 8444 and the ingestion on port 45341, both over TLS, on one private IPv4 address of `server`. Plain HTTP is not published.
 
@@ -190,6 +190,43 @@ printf 'X-Seq-ApiKey: %s\n' "$(cat seq.key.txt)" |
     --data-binary "{\"@t\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"@m\":\"hello\"}" \
     https://<server name>:45341/ingest/clef
 ```
+
+### Send the log lines
+
+`partition dispatch` and `partition worker` take three flags. They go together; without them nothing is sent.
+
+| Flag | Value |
+| :-- | :-- |
+| `--logs-url` | the ingestion, `https://<server name>:45341` |
+| `--logs-key-file` | the file with the API key, mode 0600, or the command refuses to start |
+| `--logs-fingerprint` | the fingerprint of `seq.crt`, as `sha256:<64 hex>` |
+
+The fingerprint in that form, in the directory of `seq.crt`:
+
+```sh
+openssl x509 -in seq.crt -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f | sed 's/^/sha256:/'
+```
+
+Add the flags to the command of step 5 or 6, for example:
+
+```sh
+partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml \
+  --logs-url https://<server name>:45341 --logs-key-file seq.key.txt --logs-fingerprint sha256:<64 hex>
+```
+
+Only the certificate with that fingerprint is trusted, so `seq.crt` need not be copied to a machine that only sends, and after a new certificate every command needs the new value. No flag turns the check off.
+
+The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line.
+
+### Search for one item
+
+Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
+
+```text
+item = 'GravionLabs/partition#147'
+```
+
+shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
 
 ### Stop and removal
 

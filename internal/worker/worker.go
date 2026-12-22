@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -71,6 +72,8 @@ func New(opts Options) (*Worker, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	// The name of the token replaces this once the worker is registered.
+	log = logs.Context(log, slog.String("worker", opts.Config.Name))
 	return &Worker{
 		config: opts.Config, client: c, log: log, timing: defaultTiming,
 		repos: &repositories{
@@ -119,7 +122,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			case err != nil:
 				w.log.Warn("pull failed", "error", err)
 			case job != nil:
-				w.log.Info("job leased", "job", job.JobID, "repo", job.Session.Repo, "item", job.Session.Item, "role", job.Session.Role)
+				w.jobLog(*job).Info("job leased", "job", job.JobID, "repo", job.Session.Repo, "item", job.Session.Item, "role", job.Session.Role)
 				busy++
 				running.Go(func() {
 					defer func() { finished <- struct{}{} }()
@@ -171,6 +174,10 @@ func (w *Worker) register(ctx context.Context) error {
 		var status *statusError
 		switch {
 		case err == nil && resp.Accepted:
+			// Nothing else runs yet. The dispatcher names the worker of the
+			// token, and the viewer finds it by that name.
+			w.log = logs.Context(w.log, slog.String("worker", resp.Worker))
+			w.repos.log = w.log
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
 			return nil
 		case err == nil:

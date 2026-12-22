@@ -74,7 +74,7 @@ func (r *repositories) keepCommits(ctx context.Context, clone, name string, comm
 		if err != nil {
 			return err
 		}
-		r.log.Warn("unpushed commits kept", "clone", clone, "branch", branch, "commit", commit)
+		r.logger(ctx).Warn("unpushed commits kept", "clone", clone, "branch", branch, "commit", commit)
 	}
 	return nil
 }

@@ -72,5 +72,8 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
                                  run the jobs of the dispatcher until SIGINT
 
+dispatch and worker also send their log lines to the viewer with
+--logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
+
 The db, user, token, item, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

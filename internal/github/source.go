@@ -14,6 +14,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -135,7 +136,11 @@ func (s *Source) emitAt(ctx context.Context, via Via, typ, key string, item *sto
 		n.Duplicate++
 	} else {
 		n.New++
-		s.logger.Info("event", "type", typ, "key", key, "via", string(via))
+		log := s.logger
+		if item != nil {
+			log = logs.Context(log, slog.String("repo", item.Repo), slog.String("item", item.String()))
+		}
+		log.Info("event", "type", typ, "key", key, "via", string(via))
 	}
 	return position, nil
 }
