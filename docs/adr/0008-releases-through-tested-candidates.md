@@ -17,6 +17,7 @@ Facts that shape the decision:
 - A release is a merge commit on the default branch (`main` below), and its tag is on that commit. So the tag of the last release is not an ancestor of the base.
 - GitHub starts a workflow by `workflow_dispatch` for a branch or a tag, not for a bare commit, and only when the workflow file is on the default branch. The answer holds the id of the run.
 - The GitHub App of partition reads Actions and does not ask for the `workflows` permission ([github-app.md](../github-app.md)).
+- To publish a release on a commit that adds or changes a file below `.github/workflows/` against the default branch, a token needs the `workflows` permission, and the `GITHUB_TOKEN` of Actions cannot get it ([Create a release](https://docs.github.com/en/rest/releases/releases#create-a-release)).
 - A ready mark counts only from an owner, member or collaborator with write access, which the app is not.
 
 ## Decision
@@ -47,7 +48,7 @@ Items go on being delivered and merged meanwhile. Their flow does not change.
 
 ### The commit
 
-The release takes the newest commit of the base whose checks are green and that is not in a release yet. Without such a commit it waits for the checks, and when the base holds nothing new it ends at once. The items of the release are those whose merge is between the last release and that commit.
+The release takes the newest commit of the base whose checks are green and that is not in a release yet. A commit is in a release once that release merged it into `main`. A release that ended as `failed` or `stopped` without a merge holds nothing: a new `release start` may take its commit again, so a build that failed for a passing reason is simply started anew. Without such a commit the release waits for the checks, and when the base holds nothing new it ends at once. The items of the release are those whose merge is between the last merged release and that commit.
 
 ### How it stays on one commit
 
@@ -84,14 +85,25 @@ repos:
 
 - have `run-name` contain `request`, and refuse a commit that is not on the base,
 - run the gate, build the commit, and publish a pre-release that is never the latest one, with the tag `candidate/<version>` on that commit and each file with a `.sha256` file beside it,
-- succeed when a candidate of that commit exists already, without a second one,
+- publish no pre-release and no tag for a commit that changes workflow files against `main`, but keep the files as described below,
+- succeed when a pre-release of that commit exists already, without a second one,
 - keep the job that runs the code of the commit apart from the job that may write the release.
 
 The tag does not match the version tags of `GitVersion.yml` and `cliff.toml` of this repository; a repository with other patterns has to see to that. Notes of a candidate are taken from the range `<tag of the last release>..<commit>`, since that tag is not an ancestor of the base.
 
-**Finding.** partition keeps the run id of the answer. After a restart between the call and its record it looks for a run of that workflow with `request` in its name before it starts one. When the run succeeded, the candidate is the pre-release whose tag `candidate/…` points at the commit, and its files are the assets of that pre-release. A run that fails, does not finish within 60 minutes or succeeds without such a pre-release ends the release as `failed`, with the link to the run.
+**A candidate that changes workflow files** cannot be published by the workflow: GitHub refuses the release to its `GITHUB_TOKEN`.
 
-**Rights.** The app needs **Actions: write**, which the owner has to accept on the installation; today it reads Actions. It is used in a token of its own for the dispatch only. The permission would also let its holder cancel, rerun and disable workflows. Contents: write and Pull requests: write, for the branch and the pull request, the app has already. It does not ask for `workflows`.
+| Option | For | Against |
+| :-- | :-- | :-- |
+| **The files are artifacts of the run** | no further right and no further token | no tag and no pre-release; artifacts expire |
+| A token with the `workflows` permission as a secret of the repository | one way for every candidate | a lasting key that can change workflows, held by a job beside code nobody has used yet |
+| A person makes such a release | nothing to build | no test and no loop for it |
+
+**Decision:** artifacts. The workflow uploads the files, each with its `.sha256`, as the artifact `candidate-<version>` of the run. A test that is started again after the artifacts expired fails; the person stops the release and starts a new one, which takes the same commit again.
+
+**Finding.** partition keeps the run id of the answer. After a restart between the call and its record it looks for a run of that workflow with `request` in its name before it starts one. When the run succeeded, the candidate is the pre-release whose tag `candidate/…` points at the commit, and its files are the assets of that pre-release; for a commit that changes workflow files it is the artifact `candidate-<version>` of that run. A run that fails, does not finish within 60 minutes or succeeds without either ends the release as `failed`, with the link to the run.
+
+**Rights.** The app needs **Actions: write**, which the owner has to accept on the installation; today it reads Actions. It is used in a token of its own for the dispatch only. The permission would also let its holder cancel, rerun and disable workflows. Contents: write and Pull requests: write, for the branch and the pull request, the app has already. It does not ask for `workflows`, and no token with that permission is stored anywhere. The artifacts of a run need no further right of the app or of the `GITHUB_TOKEN`.
 
 **The files that are released are built again.** The release workflow builds from the merge commit on `main`: the same tree as the candidate, another version and other bytes. Publishing the files of the candidate instead was not taken: the version is built into a binary, and a release that runs today would have to change.
 
@@ -155,7 +167,9 @@ A release ends as `released`, `failed` (build or release run), `stopped` (a pers
 
 The command writes to the database, as `partition item resume` does. A session that runs on `server` with access to the database could call it; that is not fenced by this decision.
 
-The approval is asked for once the checks of the release pull request are green, with a short summary: the items, what was tried, what could not be, and the faults set aside. Red checks ask a person, who runs them again or stops. A merge that a ruleset refuses is left to a person.
+The approval is asked for once the checks of the release pull request are green, with a short summary: the items, what was tried, what could not be, and the faults set aside. Red checks ask a person, who runs them again or stops.
+
+An approval is for one commit. When `main` turns out to hold a change of its own after the approval, it lapses: the release asks a person, and the candidate of the newer commit needs an approval of its own. When a ruleset refuses the merge, the release asks a person too, and the approval holds: the person merges on GitHub, or removes what refuses and says `partition release continue`, and partition checks `main` and merges without asking for a second approval.
 
 ### The release run
 
@@ -163,7 +177,7 @@ After the merge partition follows the run of `release_workflow` for the merge co
 
 ### Releases that change workflow files
 
-A release whose commit changes a file below `.github/workflows/` against `main` is built, tested and approved like every other, but **a person merges it**, as for an item. partition opens the pull request, hands it over with its link, sees the merge and goes on with the release run. GitHub lists the `workflows` permission also for creating a branch; when it refuses the branch, the hand-over names the commit and the command that creates it, and partition opens the pull request afterwards.
+A release whose commit changes a file below `.github/workflows/` against `main` is built, tested and approved like every other, with the files of its candidates as artifacts of the run (see "Who builds"), but **a person merges it**, as for an item. partition opens the pull request, hands it over with its link, sees the merge and goes on with the release run. GitHub lists the `workflows` permission also for creating a branch; when it refuses the branch, the hand-over names the commit and the command that creates it, and partition opens the pull request afterwards.
 
 The candidate workflow has to be on `main` before GitHub starts it. So the release that brings it there is made by hand.
 
@@ -195,12 +209,17 @@ stateDiagram-v2
     testing --> asking: faults in the 3rd candidate, or the test failed twice
     fixing --> choosing: faults merged
     fixing --> preparing: all faults set aside
-    asking --> choosing: continue
+    asking --> fixing: continue after faults in the 3rd candidate
+    asking --> testing: continue after a test failed twice
+    asking --> choosing: continue after main was brought into the base
     asking --> preparing: approve, or checks green again
+    asking --> merging: continue after a refused merge
+    asking --> releasing: merged by a person
     preparing --> approval: checks green
     preparing --> asking: checks red, or main has changes of its own
     approval --> merging: approved
     merging --> releasing: merged, by partition or a person
+    merging --> asking: main changed or merge refused
     releasing --> released: release run succeeded, or none
     releasing --> failed: release run failed
     choosing --> stopped: taken back by a person
@@ -217,7 +236,7 @@ stateDiagram-v2
     stopped --> [*]
 ```
 
-An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. `continue` in `asking` also starts the failed test again, and after `main` was brought into the base it chooses a newer commit. Red checks that a person ran again and that are green now lead on to `approval`.
+An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. Where `continue` leads depends on why the release asks. Red checks that a person ran again and that are green now lead on to `approval`.
 
 ## What this changes in earlier decisions
 
