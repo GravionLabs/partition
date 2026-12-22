@@ -608,6 +608,25 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
 
+### Compare two periods
+
+`--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.
+
+Before and after an update: you updated `server` and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
+
+```sh
+partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 2026-12-08T08:00
+```
+
+The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
+
+- **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged is of the items partition merged.
+- **Handovers** are listed by their reason, with the number in each period.
+- **Cost** says for how many of the ended sessions it is known; the sum is a lower bound.
+- **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
+- With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
+- Faults can still be added to a period later, so the *After* period looks better than it is.
+
 ### Counted figures
 
 A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.

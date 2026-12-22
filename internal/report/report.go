@@ -50,6 +50,8 @@ type Cost struct {
 	// USD is the sum of the known costs, nil when none is known.
 	USD     *float64 `json:"usd"`
 	Unknown int      `json:"sessions_without_cost"`
+	// known counts the sessions the sum is of.
+	known int
 }
 
 func (c *Cost) add(s store.SessionRecord) {
@@ -58,6 +60,21 @@ func (c *Cost) add(s store.SessionRecord) {
 		return
 	}
 	sum := *s.Usage.CostUSD
+	if c.USD != nil {
+		sum += *c.USD
+	}
+	c.USD = &sum
+	c.known++
+}
+
+// merge adds the cost of other sessions.
+func (c *Cost) merge(o Cost) {
+	c.Unknown += o.Unknown
+	c.known += o.known
+	if o.USD == nil {
+		return
+	}
+	sum := *o.USD
 	if c.USD != nil {
 		sum += *c.USD
 	}
@@ -90,8 +107,10 @@ type Item struct {
 	Cost         Cost `json:"cost"`
 
 	handovers int
-	gaveBack  int
-	inPeriod  bool
+	// reasons are those of the handovers in the period.
+	reasons  []string
+	gaveBack int
+	inPeriod bool
 }
 
 // Worker is one worker that had a session in the period.
@@ -501,6 +520,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case trackerWrite:
 			if p.Action.Kind == flow.ActionHandover {
 				item.Reason = p.Action.Reason
+				if in {
+					item.reasons = append(item.reasons, p.Action.Reason)
+				}
 			}
 		}
 	}
