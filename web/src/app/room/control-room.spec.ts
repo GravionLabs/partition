@@ -125,7 +125,7 @@ describe('ControlRoom', () => {
     expect(section('running')).toContain('4 min ago');
     expect(section('waiting')).toContain('implement: No suitable worker has a free slot.');
     expect(section('waiting')).toContain('implement: moon_phase');
-    expect(row(2).href).toBe('https://github.com/acme/shop/issues/2');
+    expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
   it('shows text of others as text, never as markup', async () => {

@@ -106,6 +106,9 @@ export class Dispatcher {
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
+  /** The parts of the events of an item, by the `after` they are asked with. */
+  itemParts: Record<string, Answer> = {};
+  findings: unknown = { version: 1, reviews: [] };
   readonly streams: Stream[] = [];
   /** Every request with its token. */
   readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
@@ -122,6 +125,16 @@ export class Dispatcher {
     const url = new URL(String(input));
     const authorization = new Headers(init.headers).get('Authorization') ?? '';
     this.requests.push({ url, authorization, init });
+    if (url.pathname === '/v1/item-events') {
+      const part = this.itemParts[url.searchParams.get('after') ?? '0'];
+      if (part instanceof Error) {
+        throw part;
+      }
+      return part ? (await part).clone() : json({ error: 'no such item' }, 404);
+    }
+    if (url.pathname === '/v1/findings') {
+      return json(this.findings);
+    }
     const stream = url.pathname === '/v1/events';
     const scripted = (stream ? this.events : this.states).shift();
     if (scripted instanceof Error) {

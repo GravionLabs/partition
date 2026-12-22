@@ -18,6 +18,8 @@ export interface ReadItem {
   step: string;
   handover_reason?: string;
   sessions_used: number;
+  /** Absent before the item has a policy, and from an older dispatcher. */
+  budget?: number;
   pull?: number;
   flow: { name: string; version: number };
 }
@@ -76,4 +78,35 @@ export interface ReadEvent {
   item: { repo: string; number: number } | null;
   worker?: { user: string; name: string };
   data: Record<string, unknown>;
+}
+
+/** A part of the events of one item, the oldest first. */
+export interface ReadItemEvents {
+  version: number;
+  repo: string;
+  number: number;
+  events: ReadEvent[];
+  /** Where the next part, and then the stream, goes on. */
+  position: number;
+  more: boolean;
+}
+
+export interface ReadFinding {
+  text: string;
+  path?: string;
+  line?: number;
+}
+
+/** The reviews of one item. */
+export interface ReadFindings {
+  version: number;
+  repo: string;
+  number: number;
+  reviews: {
+    job: string;
+    time: string;
+    verdict: string;
+    commit: string;
+    findings: ReadFinding[];
+  }[];
 }

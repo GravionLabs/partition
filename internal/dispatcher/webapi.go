@@ -52,6 +52,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeFindings(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathItemEvents, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeItemEvents(w, r, reader)
+			}
+		})
 	}
 	// Nothing else under /v1/ is a page of the app.
 	mux.Handle("/v1/", http.NotFoundHandler())

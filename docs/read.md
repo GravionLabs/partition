@@ -35,9 +35,17 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 - **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path and line. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out.
 
+- **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
+
+## The past of an item
+
+The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
+
+The answer names a `position`. While `more` is true, ask again with `after=<position>`. After the last part, `position` is where the stream goes on: every event of the item up to it was in a part, and every later one comes from the stream after it, so none is missed and none comes twice. A display that already follows the stream keeps the events of the item by their position and drops what it has. A position beyond the last one, as after a restored database, is 409: start again from 0.
+
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events` and `GET /v1/findings` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings` and `GET /v1/item-events` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 
@@ -54,6 +62,8 @@ A person may have 8 streams open at once, over all their accounts; another one i
 ## What an item is
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
+
+`budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.
 
 ## Issues that wait for a blocker
 
@@ -92,7 +102,7 @@ An account at its limit is what the last `pull` of the worker reported; a worker
 
 ## Data of an event
 
-Payloads are not carried whole, since those of a session can name paths and commands. `data` holds only the fields the amendment names per type, those present in the event, and is empty for any other type. A field that is named but holds an object where a value is expected is left out. The ids `job` and `lease` in `data` are those of the event, numbers for the events of the dispatcher, while the state writes them as `job-17` and `lease-31`.
+Payloads are not carried whole, since those of a session can name paths and commands. `data` holds only the fields the amendment names per type, those present in the event, and is empty for any other type. A field that is named but holds an object where a value is expected is left out. Two things are added that the payload does not say: a `job.leased` has the `role` of its session, and a session event has the `job` and `lease` it was sent under. The ids `job` and `lease` in `data` are those of the event, numbers for the events of the dispatcher, while the state writes them as `job-17` and `lease-31`.
 
 ## The stream stays open
 

@@ -1,0 +1,260 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { DashboardStore } from '../data/dashboard.store';
+import { exact, span } from '../room/time';
+import { ItemEvents } from './item-events';
+import { steps, timeline, type Session } from './timeline';
+
+const outcomes: Record<Session['outcome'], string> = {
+  running: 'running now',
+  succeeded: 'succeeded',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  lost: 'lost its lease',
+};
+
+/** The page of one item: what it is, where it stands and what happened to it. */
+@Component({
+  selector: 'app-item',
+  imports: [HelixPageHeader, RouterLink],
+  providers: [ItemEvents],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+    a {
+      color: var(--h-primary-color);
+    }
+    .facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+      margin: 0 0 1rem;
+    }
+    .steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      margin: 1.25rem 0;
+      padding: 0;
+      list-style: none;
+    }
+    .steps li {
+      flex: 1;
+      border-top: 0.375rem solid var(--h-content-border-color);
+      padding-top: 0.375rem;
+      opacity: 0.8;
+    }
+    .steps .done {
+      border-color: var(--h-primary-color);
+    }
+    .steps .current {
+      font-weight: 600;
+      opacity: 1;
+    }
+    .needs {
+      padding: 0.75rem 1rem;
+      border-radius: var(--h-border-radius-md);
+      background: var(--h-amber-100);
+      color: var(--h-amber-900);
+    }
+    :host-context(.app-dark) .needs {
+      background: var(--h-amber-950);
+      color: var(--h-amber-200);
+    }
+    h2 {
+      font-size: 1.125rem;
+    }
+    ol.timeline {
+      margin: 0;
+      padding: 0 0 0 1.5rem;
+      list-style: none;
+      border-left: 2px solid var(--h-content-border-color);
+    }
+    .timeline > li {
+      margin-bottom: 1.25rem;
+    }
+    time,
+    .more {
+      font-size: 0.875rem;
+      opacity: 0.8;
+    }
+    p {
+      margin: 0.25rem 0;
+    }
+    .title {
+      font-weight: 600;
+    }
+    code {
+      font-size: 0.875rem;
+    }
+  `,
+  template: `
+    <p><a routerLink="/">Back to the control room</a></p>
+    @if (history.status() === 'none') {
+      <helix-page-header title="No such item" />
+      <p>There is no item at this address, or you may not see it.</p>
+    } @else {
+      <helix-page-header [title]="item()?.title || '#' + ref().number" />
+      <p class="facts">
+        <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer"
+          >{{ ref().repo }} #{{ ref().number }}</a
+        >
+        @if (item(); as item) {
+          @if (item.pull) {
+            <a [href]="pullUrl(item.pull)" target="_blank" rel="noopener noreferrer"
+              >pull request #{{ item.pull }}</a
+            >
+          }
+          <span>step {{ item.step }}</span>
+          <span
+            >{{ item.sessions_used }}
+            @if (item.budget) {
+              of {{ item.budget }}
+            }
+            sessions used</span
+          >
+          <span>flow {{ item.flow.name }} v{{ item.flow.version }}</span>
+        }
+      </p>
+      @if (item()?.step === 'handover') {
+        <p class="needs">
+          <strong>Needs you.</strong> {{ item()?.handover_reason || 'No reason was recorded.' }}
+        </p>
+      } @else if (bar().length) {
+        <ol class="steps" aria-label="Steps">
+          @for (step of bar(); track step.name) {
+            <li
+              [class.done]="step.done"
+              [class.current]="step.current"
+              [attr.aria-current]="step.current ? 'step' : null"
+            >
+              {{ step.name }}
+            </li>
+          }
+        </ol>
+      }
+      <p>
+        <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
+      </p>
+      <section aria-labelledby="timeline">
+        <h2 id="timeline">Timeline</h2>
+        @if (history.status() === 'loading') {
+          <p role="status">Reading what happened …</p>
+        } @else if (!entries().length) {
+          <p>Nothing happened yet.</p>
+        }
+        <ol class="timeline">
+          @for (entry of entries(); track entry.id) {
+            <li [attr.data-entry]="entry.id">
+              <time [attr.datetime]="entry.time">{{ when(entry.time) }}</time>
+              @if (entry.kind === 'note') {
+                <p>{{ entry.text }}</p>
+              } @else {
+                <p class="title">{{ title(entry) }}</p>
+                @if (facts(entry); as facts) {
+                  <p class="more">{{ facts }}</p>
+                }
+                @if (entry.summary) {
+                  <p>{{ entry.summary }}</p>
+                }
+                @if (entry.findings.length) {
+                  <ul>
+                    @for (finding of entry.findings; track $index) {
+                      <li>
+                        {{ finding.text }}
+                        @if (finding.path) {
+                          <code
+                            >{{ finding.path }}{{ finding.line ? ':' + finding.line : '' }}</code
+                          >
+                        }
+                      </li>
+                    }
+                  </ul>
+                }
+                @for (other of entry.others; track $index) {
+                  <p class="more">{{ other }}</p>
+                }
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  `,
+})
+export class ItemPage {
+  protected readonly history = inject(ItemEvents);
+  private readonly store = inject(DashboardStore);
+  private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
+
+  protected readonly ref = computed(
+    () => ({
+      repo: `${this.params().get('owner')}/${this.params().get('name')}`,
+      number: Number(this.params().get('number')),
+    }),
+    { equal: (a, b) => a.repo === b.repo && a.number === b.number },
+  );
+  protected readonly item = computed(() => {
+    const { repo, number } = this.ref();
+    return this.store.state()?.items.find((i) => i.repo === repo && i.number === number);
+  });
+  protected readonly entries = computed(() =>
+    timeline(this.history.events(), this.history.findings()),
+  );
+  protected readonly bar = computed(() => {
+    const item = this.item();
+    return item ? steps(item.flow.name, item.step, this.history.events()) : [];
+  });
+  protected readonly issueUrl = computed(
+    () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
+  );
+  constructor() {
+    effect(() => {
+      const { repo, number } = this.ref();
+      untracked(() => this.history.open(repo, number));
+    });
+    // An item that appears after the page said there is none is read again.
+    effect(() => {
+      if (this.item()) {
+        untracked(() => this.history.status() === 'none' && this.history.reload());
+      }
+    });
+  }
+
+  protected pullUrl(pull: number): string {
+    return `https://github.com/${this.ref().repo}/pull/${pull}`;
+  }
+
+  protected when(time: string): string {
+    return exact(Date.parse(time));
+  }
+
+  protected title(session: Session): string {
+    const role = session.role || 'session';
+    const name = role[0].toUpperCase() + role.slice(1);
+    const on = session.worker ? ` on ${session.worker}` : '';
+    return `${name}${on}, ${outcomes[session.outcome]}`;
+  }
+
+  protected facts(session: Session): string {
+    const count = session.findings.length;
+    return [
+      session.durationMs !== undefined && span(0, session.durationMs),
+      session.costUsd !== undefined && `$${session.costUsd.toFixed(2)}`,
+      session.verdict === 'approve' && 'approved',
+      session.verdict === 'changes' && !count && 'changes asked for',
+      count && `${count} ${count === 1 ? 'finding' : 'findings'}`,
+      session.pull && `pull request #${session.pull}`,
+      session.tools &&
+        `${session.tools} tool ${session.tools === 1 ? 'call' : 'calls'}, last ${session.lastTool}`,
+      session.refused && 'the result came too late and was not taken',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+}

@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import { Session } from '../auth/session';
 import { Api, SessionEnded } from './api';
 import { DashboardStore } from './dashboard.store';
@@ -24,6 +25,9 @@ export class Follower {
   private readonly api = inject(Api);
   private readonly store = inject(DashboardStore);
   private readonly document = inject(DOCUMENT);
+
+  /** Every event of the stream, also one the shown state already contains. */
+  readonly events = new Subject<ReadEvent>();
 
   /** Ends everything of the current run. */
   private run = new AbortController();
@@ -188,6 +192,7 @@ export class Follower {
           const event = JSON.parse(message) as ReadEvent;
           const reread = this.store.apply(event);
           this.cursor = event.position;
+          this.events.next(event);
           if (reread) {
             void this.refresh();
           }

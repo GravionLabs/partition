@@ -99,7 +99,16 @@ func eventData(ev store.StreamEvent) json.RawMessage {
 	if ev.Source == store.SourceDispatcher && ev.Type == EventTrackerWrite {
 		payload, _ = payload["action"].(map[string]any)
 	}
-	data, err := json.Marshal(keep(payload, fieldsOf(ev.Source, ev.Type)))
+	kept := keep(payload, fieldsOf(ev.Source, ev.Type))
+	// What the payload does not say: the session of a worker's event, and the
+	// role of a leased job.
+	if ev.Lease != 0 {
+		kept["lease"], kept["job"] = ev.Lease, ev.Job
+	}
+	if ev.Role != "" {
+		kept["role"] = ev.Role
+	}
+	data, err := json.Marshal(kept)
 	if err != nil {
 		return json.RawMessage(`{}`)
 	}
