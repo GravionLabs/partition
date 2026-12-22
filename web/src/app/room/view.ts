@@ -13,7 +13,10 @@ export interface Row {
   title: string;
   line: string;
   since?: string;
-  href: string;
+  /** The page of the item. */
+  route?: string[];
+  /** For what is no item yet: the issue on GitHub. */
+  href?: string;
 }
 
 export interface Room {
@@ -76,7 +79,7 @@ export function room(state: ReadState, repo: string): Room {
     title,
     line,
     since,
-    href: issue(e.repo, e.number),
+    route: ['/items', ...e.repo.split('/'), String(e.number)],
   });
   // The oldest first: what is new is added at the end of its list.
   const bySince = <T extends { since: string }>(list: T[]) =>
@@ -97,15 +100,17 @@ export function room(state: ReadState, repo: string): Room {
       ),
       ...(state.blocked_issues ?? [])
         .filter(shown)
-        .map((b) =>
-          row(
+        .map((b) => ({
+          ...row(
             b,
             `blocked-${b.repo}#${b.number}`,
             `Blocked by ${b.blockers.join(', ')}.`,
             undefined,
             b.title,
           ),
-        ),
+          route: undefined,
+          href: issue(b.repo, b.number),
+        })),
     ],
   };
 }

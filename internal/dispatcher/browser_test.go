@@ -193,6 +193,16 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
 	}
+
+	// The address of an item opens it, also after a reload that signs in anew.
+	b.call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})
+	b.until("the item", `document.querySelector('app-item [data-entry]') !== null`, 30*time.Second)
+	b.expect("the reason of the handover, as text", `(() => {
+		const page = document.querySelector('app-item');
+		return page.textContent.includes('Checks are <b>red</b>.') && !page.querySelector('img, b')
+			&& location.pathname === '/items/`+repo+`/1';
+	})()`)
+	b.screenshot("item-handover.png")
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its

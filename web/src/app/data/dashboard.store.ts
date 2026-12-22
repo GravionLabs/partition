@@ -16,6 +16,8 @@ interface Dashboard {
   /** The last stream position the shown state contains. */
   position: number;
   connection: Connection;
+  /** Counts the times the stream started anew: what was built from its events is stale. */
+  generation: number;
 }
 
 /** The state of the dispatcher as the app shows it; the pages only read it. */
@@ -27,6 +29,7 @@ export const DashboardStore = signalStore(
     state: null,
     position: 0,
     connection: 'connecting',
+    generation: 0,
   }),
   withComputed(({ state }) => ({
     empty: computed(() => {
@@ -63,7 +66,7 @@ export const DashboardStore = signalStore(
     },
     /** The stream starts anew, as after a restored database: any state is taken. */
     rewind(): void {
-      patchState(store, { position: 0 });
+      patchState(store, { position: 0, generation: store.generation() + 1 });
     },
   })),
 );

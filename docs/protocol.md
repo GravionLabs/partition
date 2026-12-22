@@ -325,7 +325,7 @@ The field is additive: a result without it stays valid, and the protocol version
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -334,6 +334,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | state | `GET /v1/state`, no body | 200, the snapshot |
 | events | `GET /v1/events?after=<position>`, or the header `Last-Event-ID` | 200, `text/event-stream`; 400 without a position; 409 for one beyond the last |
 | findings | `GET /v1/findings?repo=<owner/repo>&number=<n>` | 200, the reviews of the item; 400 without both; 404 for no such item |
+| item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 
 The state snapshot. `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
@@ -343,7 +344,9 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
-- The exchanges `findings` and `totals`.
+- The exchanges `findings`, `item events` and `totals`.
+- `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
+- In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 
 
@@ -359,7 +362,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   }],
   "items": [{
     "repo": "acme/shop", "number": 42, "title": "[PBI] feat: add a basket", "user": "alice",
-    "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "pull": 57,
+    "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "budget": 5, "pull": 57,
     "flow": { "name": "default", "version": 6 }
   }],
   "waiting_jobs": [{
@@ -390,6 +393,23 @@ The findings of an item: the reviews, the oldest first. `path` and `line` are le
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27 }]
   }]
+}
+```
+
+A part of the events of an item. Each entry is a message of the stream, the oldest first; `position` is where the next part (while `more` is true) and then the stream go on:
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "number": 42,
+  "events": [{
+    "version": 1, "position": 120, "time": "2026-12-19T09:50:00Z", "type": "job.leased",
+    "item": { "repo": "acme/shop", "number": 42 },
+    "data": { "job": 16, "lease": 30, "worker": "laptop", "role": "review", "expires_at": "2026-12-19T09:52:00Z" }
+  }],
+  "position": 128,
+  "more": false
 }
 ```
 

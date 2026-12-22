@@ -157,6 +157,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
 	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
 	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
+	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
 	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
@@ -430,6 +431,8 @@ func exchange(r *http.Request) string {
 		return "state"
 	case protocol.PathFindings:
 		return "findings"
+	case protocol.PathItemEvents:
+		return "item_events"
 
 	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult:
 		return strings.TrimPrefix(path, "/v1/")

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-item-events.schema.json",
+  "title": "read item events",
+  "type": "object",
+  "required": ["version", "repo", "number", "events", "position", "more"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "events": { "type": "array", "items": { "$ref": "read-event.schema.json" } },
+    "position": { "type": "integer", "minimum": 0 },
+    "more": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

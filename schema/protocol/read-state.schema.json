@@ -122,6 +122,10 @@
           "sessions_used": {
             "$ref": "common.schema.json#/$defs/count"
           },
+          "budget": {
+            "type": "integer",
+            "minimum": 1
+          },
           "pull": {
             "type": "integer",
             "minimum": 1

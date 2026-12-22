@@ -1,11 +1,16 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { Ago } from './ago';
 import type { Row } from './view';
 
-/** One list of items; a row is one link, so the whole row opens the item. */
+/**
+ * One list of items; a row is one link, so the whole row opens the item. What
+ * is no item yet opens its issue on GitHub.
+ */
 @Component({
   selector: 'app-rows',
-  imports: [Ago],
+  imports: [Ago, NgTemplateOutlet, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -62,30 +67,39 @@ import type { Row } from './view';
     }
   `,
   template: `
+    <ng-template #content let-row="row">
+      <span class="number">#{{ row.number }}</span>
+      <span>
+        <strong>{{ row.title || 'No title' }}</strong>
+        <span class="line">
+          @if (repos()) {
+            {{ row.repo }} ·
+          }
+          {{ row.line }}
+        </span>
+      </span>
+      @if (row.since) {
+        <app-ago [at]="row.since" [now]="now()" />
+      }
+    </ng-template>
     @if (rows().length) {
       <ul>
         @for (row of rows(); track row.id) {
           <li>
-            <a
-              [href]="row.href"
-              target="_blank"
-              rel="noopener noreferrer"
-              [attr.data-key]="row.key"
-            >
-              <span class="number">#{{ row.number }}</span>
-              <span>
-                <strong>{{ row.title || 'No title' }}</strong>
-                <span class="line">
-                  @if (repos()) {
-                    {{ row.repo }} ·
-                  }
-                  {{ row.line }}
-                </span>
-              </span>
-              @if (row.since) {
-                <app-ago [at]="row.since" [now]="now()" />
-              }
-            </a>
+            @if (row.route; as route) {
+              <a [routerLink]="route" queryParamsHandling="preserve" [attr.data-key]="row.key">
+                <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
+              </a>
+            } @else {
+              <a
+                [href]="row.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                [attr.data-key]="row.key"
+              >
+                <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
+              </a>
+            }
           </li>
         }
       </ul>

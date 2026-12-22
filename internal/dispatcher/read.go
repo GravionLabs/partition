@@ -1,6 +1,7 @@
-// The read side (docs/read.md): GET /v1/state, GET /v1/events and GET
-// /v1/findings, the state snapshot, the event stream and the findings of an
-// item a display reads with a read token. It changes nothing and appends no
+// The read side (docs/read.md): GET /v1/state, GET /v1/events, GET
+// /v1/findings and GET /v1/item-events, the state snapshot, the event stream,
+// and the findings and past events of an item a display reads with a read
+// token. It changes nothing and appends no
 // event.
 
 package dispatcher
@@ -198,7 +199,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	for _, i := range st.Items {
 		out.Items = append(out.Items, protocol.ReadItem{
 			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
-			SessionsUsed: i.SessionsUsed, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
+			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
 	}
 	for _, j := range st.WaitingJobs {
@@ -227,14 +228,13 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 // item the reader may not see is answered as one that does not exist.
 func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	rec := recordOf(r.Context())
-	repo := r.URL.Query().Get("repo")
-	number, err := strconv.Atoi(r.URL.Query().Get("number"))
-	if repo == "" || err != nil || number <= 0 || number > math.MaxInt32 {
+	item, ok := itemOf(r)
+	if !ok {
 		rec.set(func(r *record) { r.outcome = "invalid" })
 		httpError(w, http.StatusBadRequest, "repo=<owner/repo> and number=<n> are required")
 		return
 	}
-	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repoUsers, store.ItemRef{Repo: repo, Number: number}, flow.RoleReview)
+	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repoUsers, item, flow.RoleReview)
 	if errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "no_item" })
 		httpError(w, http.StatusNotFound, "no such item")
@@ -245,7 +245,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 		return
 	}
 	out := protocol.ReadFindings{
-		Version: protocol.ReadVersion, Repo: repo, Number: number, Reviews: []protocol.ReadReview{},
+		Version: protocol.ReadVersion, Repo: item.Repo, Number: item.Number, Reviews: []protocol.ReadReview{},
 	}
 	for _, review := range reviews {
 		out.Reviews = append(out.Reviews, protocol.ReadReview{
@@ -253,6 +253,94 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
 			Findings: append([]protocol.Finding{}, review.Result.Findings...),
 		})
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "ok" })
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+// itemOf reads the item named by the query parameters repo and number.
+func itemOf(r *http.Request) (store.ItemRef, bool) {
+	repo := r.URL.Query().Get("repo")
+	number, err := strconv.Atoi(r.URL.Query().Get("number"))
+	return store.ItemRef{Repo: repo, Number: number},
+		repo != "" && err == nil && number > 0 && number <= math.MaxInt32
+}
+
+func (s *Server) itemEvents(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeItemEvents(w, r, reader)
+	}
+}
+
+// writeItemEvents answers GET /v1/item-events for a reader, on either
+// listener: one part of the events of an item, as messages of the stream. An
+// item the reader may not see is answered as one that does not exist.
+func (s *Server) writeItemEvents(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	rec := recordOf(r.Context())
+	invalid := func(message string) {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, message)
+	}
+	item, ok := itemOf(r)
+	if !ok {
+		invalid("repo=<owner/repo> and number=<n> are required")
+		return
+	}
+	query := r.URL.Query()
+	after, limit := int64(0), streamBatch
+	if text := query.Get("after"); text != "" {
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || n < 0 {
+			invalid("after=<position> is not a position")
+			return
+		}
+		after = n
+	}
+	if text := query.Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 || n > streamBatch {
+			invalid(fmt.Sprintf("limit=<n> is from 1 to %d", streamBatch))
+			return
+		}
+		limit = n
+	}
+	err := s.store.ItemVisible(r.Context(), reader, s.repoUsers, item)
+	if errors.Is(err, store.ErrNotFound) {
+		rec.set(func(r *record) { r.outcome = "no_item" })
+		httpError(w, http.StatusNotFound, "no such item")
+		return
+	}
+	var end int64
+	if err == nil {
+		end, err = s.store.StreamEnd(r.Context())
+	}
+	if err == nil && after > end {
+		rec.set(func(r *record) { r.outcome = "beyond_end" })
+		httpError(w, http.StatusConflict, "the position is beyond the last one; start again")
+		return
+	}
+	var events []store.StreamEvent
+	var next int64
+	if err == nil {
+		events, next, err = s.store.ReadItemEvents(r.Context(), reader, s.repoUsers, item, after, end, limit)
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out := protocol.ReadItemEvents{
+		Version: protocol.ReadVersion, Repo: item.Repo, Number: item.Number,
+		Events: []protocol.ReadEvent{}, Position: next, More: next < end,
+	}
+	for _, ev := range events {
+		out.Events = append(out.Events, readEvent(ev))
 	}
 	data, err := json.Marshal(out)
 	if err != nil {
@@ -491,6 +579,16 @@ func (s *Server) writeStream(ctx context.Context, w http.ResponseWriter, r *http
 
 // writeMessage writes one event as an SSE message.
 func writeMessage(buf *bytes.Buffer, ev store.StreamEvent) error {
+	data, err := json.Marshal(readEvent(ev))
+	if err != nil {
+		return fmt.Errorf("event at %d: %w", ev.Stream, err)
+	}
+	fmt.Fprintf(buf, "id: %d\ndata: %s\n\n", ev.Stream, data)
+	return nil
+}
+
+// readEvent is an event as a reader gets it.
+func readEvent(ev store.StreamEvent) protocol.ReadEvent {
 	msg := protocol.ReadEvent{
 		Version: protocol.ReadVersion, Position: ev.Stream, Time: ev.Time.UTC(), Type: ev.Type,
 		Data: eventData(ev),
@@ -501,10 +599,5 @@ func writeMessage(buf *bytes.Buffer, ev store.StreamEvent) error {
 	if ev.Worker != "" {
 		msg.Worker = &protocol.ReadWorkerRef{User: ev.WorkerUser, Name: ev.Worker}
 	}
-	data, err := json.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("event at %d: %w", ev.Stream, err)
-	}
-	fmt.Fprintf(buf, "id: %d\ndata: %s\n\n", ev.Stream, data)
-	return nil
+	return msg
 }

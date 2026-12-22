@@ -129,9 +129,11 @@ type ItemState struct {
 	Step           string
 	HandoverReason string
 	SessionsUsed   int
-	Pull           int
-	FlowName       string
-	FlowVersion    int
+	// Budget is that of the policy of the item; zero before it has one.
+	Budget      int
+	Pull        int
+	FlowName    string
+	FlowVersion int
 }
 
 // WaitingJob is a job no worker has taken.
@@ -261,6 +263,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 					ORDER BY e.position DESC LIMIT 1), ''),
 				i.sessions_used,
+				CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
 				i.flow_name, i.flow_version,
 				coalesce((SELECT e.payload->>'title' FROM events e
@@ -275,7 +278,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
-				&i.SessionsUsed, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title)
+				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title)
 			return i, err
 		})
 		if err != nil {
@@ -415,6 +418,11 @@ type StreamEvent struct {
 	// WorkerUser and Worker name the worker of a session event; empty for any
 	// other.
 	WorkerUser, Worker string
+	// Lease and Job are those a session event was sent under; zero for any
+	// other.
+	Lease, Job int64
+	// Role is the role of the session of a job.leased event.
+	Role string
 }
 
 // ReadStream returns up to limit events the reader may see after a stream
@@ -423,32 +431,77 @@ type StreamEvent struct {
 // events the reader may not see are not looked at again. The rows are read
 // before it returns; no transaction or connection stays open.
 func (s *Store) ReadStream(ctx context.Context, reader Reader, repoUsers map[string]string, after int64, limit int) ([]StreamEvent, int64, error) {
-	users, err := repoUsersJSON(repoUsers)
-	if err != nil {
-		return nil, after, err
-	}
 	// Every position up to the end is committed: they become visible in order.
 	end, err := s.StreamEnd(ctx)
 	if err != nil || end <= after {
 		return nil, after, err
 	}
+	return s.readEvents(ctx, reader, repoUsers, nil, after, end, limit)
+}
+
+// ItemVisible checks that the reader may see the item: ErrNotFound for one it
+// may not see, as for one that does not exist.
+func (s *Store) ItemVisible(ctx context.Context, reader Reader, repoUsers map[string]string, item ItemRef) error {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
+	var visible bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE i.repo = $4 AND i.number = $5 AND `+itemVisible+`)`,
+		reader.All, reader.User, users, item.Repo, item.Number).Scan(&visible); err != nil {
+		return fmt.Errorf("store: item %s: %w", item, err)
+	}
+	if !visible {
+		return fmt.Errorf("item %s: %w", item, ErrNotFound)
+	}
+	return nil
+}
+
+// ReadItemEvents is ReadStream for the events of one item, up to the position
+// end, which the caller took from StreamEnd. The position it returns is the one
+// to go on from, for the next part and for the stream.
+func (s *Store) ReadItemEvents(ctx context.Context, reader Reader, repoUsers map[string]string, item ItemRef, after, end int64, limit int) ([]StreamEvent, int64, error) {
+	if end <= after {
+		return nil, after, nil
+	}
+	return s.readEvents(ctx, reader, repoUsers, &item, after, end, limit)
+}
+
+func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[string]string, item *ItemRef, after, end int64, limit int) ([]StreamEvent, int64, error) {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return nil, after, err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var itemRepo *string
+	var itemNumber *int
+	if item != nil {
+		itemRepo, itemNumber = &item.Repo, &item.Number
+	}
 	// A reader without All sees no event without an item, none of an item of
 	// another user and none that names a worker of another user: the worker of
 	// a session event, of a lease taken, lost or refused.
 	rows, err := s.pool.Query(ctx, `
 		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at,
-			coalesce(wu.name, ''), coalesce(w.name, '')
+			coalesce(wu.name, ''), coalesce(w.name, ''), coalesce(l.id, 0), coalesce(l.job_id, 0),
+			coalesce(j.args->'session'->>'role', '')
 		FROM event_stream s
 		JOIN events e ON e.position = s.event_position
 		LEFT JOIN leases l ON l.id = CASE WHEN starts_with(e.source, 'worker:') AND e.key ~ '^[0-9]{1,18}/'
 			THEN split_part(e.key, '/', 1)::bigint END
 		LEFT JOIN workers w ON w.id = l.worker_id
 		LEFT JOIN users wu ON wu.id = w.user_id
+		LEFT JOIN river_job j ON j.id = CASE WHEN e.source = $7 AND e.type = $9 AND e.payload->>'job' ~ '^[0-9]{1,18}$'
+			THEN (e.payload->>'job')::bigint END
 		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
 		LEFT JOIN users iu ON iu.id = i.owner_user_id
-		WHERE s.position > $1 AND s.position <= $2 AND ($3 OR (
+		WHERE s.position > $1 AND s.position <= $2
+			AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
 			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
@@ -457,7 +510,8 @@ func (s *Store) ReadStream(ctx context.Context, reader Reader, repoUsers map[str
 				AND (e.payload->>'worker_id' IS NULL OR EXISTS (
 					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
 		ORDER BY s.position
-		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit)
+		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit,
+		EventJobLeased, itemRepo, itemNumber)
 	if err != nil {
 		return nil, after, fmt.Errorf("store: read stream: %w", err)
 	}
@@ -467,7 +521,7 @@ func (s *Store) ReadStream(ctx context.Context, reader Reader, repoUsers map[str
 		var number *int
 		var payload []byte
 		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time,
-			&ev.WorkerUser, &ev.Worker)
+			&ev.WorkerUser, &ev.Worker, &ev.Lease, &ev.Job, &ev.Role)
 		if repo != nil && number != nil {
 			ev.Item = &ItemRef{Repo: *repo, Number: *number}
 		}

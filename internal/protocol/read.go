@@ -16,6 +16,8 @@ const (
 	PathStream = "/v1/events"
 	// PathFindings takes the query parameters repo and number.
 	PathFindings = "/v1/findings"
+	// PathItemEvents takes repo and number, and optionally after and limit.
+	PathItemEvents = "/v1/item-events"
 	// PathTotals takes the query parameters since, until and repo.
 	PathTotals = "/v1/totals"
 )
@@ -86,15 +88,18 @@ type LimitAccount struct {
 
 // ReadItem is an item of the state.
 type ReadItem struct {
-	Repo           string   `json:"repo"`
-	Number         int      `json:"number"`
-	Title          string   `json:"title,omitempty"`
-	User           string   `json:"user"`
-	Step           string   `json:"step"`
-	HandoverReason string   `json:"handover_reason,omitempty"`
-	SessionsUsed   int      `json:"sessions_used"`
-	Pull           int      `json:"pull,omitempty"`
-	Flow           ReadFlow `json:"flow"`
+	Repo           string `json:"repo"`
+	Number         int    `json:"number"`
+	Title          string `json:"title,omitempty"`
+	User           string `json:"user"`
+	Step           string `json:"step"`
+	HandoverReason string `json:"handover_reason,omitempty"`
+	SessionsUsed   int    `json:"sessions_used"`
+	// Budget is the number of sessions the item may use; absent before it has
+	// a policy.
+	Budget int      `json:"budget,omitempty"`
+	Pull   int      `json:"pull,omitempty"`
+	Flow   ReadFlow `json:"flow"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -147,6 +152,28 @@ type ReadReview struct {
 	// Commit is the reviewed commit; the lines of the findings are those of it.
 	Commit   string    `json:"commit"`
 	Findings []Finding `json:"findings"`
+}
+
+// ReadItemEvents is the answer of GET /v1/item-events: a part of the events
+// of one item, the oldest first.
+type ReadItemEvents struct {
+	Version int         `json:"version"`
+	Repo    string      `json:"repo"`
+	Number  int         `json:"number"`
+	Events  []ReadEvent `json:"events"`
+	// Position is where the next part, and then the stream, goes on; More says
+	// that there is a next part.
+	Position int64 `json:"position"`
+	More     bool  `json:"more"`
+}
+
+// ValidateReadItemEvents checks a part of the events of an item against its
+// schema.
+func ValidateReadItemEvents(data []byte) error {
+	if _, err := check("read-item-events.schema.json", data); err != nil {
+		return fmt.Errorf("read item events: %w", err)
+	}
+	return nil
 }
 
 // ReadTotals is the answer of GET /v1/totals: the figures of the period since
