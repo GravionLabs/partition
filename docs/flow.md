@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v5 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v5; v1 to v4 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v6; v1 to v5 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -57,6 +57,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
+| `review` | verdict `approve` without evidence, or with a criterion that is not met (v6) | `review` of the head once more; the second one in a row gives `handover` with both reasons, see [Evidence of a review](#evidence-of-a-review) |
 | `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones |
 | `merge` | `pull_request.head_changed` | `review` of the new head |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
@@ -108,6 +109,26 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
+
+### Evidence of a review
+
+An approval alone does not say what was looked at, so a criterion the review overlooked is not seen. From v6 on every approval has to show it: the result holds a list `evidence` with one entry per acceptance criterion ([protocol.md](protocol.md#evidence)).
+
+- **What the review is asked.** To go through the criteria one by one, to run the gate or the tests that matter, and for a fix or new behavior to take back the change in its worktree and see that a new test fails. What it could not run it says in the `note` of the criterion. The worktree is detached and removed after the session, so nothing of this reaches the pull request. After a solved conflict nothing is taken back, and for what was approved before it is enough that its test or place is still there.
+- **The request is part of the flow, not of the policy.** v6 adds [`evidence.md`](../internal/flow/prompts/evidence.md) to the review prompt of the policy, also to one of its own. So a policy cannot leave the evidence out, on purpose or by accident, and no approval is refused for something its review was not asked for. The prompts of v1 to v5 stay as they are.
+- **What does not count.** An `approve` without the list, with an empty one, with a criterion that is not `met`, or with an entry that names neither a `test` nor a `path` or cannot be read. It approves nothing, and it also ends an earlier approval. `changes` needs no evidence.
+- **Once more, then a person.** The review runs again, like every review without counting against `budget`, and is told why the first did not count. The second such approval hands the item over, and the reason names what both lacked. A new head, a solved conflict, a cancelled session, a lost lease and a repair in between do not start this anew, so it cannot loop. Only a verdict that counts does: `changes`, or an approval with its evidence, also one of an older commit. An item given back or accepted again starts anew too.
+- **Only reviews.** The verdict of a repair session has the same shape and needs no evidence, since it approves no code.
+- **What it does not check.** The flow does not know the criteria of the issue, so it does not see that one is missing in the list, and it does not check that a named test exists or was run. The evidence is what a session says, for a person to check. It is in the log, in `result.evidence` of `job.result`.
+
+**Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. Best are the workers first, then the dispatcher:
+
+| Dispatcher | Worker | What happens |
+| :-- | :-- | :-- |
+| before v6 | new | Its reviews are not asked for evidence. If a session sends it anyway, it is stored and not judged. |
+| v6 | old | The worker tells its session the shape of a verdict without `evidence`. The prompt of the job holds the field and its shape and says that it is needed all the same, and the old worker passes it on unchanged. A session that leaves it out costs a second review and at worst a handover with that reason, which is why the workers go first. |
+
+The dispatcher takes evidence of any shape and leaves it to the flow. A refusal would lose the result: a worker drops a result that is answered with 400, the lease expires, and the review, which does not count, would run again without end. New items start on v6 once the dispatcher is updated; open ones finish on their version. A dispatcher from before v6 does not advance items that are on v6 already, so do not go back to one while such items are open. No migration is needed.
 
 ### Repair sessions
 

@@ -163,7 +163,7 @@ func TestACloseCutOffByAStopIsDoneAfterTheRestart(t *testing.T) {
 	e, woken := closing(t)
 	review := e.toReview()
 	e.checks(events.ConclusionSuccess)
-	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[]}`)
+	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`)
 	e.reactor.tracker = stopTracker{e.tracker}
 	func() {
 		defer func() {

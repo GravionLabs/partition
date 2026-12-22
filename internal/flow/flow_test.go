@@ -201,7 +201,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 5 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 6 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -304,8 +304,8 @@ func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 // and the item is handed over once the wait for the base and one for checks
 // that run again have passed.
 func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}} {
-		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { waitEnds(t, f) })
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); waitEnds(t, f) })
 	}
 }
 
@@ -469,8 +469,8 @@ func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
 // with the sessions and merges they ask for in flight: while the issue is taken
 // back nothing is started, and never are two sessions in flight.
 func TestAWithdrawnItemStartsNothing(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}} {
-		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { withdrawnStartsNothing(t, f) })
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); withdrawnStartsNothing(t, f) })
 	}
 }
 
@@ -478,6 +478,7 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 	const commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	policy := flow.DefaultPolicy("owner", "main")
 	policy.MergeAttempts = 1
+	const evidenced = `,"evidence":[{"criterion":"1","met":true,"test":"TestA"}]`
 	restarts, merges, repairs := 0, 0, 0
 	for seed := range uint64(2000) {
 		rnd := rand.New(rand.NewPCG(seed, 2))
@@ -500,13 +501,17 @@ func withdrawnStartsNothing(t *testing.T, f flow.Flow) {
 			case n < 7 && role != "":
 				ev.Type = flow.EventJobResult
 				verdict, outcome := pick("approve", "approve", "changes"), pick("succeeded", "succeeded", "succeeded", "failed", "cancelled")
-				if role == flow.RoleReview && outcome == "succeeded" && verdict == "approve" {
+				evidence := ""
+				if f.Version() >= 6 {
+					evidence = pick("", `,"evidence":[{"criterion":"1","met":false}]`, evidenced, evidenced)
+				}
+				if role == flow.RoleReview && outcome == "succeeded" && verdict == "approve" && (f.Version() < 6 || evidence == evidenced) {
 					reviewed[head] = true
 				}
 				result := map[string]string{
 					flow.RoleImplement: `{"number":12,"head_commit":"` + head + `"}`,
 					flow.RoleFix:       `{"head_commit":"` + head + `"}`,
-					flow.RoleReview:    `{"verdict":"` + verdict + `","commit":"` + head + `"}`,
+					flow.RoleReview:    `{"verdict":"` + verdict + `","commit":"` + head + `"` + evidence + `}`,
 					flow.RoleRepair:    `{"verdict":"` + verdict + `","commit":"` + head + `"}`,
 				}[role]
 				payload = `{"outcome":"` + outcome + `","result":` + result + `}`
@@ -737,7 +742,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

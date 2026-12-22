@@ -347,3 +347,15 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - `default` v1 to v5 hand an item over at once for a refusal reason they do not know, with the reason and its text, and v5 starts no repair session for it.
 - Consequence: the dispatcher refuses the merge itself with the reason `workflow_files`, and no flow version is needed. It costs one REST request per 100 changed files right before a merge. With `close_issues` the merge of a person closes the issue after this refusal, which it did not before; every other merge of a person still closes nothing. On v1 and v2 a handover is final, so such an item does not end as merged. Not shown yet: that GitHub refuses such a merge with the token of the dispatcher, and a handover for this reason on a real repository.
 - Issues: #92, #119
+
+## 2026-12-22 A check of the evidence at the protocol would lose the review it judges
+
+- Hypothesis: H3
+- Source: #142; `report` in `internal/worker/job.go`, `result` in `internal/dispatcher/server.go` and `leaseLost` in `internal/flow` at 5f32323; the fixtures in `testdata/flow/default-v6/`; `TestEvidenceOfAnotherShapeIsTakenAndJudgedByTheFlow` in `internal/dispatcher`, against Postgres
+- Observation:
+  - A worker drops a result that is answered with 400 and only logs it. The lease expires and the flow starts the session again. A review counts against no budget, so a shape that an old worker lets pass and a new dispatcher refuses would repeat a review without end and without a trace of its verdict.
+  - The schema of `verdict` at 5f32323 allows fields it does not know, and worker and dispatcher pass the result on as it is. So `evidence` goes through an old worker and an old dispatcher unchanged.
+  - An old worker tells its session a shape without `evidence`. Only the prompt of the job can ask for it there.
+- Consequence: `default` v6 asks for the evidence itself, with the shape, on top of the review prompt of any policy, and judges it; the schema describes the shape and refuses nothing. An approval that does not show every criterion runs the review once more and then goes to a person.
+- Not measured yet: the comparison #142 asks for, rounds, time and cost per review of at least 10 items with those before. v6 has not run, so there are no figures, neither for how often an approval lacks its evidence nor for what it costs to take back a change. `partition report` gives the review rounds per item, and the `usage` in `job.result` the time and cost of each review; a later entry has to compare them. Also not shown: that a session on an old worker follows the prompt against the shape it is told, and that the evidence a session gives is true.
+- Issues: #142, #135

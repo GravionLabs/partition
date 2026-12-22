@@ -36,7 +36,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every update of `partition`; it applies only what is missing.
+Run `partition db migrate` again after every update of `partition`; it applies only what is missing. Whether the dispatcher or the workers go first does not matter for their results; for the change to `default` v6 the workers first is better ([flow.md](flow.md#evidence-of-a-review)).
 
 ## 2. Certificate on server
 

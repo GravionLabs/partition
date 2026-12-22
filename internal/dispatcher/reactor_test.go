@@ -192,12 +192,12 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	if again.Session.Role != "review" || again.Session.Ref != headB {
 		t.Errorf("second review %+v", again.Session)
 	}
-	e.finish(again, `{"verdict":"approve","commit":"`+headB+`","findings":[]}`)
+	e.finish(again, `{"verdict":"approve","commit":"`+headB+`","findings":[],`+evidence+`}`)
 	e.react()
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 5 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 6 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -288,7 +288,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 5 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 6 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
@@ -349,7 +349,7 @@ func TestReviewsAndFixesRunBeforeNewItems(t *testing.T) {
 	e.react()
 	e.finish(take(), `{"branch":"agent/7-delivery","head_commit":"`+headB+`"}`)
 	e.react()
-	e.finish(take(), `{"verdict":"approve","commit":"`+headB+`"}`)
+	e.finish(take(), `{"verdict":"approve","commit":"`+headB+`",`+evidence+`}`)
 	e.react()
 	take()
 	want := []string{"implement #7", "review #7", "fix #7", "review #7", "implement #8"}
@@ -757,7 +757,7 @@ func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
 		pull := number + 100
 		result := fmt.Sprintf(`{"number":%d,"head_commit":"%s"}`, pull, headA)
 		if job.Session.Role == flow.RoleReview {
-			result = `{"verdict":"approve","commit":"` + headA + `","findings":[]}`
+			result = `{"verdict":"approve","commit":"` + headA + `","findings":[],` + evidence + `}`
 		} else {
 			if err := e.host.Push(e.ctx, ref(number), pull, headA, job.Session.Ref); err != nil {
 				t.Fatal(err)
@@ -826,7 +826,7 @@ func TestAnItemKeepsThePolicyItWasAcceptedWith(t *testing.T) {
 	if review.Session.Base != "main" || review.Session.Tier != "careful" {
 		t.Errorf("review of the accepted item %+v, want the policy of its acceptance", review.Session)
 	}
-	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[]}`)
+	e.finish(review, `{"verdict":"approve","commit":"`+headA+`","findings":[],`+evidence+`}`)
 
 	if err := e.tracker.Accept(e.ctx, ref(8)); err != nil {
 		t.Fatal(err)

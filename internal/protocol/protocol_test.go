@@ -291,11 +291,16 @@ func TestValidateResult(t *testing.T) {
 		shape, body string
 		valid       bool
 	}{
-		"approve":             {ResultVerdict, `{"verdict":"approve","commit":` + commit + `,"findings":[]}`, true},
-		"unknown field":       {ResultCommits, `{"branch":"b","head_commit":` + commit + `,"more":1}`, true},
-		"other verdict":       {ResultVerdict, `{"verdict":"maybe","commit":` + commit + `,"findings":[]}`, false},
-		"no findings":         {ResultVerdict, `{"verdict":"approve","commit":` + commit + `}`, false},
-		"finding, no text":    {ResultVerdict, `{"verdict":"changes","commit":` + commit + `,"findings":[{}]}`, false},
+		"approve":          {ResultVerdict, `{"verdict":"approve","commit":` + commit + `,"findings":[]}`, true},
+		"unknown field":    {ResultCommits, `{"branch":"b","head_commit":` + commit + `,"more":1}`, true},
+		"other verdict":    {ResultVerdict, `{"verdict":"maybe","commit":` + commit + `,"findings":[]}`, false},
+		"no findings":      {ResultVerdict, `{"verdict":"approve","commit":` + commit + `}`, false},
+		"finding, no text": {ResultVerdict, `{"verdict":"changes","commit":` + commit + `,"findings":[{}]}`, false},
+		"evidence":         {ResultVerdict, `{"verdict":"approve","commit":` + commit + `,"findings":[],"evidence":[{"criterion":"1","met":true,"test":"TestA"}]}`, true},
+		// The dispatcher never refuses a result for its evidence: the worker
+		// would drop it, and nobody would learn of the verdict.
+		"evidence as a text":  {ResultVerdict, `{"verdict":"approve","commit":` + commit + `,"findings":[],"evidence":"all met"}`, true},
+		"evidence incomplete": {ResultVerdict, `{"verdict":"approve","commit":` + commit + `,"findings":[],"evidence":[{"met":"yes"}]}`, true},
 		"short commit":        {ResultPullRequest, `{"number":1,"head_commit":"abc123"}`, false},
 		"no number":           {ResultPullRequest, `{"head_commit":` + commit + `}`, false},
 		"no branch":           {ResultCommits, `{"head_commit":` + commit + `}`, false},
@@ -305,6 +310,27 @@ func TestValidateResult(t *testing.T) {
 		if err := ValidateResult(test.shape, []byte(test.body)); (err == nil) != test.valid {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The shape of the evidence is described, for workers and sessions in any
+// language, beside the field that does not enforce it.
+func TestTheShapeOfTheEvidence(t *testing.T) {
+	for body, valid := range map[string]bool{
+		`[{"criterion":"1","met":true,"test":"TestA","path":"a.go","symbol":"A","note":"n"}]`: true,
+		`[{"criterion":"1","met":false,"path":"a.go"}]`:                                       true,
+		`[{"criterion":"1","met":true}]`:                                                      false,
+		`[{"criterion":"1","test":"TestA"}]`:                                                  false,
+		`[{"met":true,"test":"TestA"}]`:                                                       false,
+		`"all met"`:                                                                           false,
+	} {
+		if _, err := check("result-verdict.schema.json#/$defs/evidence", []byte(body)); (err == nil) != valid {
+			t.Errorf("%s: valid %t, error %v", body, valid, err)
+		}
+	}
+	data := marshal(t, []Evidence{{Criterion: "1", Met: true, Test: "TestA", Path: "a.go", Symbol: "A", Note: "n"}})
+	if _, err := check("result-verdict.schema.json#/$defs/evidence", data); err != nil {
+		t.Errorf("the Go type gives %s: %v", data, err)
 	}
 }
 
