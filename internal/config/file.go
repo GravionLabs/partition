@@ -18,8 +18,8 @@ import (
 
 // Limits of a flows entry, those of schema/flow/policy.schema.json.
 const (
-	maxBudget        = 1000
-	maxChecksTimeout = 10080
+	maxBudget  = 1000
+	maxTimeout = 10080
 )
 
 // File is partition.yaml, the configuration of partition dispatch --config.
@@ -74,6 +74,8 @@ type FlowSpec struct {
 	MergeMethod string `yaml:"merge_method"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
 	ChecksTimeoutMinutes *int `yaml:"checks_timeout_minutes"`
+	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
+	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
 	// Steps switches optional steps of the flow on or off; the order of the
 	// steps belongs to the flow.
 	Steps map[string]string `yaml:"steps"`
@@ -283,10 +285,16 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		p.MergeMethod = spec.MergeMethod
 	}
 	if m := spec.ChecksTimeoutMinutes; m != nil {
-		if *m < 1 || *m > maxChecksTimeout {
-			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxChecksTimeout)
+		if *m < 1 || *m > maxTimeout {
+			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
 		}
 		p.ChecksTimeoutMinutes = *m
+	}
+	if m := spec.BaseTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.BaseTimeoutMinutes = *m
 	}
 	var policyGates []string
 	if g, ok := fl.(flow.PolicyGates); ok {

@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v3 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v4 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v3; v1 and v2 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v4; v1 to v3 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -62,16 +62,17 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `merge` | `item.merge_refused`: another head | `review` of that head |
 | `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget |
 | `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget, in v1 against the budget |
-| `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | `handover` |
+| `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | v4: `merge`, waiting for the base; a `timer` named `base` five minutes later asks for the merge again, see below. Before v4 `handover` |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
 | `implement`, `review`, `fix`, `merge` | `pull_request.merged` of its pull request, or `item.merge_done` | `merged`, whichever comes first; the other is a duplicate |
 | `implement`, `review`, `fix` | a session that ended `cancelled`, because its worker was stopped or its account was at its limit | the same session again, for any worker; the third in a row gives `handover`. In v1 the first gives `handover` |
+| `implement`, `review`, `fix` | a session that ended `failed` (v4) | the same session once more; the second failure since a session succeeded gives `handover` with both reasons. Before v4 the first gives `handover` |
 | `handover` | `item.resumed` with an open pull request (v3) | `review` of its head, in full |
 | `handover` | `item.resumed` without one (v3) | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
-| any but `handover`, `merged` | a session that ended `failed`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
+| any but `handover`, `merged` | an unreadable result, `pull_request.closed` of its pull request | `handover` |
 
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
 
@@ -79,11 +80,19 @@ An outcome of a merge names the position of the event whose decision asked for i
 - **Conflicts** (v2) have a budget of their own, `conflict_budget` (default 5): other merges cause them, not the work. A lost lease of such a session counts there too. Each such session appends `item.conflict_session` with their number so far. Past the budget the item is handed over with a reason that starts with `conflict`. When an approved head could not be merged because of a conflict, the next review gets the approved commit and looks only at what the branch changed since then and at the solution. It is a review like any other: only the commit it approves is merged. Every review is told that a conflict is no finding.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
 - **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped or the account of the session was at its limit, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
+- **A failed session** (v4) runs once more with the same prompt: it ended without a valid result file, with an error of the harness or without a worktree. The new job counts if the first did: an implement or fix session against `budget`, a session that solves a conflict against `conflict_budget`, a review against none. From `strong_from` on it runs on the strong tier. With the budget used the item is handed over, and the reason names the failure. A session that succeeds clears the failure; one that is cancelled in between does not, and is counted on its own.
+- **A red base** (v4). When the checks of the approved head and those of the base are both red, the item stays in `merge` and the merge is asked for again every 5 minutes.
+  - The read before each merge decides: a green head is merged, whatever the base is; a green base with a head still red gives a `fix`, which is told that the base was red; a conflict, a new head and a pull request that was closed or merged are followed as ever.
+  - A base whose checks run again is not green yet, so the wait goes on. When it is unknown at the first read there is nothing to wait for, and red checks give a `fix`: a base may have no checks at all.
+  - The wait ends `base_timeout_minutes` (default 120) after it began, with a last read. Still red then gives `handover`. A new head starts a new wait.
+  - Checks of the head that run again during the wait get `checks_timeout_minutes` of their own. The merge is still asked for every 5 minutes, since the log holds each conclusion of a head once and a second failure is no new event. So the item leaves `merge` at the latest after both times.
+  - Failed merge calls are counted anew after each read that worked during the wait.
+  - The `base` timer is in the log like every other, so a restart does not lose it; one the state no longer holds is skipped, and it is never taken for `merge_retry`.
 - **What has begun is finished first** (v2): a fix has priority 1, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
 - **A merge is final**: no event moves the item again, and no job is enqueued for it. In v1 and v2 a handover is final too.
-- **A handed-over item can be given back** (v3): `partition item resume <user> <owner/repo#n>` appends `item.resumed` with the user. The budgets and the approval start anew, the sessions used are counted from 0, and the label `agent:handover` goes; the log keeps what was before. While a person has the item, the flow keeps the head and the checks of its pull request, takes a pull request the person opens instead, and forgets one that is closed, but it starts nothing. The command is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, or still has a session running, and for a user without a grant for the repository.
+- **A handed-over item can be given back** (v3): `partition item resume <user> <owner/repo#n>` appends `item.resumed` with the user. The budgets and the approval start anew, a failed session and a wait for the base are forgotten (v4), the sessions used are counted from 0, and the label `agent:handover` goes; the log keeps what was before. While a person has the item, the flow keeps the head and the checks of its pull request, takes a pull request the person opens instead, and forgets one that is closed, but it starts nothing. The command is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, or still has a session running, and for a user without a grant for the repository.
 - Every change of the step appends `item.step_changed` and mirrors the step.
-- **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
+- **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
 
 ### Review switched off
@@ -111,7 +120,7 @@ This is a fix of `default` v1, not a v2: `early_checks` was already part of the 
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: the same session as in `default`, with the same prompt and the priority of v2 |
 | `implement` | result with a pull request | `handover`, the reason names the pull request and its head; a person reviews and merges it |
-| `implement` | a session that ended `failed` | the same session again; it counts against the budget. `default` hands over here |
+| `implement` | a session that ended `failed` | the same session again; it counts against the budget, as often as that allows. `default` v4 runs it once more, older versions hand over |
 | `implement` | `job.lease_lost` | the same session again; it counts against the budget |
 | `implement` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover`, as in `default` v2 |
 | `implement` | a failed session or a lost lease with the budget used | `handover` |
