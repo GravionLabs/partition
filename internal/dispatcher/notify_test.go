@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/notify"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -275,4 +277,19 @@ func TestNoWorkerIsSilentRightAfterAStart(t *testing.T) {
 	e.expect()
 	e.clock.Advance(10 * time.Minute)
 	e.expect("worker_silent 10")
+}
+
+func TestASilentWorkerOfAnotherHarnessHasNoJobWaiting(t *testing.T) {
+	e := newNotifyEnv(t)
+	token := e.token("owner", "other", repo)
+	var resp protocol.RegisterResponse
+	if status := e.call(protocol.PathRegister, token, protocol.RegisterRequest{
+		Header: header, Name: "other", Tags: []string{},
+		Harnesses: []protocol.Harness{{Harness: "codex", Accounts: []string{"personal"}}}, Slots: 1,
+	}, &resp); status != http.StatusOK || !resp.Accepted {
+		t.Fatalf("register: %d %+v", status, resp)
+	}
+	e.enqueue(11) // a claude job
+	e.clock.Advance(11 * time.Minute)
+	e.expect()
 }
