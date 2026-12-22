@@ -375,6 +375,19 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: H1 holds for a day in operation, except for the lease loss, which is shown in tests only. H2 is not settled: a `gh` command can send several requests, and the `X-RateLimit-*` headers were not recorded per hour. Both stay with #40. A count of `item.merge_done` is not a count of merges; it has to count items.
 - Issues: #40, #50
 
+## 2026-12-22 Seq serves TLS itself and is free for one person; its compose file has not run
+
+- Hypothesis: baseline
+- Source: #146; [HTTPS](https://datalust.co/docs/https-tlsssl), [raw events](https://datalust.co/docs/posting-raw-events), [retention](https://datalust.co/docs/retention-policies) and [pricing](https://datalust.co/pricing) of Datalust, read on 2026-12-22; the image `datalust/seq:2026.2.17959`, inspected but not started; `docker compose config` on `deploy/compose.logs.yaml`
+- Observation:
+  - The container serves HTTPS on 443 (UI and API) and 45341 (ingestion only) with certificates in `/data/Certificates`. The image exposes both ports.
+  - Events in compact JSON go to `POST /ingest/clef` with the header `X-Seq-ApiKey`. Without the first-run setting that requires authentication, ingestion takes events without a key.
+  - The Individual license costs nothing and permits one person to access the web interface. The license terms themselves (PDF) were not read.
+  - The pages read name no first-run setting for retention, so the 14 days are a step by hand in the UI.
+  - No Seq was started: the permission mode of the session refused it. Not shown: that Seq loads the PEM certificate and key, that the login and the refusal without a key work, that the address check passes inside the image, and the steps of the guide in the UI.
+- Consequence: the lookups of #146 hold on paper, so it is built as described. The first start by the owner on `server` is its first real test, before #147 sends to it.
+- Issues: #146, #147
+
 ## 2026-12-22 A log position does not say what a reader has already seen
 
 - Hypothesis: baseline
