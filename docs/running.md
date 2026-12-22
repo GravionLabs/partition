@@ -134,7 +134,7 @@ In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/p
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
+`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports, and the optional [sign-in](#sign-in-keycloak-on-server) one. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
 
 ## 6. Start the workers
 
@@ -392,6 +392,148 @@ On each device, the way it was installed:
 
 On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` may have leaked, remove the CA from every device at once: no revocation exists.
 
+## Sign-in: Keycloak on server
+
+[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
+
+Only the sign-in is reachable: a proxy takes HTTPS and passes `/realms/`, `/resources/` and `/.well-known/`, without the realm `master`. Keycloak publishes no port, no administration console is served, and you administer with `kcadm.sh` inside the container.
+
+### Start
+
+The store of [step 1](#1-database-on-server) has to run. Make the CA and a certificate for Keycloak as under [Certificates for browsers](#certificates-for-browsers), outside the repository:
+
+```sh
+partition cert server --cert keycloak.crt --key keycloak.key
+```
+
+Set these in `deploy/.env` (mode 0600, made in step 1). `openssl rand -hex 24` makes a password; use a different one for each.
+
+| Variable | Value |
+| :-- | :-- |
+| `KEYCLOAK_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
+| `KEYCLOAK_HOSTNAME` | the name of `server` that browsers use, the one the CA is limited to |
+| `KEYCLOAK_CERT_FILE` | the full path of `keycloak.crt` |
+| `KEYCLOAK_KEY_FILE` | the full path of `keycloak.key` |
+| `KEYCLOAK_DB_PASSWORD` | the password of the database user `keycloak` |
+| `KEYCLOAK_ADMIN_PASSWORD` | the password of the first administrator |
+| `PARTITION_WEB_URL` | the address of the web app, `https://<server name>:<port>`, without a path; the sign-in returns there and nowhere else |
+
+Optional are `KEYCLOAK_PORT` (8445), `KEYCLOAK_ADMIN_USER` (`partition-bootstrap-admin`) and `PARTITION_NETWORK`, the network of the project of `compose.yaml` (`deploy_default`; `docker network ls` shows it).
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml up -d
+docker compose -f deploy/compose.keycloak.yaml logs check keycloak-db keycloak    # when something is wrong
+```
+
+Every start first makes the database `keycloak` and its user in the store, if they are missing. That user cannot connect to the database `partition`, and no other user can connect without being granted it. The first start takes about a minute. Then this answers with the issuer `https://<server name>:8445/realms/partition`:
+
+```sh
+curl --cacert ca.crt https://<server name>:8445/realms/partition/.well-known/openid-configuration
+```
+
+### First administrator
+
+The user of `deploy/.env` is made once, for an empty database. Replace it with a named one. `kcadm.sh` asks for each password, so none goes into the shell history:
+
+```sh
+kc() { docker compose -f deploy/compose.keycloak.yaml exec keycloak /opt/keycloak/bin/kcadm.sh "$@"; }
+kc config credentials --server http://localhost:8080 --realm master --user partition-bootstrap-admin
+kc create users -r master -s username=<admin name> -s enabled=true
+kc set-password -r master --username <admin name>
+kc add-roles -r master --uusername <admin name> --rolename admin
+kc config credentials --server http://localhost:8080 --realm master --user <admin name>
+kc get users -r master -q username=partition-bootstrap-admin -q exact=true --fields id
+kc delete users/<id of that answer> -r master
+```
+
+`KEYCLOAK_ADMIN_PASSWORD` stays in `deploy/.env`, since Compose asks for it; it opens nothing after the user is deleted.
+
+### First account
+
+As the administrator, with `kc` as above. The password is temporary: the person sets their own at the first sign-in, at least 12 characters.
+
+```sh
+kc create users -r partition -s username=alice -s enabled=true \
+  -s email=alice@example.com -s firstName=Alice -s lastName=Example
+kc set-password -r partition --username alice --temporary
+kc add-roles -r partition --uusername alice --rolename partition-operator
+```
+
+`partition-operator` may write; `partition-admin` sees the items of all users. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
+
+The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
+
+End the session of `kcadm.sh` when you are done:
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak/.keycloak/kcadm.config
+```
+
+### Backup and restore
+
+The database holds the accounts, their password hashes and the signing keys of the realm. Keep a backup at mode 0600, outside the repository:
+
+```sh
+(umask 077; docker compose -f deploy/compose.yaml exec -T postgres \
+  pg_dump -U partition --format=custom keycloak > keycloak.dump)
+```
+
+To restore, also onto a new store:
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml stop
+docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition --if-exists keycloak
+docker compose -f deploy/compose.keycloak.yaml up keycloak-db     # the empty database and its user
+docker compose -f deploy/compose.yaml exec -T postgres \
+  pg_restore -U partition --dbname=keycloak --no-owner --role=keycloak --exit-on-error < keycloak.dump
+docker compose -f deploy/compose.keycloak.yaml up -d
+```
+
+### Update
+
+Make a backup, read the [upgrading guide](https://www.keycloak.org/docs/latest/upgrading/), then change the image version in `deploy/compose.keycloak.yaml` (or take the repository's) and run `up -d` again. Keycloak migrates its database at the start; going back needs the backup.
+
+After a [renewed certificate](#renew), or a changed `deploy/keycloak/nginx.conf`:
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml restart proxy
+```
+
+### Change the realm later
+
+The realm file is imported only while the realm does not exist. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
+
+```sh
+kc get clients -r partition -q clientId=partition-web --fields id
+kc update clients/<id of that answer> -r partition \
+  -s 'redirectUris=["https://<server name>:<port>/"]' -s 'webOrigins=["https://<server name>:<port>"]'
+```
+
+Or import the file anew. **This removes every account of the realm**; new accounts also have new ids.
+
+```sh
+kc delete realms/partition
+docker compose -f deploy/compose.keycloak.yaml up -d --force-recreate keycloak
+```
+
+A new `KEYCLOAK_DB_PASSWORD` in `deploy/.env` does not change the database user. Set the same one there with `docker compose -f deploy/compose.yaml exec postgres psql -U partition -c '\password keycloak'`, then run `up -d`.
+
+### Stop and removal of Keycloak
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml stop    # accounts stay
+docker compose -f deploy/compose.keycloak.yaml down    # containers only, the database stays
+```
+
+To remove it for good, after `down` and while the store runs; all accounts are lost:
+
+```sh
+docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition keycloak
+docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition keycloak
+```
+
+Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again.
+
 ## Give a handed-over item back
 
 An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
@@ -439,14 +581,15 @@ The quota readings of a worker and the calls of a dispatcher are in the report o
 
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
 2. Ctrl-C in the dispatcher terminal.
-3. The database: `docker compose -f deploy/compose.yaml stop`. The data stays.
-4. The log viewer, if it runs: `docker compose -f deploy/compose.logs.yaml stop`.
+3. Keycloak, if it runs: `docker compose -f deploy/compose.keycloak.yaml stop`.
+4. The database: `docker compose -f deploy/compose.yaml stop`. The data stays.
+5. The log viewer, if it runs: `docker compose -f deploy/compose.logs.yaml stop`.
 
 No ingress runs, so there is nothing else to stop. Once an ingress is opened by hand, its stop is part of this list.
 
 ## Remove
 
-Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) first, while `deploy/.env` still exists.
+Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) and [Keycloak](#stop-and-removal-of-keycloak) first, while `deploy/.env` still exists.
 
 ```sh
 partition token revoke alice server
