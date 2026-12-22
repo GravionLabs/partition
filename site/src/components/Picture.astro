@@ -1,0 +1,79 @@
+---
+// Issues come in at the top, two machines work from one event log, merged code leaves at the bottom.
+const rows = [44, 30, 38, 22, 42, 34, 26, 40, 32, 44, 24, 36];
+const lit = new Set([1, 4, 5, 9]);
+---
+
+<svg viewBox="0 0 560 460" role="img" aria-label="A laptop and a server work from one event log; an issue goes in, merged code comes out.">
+  <circle class="soft" cx="280" cy="230" r="222"></circle>
+
+  <g class="wire">
+    <path d="M232 170 C212 170 214 206 194 206"></path>
+    <path d="M194 246 C214 246 212 282 232 282"></path>
+    <path d="M328 150 C348 150 346 196 366 196"></path>
+    <path d="M366 236 C346 236 348 300 328 300"></path>
+    <path d="M176 78 C206 78 206 78 232 78"></path>
+    <path d="M328 386 C350 386 350 386 376 386"></path>
+  </g>
+
+  <rect class="card" x="232" y="40" width="96" height="380" rx="14"></rect>
+  {rows.map((w, i) => <rect class:list={[lit.has(i) ? 'brand' : 'dim']} x="260" y={64 + i * 29} width={w + 10} height="9" rx="4.5" />)}
+  {rows.map((_, i) => <circle class:list={[lit.has(i) ? 'brand' : 'dim']} cx="248" cy={68.5 + i * 29} r="4.5" />)}
+
+  <g>
+    <rect class="card" x="36" y="52" width="140" height="52" rx="12"></rect>
+    <circle class="ring" cx="62" cy="78" r="9"></circle>
+    <circle class="brand" cx="62" cy="78" r="3"></circle>
+    <rect class="ink" x="84" y="66" width="72" height="8" rx="4"></rect>
+    <rect class="dim" x="84" y="82" width="48" height="8" rx="4"></rect>
+  </g>
+
+  <g>
+    <rect class="card" x="42" y="170" width="152" height="104" rx="10"></rect>
+    <rect class="screen" x="51" y="179" width="134" height="86" rx="4"></rect>
+    <rect class="code" x="62" y="192" width="54" height="7" rx="3.5"></rect>
+    <rect class="code2" x="74" y="207" width="76" height="7" rx="3.5"></rect>
+    <rect class="code2" x="74" y="222" width="48" height="7" rx="3.5"></rect>
+    <rect class="code" x="62" y="237" width="34" height="7" rx="3.5"></rect>
+    <path class="card" d="M26 274 h184 l-8 14 a8 8 0 0 1 -7 4 h-154 a8 8 0 0 1 -7 -4 z"></path>
+  </g>
+
+  <g>
+    {[0, 1, 2].map((i) => (
+      <Fragment>
+        <rect class="card" x="366" y={150 + i * 48} width="156" height="42" rx="8" />
+        <circle class="brand" cx="386" cy={171 + i * 48} r="5" />
+        <circle class={i === 1 ? 'warm' : 'brand'} cx="402" cy={171 + i * 48} r="5" />
+        {[0, 1, 2, 3, 4].map((j) => <rect class="dim" x={440 + j * 13} y={162 + i * 48} width="5" height="18" rx="2.5" />)}
+      </Fragment>
+    ))}
+  </g>
+
+  <g>
+    <rect class="brand" x="376" y="360" width="140" height="52" rx="26"></rect>
+    <path class="check" d="M400 386 l9 9 l17 -18"></path>
+    <rect class="on" x="440" y="382" width="54" height="8" rx="4"></rect>
+  </g>
+</svg>
+
+<style>
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  .soft { fill: var(--vp-c-brand-soft); }
+  .card { fill: var(--vp-c-bg); stroke: var(--vp-c-text-3); stroke-width: 2; }
+  .screen { fill: #12211f; }
+  .code { fill: #8fd3c8; }
+  .code2 { fill: #4f8a82; }
+  .brand { fill: var(--vp-c-brand-3); }
+  .warm { fill: #e8875a; }
+  .dim { fill: var(--vp-c-text-3); opacity: 0.55; }
+  .ink { fill: var(--vp-c-text-2); }
+  .ring { fill: none; stroke: var(--vp-c-brand-3); stroke-width: 2.5; }
+  .wire path { fill: none; stroke: var(--vp-c-brand-3); stroke-width: 3; stroke-linecap: round; }
+  .check { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .on { fill: #fff; opacity: 0.85; }
+</style>

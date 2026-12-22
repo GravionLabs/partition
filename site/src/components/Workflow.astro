@@ -1,0 +1,75 @@
+---
+// The way of an issue through the default flow (docs/flow.md). Change it when the flow changes.
+interface Node { x: number; y: number; w: number; h?: number; title: string; by: string; kind: string }
+const nodes: Node[] = [
+  { x: 205, y: 10, w: 170, title: 'Ready issue', by: 'accepted from GitHub', kind: 'start' },
+  { x: 205, y: 112, w: 170, title: 'Implement', by: 'session on a worker', kind: 'session' },
+  { x: 205, y: 226, w: 170, title: 'Review', by: 'session on a worker', kind: 'session' },
+  { x: 205, y: 356, w: 170, title: 'Merge', by: 'the dispatcher', kind: 'dispatcher' },
+  { x: 205, y: 460, w: 170, title: 'Merged', by: 'approved commit only', kind: 'start' },
+  { x: 460, y: 226, w: 150, title: 'Fix', by: 'session on a worker', kind: 'session' },
+  { x: 0, y: 226, w: 120, title: 'Handover', by: 'a person', kind: 'person' },
+];
+---
+
+<figure>
+  <div class="scroll" tabindex="0" role="group" aria-label="Workflow diagram">
+    <svg viewBox="-4 0 624 522" role="img" aria-labelledby="workflow-title workflow-text">
+      <title id="workflow-title">The way of an issue</title>
+      <desc id="workflow-text">A ready issue is implemented, then reviewed. Findings lead to a fix and a new review. An approved commit is merged when its checks are green; a red check or a conflict leads to a fix. Implement, review, fix and merge can hand the issue over to a person, who gives it back to the review or merges it.</desc>
+      <defs>
+        <marker id="wf-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
+      </defs>
+      <g class="line">
+        <path d="M290 64 V110" marker-end="url(#wf-arrow)"></path>
+        <path d="M290 166 V224" marker-end="url(#wf-arrow)"></path>
+        <path d="M290 280 V354" marker-end="url(#wf-arrow)"></path>
+        <path d="M290 410 V458" marker-end="url(#wf-arrow)"></path>
+        <path d="M375 242 H458" marker-end="url(#wf-arrow)"></path>
+        <path d="M460 266 H377" marker-end="url(#wf-arrow)"></path>
+        <path d="M375 383 H523 a12 12 0 0 0 12 -12 V282" marker-end="url(#wf-arrow)"></path>
+        <path d="M120 253 H203" marker-end="url(#wf-arrow)"></path>
+        <path class="dash" d="M205 139 H72 a12 12 0 0 0 -12 12 V224" marker-end="url(#wf-arrow)"></path>
+        <path class="dash" d="M205 383 H72 a12 12 0 0 1 -12 -12 V282" marker-end="url(#wf-arrow)"></path>
+      </g>
+      <g class="label">
+        <text x="302" y="200">pull request opened</text>
+        <text x="302" y="322">commit approved</text>
+        <text x="302" y="438">checks green</text>
+        <text x="417" y="232" text-anchor="middle">findings</text>
+        <text x="417" y="286" text-anchor="middle">new commit</text>
+        <text x="448" y="402" text-anchor="middle">red check or conflict</text>
+        <text x="162" y="243" text-anchor="middle">given back</text>
+        <text x="72" y="128">cannot go on</text>
+        <text x="72" y="402">cannot go on</text>
+      </g>
+      {nodes.map((n) => (
+        <g class={n.kind}>
+          <rect x={n.x} y={n.y} width={n.w} height="54" rx="10" />
+          <text class="title" x={n.x + n.w / 2} y={n.y + 24} text-anchor="middle">{n.title}</text>
+          <text class="by" x={n.x + n.w / 2} y={n.y + 42} text-anchor="middle">{n.by}</text>
+        </g>
+      ))}
+    </svg>
+  </div>
+  <figcaption>The default flow. Every session can end in a handover, for example when the budget is used up; a person can also merge the pull request.</figcaption>
+</figure>
+
+<style>
+  figure { margin: 24px 0; }
+  .scroll { overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 540px; max-width: 680px; font-family: var(--vp-font-family-base); }
+  .line path { fill: none; stroke: var(--vp-c-text-2); stroke-width: 1.8; }
+  .line .dash { stroke-dasharray: 5 5; }
+  .tip { fill: var(--vp-c-text-2); }
+  .label { font-size: 13px; fill: var(--vp-c-text-2); }
+  rect { stroke-width: 1.8; }
+  .title { font-size: 16px; font-weight: 600; fill: var(--vp-c-text-1); }
+  .by { font-size: 12.5px; fill: var(--vp-c-text-2); }
+  .start rect { fill: var(--vp-c-bg-soft); stroke: var(--vp-c-text-3); }
+  .session rect { fill: #0f766e; stroke: #0f766e; }
+  .session text { fill: #fff; }
+  .dispatcher rect { fill: var(--vp-c-brand-soft); stroke: var(--vp-c-brand-1); }
+  .person rect { fill: var(--vp-c-warning-soft); stroke: var(--vp-c-warning-1); }
+  figcaption { margin-top: 10px; font-size: 14px; color: var(--vp-c-text-2); }
+</style>

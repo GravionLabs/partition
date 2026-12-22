@@ -3,6 +3,8 @@ title: How it works
 description: The parts of partition and the way of an issue from ready to merged.
 ---
 
+import Workflow from '../../components/Workflow.astro';
+
 ## The parts
 
 | Part | What it does |
@@ -14,6 +16,8 @@ description: The parts of partition and the way of an issue from ready to merged
 There is one dispatcher and one store. Workers run on as many machines as you like and reach the dispatcher over HTTPS, each with a token of its own.
 
 ## The way of an issue
+
+<Workflow />
 
 1. An issue is **accepted** when it has the accept label and a ready mark for its current text, and nothing open blocks it.
 2. A worker **implements** it on a branch and opens a pull request.
