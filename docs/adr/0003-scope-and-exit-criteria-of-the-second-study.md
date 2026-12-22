@@ -57,7 +57,7 @@ A double take is one issue with two sessions at the same time.
 
 | Criterion | Threshold | Checked |
 | :-- | :-- | :-- |
-| Go | For one working day the dispatcher on `server` delivers issues of GravionLabs/delivery-sandbox with workers on `mac` and `server`, with no double take and the owner's core quota below 2,500 used requests in every hour, and H1 to H4 hold, including the items below | 2027-01-09 at the latest |
+| Go | For one working day the dispatcher on `server` delivers issues of GravionLabs/delivery-sandbox or GravionLabs/cartouche with workers on `mac` and `server`, with no double take and the owner's core quota below 2,500 used requests in every hour, and H1 to H4 hold, including the items below | 2027-01-09 at the latest |
 | | An issue labeled `needs:<tag>` goes only to a worker with that tag; a worker without a free slot or at its account limit gets no job | |
 | | A worker that stops answering loses its lease within the lease time, the job goes to another worker, and a result of the old worker is refused | |
 | | A review job starts on "pull request opened" and a fix job on "changes requested" or "check red", without a loop polling for it | |
@@ -70,7 +70,7 @@ In both cases the owner accepts the go or stop ADR.
 **Rules.**
 
 - GravionLabs/skills is read-only from here. This study changes no policy of its ADR 0029.
-- Only GravionLabs/delivery-sandbox is delivered during the study. Real repositories only after a go.
+- Only GravionLabs/delivery-sandbox and, since 2026-12-22, GravionLabs/cartouche are delivered during the study. cartouche is a new repository without code or users, so a wrong delivery harms nobody, and its issues are real work instead of exercises. No deliver loop works on cartouche while partition delivers it. Every other real repository only after a go.
 - The dispatcher runs on `server`, listens only in the home LAN and is started by hand: no service, no autostart, no timer, no restart policy. `mac` takes part only while it is at home.
 
 **Out of scope.** Operation with more than one user, a web interface, access to the dispatcher from outside the home LAN (only the webhook ingress is treated in ADR 0004), a declarative workflow language (ADR 0002), changes to GravionLabs/skills. The caching proxy is parked (#51) and comes back only if the measurement asks for it.
@@ -79,5 +79,5 @@ In both cases the owner accepts the go or stop ADR.
 
 - The dispatcher is built first; no proxy stands in front of GitHub.
 - Weeks 1 and 3 need nothing from GravionLabs/skills. Week 2 needs a change in GravionLabs/poimen.
-- The store becomes the authority on the state of an item, and GitHub only mirrors it. ADR 0029 says GitHub is the only state; a go therefore needs an ADR in GravionLabs/skills before real repositories are delivered this way.
+- The store becomes the authority on the state of an item, and GitHub only mirrors it. ADR 0029 says GitHub is the only state; a go therefore needs an ADR in GravionLabs/skills before further real repositories are delivered this way.
 - Findings go into `docs/research-log.md`; the go or stop ADR cites them.
