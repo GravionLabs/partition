@@ -12,10 +12,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -115,7 +118,11 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
-	data, err := json.Marshal(readState(state, s.now()))
+	out := readState(state, s.now())
+	// After the database: an issue accepted in between shows as an event after
+	// the position of the state.
+	s.addBlocked(&out, reader)
+	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -124,6 +131,41 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(data)
+}
+
+// addBlocked adds to the state what the reader may see of the blocked issues
+// and the unread repositories: each belongs to the user of its repository.
+func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader) {
+	var issues []store.BlockedIssue
+	var unread []string
+	if s.blocked != nil {
+		issues, unread = s.blocked()
+	} else {
+		unread = slices.Sorted(maps.Keys(s.repoUsers))
+	}
+	userOf := func(repo string) string {
+		for name, user := range s.repoUsers {
+			if strings.EqualFold(name, repo) {
+				return user
+			}
+		}
+		return ""
+	}
+	visible := func(repo string) bool { return reader.All || userOf(repo) == reader.User }
+	out.BlockedIssues, out.UnreadRepos = []protocol.ReadBlockedIssue{}, []string{}
+	for _, i := range issues {
+		if visible(i.Ref.Repo) {
+			out.BlockedIssues = append(out.BlockedIssues, protocol.ReadBlockedIssue{
+				Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: userOf(i.Ref.Repo),
+				Blockers: i.Blockers, ReadAt: i.ReadAt.UTC(),
+			})
+		}
+	}
+	for _, repo := range unread {
+		if visible(repo) {
+			out.UnreadRepos = append(out.UnreadRepos, repo)
+		}
+	}
 }
 
 func readState(st store.State, now time.Time) protocol.ReadState {

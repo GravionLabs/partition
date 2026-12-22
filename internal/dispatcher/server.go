@@ -60,6 +60,10 @@ type Options struct {
 	// RepoUsers is the user of each repository of partition.yaml, who sees an
 	// item of it that has no owner yet.
 	RepoUsers map[string]string
+	// Blocked gives the issues that wait only for open blockers and the
+	// repositories not read yet, see github.Source.Blocked; nil says that no
+	// repository of RepoUsers was read.
+	Blocked func() ([]store.BlockedIssue, []string)
 	// KeepAlive is the interval of the comments of an idle event stream.
 	KeepAlive time.Duration
 	// StreamWriteTimeout bounds each write of an event stream; a reader that
@@ -82,6 +86,7 @@ type Server struct {
 	draining atomic.Bool
 
 	repoUsers   map[string]string
+	blocked     func() ([]store.BlockedIssue, []string)
 	keepAlive   time.Duration
 	streamWrite time.Duration
 	wakeup      wakeup
@@ -103,6 +108,7 @@ func New(opts Options) (*Server, error) {
 		log:         opts.Logger,
 		mux:         http.NewServeMux(),
 		repoUsers:   opts.RepoUsers,
+		blocked:     opts.Blocked,
 		keepAlive:   opts.KeepAlive,
 		streamWrite: opts.StreamWriteTimeout,
 	}

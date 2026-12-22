@@ -187,11 +187,11 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 	if !holds {
 		reasons = append(reasons, "mark: no ready mark holds for the current text")
 	}
-	blocked, err := c.hasOpenBlocker(ctx, item.Repo, item.Number)
+	blockers, err := c.openBlockers(ctx, item.Repo, item.Number)
 	if err != nil {
 		return nil, err
 	}
-	if blocked {
+	if len(blockers) > 0 {
 		reasons = append(reasons, "blocker: an issue that blocks it is open")
 	}
 	met, err := c.requiresMet(ctx, item.Repo, i)

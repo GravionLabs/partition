@@ -144,6 +144,8 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Items = slices.DeleteFunc(state.Items, func(i protocol.ReadItem) bool { return other(i.Repo) })
 	state.WaitingJobs = slices.DeleteFunc(state.WaitingJobs, func(j protocol.ReadWaitingJob) bool { return other(j.Repo) })
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
+	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
+	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
 	return state
 }
 
@@ -160,7 +162,7 @@ func clean(text string) string {
 }
 
 // printStatus writes the state for a person: the items handed over, the running
-// sessions, the waiting items and the workers. Ages are those at the time the
+// sessions, the waiting items, the blocked issues and the workers. Ages are those at the time the
 // dispatcher read the state, so the clock of this machine does not count.
 func printStatus(w io.Writer, state protocol.ReadState) error {
 	since := func(t time.Time) string {
@@ -222,6 +224,14 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			waiting = append(waiting, fmt.Sprintf("%s\t-\t%s", name, queued(j)))
 		}
 	}
+	var blocked, unread []string
+	for _, i := range state.BlockedIssues {
+		blocked = append(blocked, fmt.Sprintf("%s\tblocked by %s\tread %s\t%s",
+			item(i.Repo, i.Number), clean(strings.Join(i.Blockers, ", ")), since(i.ReadAt), clean(i.Title)))
+	}
+	for _, repo := range state.UnreadRepos {
+		unread = append(unread, clean(repo))
+	}
 	for _, worker := range state.Workers {
 		tags := clean(strings.Join(worker.Tags, ","))
 		if tags == "" {
@@ -258,6 +268,13 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)
+	// A dispatcher of an older release says nothing about blockers.
+	if state.BlockedIssues != nil {
+		section("Waiting for a blocker", blocked)
+	}
+	if len(unread) > 0 {
+		section("Blockers unknown, repository not read yet", unread)
+	}
 	section("Workers", workers)
 	fmt.Fprintf(&out, "Merged items: %d\n", merged)
 	_, err := w.Write(out.Bytes())

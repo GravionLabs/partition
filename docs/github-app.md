@@ -189,9 +189,9 @@ An unchanged base answers all three reads with 304, which costs no quota. A toke
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
-- every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
+- every listed issue with the accept label of the repository (compared without case), also one the copy shows as blocked, as the [list of issues that wait for a blocker](read.md#issues-that-wait-for-a-blocker) needs its live read; an unchanged one is answered with `304`;
 - every standing acceptance, whatever the copy shows.
 
 The copy only rules candidates out: each `item.accepted` and `item.withdrawn` follows a live read of the issue, its mark, its blockers and `Requires:`, as with `rest`. A stale or wrong copy can only delay an acceptance. Webhooks and the pull requests are read as before.

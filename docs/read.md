@@ -30,7 +30,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" -N 'https://<server name>:8443/v1/events?after=128'
 ```
 
-- **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction.
+- **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction. It also names the [issues that wait for a blocker](#issues-that-wait-for-a-blocker), which come from the memory of the dispatcher.
 - **`GET /v1/events?after=<position>`** answers with a `text/event-stream` of the events after the position. The header `Last-Event-ID` wins over `after`. `after=0` is the whole log. A request without a position is 400; a position beyond the last one, as after a restored database, is 409: read the state again.
 
 - **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path and line. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out.
@@ -38,6 +38,16 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 ## What an item is
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
+
+## Issues that wait for a blocker
+
+An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.
+
+The list is what the last read found, by the reader or a webhook of the issue. An issue leaves it when a read finds it accepted, closed, without the label or held back by something else. A blocker that closes shows at the next read. A read that fails leaves the list as it is.
+
+`unread_repos` names the repositories whose issues the dispatcher has not read completely since it started: what waits there is unknown, not nothing. A dispatcher without a `github` section reads none.
+
+No event says that the list changed: read the state again.
 
 ## Why a job waits
 
@@ -60,7 +70,7 @@ The reason is judged by the rules of the claim on what each worker last reported
 2. Open the stream after its `position`. It holds every event the state does not contain, and none it does.
 3. Remember the `id` of the last message handled. After a disconnect, ask for the events after it: every event comes once.
 
-Positions have gaps, also because of events the reader may not see; a gap is no loss. A heartbeat, a registration, an account limit and a new waiting job append no event, so read the state again for them.
+Positions have gaps, also because of events the reader may not see; a gap is no loss. A heartbeat, a registration, an account limit, a new waiting job and a change of the blocked issues append no event, so read the state again for them.
 
 An account at its limit is what the last `pull` of the worker reported; a worker that has not pulled since it reached a limit does not show it yet.
 

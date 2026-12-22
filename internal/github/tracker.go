@@ -44,6 +44,10 @@ type issue struct {
 	Labels        []label    `json:"labels"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
+	// ParentURL and SubIssues tell whether the issue has a parent, see
+	// namesNoParent.
+	ParentURL string    `json:"parent_issue_url"`
+	SubIssues *struct{} `json:"sub_issues_summary"`
 	// Dependencies is nil when GitHub names none, as for a pull request.
 	Dependencies *struct {
 		Blocking int `json:"blocking"`
@@ -174,14 +178,14 @@ func (c *Client) issue(ctx context.Context, repo string, number int) (issue, err
 	return i, err
 }
 
-// hasOpenBlocker reports whether the item has an open blocked-by link.
-func (c *Client) hasOpenBlocker(ctx context.Context, repo string, number int) (bool, error) {
+// openBlockers returns the open issues of the blocked-by links of the item.
+func (c *Client) openBlockers(ctx context.Context, repo string, number int) ([]issue, error) {
 	blockers, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocked_by",
 		"/issues/"+strconv.Itoa(number)+"/dependencies/blocked_by?per_page=100")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(blockers, func(b issue) bool { return b.State == "open" }), nil
+	return slices.DeleteFunc(blockers, func(b issue) bool { return b.State != "open" }), nil
 }
 
 // maxWaitingReads bounds the reads that count what waits for one item.
@@ -306,6 +310,10 @@ func milestoneKey(title string) string {
 	return strings.Join(parts, ".")
 }
 
+// namesNoParent reports whether GitHub says that the issue has no parent: it
+// sends the sub-issue figures and no parent_issue_url.
+func (i issue) namesNoParent() bool { return i.SubIssues != nil && i.ParentURL == "" }
+
 // requiresMet checks the Requires: lines of the item and of its Feature.
 func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
 	requirements := parseRequires(i.Body)
@@ -318,6 +326,21 @@ func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, e
 	case parent.isKind("feature"):
 		requirements = append(requirements, parseRequires(parent.Body)...)
 	}
+	return c.allMet(ctx, requirements)
+}
+
+// requiresMetBlocked is requiresMet for an issue that a blocker holds back.
+// It is asked at every read, so it does not ask for a parent GitHub does not
+// name: that answer is a 404, which has no ETag and counts against the quota
+// each time. Acceptance still asks.
+func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
+	if i.namesNoParent() {
+		return c.allMet(ctx, parseRequires(i.Body))
+	}
+	return c.requiresMet(ctx, repo, i)
+}
+
+func (c *Client) allMet(ctx context.Context, requirements []requirement) (bool, error) {
 	for _, r := range requirements {
 		met, err := c.met(ctx, r)
 		if errors.Is(err, ErrNotFound) {

@@ -343,6 +343,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
 - The exchange `findings`.
+- `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 
 
 ```js
@@ -367,7 +368,12 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",
     "worker": "laptop", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
-  }]
+  }],
+  "blocked_issues": [{
+    "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
+    "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
+  }],
+  "unread_repos": ["acme/site"]
 }
 ```
 

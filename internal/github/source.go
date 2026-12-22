@@ -51,6 +51,12 @@ type Source struct {
 	open map[string]map[int]bool
 	// due holds the repositories Wake named that no read has begun for since.
 	due map[string]bool
+	// blocked holds the issues that wait only for open blockers, read those
+	// repositories whose items were read completely once. seen counts the
+	// changes of blocked, see dropBlocked.
+	blocked map[string]map[int]blockedIssue
+	read    map[string]bool
+	seen    uint64
 
 	// woken tells Run that due is not empty.
 	woken chan struct{}
@@ -78,6 +84,7 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
 		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
+		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
 		labels: func(string) config.Labels { return config.DefaultLabels() },
 	}
 	for _, repo := range repositories {
@@ -198,7 +205,8 @@ func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptan
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
 // mark no longer for the body), item.accepted when the mark holds and nothing holds it back. A
-// blocker that appears after the acceptance does not withdraw it.
+// blocker that appears after the acceptance does not withdraw it. An issue that
+// only open blockers hold back appends nothing and is listed by Blocked.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
 	defer s.lock(repo, number)()
 	i, err := s.client.issue(ctx, repo, number)
@@ -233,12 +241,17 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		}
 	}
 	if !ready || (last.standing && last.hash == current) {
+		s.unblock(repo, number)
 		return nil
 	}
-	blocked, err := s.client.hasOpenBlocker(ctx, repo, number)
-	if err != nil || blocked {
+	blockers, err := s.client.openBlockers(ctx, repo, number)
+	if err != nil {
 		return err
 	}
+	if len(blockers) > 0 {
+		return s.observeBlocked(ctx, repo, i, number, blockers)
+	}
+	s.unblock(repo, number)
 	met, err := s.client.requiresMet(ctx, repo, i)
 	if err != nil || !met {
 		return err
