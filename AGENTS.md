@@ -16,6 +16,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
+| `internal/report/`     | the figures of a period from the event log   |
 | `internal/fake/`       | fake tracker and code host for tests         |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |

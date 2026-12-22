@@ -124,6 +124,23 @@ partition item resume <user> <owner/repo#n>
 
 The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back.
 
+## Report
+
+On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
+
+```sh
+partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/cartouche
+```
+
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for the [research log](research-log.md); `--format json` gives the data.
+
+- **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
+- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge.
+- **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
+- **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
+- **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
+- **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
 ## Stop
 
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
