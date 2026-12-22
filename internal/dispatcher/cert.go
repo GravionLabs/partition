@@ -1,9 +1,6 @@
 package dispatcher
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -11,7 +8,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
 	"net"
 	"os"
 	"time"
@@ -34,16 +30,7 @@ func GenerateCert(host string, now time.Time) (certPEM, keyPEM []byte, err error
 	if host == "" {
 		return nil, nil, errors.New("cert: a host name is required")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, nil, err
-	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		return nil, nil, err
-	}
 	template := &x509.Certificate{
-		SerialNumber:          serial,
 		Subject:               pkix.Name{CommonName: host, Organization: []string{"partition"}},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.Add(certValidity),
@@ -56,17 +43,7 @@ func GenerateCert(host string, now time.Time) (certPEM, keyPEM []byte, err error
 	} else {
 		template.DNSNames = []string{host}
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		return nil, nil, err
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	certPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
-	keyPEM = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
-	return certPEM, keyPEM, nil
+	return sign(template, nil, nil)
 }
 
 // WriteCert makes a self-signed pair for host, writes the certificate to
@@ -77,6 +54,12 @@ func WriteCert(host, certPath, keyPath string, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return writePair(certPEM, keyPEM, certPath, keyPath)
+}
+
+// writePair writes the key, then the certificate, and returns the fingerprint.
+// It leaves neither behind when one of the files exists.
+func writePair(certPEM, keyPEM []byte, certPath, keyPath string) (string, error) {
 	if err := writeNew(keyPath, keyPEM, 0o600); err != nil {
 		return "", err
 	}

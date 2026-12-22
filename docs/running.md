@@ -238,6 +238,80 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## Certificates for browsers
+
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
+
+**Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
+
+### Make
+
+On `server`, outside the repository:
+
+```sh
+partition cert ca --host <server name>
+partition cert server
+```
+
+`<server name>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<server name>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes `server.crt` and `server.key` for the same name, signed by the CA, valid for a year and never longer than the CA. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
+
+```sh
+partition cert server --cert keycloak.crt --key keycloak.key
+```
+
+### Install the CA on a device
+
+Copy `ca.crt`, never `ca.key`, to the device and compare its fingerprint with the one `cert ca` printed:
+
+```sh
+openssl x509 -in ca.crt -noout -fingerprint -sha256
+```
+
+`openssl` prints it in upper case with colons and without `sha256:`.
+
+- **macOS** (Safari, Chrome): `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db ca.crt`
+- **Linux, Chrome and Chromium** (needs `certutil`, in `libnss3-tools` or `nss-tools`):
+
+  ```sh
+  mkdir -p ~/.pki/nssdb
+  certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n partition-ca -i ca.crt
+  ```
+
+- **Linux, `curl` and other programs** (Debian, Ubuntu): `sudo cp ca.crt /usr/local/share/ca-certificates/partition-ca.crt && sudo update-ca-certificates`
+- **Firefox** (macOS and Linux): Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import, then trust it for websites.
+
+Restart the browser afterwards.
+
+### Renew
+
+Before the year ends, on `server`, move the old pair aside and make a new one; do the same for each further pair:
+
+```sh
+mv server.crt server.crt.old && mv server.key server.key.old
+partition cert server
+```
+
+Then restart what serves the certificate. The CA is the same, so no device has to be touched. `openssl x509 -in server.crt -noout -enddate` shows when a certificate ends.
+
+The CA itself ends after five years (`openssl x509 -in ca.crt -noout -enddate`). Then, or for another name, remove it from each device, make a new CA and certificates, and install the CA again.
+
+### Remove the CA
+
+On each device, the way it was installed:
+
+- **macOS:**
+
+  ```sh
+  security remove-trusted-cert ca.crt
+  security delete-certificate -c "partition CA <server name>" ~/Library/Keychains/login.keychain-db
+  ```
+
+- **Linux, Chrome and Chromium:** `certutil -d sql:$HOME/.pki/nssdb -D -n partition-ca`
+- **Linux, system store:** `sudo rm /usr/local/share/ca-certificates/partition-ca.crt && sudo update-ca-certificates --fresh`
+- **Firefox:** in the same list of authorities, select `partition CA <server name>` and delete it.
+
+On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` may have leaked, remove the CA from every device at once: no revocation exists.
+
 ## Give a handed-over item back
 
 An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
@@ -290,6 +364,7 @@ docker compose -f deploy/compose.yaml down --volumes    # also the database volu
 Then, on each machine:
 
 - remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker and listed in its log; decide about each one first;
+- remove the [CA of the browsers](#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
 Revoking a token stops it at once; the worker holding it cannot pull jobs again.
