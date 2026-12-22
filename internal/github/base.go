@@ -1,0 +1,287 @@
+package github
+
+// The reader watches the base branch of each repository and records when it
+// turns red or green. The routine read is REST, so it is conditional and an
+// unchanged base costs no quota; the history behind a red base is one GraphQL
+// query, asked only when it turns red.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+)
+
+const (
+	// unknownGreenWindow and unknownGreenMerges bound the merges named when
+	// no commit of the base is known to be green.
+	unknownGreenWindow = 24 * time.Hour
+	unknownGreenMerges = 20
+)
+
+// baseState is what the reader reads of the head of a base.
+type baseState struct {
+	head string
+	// states counts the check runs and commit statuses as PullState does.
+	states map[string]int
+	failed []events.FailedCheck
+}
+
+func (b *baseState) add(state, name, link string) {
+	state = strings.ToUpper(state)
+	b.states[state]++
+	if failedBase[state] {
+		b.failed = append(b.failed, events.FailedCheck{Name: name, URL: link})
+	}
+}
+
+// readBase reads the head of the branch and its checks with REST.
+func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, error) {
+	state := baseState{states: map[string]int{}}
+	parts := strings.Split(branch, "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	var ref struct {
+		Object struct {
+			SHA string `json:"sha"`
+		} `json:"object"`
+	}
+	if err := c.get(ctx, repo, "/git/ref/{ref}", "/git/ref/heads/"+strings.Join(parts, "/"), &ref); err != nil {
+		return state, err
+	}
+	if state.head = ref.Object.SHA; !commit.MatchString(state.head) {
+		return state, fmt.Errorf("github: the head of %s of %s is no commit", branch, repo)
+	}
+	// filter=all: a run that failed counts even when another of the same name
+	// passed, as in the count of the merge.
+	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+state.head+"/check-runs?filter=all&per_page=100",
+		false, func(body []byte) error {
+			var page struct {
+				Runs []struct {
+					Name       string `json:"name"`
+					Status     string `json:"status"`
+					Conclusion string `json:"conclusion"`
+					URL        string `json:"html_url"`
+				} `json:"check_runs"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return err
+			}
+			for _, r := range page.Runs {
+				if r.Status != "completed" {
+					r.Conclusion = r.Status
+				}
+				state.add(r.Conclusion, r.Name, r.URL)
+			}
+			return nil
+		})
+	if err != nil {
+		return state, err
+	}
+	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
+		false, func(body []byte) error {
+			var page struct {
+				Statuses []struct {
+					Context string `json:"context"`
+					State   string `json:"state"`
+					URL     string `json:"target_url"`
+				} `json:"statuses"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return err
+			}
+			for _, s := range page.Statuses {
+				state.add(s.State, s.Context, s.URL)
+			}
+			return nil
+		})
+	return state, err
+}
+
+// baseCommit is one commit of the history of a base.
+type baseCommit struct {
+	OID       string    `json:"oid"`
+	Committed time.Time `json:"committedDate"`
+	Parents   struct {
+		Nodes []struct {
+			OID string `json:"oid"`
+		} `json:"nodes"`
+	} `json:"parents"`
+	Rollup *struct {
+		Contexts struct {
+			Runs     []stateCount `json:"checkRunCountsByState"`
+			Statuses []stateCount `json:"statusContextCountsByState"`
+		} `json:"contexts"`
+	} `json:"statusCheckRollup"`
+	Pulls struct {
+		Nodes []struct {
+			Number  int    `json:"number"`
+			Merged  bool   `json:"merged"`
+			Body    string `json:"body"`
+			HeadRef string `json:"headRefName"`
+			BaseRef string `json:"baseRefName"`
+			Head    *struct {
+				FullName string `json:"nameWithOwner"`
+			} `json:"headRepository"`
+		} `json:"nodes"`
+	} `json:"associatedPullRequests"`
+}
+
+type stateCount struct {
+	State string `json:"state"`
+	Count int    `json:"count"`
+}
+
+func (c baseCommit) conclusion() string {
+	states := map[string]int{}
+	if c.Rollup != nil {
+		for _, n := range slices.Concat(c.Rollup.Contexts.Runs, c.Rollup.Contexts.Statuses) {
+			states[n.State] += n.Count
+		}
+	}
+	return baseConclusion(states)
+}
+
+// merge names the commit with the pull request that was merged into the branch
+// with it, and the item of that one.
+func (c baseCommit) merge(repo, branch string) events.BaseMerge {
+	out := events.BaseMerge{Commit: c.OID}
+	for _, n := range c.Pulls.Nodes {
+		if !n.Merged || n.BaseRef != branch {
+			continue
+		}
+		p := pull{Body: n.Body}
+		p.Head.Ref = n.HeadRef
+		if n.Head != nil {
+			p.Head.Repo = &struct {
+				FullName string `json:"full_name"`
+			}{n.Head.FullName}
+		}
+		out.Pull = n.Number
+		if item := p.item(repo); item != nil {
+			out.Item = item.Number
+		}
+		break
+	}
+	return out
+}
+
+const baseHistoryQuery = `query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{
+history(first:100){nodes{oid committedDate parents(first:1){nodes{oid}}
+statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}
+associatedPullRequests(first:10){nodes{number merged body headRefName baseRefName headRepository{nameWithOwner}}}}}}}}}`
+
+// sinceGreen returns the last green commit before head, empty when none of
+// the last 100 is known to be, and the merges after it up to head. It follows
+// first parents only: the commits of a merged branch were never the base.
+func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (string, []events.BaseMerge, error) {
+	var data struct {
+		Repository struct {
+			Object *struct {
+				History struct {
+					Nodes []baseCommit `json:"nodes"`
+				} `json:"history"`
+			} `json:"object"`
+		} `json:"repository"`
+	}
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return "", nil, errors.New("github: a repository is owner/name")
+	}
+	err := c.graphql(ctx, repo, "baseHistory", baseHistoryQuery,
+		map[string]any{"owner": owner, "name": name, "oid": head}, &data)
+	if err != nil {
+		return "", nil, err
+	}
+	if data.Repository.Object == nil {
+		return "", nil, fmt.Errorf("github: history of %s at %s: %w", repo, head, ErrNotFound)
+	}
+	commits := map[string]baseCommit{}
+	for _, n := range data.Repository.Object.History.Nodes {
+		commits[n.OID] = n
+	}
+	// after is the chain from head back, the newest first.
+	var after []baseCommit
+	green := ""
+	for next := head; next != ""; {
+		n, ok := commits[next]
+		if !ok {
+			break
+		}
+		if n.OID != head && n.conclusion() == events.ConclusionSuccess {
+			green = n.OID
+			break
+		}
+		after = append(after, n)
+		next = ""
+		if len(n.Parents.Nodes) > 0 {
+			next = n.Parents.Nodes[0].OID
+		}
+	}
+	if len(after) == 0 {
+		return "", nil, fmt.Errorf("github: history of %s does not begin at %s", repo, head)
+	}
+	merges := []events.BaseMerge{}
+	named := map[int]bool{}
+	since := c.now().Add(-unknownGreenWindow)
+	for _, n := range after {
+		if green == "" && (n.Committed.Before(since) || len(merges) == unknownGreenMerges) {
+			break
+		}
+		m := n.merge(repo, branch)
+		// A rebase merge gives one pull request several commits.
+		if m.Pull != 0 && named[m.Pull] {
+			continue
+		}
+		named[m.Pull] = true
+		merges = append(merges, m)
+	}
+	slices.Reverse(merges)
+	return green, merges, nil
+}
+
+// reconcileBase reads the base of a repository and appends base.red or
+// base.green when its state changed. A base that is neither, as one with
+// running or cancelled checks, changes nothing.
+func (s *Source) reconcileBase(ctx context.Context, repo string) error {
+	if s.base == nil || s.base(repo) == "" {
+		return nil
+	}
+	branch := s.base(repo)
+	state, err := s.client.readBase(ctx, repo, branch)
+	if err != nil {
+		return fmt.Errorf("base %s: %w", branch, err)
+	}
+	conclusion := baseConclusion(state.states)
+	if conclusion == "" {
+		return nil
+	}
+	defer s.lock(repo, 0)()
+	latest, err := s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.BaseRed, events.BaseGreen)
+	if err != nil {
+		return err
+	}
+	last := latest[0]
+	red := conclusion == events.ConclusionFailure
+	if red == (last.Type == events.BaseRed) {
+		return nil
+	}
+	if !red {
+		return s.emit(ctx, ViaReader, events.BaseGreen, events.BaseKey(repo, events.BaseGreen, state.head, last.Position), nil,
+			events.GreenBase{Repo: repo, Branch: branch, Commit: state.head})
+	}
+	green, merges, err := s.client.sinceGreen(ctx, repo, branch, state.head)
+	if err != nil {
+		return fmt.Errorf("base %s: %w", branch, err)
+	}
+	return s.emit(ctx, ViaReader, events.BaseRed, events.BaseKey(repo, events.BaseRed, state.head, last.Position), nil,
+		events.RedBase{Repo: repo, Branch: branch, Commit: state.head, Failed: state.failed,
+			LastGreen: green, GreenUnknown: green == "", Merges: merges})
+}

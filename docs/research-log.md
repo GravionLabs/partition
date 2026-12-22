@@ -395,3 +395,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
 - Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
 - Issues: #80, #81
+
+## 2026-12-22 A conditional read of a base needs REST, and the reader judges other data than the merge
+
+- Hypothesis: baseline
+- Source: #139; `internal/github` against the fake API
+- Observation:
+  - The merge reads the checks of the base with GraphQL, a POST that has no ETag, so every read costs points. The check runs and statuses of a commit exist in REST with ETags, and the last green commit and the pull requests of the commits after it come with one GraphQL query over the history.
+  - The reader counts the REST answers by state and judges them with the function of the merge. Not shown: that GitHub's `checkRunCountsByState` and the REST list with `filter=all` count the same runs after a re-run, and that the REST reads answer 304 as long as the base is unchanged; both are tested against the fake only.
+- Consequence: three conditional REST reads per repository and interval, one query per change to red ([github-app.md](github-app.md#the-base)). The first red bases in operation are the check of both.
+- Issues: #139, #140
+

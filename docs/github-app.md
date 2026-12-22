@@ -59,6 +59,8 @@ Source `github` for both paths, so the same change is one event.
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
+| `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
+| `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
 - **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
@@ -72,10 +74,37 @@ Source `github` for both paths, so the same change is one event.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
 
+## The base
+
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. Nothing acts on them yet; `partition report` counts them ([running.md](running.md)). Webhooks do not read the base.
+
+`base.red` has:
+
+| Field | Meaning |
+| :-- | :-- |
+| `repo`, `branch`, `commit` | the head of the base when it was seen red |
+| `failed_checks` | `name` and `url` of each check run and commit status that failed |
+| `last_green` | the last commit known to be green, judged by its own checks |
+| `green_unknown` | `true` when none of the last 100 commits is known to be green; `last_green` is absent then |
+| `merges` | `commit`, `pull` and `item` of each commit after `last_green` up to `commit`, the oldest first; with `green_unknown` those of the last 24 hours, at most 20 |
+
+The commit that broke the base may be any of `merges`, not only the head: checks of the ones between are often cancelled. The history follows first parents only. A commit pushed without a pull request has no `pull`, and a pull request of no item no `item`; a rebase merge is named once, with its newest commit. `base.green` has `repo`, `branch` and `commit`.
+
+Calls per read and repository:
+
+| Call | When | Quota |
+| :-- | :-- | :-- |
+| `GET /repos/{repo}/git/ref/heads/{branch}` | every read | REST, conditional |
+| `GET /repos/{repo}/commits/{sha}/check-runs?filter=all`, one per 100 check runs | every read | REST, conditional |
+| `GET /repos/{repo}/commits/{sha}/status`, one per 100 statuses | every read | REST, conditional |
+| GraphQL `baseHistory`, one query | only when the base turns red | GraphQL |
+
+An unchanged base answers all three reads with 304, which costs no quota. A token is replaced about every hour, and the first read with the new one may cost again.
+
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head and [the base](#the-base). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 
