@@ -212,11 +212,32 @@ func (s *Store) OpenRequests(ctx context.Context, typ string, outcomePrefixes ..
 	if err != nil {
 		return nil, fmt.Errorf("store: open requests: %w", err)
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemRef, error) {
-		var ref ItemRef
-		err := row.Scan(&ref.Repo, &ref.Number)
-		return ref, err
-	})
+	return pgx.CollectRows(rows, scanRef)
+}
+
+// OpenWrites returns the items with an event of the type from the dispatcher
+// whose action has the kind and that is not done: no event of the dispatcher
+// whose key is the prefix followed by the key of the request.
+func (s *Store) OpenWrites(ctx context.Context, typ, kind, donePrefix string) ([]ItemRef, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT r.item_repo, r.item_number
+		FROM events r
+		WHERE r.type = $1 AND r.source = $2 AND r.item_repo IS NOT NULL
+			AND r.payload->'action'->>'kind' = $3
+			AND NOT EXISTS (SELECT 1 FROM events o WHERE o.source = $2 AND o.key = $4::text || r.key)
+		ORDER BY 1, 2`, typ, SourceDispatcher, kind, donePrefix)
+	if err != nil {
+		return nil, fmt.Errorf("store: open writes: %w", err)
+	}
+	return pgx.CollectRows(rows, scanRef)
+}
+
+func scanRef(row pgx.CollectableRow) (ItemRef, error) {
+	var ref ItemRef
+	err := row.Scan(&ref.Repo, &ref.Number)
+	return ref, err
 }
 
 // EventsAfter returns the events of an item after a position, in order.

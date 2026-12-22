@@ -271,6 +271,13 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: no figure had to be stored in addition; the report reads the log. The slots are not full on average, so more items or fewer dependencies among them would help more than more slots. The cost is known from the next start of the workers on.
 - Issues: #102, #40
 
+## 2026-12-22 The issues that wait for a merged one lose minutes, and a merged item gives no event to retry a write on
+
+- Hypothesis: baseline
+- Source: the run on GravionLabs/cartouche, 65 merges on 2026-12-22, as given in #119; `TestAFailedCloseIsTriedAgainByTimeAndNotInALoop` and `TestACloseCutOffByAStopIsDoneAfterTheRestart` in `internal/dispatcher`
+- Observation: from the merge into `release/next` to the closed issue in the log it took 134 s in the median and 248 s for one in ten, because a workflow closes the issue and the reader sees it at a later read. A close by the dispatcher cannot rely on the rule that a failed tracker write is tried again after the next event of the item: once merged, an item may get none, and a stop between the request and the call leaves no event at all.
+- Consequence: the dispatcher closes the issue after its own merge (`close_issues`, off by default) and wakes the reader. An open close is found in the log on every pass and tried again by time. The other writes keep their rule. Not measured yet: the same time in operation with the setting on.
+- Issues: #119, #95
 ## 2026-12-22 A flaky test on the base hands over work that has nothing to do with it
 
 - Hypothesis: baseline

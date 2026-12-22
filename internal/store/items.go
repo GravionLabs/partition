@@ -181,11 +181,7 @@ func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemRef, error) {
-		var ref ItemRef
-		err := row.Scan(&ref.Repo, &ref.Number)
-		return ref, err
-	})
+	return pgx.CollectRows(rows, scanRef)
 }
 
 // MarkProcessed advances the processed position of an item in the caller's

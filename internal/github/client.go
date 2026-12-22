@@ -1,8 +1,8 @@
 // Package github is the GitHub adapter of the dispatcher: the event source
 // (webhooks and a reconciling reader), the reads of the tracker and the code
-// host, the handover of an item and the merge of an approved commit. It uses
-// installation tokens of a GitHub App only: read tokens, for the handover a
-// token that may write issues and nothing else, and for the merge one that may
+// host, the handover of an item, the merge of an approved commit and the close
+// of its issue. It uses installation tokens of a GitHub App only: read tokens,
+// for the handover and the close a token that may write issues and nothing else, and for the merge one that may
 // write contents and pull requests and nothing else.
 package github
 
@@ -319,15 +319,20 @@ func (c *Client) get(ctx context.Context, repo, route, path string, out any) err
 	return nil
 }
 
-// post writes to a resource of a repository with the token that may write
-// issues. path follows /repos/<repo>, route is its template.
+// post is write with POST.
 func (c *Client) post(ctx context.Context, repo, route, path string, body any) error {
+	return c.write(ctx, http.MethodPost, repo, route, path, body)
+}
+
+// write writes to a resource of a repository with the token that may write
+// issues. path follows /repos/<repo>, route is its template.
+func (c *Client) write(ctx context.Context, method, repo, route, path string, body any) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	_, err = c.installation(ctx, repo, "core", request{
-		method: http.MethodPost, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
+		method: method, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
 		body: data, scope: scopeIssues,
 	})
 	return err

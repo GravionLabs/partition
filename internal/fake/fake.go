@@ -29,13 +29,15 @@ const (
 	WriteHandover = "handover"
 	WriteMirror   = "mirror"
 	WriteResume   = "resume"
+	WriteClose    = "close"
 )
 
 // Write is one write to the tracker.
 type Write struct {
 	Item store.ItemRef
 	Kind string
-	// Text is the reason of a handover or the step of a mirror.
+	// Text is the reason of a handover, the step of a mirror or the pull
+	// request of a close, "#12".
 	Text string
 }
 
@@ -46,12 +48,16 @@ type Tracker struct {
 	mu     sync.Mutex
 	writes []Write
 	labels map[store.ItemRef][]string
-	fail   error
+	closed map[store.ItemRef]bool
+	// waiting maps an item to the open one that blocks it.
+	waiting map[store.ItemRef]store.ItemRef
+	fail    error
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
-	return &Tracker{log: log, labels: map[store.ItemRef][]string{}}
+	return &Tracker{log: log, labels: map[store.ItemRef][]string{},
+		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{}}
 }
 
 // Accept appends item.accepted for the item with its required tags.
@@ -65,6 +71,41 @@ func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels 
 	hash := "fake-" + strconv.Itoa(item.Number)
 	return appendEvent(ctx, t.log, events.ItemAccepted, events.AcceptedKey(item.Repo, item.Number, hash), &item,
 		events.Item{Number: item.Number, BodySHA256: hash, RequiredTags: tags, Labels: labels})
+}
+
+// Block makes the item wait for the blocker: Read accepts it once the blocker
+// is closed.
+func (t *Tracker) Block(item, blocker store.ItemRef) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.waiting[item] = blocker
+}
+
+// Read is one read of a repository by the reader: it accepts the items that
+// waited for one that is closed now.
+func (t *Tracker) Read(ctx context.Context, repo string) error {
+	t.mu.Lock()
+	var free []store.ItemRef
+	for item, blocker := range t.waiting {
+		if item.Repo == repo && t.closed[blocker] {
+			free = append(free, item)
+			delete(t.waiting, item)
+		}
+	}
+	t.mu.Unlock()
+	for _, item := range free {
+		if err := t.Accept(ctx, item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CloseByHand closes the issue of an item as a person does.
+func (t *Tracker) CloseByHand(item store.ItemRef) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.closed[item] = true
 }
 
 // Fail makes every write fail with err until it is called with nil.
@@ -97,6 +138,21 @@ func (t *Tracker) Resume(_ context.Context, item store.ItemRef) error {
 	}
 	t.labels[item] = slices.DeleteFunc(t.labels[item], func(l string) bool { return l == "agent:handover" })
 	t.writes = append(t.writes, Write{Item: item, Kind: WriteResume})
+	return nil
+}
+
+// Close closes the issue and records the pull request. One that is closed
+// already is left alone.
+func (t *Tracker) Close(_ context.Context, item store.ItemRef, pull int) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !t.closed[item] {
+		t.closed[item] = true
+		t.writes = append(t.writes, Write{Item: item, Kind: WriteClose, Text: "#" + strconv.Itoa(pull)})
+	}
 	return nil
 }
 

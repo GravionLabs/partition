@@ -140,6 +140,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a conflict or a gate that does not hold give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
+- **The close of an issue follows from a merge, not from a flow.** In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
 
 Events the loop writes, all with the source `dispatcher`:
 
@@ -153,11 +154,11 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
-| `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>` |
+| `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close` |
 | `tracker.write_done` | `done/<key of the write>` |
-| `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>` |
+| `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>`, 0 for a close tried again without one |
 
-The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, and removes the label when the item is given back ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
+The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, removes the label when the item is given back and closes the issue of a merged item ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
 
 ## Configuration
 

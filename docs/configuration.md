@@ -113,6 +113,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `repos[].accept_label` | overrides `github.accept_label` for the repository |
 | `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
 | `repos[].repo` | `owner/repo` |
+| `repos[].close_issues` | `true` makes a merge by the dispatcher close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |
@@ -142,6 +143,6 @@ At start the dispatcher checks the file and exits with the file, the key and the
 
 ## Changes
 
-The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues` is no policy: it applies to every merge after the start. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

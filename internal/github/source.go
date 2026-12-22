@@ -47,6 +47,11 @@ type Source struct {
 	counts map[Via]*SourceCount
 	// open holds the pull requests of the last list of each repository.
 	open map[string]map[int]bool
+	// due holds the repositories Wake named that no read has begun for since.
+	due map[string]bool
+
+	// woken tells Run that due is not empty.
+	woken chan struct{}
 }
 
 // SourceCount counts the events of one path.
@@ -64,6 +69,7 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		client: client, log: log, logger: logger, list: repositories,
 		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
+		due: map[string]bool{}, woken: make(chan struct{}, 1),
 		labels: func(string) config.Labels { return config.DefaultLabels() },
 	}
 	for _, repo := range repositories {
