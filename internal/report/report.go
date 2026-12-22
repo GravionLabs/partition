@@ -141,6 +141,18 @@ type Repairs struct {
 	Cost Cost `json:"cost"`
 }
 
+// Base is the base branch of a repository that was red in the period.
+type Base struct {
+	Repo string `json:"repo"`
+	// Times counts the times it was red in the period, also one that began
+	// before it.
+	Times int `json:"red_times"`
+	// Red is how long it was red in the period, from when the reader saw it
+	// turn red to when it saw it green.
+	Red      Seconds `json:"red_seconds"`
+	RedAtEnd bool    `json:"red_at_end"`
+}
+
 // Report is what happened between Since and Until, without Until.
 type Report struct {
 	Since   time.Time `json:"since"`
@@ -149,6 +161,7 @@ type Report struct {
 	Totals  Totals    `json:"totals"`
 	Items   []Item    `json:"items"`
 	Workers []Worker  `json:"workers"`
+	Bases   []Base    `json:"bases"`
 }
 
 // Read reads the report of a period from the store; an empty repo means every
@@ -157,7 +170,8 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 	if !until.After(since) {
 		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
 	}
-	records, err := s.Records(ctx, since, until, repo, eventTypes)
+	records, err := s.Records(ctx, since, until, repo, eventTypes,
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen})
 	if err != nil {
 		return Report{}, err
 	}
@@ -204,8 +218,12 @@ func union(spans []span) time.Duration {
 func build(records store.Records, since, until time.Time, repo string) (Report, error) {
 	period := span{since, until}
 	out := Report{
-		Since: since.UTC(), Until: until.UTC(), Repo: repo, Items: []Item{}, Workers: []Worker{},
+		Since: since.UTC(), Until: until.UTC(), Repo: repo, Items: []Item{}, Workers: []Worker{}, Bases: []Base{},
 		Totals: Totals{Sessions: map[string]int{}},
+	}
+	var err error
+	if out.Bases, err = buildBases(records.RepoEvents, period); err != nil {
+		return Report{}, err
 	}
 	itemEvents := map[store.ItemRef][]store.Event{}
 	for _, ev := range records.Events {
@@ -282,6 +300,53 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 	for _, name := range slices.Sorted(maps.Keys(workerSessions)) {
 		out.Workers = append(out.Workers, buildWorker(name, slots[name], workerSessions[name], period))
+	}
+	return out, nil
+}
+
+// buildBases follows the base of each repository from red to green, in order.
+func buildBases(evs []store.Event, period span) ([]Base, error) {
+	since := map[string]time.Time{}
+	bases := map[string]*Base{}
+	// red counts the time from, to as far as it is in the period.
+	red := func(repo string, from, to time.Time) *Base {
+		c := span{from, to}.clip(period)
+		if c.length() <= 0 {
+			return nil
+		}
+		b := bases[repo]
+		if b == nil {
+			b = &Base{Repo: repo}
+			bases[repo] = b
+		}
+		b.Times++
+		b.Red += Seconds(c.length())
+		return b
+	}
+	for _, ev := range evs {
+		var p struct {
+			Repo string `json:"repo"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+		}
+		from, isRed := since[p.Repo]
+		switch {
+		case ev.Type == events.BaseRed && !isRed:
+			since[p.Repo] = ev.Time.UTC()
+		case ev.Type == events.BaseGreen && isRed:
+			red(p.Repo, from, ev.Time.UTC())
+			delete(since, p.Repo)
+		}
+	}
+	for repo, from := range since {
+		if b := red(repo, from, period.to); b != nil {
+			b.RedAtEnd = true
+		}
+	}
+	out := []Base{}
+	for _, repo := range slices.Sorted(maps.Keys(bases)) {
+		out = append(out, *bases[repo])
 	}
 	return out, nil
 }

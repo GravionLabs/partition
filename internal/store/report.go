@@ -43,12 +43,17 @@ type Records struct {
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
+	// RepoEvents are those of the asked types of no item, from the first one
+	// to the end of the period: they name their repository in "repo".
+	RepoEvents []Event
 }
 
 // Records reads the sessions of a period and the events of the items that
 // were active in it: that had a session, or an event of one of the types. The
-// end is excluded; an empty repo means every repository.
-func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string) (Records, error) {
+// end is excluded; an empty repo means every repository. The events of no item
+// are those of repoSource with one of repoTypes.
+func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string,
+	repoSource string, repoTypes []string) (Records, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var out Records
@@ -117,6 +122,18 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.Events, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE source = $3 AND type = ANY($4) AND item_repo IS NULL AND created_at < $1
+			AND ($2 = '' OR payload->>'repo' = $2)
+		ORDER BY position`, until, repo, repoSource, repoTypes)
+	if err != nil {
+		return out, fmt.Errorf("store: records: repository events: %w", err)
+	}
+	if out.RepoEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: repository events: %w", err)
 	}
 	return out, nil
 }
