@@ -222,6 +222,9 @@ func (c *course) clean(v any) any {
 			case secretHeader.MatchString(key):
 				inner = "[redacted]"
 			default:
+				if command, ok := inner.(string); ok && key == "command" {
+					inner = writtenLeftOut(heredocsLeftOut(command))
+				}
 				inner = c.clean(inner)
 			}
 			out[c.filter.Cut(key, nameLimit)] = inner
@@ -263,6 +266,54 @@ func heredocsLeftOut(command string) string {
 	return strings.Join(out, "\n")
 }
 
+// closers end a group of commands whose output may be redirected as a whole.
+var closers = []string{"}", "done", "fi", "esac"}
+
+// writtenLeftOut removes from a command what it writes to files itself: the
+// arguments of echo and printf and the here-strings whose output goes to a file
+// by a redirection or tee, also at the end of a pipe. When in doubt it removes
+// too much.
+func writtenLeftOut(command string) string {
+	commands := shellCommands(command)
+	var left [][2]int
+	written, group := false, false
+	for i := len(commands) - 1; i >= 0; i-- {
+		c := commands[i]
+		piped := i+1 < len(commands) && commands[i+1].piped
+		written = c.writes || piped && written ||
+			slices.ContainsFunc(c.words, func(w string) bool { return base(w) == "tee" })
+		// The commands of a group stand before its end.
+		if written && (c.closes || len(c.words) > 0 && slices.Contains(closers, c.words[0])) {
+			group = true
+		}
+		// After a substitution stands the rest of the arguments of a command.
+		writer := written && c.closes
+		runs := len(c.words) > 0 && slices.ContainsFunc(c.words, func(w string) bool { return slices.Contains(runners, base(w)) })
+		for j, word := range c.words {
+			if writer || (written || group) && slices.Contains(c.hereStrings, j) || runs && len(word) < len(command) && writtenLeftOut(word) != word {
+				left = append(left, c.spans[j])
+			}
+			if (written || group) && slices.Contains([]string{"echo", "printf", "print"}, base(word)) {
+				writer = true
+			}
+		}
+	}
+	if len(left) == 0 {
+		return command
+	}
+	slices.SortFunc(left, func(a, b [2]int) int { return a[0] - b[0] })
+	var out strings.Builder
+	done := 0
+	for i, span := range left {
+		between := command[done:span[0]]
+		if i == 0 || strings.Trim(between, " \t\\\n") != "" {
+			out.WriteString(between + notSent)
+		}
+		done = span[1]
+	}
+	return out.String() + command[done:]
+}
+
 // printers print the files they are given. The value is how many of their
 // operands are not files, such as the pattern of grep.
 var printers = map[string]int{
@@ -286,7 +337,36 @@ var numberFlags = map[string][]string{
 }
 
 func init() {
-	numberFlags["egrep"], numberFlags["fgrep"] = numberFlags["grep"], numberFlags["grep"]
+	for _, name := range []string{"egrep", "fgrep"} {
+		numberFlags[name], patternFlags[name] = numberFlags["grep"], patternFlags["grep"]
+	}
+}
+
+// patternFlags are the flags of a printer that give its pattern or script:
+// every operand is then a file.
+var patternFlags = map[string][]string{
+	"grep": {"-e", "-f", "--regexp", "--file"}, "rg": {"-e", "-f", "--regexp", "--file"},
+	"sed": {"-e", "-f", "--expression", "--file"}, "awk": {"-e", "-f", "--source", "--file"},
+	"jq": {"-f", "--from-file"}, "yq": {"-f", "--from-file", "--expression"},
+}
+
+// givesPattern reports whether a flag of a printer gives its pattern or script,
+// and whether that is the next argument. before are the short flags written
+// together with it that stand before it.
+func givesPattern(printer, flag string) (gives, next bool, before string) {
+	flags := patternFlags[printer]
+	if strings.HasPrefix(flag, "--") {
+		name, _, value := strings.Cut(flag, "=")
+		// A long flag may be abbreviated.
+		gives = len(name) >= len("--reg") && slices.ContainsFunc(flags, func(f string) bool { return strings.HasPrefix(f, name) })
+		return gives, gives && !value, ""
+	}
+	for i := 1; i < len(flag); i++ {
+		if slices.Contains(flags, "-"+flag[i:i+1]) {
+			return true, i == len(flag)-1, flag[:i]
+		}
+	}
+	return false, false, flag
 }
 
 // takesNumber reports whether a flag of a printer is followed by a number. Of
@@ -303,8 +383,16 @@ var number = regexp.MustCompile(`^[+-]?\d+[a-zA-Z]?$`)
 // runners run a command that is among their arguments.
 var runners = []string{"xargs", "timeout", "bash", "sh", "zsh", "dash", "eval", "nice", "stdbuf", "parallel", "watch", "ssh", "su"}
 
-// gitPrints are the arguments with which git prints contents.
-var gitPrints = []string{"diff", "show", "blame", "cat-file", "grep", "-p", "--patch"}
+// gitPrints reports whether git prints contents with these arguments.
+func gitPrints(args []string) bool {
+	// -u is another flag of push, add and status.
+	log := slices.ContainsFunc(args, func(a string) bool { return slices.Contains([]string{"log", "reflog", "whatchanged"}, a) })
+	return slices.ContainsFunc(args, func(a string) bool {
+		return slices.Contains([]string{"diff", "show", "blame", "cat-file", "grep", "-p", "--cc"}, a) ||
+			strings.HasPrefix(a, "--patch") ||
+			log && (a == "-u" || strings.HasPrefix(a, "-L") || strings.HasPrefix(a, "-U") || strings.HasPrefix(a, "--unified"))
+	})
+}
 
 // substitution starts a command within another, also between double quotes.
 var substitution = regexp.MustCompile("\\$\\(|`")
@@ -332,13 +420,15 @@ func runsPrinter(args []string) bool {
 	for _, a := range args {
 		words = append(words, strings.FieldsFunc(a, func(r rune) bool { return strings.ContainsRune(" \t\n;|&()<>$`\"'=", r) })...)
 	}
-	git := slices.ContainsFunc(words, func(w string) bool { return base(w) == "git" })
+	if slices.ContainsFunc(words, func(w string) bool { return base(w) == "git" }) && gitPrints(words) {
+		return true
+	}
 	if slices.ContainsFunc(words, func(w string) bool { return base(w) == "gh" }) && printsPullDiff(words) {
 		return true
 	}
 	return slices.ContainsFunc(words, func(w string) bool {
 		_, ok := printers[base(w)]
-		return ok || git && slices.Contains(gitPrints, w)
+		return ok
 	})
 }
 
@@ -348,7 +438,7 @@ func printsPullDiff(args []string) bool {
 }
 
 // prefixes stand before a command: wrappers and words of the shell.
-var prefixes = []string{"sudo", "env", "time", "nohup", "command", "then", "do", "else", "elif", "if", "while", "until", "{", "!"}
+var prefixes = []string{"sudo", "env", "time", "nohup", "command", "exec", "then", "do", "else", "elif", "if", "while", "until", "{", "!"}
 
 func commandPrints(command string) bool {
 	for _, c := range shellCommands(command) {
@@ -373,7 +463,7 @@ func commandPrints(command string) bool {
 			continue
 		}
 		if name == "git" {
-			if slices.ContainsFunc(args, func(a string) bool { return slices.Contains(gitPrints, a) }) {
+			if gitPrints(args) {
 				return true
 			}
 			continue
@@ -391,20 +481,38 @@ func commandPrints(command string) bool {
 		if c.input {
 			return true
 		}
-		operands := 0
-		for i, a := range args {
-			switch {
-			case a == "--recursive", shortFlags.MatchString(a) && strings.ContainsAny(a, "rR"):
-				// The pattern of a search is followed by files, also none.
-				if skip > 0 {
-					return true
+		// An rg without files searches the directory unless it reads from a pipe.
+		searches := name == "rg" && !c.piped
+		operands, pattern := 0, false
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			if a == "--" {
+				operands += len(args) - i - 1
+				break
+			}
+			if !strings.HasPrefix(a, "-") {
+				if i == 0 || !number.MatchString(a) || !takesNumber(name, args[i-1]) {
+					operands++
 				}
-			case strings.HasPrefix(a, "-"), i > 0 && number.MatchString(a) && takesNumber(name, args[i-1]):
-			default:
-				operands++
+				continue
+			}
+			gives, next, before := givesPattern(name, a)
+			// The pattern of a search is followed by files, also none.
+			if skip > 0 && (strings.ContainsAny(before, "rR") || strings.HasPrefix(a, "--") && strings.Contains(a, "recursive")) {
+				return true
+			}
+			pattern = pattern || gives
+			if next {
+				i++
 			}
 		}
-		if operands > skip || (name == "rg" && operands > 0 && !strings.Contains(command, "|")) {
+		if searches && (pattern || operands > 0) {
+			return true
+		}
+		if pattern {
+			skip = 0
+		}
+		if operands > skip {
 			return true
 		}
 	}
@@ -417,10 +525,31 @@ func base(command string) string {
 
 // shellCommand is one command of a command line.
 type shellCommand struct {
-	// words are its words without its redirections.
-	words []string
-	// input says that a file or a process is redirected to it.
-	input bool
+	// words are its words without its redirections, spans where they stand in
+	// the line, and hereStrings the indexes of those that are here-strings.
+	words       []string
+	spans       [][2]int
+	hereStrings []int
+	// input says that a file or a process is redirected to it, writes that its
+	// output may be redirected to a file.
+	input, writes bool
+	// piped says that it reads the output of the command before it.
+	piped bool
+	// closes says that it follows the end of a subshell or a substitution. It
+	// may then be without words.
+	closes bool
+}
+
+// toFile reports whether a redirection writes to a file.
+func toFile(operator, target string) bool {
+	if !strings.Contains(operator, ">") {
+		return false
+	}
+	// A descriptor, as in 2>&1.
+	if strings.HasSuffix(operator, "&") && strings.Trim(target, "0123456789-") == "" {
+		return false
+	}
+	return !slices.Contains([]string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}, target)
 }
 
 // shellCommands splits a shell command line into its commands, with regard to
@@ -434,13 +563,25 @@ func shellCommands(line string) []shellCommand {
 	// target is the next word.
 	var operator, pending string
 	escaped, started, comment := false, false, false
-	endWord := func() {
+	start := 0 // of the word
+	begin := func(at int) {
+		if !started {
+			started, start = true, at
+		}
+	}
+	endWord := func(end int) {
 		if !started {
 			return
 		}
 		// The word of a here-string is kept: it may be a command for a shell.
 		if pending == "" || pending == "<<<" {
+			if pending != "" {
+				current.hereStrings = append(current.hereStrings, len(current.words))
+			}
 			current.words = append(current.words, word.String())
+			current.spans = append(current.spans, [2]int{start, end})
+		} else if toFile(pending, word.String()) {
+			current.writes = true
 		}
 		pending = ""
 		word.Reset()
@@ -455,19 +596,25 @@ func shellCommands(line string) []shellCommand {
 		}
 		pending, operator = operator, ""
 	}
-	endCommand := func() {
-		endWord()
-		pending = ""
-		if len(current.words) > 0 || current.input {
-			commands = append(commands, current)
+	endCommand := func(end int) {
+		endWord(end)
+		// The target may be a process.
+		if strings.Contains(pending, ">") {
+			current.writes = true
 		}
-		current = shellCommand{}
+		pending = ""
+		// What is known of a command that has not begun stays: a line break may
+		// follow a pipe.
+		if len(current.words) > 0 || current.input || current.writes || current.closes {
+			commands = append(commands, current)
+			current = shellCommand{}
+		}
 	}
 	for i, r := range line {
 		if comment {
 			if r == '\n' {
 				comment = false
-				endCommand()
+				endCommand(i)
 			}
 			continue
 		}
@@ -475,8 +622,8 @@ func shellCommands(line string) []shellCommand {
 			escaped = false
 			// A backslash at the end of a line continues it.
 			if r != '\n' {
+				begin(i - 1)
 				word.WriteRune(r)
-				started = true
 			}
 			continue
 		}
@@ -492,7 +639,7 @@ func shellCommands(line string) []shellCommand {
 						word.Reset()
 						started = false
 					}
-					endWord()
+					endWord(i)
 				}
 				operator += string(r)
 				continue
@@ -507,19 +654,32 @@ func shellCommands(line string) []shellCommand {
 		case quote != 0:
 			word.WriteRune(r)
 		case r == '"' || r == '\'':
-			quote, started = r, true
+			begin(i)
+			quote = r
 		case r == ' ' || r == '\t':
-			endWord()
+			endWord(i)
 		case r == '#' && !started:
 			comment = true
 		case strings.ContainsRune("|;&\n()`", r):
-			endCommand()
+			endCommand(i)
+			switch r {
+			case '|':
+				current.piped = i == 0 || line[i-1] != '|'
+			case ';':
+				current.piped = false
+			case ')', '`':
+				current.closes = true
+			}
 		default:
+			begin(i)
 			word.WriteRune(r)
-			started = true
 		}
 	}
 	endOperator()
-	endCommand()
+	// The rest of a line with an open quote is not understood.
+	if quote != 0 {
+		current.writes = true
+	}
+	endCommand(len(line))
 	return commands
 }

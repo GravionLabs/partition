@@ -56,19 +56,40 @@ func NewFilter(secrets ...string) *Filter {
 	return f
 }
 
+// split is the pattern of any of the words, also with line breaks and the
+// indentation after them between its characters.
+func split(words ...string) string {
+	for i, word := range words {
+		chars := strings.Split(word, "")
+		for j, c := range chars {
+			chars[j] = regexp.QuoteMeta(c)
+		}
+		words[i] = strings.Join(chars, `(?:[\r\n]\s*)?`)
+	}
+	return "(?:" + strings.Join(words, "|") + ")"
+}
+
+// keyMarker is the pattern of the line that begins or ends a private key. A
+// line break may also stand for a space of it.
+func keyMarker(word string) string {
+	return split("-----"+word) + `[A-Z\s]*` + split("PRIVATE") + `\s*` + split("KEY") + `[A-Z\s]*` + split("-----")
+}
+
 // Shapes that may run over several lines as they are.
 var blockShapes = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY[A-Z ]*-----.*?(-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----|$)`),
+	regexp.MustCompile(`(?s)` + keyMarker("BEGIN") + `.*?(?:` + keyMarker("END") + `|$)`),
 	// The end of a block whose beginning is missing.
-	regexp.MustCompile(`(?s)^.*-----END [A-Z ]*PRIVATE KEY[A-Z ]*-----`),
+	regexp.MustCompile(`(?s)^.*` + keyMarker("END")),
 }
 
 // A header with its value, also when that is on the next line, and a token
 // after its scheme. The quote after a header name may be escaped, as in JSON
-// within JSON. Both values may go on in the next lines, see continued.
+// within JSON. A line break may split the name and the scheme, and both values
+// may go on in the next lines, see continued.
 var (
-	headerShape = regexp.MustCompile(`(?i)(authorization|x-seq-apikey|x-api-key)(?:\\*["'])?\s*[:=]\s*[^\r\n]*`)
-	schemeShape = regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]+)`)
+	headerShape = regexp.MustCompile(`(?i)` + split("authorization", "x-seq-apikey", "x-api-key") + `\s*(?:\\*["'])?\s*[:=]\s*` +
+		`(?:\\*["'])?(?:` + split("token", "bearer", "basic", "digest", "negotiate") + `\s+)?[^\r\n]*`)
+	schemeShape = regexp.MustCompile(`(?i)\b` + split("bearer", "basic") + `\s+([A-Za-z0-9._~+/=-]+)`)
 )
 
 // endsValue says that a text ends within a value: a quote or the like closes it.

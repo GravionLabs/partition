@@ -218,12 +218,61 @@ func TestPrintsFiles(t *testing.T) {
 		"cat 2>/dev/null .env": true, "cat 2> /dev/null .env": true, "cat &>/dev/null .env": true,
 		"cat >out .env": true, "2>/dev/null cat .env": true, "cat>out .env": true, "< .env cat": true,
 		`grep '>' .env`: true, "bash <<< 'cat .env'": true, "make 2>&1 | tail -5": false, "make &>log": false,
+		// Only an rg behind a pipe reads no files.
+		"rg TOKEN | head": true, "cd x && rg -n TOKEN | head -50": true, "rg TOKEN; ls | wc -l": true,
+		"ls || rg TOKEN": true, "ls | wc -l; rg TOKEN": true, "ls | wc -l\nrg TOKEN": true, "rg -e TOKEN | head": true,
+		"go test ./... | rg foo": false, "go test ./... |& rg foo": false, "go test ./... |\n  rg foo": false,
+		"go test ./... | rg -e foo": false, "go test ./... | rg foo a.go": true, "rg --files | head": false,
+		// A pattern or script given by a flag: every operand is a file.
+		"grep --regexp=x .env": true, "grep --regexp x .env": true, "grep -efoo .env": true, "grep -ne foo .env": true,
+		"grep -f patterns .env": true, "egrep -efoo .env": true, "sed --expression=p .env": true, "sed -nep .env": true,
+		"sed -f a.sed .env": true, "awk -f a.awk .env": true, "jq -f a.jq b.json": true, "grep -- -x .env": true,
+		"make | grep -e a -e b": false, "make | grep --regexp=x": false, "make | sed -n -e 5p": false,
+		"make | sed --expression p": false, "make | grep -eerror": false, "make | grep -- -x": false,
+		"grep -rA3 foo": true, "exec cat .env": true,
+		// Patches of git.
+		"git log -u": true, "git log -L1,5:a.go": true, "git log -L 1,5:a.go": true, "git log -U5": true,
+		"bash -c 'git log -u'": true, "git push -u origin x": false, "git add -u": false,
 		// The diff of a pull request.
 		"gh pr diff 249": true, "gh -R a/b pr diff 249": true, "bash -c 'gh pr diff 1'": true, "gh pr view 249": false,
 	} {
 		if got := printsFiles(command); got != want {
 			t.Errorf("printsFiles(%q) = %v", command, got)
 		}
+	}
+}
+
+func TestWrittenContentsAreLeftOut(t *testing.T) {
+	for command, want := range map[string]string{
+		"echo 'FILE-CONTENT' > a.txt":                      "echo [not sent] > a.txt",
+		"echo FILE-A \"FILE\n-B\" >> a.txt && ls":          "echo [not sent] >> a.txt && ls",
+		"> a.txt echo FILE-A":                              "> a.txt echo [not sent]",
+		"echo FILE-A > a.txt FILE-B":                       "echo [not sent] > a.txt [not sent]",
+		"cd x; sudo printf '%s' FILE\\ A &> a":             "cd x; sudo printf [not sent] &> a",
+		"printf 'FILE-CONTENT' | tee a.txt":                "printf [not sent] | tee a.txt",
+		"echo FILE-A | base64 -d | sudo tee -a a":          "echo [not sent] | base64 -d | sudo tee -a a",
+		"echo FILE-A | base64 -d > a":                      "echo [not sent] | base64 -d > a",
+		"echo FILE-A > >(cat)":                             "echo [not sent] > >(cat)",
+		"{ echo FILE-A; echo FILE-B; } > a":                "{ echo [not sent]; echo [not sent]; } > a",
+		"(echo FILE-A; echo FILE-B) | tee a":               "(echo [not sent]; echo [not sent]) | tee a",
+		"for i in 1; do echo FILE-A; done > a":             "for i in 1; do echo [not sent]; done > a",
+		"echo $(date) FILE-A > a":                          "echo [not sent](date) [not sent] > a",
+		"cat > a <<< 'FILE-A'":                             "cat > a <<< [not sent]",
+		"bash -c 'echo FILE-A > a'":                        "bash -c [not sent]",
+		"echo 'FILE-A":                                     "echo [not sent]",
+		"echo done; go build > log":                        "echo done; go build > log",
+		"echo done | cat; ls | tee a":                      "echo done | cat; ls | tee a",
+		"echo wrong >&2; echo a 2>/dev/null; echo b 2>&1":  "echo wrong >&2; echo a 2>/dev/null; echo b 2>&1",
+		"echo 'a > b' | wc -c; git commit -m 'echo c > d'": "echo 'a > b' | wc -c; git commit -m 'echo c > d'",
+	} {
+		if got := writtenLeftOut(command); got != want {
+			t.Errorf("writtenLeftOut(%q) = %q, want %q", command, got, want)
+		}
+	}
+	c := &course{filter: logs.NewFilter()}
+	input := c.input("Bash", map[string]any{"command": "cat > x <<EOF\ndon't\nEOF\necho 'FILE-A' > a", "description": "Write a"})
+	if strings.Contains(input, "FILE-A") || strings.Contains(input, "don't") || !strings.Contains(input, "Write a") {
+		t.Errorf("input = %s", input)
 	}
 }
 

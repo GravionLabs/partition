@@ -39,6 +39,19 @@ func TestFilterReplacesSecrets(t *testing.T) {
 		"bearer, split value":       {"Bearer abc123def456\nghi789jkl", "ghi789"},
 		"bearer, split early":       {"Bearer abc\n123def456", "123def456"},
 		"API key, split value":      {"x-api-key: abc123\n  def456", "def456"},
+		"header name, split":        {"Authoriz\nation: token abcdefgh123", "abcdefgh123"},
+		"header name, indented":     {"X-Api\r\n  -Key: abcdefgh123", "abcdefgh123"},
+		"header, split at colon":    {"Authorization\n: token abcdefgh123", "abcdefgh123"},
+		"header, split scheme":      {"Authorization: tok\nen abcdefgh123", "abcdefgh123"},
+		"header, JSON, scheme":      {"{\"Authorization\": \"tok\nen abcdefgh123\"}", "abcdefgh123"},
+		"bearer, split scheme":      {"Bea\nrer abcdefgh1234", "abcdefgh1234"},
+		"bearer, split twice":       {"Bea\nrer abcd\nefgh1234", "efgh1234"},
+		"basic, split scheme":       {"B\r\n\tasic dXNlcjpwYXNz", "dXNlcjpwYXNz"},
+		"private key, split space":  {"-----BEGIN RSA PRIVATE\nKEY-----\nMIIabc", "MIIabc"},
+		"private key, split word":   {"-----BEGIN OPENSSH PRI\n  VATE KEY-----\nMIIabc", "MIIabc"},
+		"private key, split begin":  {"-----BE\nGIN PRIVATE KEY-----\nMIIabc", "MIIabc"},
+		"private key, split dashes": {"--\n---BEGIN PRIVATE KEY---\n--\nMIIabc", "MIIabc"},
+		"private key, split end":    {"MIIabc\n-----END RSA\nPRIVATE KEY-----", "MIIabc"},
 		"URL password":              {"https://user:pa55word@github.com/a/b", "pa55word"},
 		"URL password with @":       {"postgres://user:pa@55word@db/x", "55word"},
 		"URL password, split":       {"https://user:pa55\nword@github.com/a/b", "word@"},
@@ -50,9 +63,10 @@ func TestFilterReplacesSecrets(t *testing.T) {
 	}
 	// What follows a value and is no part of it stays.
 	for text, kept := range map[string]string{
-		"Authorization: token abc123\nHost: example.com":   "\nHost: example.com",
-		"Bearer abc123def456\n\nThe next paragraph":        "\n\nThe next paragraph",
-		`-H "x-api-key: abc123" \` + "\nhttps://a.example": "\nhttps://a.example",
+		"Authorization: token abc123\nHost: example.com":                          "\nHost: example.com",
+		"Bearer abc123def456\n\nThe next paragraph":                               "\n\nThe next paragraph",
+		"-----BEGIN PRIVATE\nKEY-----\nabc123\n-----E\nND PRIVATE KEY-----\nrest": "\nrest",
+		`-H "x-api-key: abc123" \` + "\nhttps://a.example":                        "\nhttps://a.example",
 	} {
 		if got := f.Clean(text); !strings.HasSuffix(got, kept) || strings.Contains(got, "abc123") {
 			t.Errorf("%q became %q", text, got)
