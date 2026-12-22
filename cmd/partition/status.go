@@ -1,0 +1,259 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+	"unicode"
+
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/pinned"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/worker"
+)
+
+const statusUsage = "partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> [--repo <owner/repo>] [--json]"
+
+const (
+	statusTimeout = 20 * time.Second
+	maxStateBytes = 64 << 20
+	// silentAfter is how long after its last heartbeat a worker counts as
+	// silent.
+	silentAfter = 2 * time.Minute
+)
+
+var (
+	fingerprintForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	repoForm        = regexp.MustCompile(`^[^/\s#]+/[^/\s#]+$`)
+)
+
+// statusCommand prints the state of the dispatcher, read from the read side.
+func statusCommand(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("status", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	dispatcher := flags.String("dispatcher", "", "the https URL of the dispatcher (required)")
+	tokenFile := flags.String("token-file", "", "the file with the read token, mode 0600 (required)")
+	fingerprint := flags.String("fingerprint", "", "the pinned certificate, sha256:<64 hex> (required)")
+	repo := flags.String("repo", "", "only the items of this owner/repo")
+	asJSON := flags.Bool("json", false, "print the state as the read side answers it")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	// No message repeats an argument: a token may have been typed in its place.
+	switch {
+	case flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *fingerprint == "":
+		fmt.Fprintln(stderr, "partition: usage: "+statusUsage)
+		return 2
+	case !fingerprintForm.MatchString(*fingerprint):
+		fmt.Fprintln(stderr, "partition: --fingerprint must be sha256: and 64 lowercase hex digits")
+		return 2
+	case *repo != "" && !repoForm.MatchString(*repo):
+		fmt.Fprintln(stderr, "partition: --repo must be <owner>/<repo>")
+		return 2
+	}
+	token, err := worker.ReadToken(*tokenFile)
+	if err != nil {
+		// The path of a file error is the value of --token-file.
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			err = fmt.Errorf("token file: %s: %w", pathErr.Op, pathErr.Err)
+		}
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "partition: %s\n", strings.ReplaceAll(err.Error(), token, "[token]"))
+		return 1
+	}
+	body, state, err := readStateOf(context.Background(), *dispatcher, token, *fingerprint)
+	if err != nil {
+		return fail(err)
+	}
+	if *repo != "" {
+		state = onlyRepo(state, *repo)
+	}
+	switch {
+	case *asJSON && *repo == "":
+		_, err = fmt.Fprintf(stdout, "%s\n", bytes.TrimSuffix(body, []byte("\n")))
+	case *asJSON:
+		err = json.NewEncoder(stdout).Encode(state)
+	default:
+		err = printStatus(stdout, state)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return 0
+}
+
+// readStateOf asks the dispatcher for its state and returns it as sent and as
+// read. Each error names its cause.
+func readStateOf(ctx context.Context, dispatcher, token, fingerprint string) ([]byte, protocol.ReadState, error) {
+	var state protocol.ReadState
+	base, client, err := pinned.Client(dispatcher, fingerprint, statusTimeout)
+	if err != nil {
+		return nil, state, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+protocol.PathState, nil)
+	if err != nil {
+		return nil, state, errors.New("the dispatcher URL is not valid")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := client.Do(req)
+	var mismatch *pinned.MismatchError
+	switch {
+	case errors.As(err, &mismatch):
+		return nil, state, fmt.Errorf("wrong fingerprint: the dispatcher has the certificate %s, not the one of --fingerprint", mismatch.Got)
+	case err != nil:
+		return nil, state, fmt.Errorf("cannot reach the dispatcher: %w", err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxStateBytes+1))
+	if err != nil {
+		return nil, state, fmt.Errorf("the answer of the dispatcher broke off: %w", err)
+	}
+	switch {
+	case res.StatusCode == http.StatusUnauthorized:
+		return nil, state, fmt.Errorf("the dispatcher refused the token (401: %s); it takes a read token, see partition token create-read", clean(string(body)))
+	case res.StatusCode != http.StatusOK:
+		return nil, state, fmt.Errorf("the dispatcher answered %d: %s", res.StatusCode, clean(string(body)))
+	case len(body) > maxStateBytes:
+		return nil, state, errors.New("the state of the dispatcher is too large")
+	}
+	if err := json.Unmarshal(body, &state); err != nil {
+		return nil, state, fmt.Errorf("the answer of the dispatcher is no state: %w", err)
+	}
+	if state.Version != protocol.ReadVersion {
+		return nil, state, fmt.Errorf("the dispatcher answers version %d of the read side, this partition reads %d; update it", state.Version, protocol.ReadVersion)
+	}
+	return body, state, nil
+}
+
+// onlyRepo keeps the items, jobs and leases of one repository. Workers belong
+// to no repository and stay.
+func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
+	other := func(name string) bool { return !strings.EqualFold(name, repo) }
+	state.Items = slices.DeleteFunc(state.Items, func(i protocol.ReadItem) bool { return other(i.Repo) })
+	state.WaitingJobs = slices.DeleteFunc(state.WaitingJobs, func(j protocol.ReadWaitingJob) bool { return other(j.Repo) })
+	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
+	return state
+}
+
+// clean makes a text of the dispatcher one line without control characters,
+// so it cannot steer the terminal.
+func clean(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+// printStatus writes the state for a person: the items handed over, the running
+// sessions, the waiting items and the workers. Ages are those at the time the
+// dispatcher read the state, so the clock of this machine does not count.
+func printStatus(w io.Writer, state protocol.ReadState) error {
+	since := func(t time.Time) string {
+		age := max(state.ReadAt.Sub(t), 0).Truncate(time.Second)
+		return fmt.Sprintf("%s (%s ago)", t.UTC().Format("2006-01-02 15:04Z"), age)
+	}
+	item := func(repo string, number int) string { return clean(fmt.Sprintf("%s#%d", repo, number)) }
+
+	var handedOver, running, waiting, workers []string
+	merged := 0
+	// busy are the items that run or are listed as waiting.
+	busy := map[string]bool{}
+	for _, l := range state.Leases {
+		busy[item(l.Repo, l.Number)] = true
+		running = append(running, fmt.Sprintf("%s\t%s\t%s/%s\tsince %s",
+			item(l.Repo, l.Number), clean(l.Role), clean(l.User), clean(l.Worker), since(l.Since)))
+	}
+	jobs := map[string][]protocol.ReadWaitingJob{}
+	for _, j := range state.WaitingJobs {
+		name := item(j.Repo, j.Number)
+		jobs[name] = append(jobs[name], j)
+	}
+	queued := func(j protocol.ReadWaitingJob) string {
+		return fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
+	}
+	for _, i := range state.Items {
+		name := item(i.Repo, i.Number)
+		switch {
+		case i.Step == flow.StepHandover:
+			reason := clean(i.HandoverReason)
+			if reason == "" {
+				reason = "no reason recorded"
+			}
+			handedOver = append(handedOver, name+"\t"+reason)
+		case i.Step == flow.StepMerged:
+			merged++
+		case !busy[name]:
+			why := ""
+			if len(jobs[name]) > 0 {
+				why = queued(jobs[name][0])
+			}
+			waiting = append(waiting, fmt.Sprintf("%s\t%s\t%s", name, clean(i.Step), why))
+		}
+		busy[name] = true
+	}
+	// A job of an item the state does not list waits too.
+	for _, j := range state.WaitingJobs {
+		if name := item(j.Repo, j.Number); !busy[name] {
+			busy[name] = true
+			waiting = append(waiting, fmt.Sprintf("%s\t-\t%s", name, queued(j)))
+		}
+	}
+	for _, worker := range state.Workers {
+		tags := clean(strings.Join(worker.Tags, ","))
+		if tags == "" {
+			tags = "-"
+		}
+		seen, silent := "never seen", true
+		if worker.LastSeen != nil {
+			seen = "last heartbeat " + since(*worker.LastSeen)
+			silent = state.ReadAt.Sub(*worker.LastSeen) > silentAfter
+		}
+		if silent {
+			seen += "  SILENT"
+		}
+		for _, a := range worker.AccountsAtLimit {
+			seen += fmt.Sprintf("  at limit: %s/%s", clean(a.Harness), clean(a.Account))
+			if a.ResetsAt != nil {
+				seen += " until " + a.ResetsAt.UTC().Format("2006-01-02 15:04Z")
+			}
+		}
+		workers = append(workers, fmt.Sprintf("%s/%s\ttags %s\tslots %d used, %d free\t%s",
+			clean(worker.User), clean(worker.Name), tags, worker.Used, worker.Free, seen))
+	}
+
+	var out bytes.Buffer
+	section := func(title string, rows []string) {
+		fmt.Fprintf(&out, "%s (%d)\n", title, len(rows))
+		table := tabwriter.NewWriter(&out, 0, 0, 2, ' ', 0)
+		for _, row := range rows {
+			fmt.Fprintf(table, "  %s\n", row)
+		}
+		_ = table.Flush() // a buffer takes every write
+		out.WriteByte('\n')
+	}
+	section("Handed over", handedOver)
+	section("Running", running)
+	section("Waiting", waiting)
+	section("Workers", workers)
+	fmt.Fprintf(&out, "Merged items: %d\n", merged)
+	_, err := w.Write(out.Bytes())
+	return err
+}
