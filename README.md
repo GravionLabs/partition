@@ -11,7 +11,7 @@ It is research by GravionLabs into an **event-driven multi-user, multi-agent sys
 | Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, a run on `server` and `mac` together |
 | Shown so far | Two machines deliver at the same time without a double take, and few GitHub calls are needed ([research log](docs/research-log.md), entries of 2026-12-22) |
 | Still open | A full working day with the quota per hour, a lease loss with `mac` asleep ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users in operation |
-| Delivered with it | [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and, since 2026-12-22, [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor |
+| Delivered with it | [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and, since 2026-12-22, [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor; and this repository itself |
 
 Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md), the design in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
