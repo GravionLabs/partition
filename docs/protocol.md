@@ -309,7 +309,7 @@ The field is additive: a result without it stays valid, and the protocol version
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Proposed), which names the visibility of a read token, the resume rule and the fields of `data` per event type. It is not built yet (#81); its schemas come with it. It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Proposed), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json) and [`read-event.schema.json`](../schema/protocol/read-event.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 

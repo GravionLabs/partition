@@ -102,8 +102,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	repoUsers := map[string]string{}
+	for _, r := range settings.Repos {
+		repoUsers[r.Repo] = r.User
+	}
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger,
+		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

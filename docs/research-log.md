@@ -382,3 +382,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: the event with position 2 was visible while the one with position 1 was not, because an identity value is given out before the commit. A reader that goes on from the highest position it saw loses the first. A second table filled by a deferred constraint trigger under one advisory lock gave the positions 1 and 2 in the order of the commits. The reaction loop goes on by `events.position` as well (`NextEventTx`); whether it can skip an event that way, for example a `job.result` and a GitHub event of one item appended at the same time, was not reproduced.
 - Consequence: the read side of ADR 0004 (amendment "Read side") resumes from a stream position in commit order. The reaction loop is unchanged.
 - Issues: #80, #81
+
+## 2026-12-22 A stalled TLS reader holds its connection for 5 s after the write deadline
+
+- Hypothesis: baseline
+- Source: `TestAStalledReaderDoesNotDelayTheStop` on a throwaway Postgres 18, 2026-12-22 (Go 1.26, HTTP/1.1)
+- Observation: with a reader that takes nothing, a write deadline in the past ended the blocked write of the event stream, but `Serve` returned only 5.1 to 5.3 s later: the close of a TLS connection sends `close_notify` under a deadline of its own of 5 s.
+- Consequence: when the dispatcher stops and a write of a stream is in progress, it closes the TCP connection of an HTTP/1 stream; the stop takes under 2 s.
+- Issues: #81

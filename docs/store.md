@@ -24,6 +24,8 @@ partition db migrate
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
+| `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
+| `partition token revoke-read <user>` | revokes the user's read token |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
@@ -35,15 +37,18 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 | :-- | :-- |
 | `users` | name, creation time |
 | `user_repos` | the repositories a user's workers may take jobs of |
-| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen |
+| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull |
 | `events` | the append-only log: position, source, key, type, item or none, payload, time; unique on `(source, key)` |
 | `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
 | `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
+| `event_stream` | per event its stream position and its log position (migration `0004`) |
+| `read_tokens` | user, token hash, read all, revocation (migration `0004`) |
 | `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
 
 ## Guarantees
 
 - **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
+- **Stream positions follow the commits.** A log position is given out before the commit, so a later one can become visible before an earlier one. A deferred trigger on `events` gives each event a stream position at the commit, under one advisory lock that is held until the commit ends, so a stream position becomes visible only after every smaller one. Only the commits that append events are serialized. `ReadState` and `ReadStream` serve the [read side](read.md) from it ([`read.go`](../internal/store/read.go)).
 - **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
 - **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
 - **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.

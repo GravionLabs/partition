@@ -14,6 +14,7 @@ export const pages = {
   worker: 'The headless worker for Claude Code.',
   flow: 'How a flow decides what follows an event, and the flows there are.',
   protocol: 'The contract between the dispatcher and a worker.',
+  read: 'The state and the event stream a display reads, and its token.',
   store: 'The event log, items, jobs and leases in Postgres, and their guarantees.',
 };
 

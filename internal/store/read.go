@@ -1,0 +1,371 @@
+// The read side (amendment of ADR 0004, docs/read.md): the read token of a
+// user, the state snapshot and the events in the order of their stream
+// positions, each as far as the reader may see it.
+//
+// A user sees their own workers and items. The user of an item is the stored
+// owner and, before it has one, the user of its repository, which the caller
+// passes as repoUsers with repository names in lower case.
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/jackc/pgx/v5"
+)
+
+// readTokenPrefix marks a read token.
+const readTokenPrefix = "ptr_"
+
+// Reader is what a read token allows.
+type Reader struct {
+	UserID int64
+	User   string
+	// All lets the token read what belongs to every user.
+	All bool
+}
+
+// CreateReadToken creates the read token of a user and returns it; it replaces
+// an older one. Only its SHA-256 hash is stored.
+func (s *Store) CreateReadToken(ctx context.Context, user string, all bool) (string, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", err
+	}
+	token := readTokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
+	hash := hashToken(token)
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO read_tokens (user_id, token_hash, read_all)
+		SELECT id, $2, $3 FROM users WHERE name = $1
+		ON CONFLICT (user_id) DO UPDATE SET
+			token_hash = excluded.token_hash, read_all = excluded.read_all, revoked_at = NULL`,
+		user, hash[:], all)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", fmt.Errorf("user %q: %w", user, ErrNotFound)
+	}
+	return token, nil
+}
+
+// RevokeReadToken stops the read token of a user. Revoking twice is no error.
+func (s *Store) RevokeReadToken(ctx context.Context, user string) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE read_tokens t SET revoked_at = coalesce(t.revoked_at, $2)
+		FROM users u WHERE u.id = t.user_id AND u.name = $1`, user, utc(s.now()))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("read token of user %q: %w", user, ErrNotFound)
+	}
+	return nil
+}
+
+// AuthenticateReader returns what a read token allows: ErrUnknownToken for a
+// token that is no read token or was replaced, ErrRevokedToken for a revoked
+// one.
+func (s *Store) AuthenticateReader(ctx context.Context, token string) (Reader, error) {
+	hash := hashToken(token)
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var r Reader
+	var revoked bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.name, t.read_all, t.revoked_at IS NOT NULL
+		FROM read_tokens t JOIN users u ON u.id = t.user_id
+		WHERE t.token_hash = $1`, hash[:]).Scan(&r.UserID, &r.User, &r.All, &revoked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Reader{}, ErrUnknownToken
+	}
+	if err != nil {
+		return Reader{}, err
+	}
+	if revoked {
+		return Reader{}, ErrRevokedToken
+	}
+	return r, nil
+}
+
+// State is a snapshot of what a reader sees, all read at one point.
+type State struct {
+	// Position is the last stream position the snapshot contains.
+	Position    int64
+	Workers     []WorkerState
+	Items       []ItemState
+	WaitingJobs []WaitingJob
+	Leases      []LiveLease
+}
+
+// WorkerState is a worker that is not revoked.
+type WorkerState struct {
+	User, Name string
+	Tags       []string
+	Slots      int
+	Used       int
+	LastSeen   *time.Time
+	// AtLimit holds the accounts of the last pull whose limit is not over.
+	AtLimit []protocol.Account
+}
+
+// ItemState is an item the dispatcher has a state for.
+type ItemState struct {
+	Ref            ItemRef
+	User           string
+	Step           string
+	HandoverReason string
+	SessionsUsed   int
+	Pull           int
+	FlowName       string
+	FlowVersion    int
+}
+
+// WaitingJob is a job no worker has taken.
+type WaitingJob struct {
+	JobID int64
+	Item  ItemRef
+	User  string
+	Role  string
+	Since time.Time
+}
+
+// LiveLease is a lease that is not released.
+type LiveLease struct {
+	JobID, LeaseID int64
+	Item           ItemRef
+	User, Worker   string
+	Role           string
+	Since          time.Time
+	ExpiresAt      time.Time
+}
+
+// repoUsersJSON is the map of repositories to users as a query parameter.
+func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
+	lower := make(map[string]string, len(repoUsers))
+	for repo, user := range repoUsers {
+		lower[strings.ToLower(repo)] = user
+	}
+	return json.Marshal(lower)
+}
+
+// ReadState reads the snapshot in one read-only REPEATABLE READ transaction, so
+// its parts and its position fit together.
+func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[string]string) (State, error) {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return State{}, err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var state State
+	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(position), 0) FROM event_stream`).Scan(&state.Position); err != nil {
+			return err
+		}
+		now := utc(s.now())
+		rows, err := tx.Query(ctx, `
+			SELECT u.name, w.name, w.tags, w.slots,
+				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
+				w.last_seen, w.accounts_at_limit
+			FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
+			ORDER BY u.name, w.name`, reader.All, reader.UserID)
+		if err != nil {
+			return err
+		}
+		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
+			var w WorkerState
+			var raw []byte
+			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw); err != nil {
+				return w, err
+			}
+			var accounts []protocol.Account
+			if err := json.Unmarshal(raw, &accounts); err != nil {
+				return w, fmt.Errorf("store: accounts of worker %s: %w", w.Name, err)
+			}
+			w.AtLimit = []protocol.Account{}
+			for _, a := range accounts {
+				if a.ResetsAt == nil || a.ResetsAt.After(now) {
+					w.AtLimit = append(w.AtLimit, a)
+				}
+			}
+			return w, nil
+		})
+		if err != nil {
+			return err
+		}
+
+		// The reason is that of the last handover write of the item.
+		rows, err = tx.Query(ctx, `
+			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
+				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.source = $4
+						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+					ORDER BY e.position DESC LIMIT 1), ''),
+				i.sessions_used,
+				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
+				i.flow_name, i.flow_version
+			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE $1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2
+			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher)
+		if err != nil {
+			return err
+		}
+		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
+			var i ItemState
+			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
+				&i.SessionsUsed, &i.Pull, &i.FlowName, &i.FlowVersion)
+			return i, err
+		})
+		if err != nil {
+			return err
+		}
+
+		rows, err = tx.Query(ctx, `
+			SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, j.args->>'user',
+				j.args->'session'->>'role', j.created_at
+			FROM river_job j
+			LEFT JOIN items i ON i.repo = j.args->>'repo' AND i.number = (j.args->>'number')::integer
+			LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE j.kind = $4 AND j.state = 'available'
+				AND ($1 OR (j.args->>'user' = $2 AND coalesce(u.name, $3::jsonb ->> lower(j.args->>'repo')) = $2))
+			ORDER BY j.id`, reader.All, reader.User, users, JobKind)
+		if err != nil {
+			return err
+		}
+		state.WaitingJobs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
+			var j WaitingJob
+			err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.User, &j.Role, &j.Since)
+			return j, err
+		})
+		if err != nil {
+			return err
+		}
+
+		rows, err = tx.Query(ctx, `
+			SELECT l.job_id, l.id, l.item_repo, l.item_number, wu.name, w.name,
+				j.args->'session'->>'role', l.leased_at, l.expires_at
+			FROM leases l
+			JOIN river_job j ON j.id = l.job_id
+			JOIN workers w ON w.id = l.worker_id
+			JOIN users wu ON wu.id = w.user_id
+			LEFT JOIN items i ON i.repo = l.item_repo AND i.number = l.item_number
+			LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE l.released_at IS NULL
+				AND ($1 OR (wu.name = $2 AND coalesce(u.name, $3::jsonb ->> lower(l.item_repo)) = $2))
+			ORDER BY l.id`, reader.All, reader.User, users)
+		if err != nil {
+			return err
+		}
+		state.Leases, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (LiveLease, error) {
+			var l LiveLease
+			err := row.Scan(&l.JobID, &l.LeaseID, &l.Item.Repo, &l.Item.Number, &l.User, &l.Worker,
+				&l.Role, &l.Since, &l.ExpiresAt)
+			return l, err
+		})
+		return err
+	})
+	if err != nil {
+		return State{}, fmt.Errorf("store: read state: %w", err)
+	}
+	return state, nil
+}
+
+// StreamEnd returns the last stream position, 0 for an empty log.
+func (s *Store) StreamEnd(ctx context.Context) (int64, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var end int64
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(position), 0) FROM event_stream`).Scan(&end); err != nil {
+		return 0, fmt.Errorf("store: stream end: %w", err)
+	}
+	return end, nil
+}
+
+// StreamEvent is an event at its stream position. Event.Position is the
+// position in the log, which stays inside the dispatcher.
+type StreamEvent struct {
+	Stream int64
+	Event
+	// WorkerUser and Worker name the worker of a session event; empty for any
+	// other.
+	WorkerUser, Worker string
+}
+
+// ReadStream returns up to limit events the reader may see after a stream
+// position, in the order of the positions, and the position to go on from: that
+// of the last event when the batch is full, else the end of the stream, so
+// events the reader may not see are not looked at again. The rows are read
+// before it returns; no transaction or connection stays open.
+func (s *Store) ReadStream(ctx context.Context, reader Reader, repoUsers map[string]string, after int64, limit int) ([]StreamEvent, int64, error) {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return nil, after, err
+	}
+	// Every position up to the end is committed: they become visible in order.
+	end, err := s.StreamEnd(ctx)
+	if err != nil || end <= after {
+		return nil, after, err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	// A reader without All sees no event without an item, none of an item of
+	// another user and none that names a worker of another user: the worker of
+	// a session event, of a lease taken, lost or refused.
+	rows, err := s.pool.Query(ctx, `
+		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at,
+			coalesce(wu.name, ''), coalesce(w.name, '')
+		FROM event_stream s
+		JOIN events e ON e.position = s.event_position
+		LEFT JOIN leases l ON l.id = CASE WHEN starts_with(e.source, 'worker:') AND e.key ~ '^[0-9]{1,18}/'
+			THEN split_part(e.key, '/', 1)::bigint END
+		LEFT JOIN workers w ON w.id = l.worker_id
+		LEFT JOIN users wu ON wu.id = w.user_id
+		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
+		LEFT JOIN users iu ON iu.id = i.owner_user_id
+		WHERE s.position > $1 AND s.position <= $2 AND ($3 OR (
+			e.item_repo IS NOT NULL
+			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
+			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
+			AND (e.source <> $7 OR (
+				(e.type <> 'job.leased' OR coalesce(e.payload->>'user' = $4, false))
+				AND (e.payload->>'worker_id' IS NULL OR EXISTS (
+					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
+		ORDER BY s.position
+		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit)
+	if err != nil {
+		return nil, after, fmt.Errorf("store: read stream: %w", err)
+	}
+	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (StreamEvent, error) {
+		var ev StreamEvent
+		var repo *string
+		var number *int
+		var payload []byte
+		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time,
+			&ev.WorkerUser, &ev.Worker)
+		if repo != nil && number != nil {
+			ev.Item = &ItemRef{Repo: *repo, Number: *number}
+		}
+		ev.Payload = payload
+		return ev, err
+	})
+	if err != nil {
+		return nil, after, fmt.Errorf("store: read stream: %w", err)
+	}
+	if len(events) == limit {
+		return events, events[len(events)-1].Stream, nil
+	}
+	return events, end, nil
+}

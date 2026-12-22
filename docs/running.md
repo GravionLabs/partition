@@ -114,6 +114,17 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 
 The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
 
+## Read the state
+
+A display reads the state and follows the events with a read token, on the same address and certificate as the workers: [read.md](read.md).
+
+```sh
+(umask 077; partition token create-read owner > owner.read-token)
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
+```
+
+`partition db migrate` creates its tables; run it after an update, before the dispatcher.
+
 ## Give a handed-over item back
 
 An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
@@ -157,6 +168,7 @@ Only when you no longer need the running setup:
 ```sh
 partition token revoke owner server
 partition token revoke owner mac
+partition token revoke-read owner
 docker compose -f deploy/compose.yaml down              # containers only, the data stays
 docker compose -f deploy/compose.yaml down --volumes    # also the database volume: all events are lost
 ```

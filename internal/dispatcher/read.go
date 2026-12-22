@@ -1,0 +1,379 @@
+// The read side (docs/read.md): GET /v1/state and GET /v1/events, the state
+// snapshot and the event stream a display reads with a read token. It changes
+// nothing and appends no event.
+
+package dispatcher
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Defaults of the stream.
+const (
+	DefaultKeepAlive          = 15 * time.Second
+	DefaultStreamWriteTimeout = 10 * time.Second
+)
+
+// streamBatch bounds the events one query of a stream reads.
+const streamBatch = 200
+
+// streamListenRetry is the wait before the stream listens again after an error.
+const streamListenRetry = time.Second
+
+// wakeup tells the open streams that there may be new events. It never blocks.
+type wakeup struct {
+	mu sync.Mutex
+	ch chan struct{}
+}
+
+// wait returns a channel that is closed by the next wake.
+func (w *wakeup) wait() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.ch == nil {
+		w.ch = make(chan struct{})
+	}
+	return w.ch
+}
+
+func (w *wakeup) wake() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.ch != nil {
+		close(w.ch)
+		w.ch = nil
+	}
+}
+
+// RunStream wakes the open streams whenever an event is committed, until ctx
+// ends. Without it a stream sends new events with its next keep-alive only.
+func (s *Server) RunStream(ctx context.Context) {
+	for {
+		err := s.store.Listen(ctx, s.wakeup.wake)
+		if ctx.Err() != nil {
+			return
+		}
+		s.log.Warn("stream cannot listen for events", "error", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(streamListenRetry):
+		}
+	}
+}
+
+// reader checks the read token of a request; a missing, unknown, revoked or
+// worker token is 401.
+func (s *Server) reader(w http.ResponseWriter, r *http.Request) (store.Reader, string, bool) {
+	rec := recordOf(r.Context())
+	token, ok := bearer(r)
+	if !ok {
+		rec.set(func(r *record) { r.outcome = "no_token" })
+		httpError(w, http.StatusUnauthorized, "a bearer token is required")
+		return store.Reader{}, "", false
+	}
+	reader, err := s.store.AuthenticateReader(r.Context(), token)
+	switch {
+	case errors.Is(err, store.ErrUnknownToken):
+		rec.set(func(r *record) { r.outcome = "unknown_token" })
+		httpError(w, http.StatusUnauthorized, "unknown token")
+	case errors.Is(err, store.ErrRevokedToken):
+		rec.set(func(r *record) { r.outcome = "revoked_token" })
+		httpError(w, http.StatusUnauthorized, "revoked token")
+	case err != nil:
+		s.internal(w, r, err)
+	default:
+		rec.set(func(r *record) { r.user = reader.User })
+		return reader, token, true
+	}
+	return store.Reader{}, "", false
+}
+
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	reader, _, ok := s.reader(w, r)
+	if !ok {
+		return
+	}
+	state, err := s.store.ReadState(r.Context(), reader, s.repoUsers)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	data, err := json.Marshal(readState(state, s.now()))
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+func readState(st store.State, now time.Time) protocol.ReadState {
+	out := protocol.ReadState{
+		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
+		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
+		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{},
+	}
+	for _, w := range st.Workers {
+		worker := protocol.ReadWorker{
+			User: w.User, Name: w.Name, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
+			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
+		}
+		if worker.Tags == nil {
+			worker.Tags = []string{}
+		}
+		if w.LastSeen != nil {
+			seen := w.LastSeen.UTC()
+			worker.LastSeen = &seen
+		}
+		for _, a := range w.AtLimit {
+			worker.AccountsAtLimit = append(worker.AccountsAtLimit,
+				protocol.LimitAccount{Harness: a.Harness, Account: a.Account, ResetsAt: a.ResetsAt})
+		}
+		out.Workers = append(out.Workers, worker)
+	}
+	for _, i := range st.Items {
+		out.Items = append(out.Items, protocol.ReadItem{
+			Repo: i.Ref.Repo, Number: i.Ref.Number, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
+			SessionsUsed: i.SessionsUsed, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
+		})
+	}
+	for _, j := range st.WaitingJobs {
+		out.WaitingJobs = append(out.WaitingJobs, protocol.ReadWaitingJob{
+			Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
+			User: j.User, Role: j.Role, Since: j.Since.UTC(),
+		})
+	}
+	for _, l := range st.Leases {
+		out.Leases = append(out.Leases, protocol.ReadLease{
+			Job: jobPrefix + strconv.FormatInt(l.JobID, 10), Lease: leasePrefix + strconv.FormatInt(l.LeaseID, 10),
+			Repo: l.Item.Repo, Number: l.Item.Number, User: l.User, Worker: l.Worker, Role: l.Role,
+			Since: l.Since.UTC(), ExpiresAt: l.ExpiresAt.UTC(),
+		})
+	}
+	return out
+}
+
+// position is where a stream starts: the header Last-Event-ID, else the query
+// parameter after.
+func position(r *http.Request) (int64, bool) {
+	text := r.Header.Get("Last-Event-ID")
+	if text == "" {
+		text = r.URL.Query().Get("after")
+	}
+	n, err := strconv.ParseInt(text, 10, 64)
+	return n, err == nil && n >= 0
+}
+
+// connKey is the context key of the connection of a request.
+type connKey struct{}
+
+// streamWriter writes to a stream with a deadline for each write, and lets a
+// stop of the server break a write that is stalled.
+type streamWriter struct {
+	w       http.ResponseWriter
+	rc      *http.ResponseController
+	timeout time.Duration
+
+	// conn is the TCP connection of an HTTP/1 stream, which carries nothing
+	// else; nil for HTTP/2.
+	conn net.Conn
+
+	mu                     sync.Mutex
+	writing, stopped, done bool
+}
+
+// deadline sets the write deadline unless the stream was stopped. A zero time
+// is no deadline: nothing bounds the pause between two writes.
+func (sw *streamWriter) deadline(t time.Time) error {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	if sw.stopped {
+		return context.Canceled
+	}
+	return sw.rc.SetWriteDeadline(t)
+}
+
+// stop breaks a write in progress; it does nothing after finish. A connection
+// whose write is stalled is closed: the close of TLS would else wait seconds
+// for the reader to take its alert.
+func (sw *streamWriter) stop() {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	if !sw.done {
+		sw.stopped = true
+		_ = sw.rc.SetWriteDeadline(time.Now())
+		if sw.writing && sw.conn != nil {
+			_ = sw.conn.Close()
+		}
+	}
+}
+
+// finish bounds what the server still writes after the handler returns.
+func (sw *streamWriter) finish() {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	sw.done = true
+	if !sw.stopped {
+		_ = sw.rc.SetWriteDeadline(time.Now().Add(sw.timeout))
+	}
+}
+
+func (sw *streamWriter) setWriting(writing bool) {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	sw.writing = writing
+}
+
+func (sw *streamWriter) send(data []byte) error {
+	sw.setWriting(true)
+	defer sw.setWriting(false)
+	if err := sw.deadline(time.Now().Add(sw.timeout)); err != nil {
+		return err
+	}
+	if _, err := sw.w.Write(data); err != nil {
+		return err
+	}
+	if err := sw.rc.Flush(); err != nil {
+		return err
+	}
+	return sw.deadline(time.Time{})
+}
+
+// stream serves GET /v1/events. It runs outside the request timeout and holds
+// no database connection while it writes or waits.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	reader, token, ok := s.reader(w, r)
+	if !ok {
+		return
+	}
+	rec := recordOf(r.Context())
+	after, ok := position(r)
+	if !ok {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, "a position is required: after=<position> or Last-Event-ID")
+		return
+	}
+	end, err := s.store.StreamEnd(r.Context())
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if after > end {
+		rec.set(func(r *record) { r.outcome = "beyond_end" })
+		httpError(w, http.StatusConflict, "the position is beyond the last one; read the state again")
+		return
+	}
+
+	sw := &streamWriter{w: w, rc: http.NewResponseController(w), timeout: s.streamWrite}
+	if raw, ok := r.Context().Value(connKey{}).(*tls.Conn); ok && r.ProtoMajor == 1 {
+		sw.conn = raw.NetConn()
+	}
+	// The server's deadlines are those of a short request.
+	if err := errors.Join(sw.rc.SetReadDeadline(time.Time{}), sw.deadline(time.Time{})); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	unhook := context.AfterFunc(s.stopping, func() {
+		cancel()
+		sw.stop()
+	})
+	defer func() {
+		unhook()
+		sw.finish()
+	}()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	rec.set(func(r *record) { r.outcome = "streamed" })
+	if err := sw.send(nil); err != nil {
+		return
+	}
+
+	keepAlive := time.NewTicker(s.keepAlive)
+	defer keepAlive.Stop()
+	for ctx.Err() == nil {
+		// Taken before the read, so an event committed during it is not missed.
+		woken := s.wakeup.wait()
+		// The token must still hold, and may read what it reads now.
+		reader, err = s.store.AuthenticateReader(ctx, token)
+		if errors.Is(err, store.ErrUnknownToken) || errors.Is(err, store.ErrRevokedToken) {
+			rec.set(func(r *record) { r.outcome = "token_ended" })
+			return
+		}
+		var events []store.StreamEvent
+		if err == nil {
+			events, after, err = s.store.ReadStream(ctx, reader, s.repoUsers, after, streamBatch)
+		}
+		if err != nil {
+			if ctx.Err() == nil {
+				rec.set(func(r *record) { r.outcome = "error" })
+				s.log.Error("stream failed", "error", err)
+			}
+			return
+		}
+		if len(events) > 0 {
+			var buf bytes.Buffer
+			for _, ev := range events {
+				if err := writeMessage(&buf, ev); err != nil {
+					s.log.Error("stream failed", "error", err)
+					return
+				}
+				// One message per write, so the deadline is per message.
+				if err := sw.send(buf.Bytes()); err != nil {
+					return
+				}
+				buf.Reset()
+			}
+			keepAlive.Reset(s.keepAlive)
+			if len(events) == streamBatch {
+				continue
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-woken:
+		case <-keepAlive.C:
+			if err := sw.send([]byte(": keep-alive\n\n")); err != nil {
+				return
+			}
+		}
+	}
+}
+
+// writeMessage writes one event as an SSE message.
+func writeMessage(buf *bytes.Buffer, ev store.StreamEvent) error {
+	msg := protocol.ReadEvent{
+		Version: protocol.ReadVersion, Position: ev.Stream, Time: ev.Time.UTC(), Type: ev.Type,
+		Data: eventData(ev),
+	}
+	if ev.Item != nil {
+		msg.Item = &protocol.ReadItemRef{Repo: ev.Item.Repo, Number: ev.Item.Number}
+	}
+	if ev.Worker != "" {
+		msg.Worker = &protocol.ReadWorkerRef{User: ev.WorkerUser, Name: ev.Worker}
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("event at %d: %w", ev.Stream, err)
+	}
+	fmt.Fprintf(buf, "id: %d\ndata: %s\n\n", ev.Stream, data)
+	return nil
+}
