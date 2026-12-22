@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -230,9 +231,21 @@ func (s *Server) ExpireOnce(ctx context.Context) error {
 		return err
 	}
 	for _, job := range jobs {
-		s.log.Info("lease expired", "job", jobPrefix+strconv.FormatInt(job, 10))
+		s.leaseContext(ctx, job).Info("lease expired", "job", jobPrefix+strconv.FormatInt(job, 10))
 	}
 	return nil
+}
+
+// leaseContext names the expired lease of a job for the viewer.
+func (s *Server) leaseContext(ctx context.Context, job int64) *slog.Logger {
+	l, err := s.store.ExpiredLease(ctx, job)
+	if err != nil {
+		s.log.Warn("lease lookup failed", "error", err)
+		return s.log
+	}
+	return logs.Context(s.log,
+		slog.String("worker", l.Worker), slog.String("item", l.Item.String()), slog.String("role", l.Session.Role),
+		slog.String("lease", leasePrefix+strconv.FormatInt(l.LeaseID, 10)))
 }
 
 // RunExpiry runs ExpireOnce every ExpireEvery until ctx ends. An error is
@@ -258,6 +271,20 @@ type record struct {
 	worker  string
 	job     string
 	outcome string
+	// item, role and lease are sent to the viewer only.
+	item  string
+	role  string
+	lease string
+}
+
+// context is the logger with what the record names beside the request line.
+// r.mu must not be held.
+func (r *record) context(log *slog.Logger) *slog.Logger {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return logs.Context(log,
+		slog.String("user", r.user), slog.String("worker", r.worker), slog.String("job", r.job),
+		slog.String("item", r.item), slog.String("role", r.role), slog.String("lease", r.lease))
 }
 
 func (r *record) set(fn func(r *record)) {
@@ -312,7 +339,7 @@ func (s *Server) logged(next http.Handler) http.Handler {
 		if sw.status == http.StatusServiceUnavailable && outcome == "" {
 			outcome = "timeout"
 		}
-		s.log.Info("request",
+		rec.context(s.log).Info("request",
 			"user", user, "worker", worker, "exchange", exchange(r), "job", job,
 			"outcome", outcome, "status", sw.status, "duration", time.Since(begin).Round(time.Microsecond))
 	})
@@ -403,7 +430,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, status int, m pro
 
 func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
 	recordOf(r.Context()).set(func(r *record) { r.outcome = "error" })
-	s.log.Error("request failed", "exchange", exchange(r), "error", err)
+	recordOf(r.Context()).context(s.log).Error("request failed", "exchange", exchange(r), "error", err)
 	httpError(w, http.StatusInternalServerError, "internal error")
 }
 
@@ -516,7 +543,10 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		User:           claimed.User,
 		Session:        claimed.Session,
 	}
-	rec.set(func(r *record) { r.job, r.outcome = job.JobID, "leased" })
+	rec.set(func(r *record) {
+		r.job, r.outcome = job.JobID, "leased"
+		r.item, r.role, r.lease = claimed.Item.String(), claimed.Session.Role, job.LeaseID
+	})
 	s.reply(w, r, http.StatusOK, &protocol.PullResponse{Header: header, Job: job})
 }
 
@@ -537,14 +567,21 @@ func leaseRef(l protocol.Lease) (store.LeaseRef, bool) {
 // leaseJob looks up the job of a lease of the worker for the log line and
 // returns it; a lease that is not the worker's gives none.
 func (s *Server) leaseJob(r *http.Request, id store.Identity, ref store.LeaseRef) (store.LeaseInfo, bool) {
+	rec := recordOf(r.Context())
+	if ref.LeaseID > 0 {
+		rec.set(func(r *record) { r.lease = leasePrefix + strconv.FormatInt(ref.LeaseID, 10) })
+	}
 	info, err := s.store.Lease(r.Context(), id.WorkerID, ref.LeaseID)
 	if err != nil {
 		if !errors.Is(err, store.ErrLeaseLost) {
-			s.log.Warn("lease lookup failed", "error", err)
+			rec.context(s.log).Warn("lease lookup failed", "error", err)
 		}
 		return store.LeaseInfo{}, false
 	}
-	recordOf(r.Context()).set(func(r *record) { r.job = jobPrefix + strconv.FormatInt(info.JobID, 10) })
+	rec.set(func(r *record) {
+		r.job = jobPrefix + strconv.FormatInt(info.JobID, 10)
+		r.item, r.role = info.Item.String(), info.Session.Role
+	})
 	return info, true
 }
 

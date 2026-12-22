@@ -48,11 +48,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	certPath := flags.String("cert", "", "the TLS certificate in PEM (required)")
 	keyPath := flags.String("key", "", "the key of the certificate in PEM (required)")
 	reconcile := flags.Duration("reconcile", 0, "the interval of the GitHub reader (default 5m, or github.reconcile)")
+	viewer := addLogFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *listen == "" || *configPath == "" || *certPath == "" || *keyPath == "" {
-		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file>")
+		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file> "+logUsage)
 		return 2
 	}
 	reconcileSet := false
@@ -65,7 +66,18 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
-	logger := slog.New(slog.NewTextHandler(stderr, nil))
+	if err := viewer.check(); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
+	logger, shipper, err := viewer.logger(stderr, "dispatcher")
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	if shipper != nil {
+		defer shipper.Close()
+	}
 	settings, gh, err := loadSettings(*configPath, logger)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -83,6 +95,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if url == "" {
 		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
 		return 1
+	}
+
+	if shipper != nil {
+		shipper.Redact(databaseSecrets(url)...)
+		if gh != nil {
+			shipper.Redact(string(gh.secret))
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

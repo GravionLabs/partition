@@ -13,6 +13,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/dispatcher/` | API, read side, lease expiry, reactions      |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
+| `internal/logs/`       | log lines to the viewer                      |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
@@ -49,7 +50,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
 
 `scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
-`npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page.
+`npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
 CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after a check passed.
 

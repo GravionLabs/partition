@@ -601,6 +601,38 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 	return jobs, nil
 }
 
+// ExpiredLease is a lease that expired.
+type ExpiredLease struct {
+	LeaseID int64
+	Worker  string
+	LeaseInfo
+}
+
+// ExpiredLease returns the last expired lease of a job.
+func (s *Store) ExpiredLease(ctx context.Context, jobID int64) (ExpiredLease, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	l := ExpiredLease{LeaseInfo: LeaseInfo{JobID: jobID}}
+	var rawArgs []byte
+	err := s.pool.QueryRow(ctx, `
+		SELECT l.id, w.name, l.item_repo, l.item_number, j.args
+		FROM leases l JOIN workers w ON w.id = l.worker_id JOIN river_job j ON j.id = l.job_id
+		WHERE l.job_id = $1 AND l.release = 'expired' ORDER BY l.id DESC LIMIT 1`, jobID).
+		Scan(&l.LeaseID, &l.Worker, &l.Item.Repo, &l.Item.Number, &rawArgs)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ExpiredLease{}, fmt.Errorf("expired lease of job %d: %w", jobID, ErrNotFound)
+	}
+	if err != nil {
+		return ExpiredLease{}, err
+	}
+	var args SessionArgs
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return ExpiredLease{}, fmt.Errorf("store: job %d: %w", jobID, err)
+	}
+	l.Session = args.Session
+	return l, nil
+}
+
 // LeaseInfo is the job of a lease.
 type LeaseInfo struct {
 	JobID   int64
