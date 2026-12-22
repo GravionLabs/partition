@@ -1,0 +1,145 @@
+# Release on main (model: GravionLabs/pinax). A push to main: the gate and the archives, then the tag
+# v<version> on the pushed commit, a draft release with notes, the archives, and only then is it published.
+# A pull request that changes the release files, and a run started by hand, build the archives only.
+# No version is committed and no token besides that of the run is used.
+# A failed run is run again as it is: an existing tag or release is completed, not repeated.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+      - scripts/release-archives.sh
+      - GitVersion.yml
+      - cliff.toml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && 'publish' || github.ref }}
+  # A release in progress is never canceled.
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.semver }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # required by GitVersion
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Determine version
+        id: version
+        uses: GravionLabs/ci/versioning/determine-version@v1
+        with:
+          gitversion-config-file: GitVersion.yml
+
+      - name: Build the archives
+        env:
+          VERSION: ${{ steps.version.outputs.semver }}
+        run: scripts/release-archives.sh "$VERSION" dist
+
+      - name: Check a built archive
+        env:
+          VERSION: ${{ steps.version.outputs.semver }}
+        run: |
+          (cd dist && sha256sum -c ./*.sha256)
+          mkdir "$RUNNER_TEMP/check"
+          tar -xzf "dist/partition-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP/check"
+          got=$("$RUNNER_TEMP/check/partition" version)
+          echo "$got"
+          test "$got" = "partition $VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archives
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: github.event_name == 'push'
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # tag, GitHub Release and its assets
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # tags and history for the notes
+          persist-credentials: true # the tag is pushed with it
+
+      # Before gh-release, which checks out the head of the branch: the tag belongs on the commit that passed the gate.
+      - name: Create the tag
+        uses: GravionLabs/ci/versioning/create-version-tag@v1
+        with:
+          version: ${{ env.VERSION }}
+
+      - name: Check the commit of the tag
+        run: |
+          tagged=$(git rev-parse "$TAG^{commit}")
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is on $tagged, not on $GITHUB_SHA; this run releases nothing."
+            exit 1
+          fi
+
+      # --latest, not --unreleased: the tag exists already, also in a run that is run again.
+      - name: Write the release notes
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          config: cliff.toml
+          args: --latest
+        env:
+          OUTPUT: ${{ runner.temp }}/notes.md
+
+      - name: Create the draft release
+        uses: GravionLabs/ci/versioning/gh-release@v1
+        with:
+          version: ${{ env.VERSION }}
+          changelog-file: ${{ runner.temp }}/notes.md
+          publish: "false"
+          sbom: "false"
+          close-issues: "false"
+          close-milestones: "false"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist
+
+      # A published release has all its assets already and is left as it is.
+      - name: Attach the archives and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            echo "Release $TAG is published already."
+            exit 0
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/dist/* --clobber
+          gh release edit "$TAG" --draft=false
