@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.astro/
+# Written by pages.mjs from docs/.
+/src/content/docs/running.md
+/src/content/docs/configuration.md
+/src/content/docs/github-app.md
+/src/content/docs/worker.md
+/src/content/docs/flow.md
+/src/content/docs/protocol.md
+/src/content/docs/store.md

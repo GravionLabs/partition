@@ -1,6 +1,6 @@
 # AGENTS.md
 
-partition is a research repository. The second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32)) is research into an event-driven multi-user, multi-agent system: can one event log with exchangeable flows let the agents of several users on several machines deliver as autonomously as poimen with the deliver loop does for one person, without double takes? The GitHub quota is a constraint, not the goal. Scope, hypotheses and exit criteria: [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The study ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
+partition delivers ready GitHub issues as reviewed, merged code with the coding agents of several users on several machines: an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
@@ -31,6 +31,7 @@ partition is a research repository. The second study ([Objective #32](https://gi
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
 | `docs/research-log.md` | findings of the second study, one entry each |
+| `site/`                | the public site: own pages, and pages written from `docs/` |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
@@ -47,6 +48,8 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
 
 `scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
+`npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page.
+
 CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after a check passed.
 
 ## Rules
@@ -58,8 +61,8 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - Never log or store a token. Key files are written with mode 0600.
 - No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
 - Name machines by role, `server` and `mac`, never by host name.
-- An ADR stays `Proposed` until the owner accepts it.
+- An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - Every finding goes into the [research log](docs/research-log.md).
-- GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed by this study.
+- GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed from here.
 - Issue levels as in GravionLabs: `[Objective]`, `[Feature]`, `[PBI]`; there is no Task level.
 - Work on a branch from `release/next`; a pull request targets `release/next`.
