@@ -187,7 +187,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	rows, err = tx.Query(ctx, `
 		WITH causes AS (
-			SELECT DISTINCT payload->>'repo' AS repo, (payload->>'item')::integer AS number
+			SELECT DISTINCT payload->>'repo' AS repo, (payload->>'item')::bigint AS number
 			FROM events
 			WHERE source = $3 AND type = $4 AND payload ? 'item' AND ($1 = '' OR payload->>'repo' = $1)
 		)

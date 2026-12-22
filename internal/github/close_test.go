@@ -112,6 +112,23 @@ func eventually(t *testing.T, what string, ok func() bool) {
 // listIssues is the list of the candidates, not that of the bug issues.
 const listIssues = "GET /repos/" + repo + "/issues?state=open&labels="
 
+// listBugs is the list of the bug issues, the last call of a read.
+const listBugs = "GET /repos/" + repo + "/issues?state=all&labels="
+
+// countedReads reports whether the client has counted both lists of the issues
+// of a read. A call is counted after its answer, so the fake sees it earlier.
+func countedReads(s *Source) bool {
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	n := 0
+	for _, c := range s.client.counts {
+		if c.Route == "GET /repos/{repo}/issues" {
+			n += c.Calls
+		}
+	}
+	return n == 2
+}
+
 // running starts Run and returns the source with its log once the first read
 // is over.
 func running(t *testing.T, f *fake, interval time.Duration) (*Source, *memory, *syncBuffer) {
@@ -128,7 +145,7 @@ func running(t *testing.T, f *fake, interval time.Duration) (*Source, *memory, *
 		s.Run(ctx, interval)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
-	eventually(t, "the first read", func() bool { return f.count("GET /repos/"+repo+"/pulls?") == 1 })
+	eventually(t, "the first read", func() bool { return f.count(listBugs) == 1 })
 	return s, log, out
 }
 
@@ -147,6 +164,7 @@ func TestAWakeAfterTheCloseAcceptsWhatWaited(t *testing.T) {
 	if got := log.keys(); len(got) != 0 {
 		t.Fatalf("events before the close: %q", got)
 	}
+	eventually(t, "the first read is counted", func() bool { return countedReads(s) })
 	s.LogCounts()
 	if err := s.client.Close(context.Background(), store.ItemRef{Repo: repo, Number: 7}, 12); err != nil {
 		t.Fatal(err)
@@ -156,10 +174,11 @@ func TestAWakeAfterTheCloseAcceptsWhatWaited(t *testing.T) {
 	if got := log.keys()[0]; !strings.HasPrefix(got, "item.accepted "+repo+"#9/ready/") {
 		t.Errorf("event %q", got)
 	}
-	eventually(t, "the woken read ends", func() bool { return f.count("GET /repos/"+repo+"/pulls?") == 2 })
+	eventually(t, "the woken read ends", func() bool { return f.count(listBugs) == 2 })
 	if n := f.count(listIssues); n != 2 {
 		t.Errorf("%d lists of the issues, want one more after the wake", n)
 	}
+	eventually(t, "the woken read is counted", func() bool { return countedReads(s) })
 	s.LogCounts()
 	if want := `route="GET /repos/{repo}/issues" token=installation:gravionlabs/sandbox calls=2 `; strings.Count(out.String(), want) != 2 {
 		t.Errorf("the counts do not show one read per period:\n%s", out.String())
@@ -241,5 +260,5 @@ func TestAWakeDuringARateLimitWaitsForItsReset(t *testing.T) {
 	}
 	// The clock of the client passes the reset with the timer.
 	f.advance(2 * time.Second)
-	eventually(t, "the read after the reset", func() bool { return f.count("GET /repos/"+repo+"/pulls?") == 2 })
+	eventually(t, "the read after the reset", func() bool { return f.count(listBugs) == 2 })
 }
