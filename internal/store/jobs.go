@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -87,6 +88,9 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 type Capabilities struct {
 	FreeSlots int
 	Accounts  []protocol.Account
+	// Repos restricts the claim to jobs of these repositories, compared
+	// without case; nil is every repository.
+	Repos []string
 }
 
 // HasOpenJobTx reports whether a job of the item waits or runs, in the
@@ -153,7 +157,7 @@ type ClaimedJob struct {
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
-// tags, the worker has a free slot, one account of the job's harness is not
+// tags, its repository is among caps.Repos when they are given, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
 // for an hour or longer are taken by age, then the others by the number of
@@ -233,6 +237,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, nil
 	}
 
+	var repos []string
+	if caps.Repos != nil {
+		repos = make([]string, len(caps.Repos))
+		for i, repo := range caps.Repos {
+			repos[i] = strings.ToLower(repo)
+		}
+	}
+
 	var jobID int64
 	var rawArgs []byte
 	err = tx.QueryRow(ctx, `
@@ -240,6 +252,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
 		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
+		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
 		  AND NOT EXISTS (
@@ -252,7 +265,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
 			j.scheduled_at, j.id
 		LIMIT 1
-		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest).Scan(&jobID, &rawArgs)
+		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest, repos).Scan(&jobID, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

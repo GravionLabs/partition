@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,8 +29,10 @@ type fakeDispatcher struct {
 	t      *testing.T
 	server *httptest.Server
 
-	mu         sync.Mutex
-	jobs       []protocol.Job
+	mu   sync.Mutex
+	jobs []protocol.Job
+	// older ignores repos of a pull, as a dispatcher that does not know it.
+	older      bool
 	pulls      []protocol.PullRequest
 	heartbeats []protocol.HeartbeatRequest
 	batches    []protocol.EventsRequest
@@ -100,8 +103,14 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.pulls = append(d.pulls, req)
 		resp := &protocol.PullResponse{Header: header}
-		if len(d.jobs) > 0 && !req.Accounts[0].AtLimit {
-			resp.Job, d.jobs = &d.jobs[0], d.jobs[1:]
+		// The first job in the order of priority that the pull asks for.
+		i := slices.IndexFunc(d.jobs, func(j protocol.Job) bool {
+			return d.older || req.Repos == nil ||
+				slices.ContainsFunc(req.Repos, func(r string) bool { return strings.EqualFold(r, j.Session.Repo) })
+		})
+		if i >= 0 && !req.Accounts[0].AtLimit {
+			j := d.jobs[i]
+			resp.Job, d.jobs = &j, slices.Delete(d.jobs, i, i+1)
 		}
 		reply(resp)
 	case protocol.PathHeartbeat:
@@ -234,6 +243,11 @@ hang)
   trap 'echo term > "$TRACE/term"' TERM
   echo started > "$TRACE/started"
   while true; do sleep 0.05; done ;;
+release)
+  repo=$(basename "$(dirname "$(dirname "$PWD")")")
+  echo started > "$TRACE/running-$repo-$$"
+  while [ ! -e "$TRACE/go-$repo-$$" ]; do sleep 0.02; done
+  result ;;
 slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
 esac
 `

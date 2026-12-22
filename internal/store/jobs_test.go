@@ -703,3 +703,37 @@ func TestClaimTakesWhatMostWaitForAndNoJobWaitsForEver(t *testing.T) {
 		t.Errorf("items in the order %v, want %v", got, want)
 	}
 }
+
+// A pull that names repositories gets a job of one of them only; grants, tags,
+// accounts and the lease of an item hold as without them.
+func TestClaimOnlyTheRepositoriesAskedFor(t *testing.T) {
+	e := newEnv(t)
+	const mine, other, denied = "GravionLabs/partition", "GravionLabs/cartouche", "GravionLabs/denied"
+	w := e.worker("owner", "mac", []string{mine, other}, claude(10))
+	e.enqueue(other, 1)
+	e.enqueue(denied, 2)
+	e.enqueue(mine, 3, "windows")
+	wanted := e.enqueue(mine, 4)
+	e.enqueue(mine, 4)
+
+	only := func(repos ...string) Capabilities {
+		c := free(10)
+		c.Repos = repos
+		return c
+	}
+	atLimit := only("gravionlabs/PARTITION")
+	atLimit.Accounts = []protocol.Account{{Harness: "claude", Account: "personal", AtLimit: true}}
+	if job := e.claim(w, atLimit); job != nil {
+		t.Errorf("claim at the limit = %+v", job)
+	}
+	if job := e.claim(w, only("gravionlabs/PARTITION", denied)); job == nil || job.JobID != wanted {
+		t.Fatalf("claim = %+v, want job %d", job, wanted)
+	}
+	// The other job of item 4 waits for its lease.
+	if job := e.claim(w, only(mine, denied, "GravionLabs/none")); job != nil {
+		t.Errorf("second claim = %+v", job)
+	}
+	if job := e.claim(w, free(10)); job == nil || job.Item.Repo != other {
+		t.Errorf("claim without repos = %+v", job)
+	}
+}

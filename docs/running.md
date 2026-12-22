@@ -77,6 +77,18 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+
+```yaml
+slots: 4
+shares:
+  - {repo: GravionLabs/partition, slots: 2}
+  - {repo: GravionLabs/cartouche, slots: 2}
+lend: true
+```
+
+Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
+
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
 ## 5. Start the dispatcher on server

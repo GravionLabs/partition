@@ -26,6 +26,8 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `name` | sent with `register`, informational | `worker` |
 | `tags` | matched against the `needs:<tag>` labels | none |
 | `slots` | sessions at once | required |
+| `shares` | [divides the slots](#shares) among repositories: a list of `repo` (`owner/repo`) and `slots`, at least 1, their sum at most `slots` | none |
+| `lend` | whether a slot of an idle share goes to another repository; only with `shares` | `true` |
 | `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
 | `worktree_dir` | worktree directory inside a clone | `.worktrees` |
 | `dispatcher_fingerprint` | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted | required |
@@ -34,6 +36,28 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses` | see below; only `claude` | required |
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
+
+## Shares
+
+Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` divides the slots of this worker:
+
+```yaml
+slots: 4
+shares:
+  - {repo: GravionLabs/partition, slots: 2}
+  - {repo: GravionLabs/cartouche, slots: 2}
+lend: true
+```
+
+- While a slot is free, the worker asks first for jobs of the repositories whose share is not used up (`repos` of [pull](protocol.md#pull)). A share so comes before the priority and age of a job, which order the jobs inside a pull.
+- With `lend: true`, when none of them has a job, it asks once more for any repository. A lent slot is not taken back: its session ends as usual, then the slot goes to a repository whose share is not used up.
+- With `lend: false` the slots of a share without work stay free.
+- Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
+- Repositories are compared without case. The shares are read at start; they count the sessions of this worker only.
+
+**Update the dispatcher first, then the workers.** An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
+
+Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
 
 ## A job
 
