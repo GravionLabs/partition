@@ -95,7 +95,7 @@ Calls per read and repository:
 | Call | When | Quota |
 | :-- | :-- | :-- |
 | `GET /repos/{repo}/git/ref/heads/{branch}` | every read | REST, conditional |
-| `GET /repos/{repo}/commits/{sha}/check-runs?filter=all`, one per 100 check runs | every read | REST, conditional |
+| `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`, one per 100 check runs | every read | REST, conditional |
 | `GET /repos/{repo}/commits/{sha}/status`, one per 100 statuses | every read | REST, conditional |
 | GraphQL `baseHistory`, one query | only when the base turns red | GraphQL |
 

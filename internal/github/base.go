@@ -59,9 +59,10 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 	if state.head = ref.Object.SHA; !commit.MatchString(state.head) {
 		return state, fmt.Errorf("github: the head of %s of %s is no commit", branch, repo)
 	}
-	// filter=all: a run that failed counts even when another of the same name
-	// passed, as in the count of the merge.
-	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+state.head+"/check-runs?filter=all&per_page=100",
+	// filter=latest: after a re-run only the latest attempt counts, as in the
+	// checkRunCountsByState of the merge. filter=all also lists the failed runs
+	// of earlier attempts.
+	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+state.head+"/check-runs?filter=latest&per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Runs []struct {

@@ -402,7 +402,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Source: #139; `internal/github` against the fake API
 - Observation:
   - The merge reads the checks of the base with GraphQL, a POST that has no ETag, so every read costs points. The check runs and statuses of a commit exist in REST with ETags, and the last green commit and the pull requests of the commits after it come with one GraphQL query over the history.
-  - The reader counts the REST answers by state and judges them with the function of the merge. Not shown: that GitHub's `checkRunCountsByState` and the REST list with `filter=all` count the same runs after a re-run, and that the REST reads answer 304 as long as the base is unchanged; both are tested against the fake only.
-- Consequence: three conditional REST reads per repository and interval, one query per change to red ([github-app.md](github-app.md#the-base)). The first red bases in operation are the check of both.
+  - The reader counts the REST answers by state and judges them with the function of the merge. After a re-run `checkRunCountsByState` matches the REST list with `filter=latest`, not `filter=all` ([entry below](#2026-12-22-after-a-re-run-the-counts-of-the-merge-match-filterlatest)). Not shown: that the REST reads answer 304 as long as the base is unchanged; tested against the fake only.
+- Consequence: three conditional REST reads per repository and interval, one query per change to red ([github-app.md](github-app.md#the-base)). The first red bases in operation are the check of the 304.
 - Issues: #139, #140
 
+## 2026-12-22 After a re-run the counts of the merge match filter=latest
+
+- Hypothesis: baseline
+- Source: #139, review of #180; live read of GravionLabs/skills commit da25476c7dd3a036e6361d34353addda76a9f20c (CI, attempt 2)
+- Observation: the REST list of check runs gave 3 failure, 15 skipped and 40 success with `filter=all`, and 11 skipped and 28 success with `filter=latest`. GraphQL `checkRunCountsByState` gave FAILURE 0, SKIPPED 11, SUCCESS 28. With `filter=all` a base whose flaky check passed on the re-run stayed red for the reader while the merge saw it green.
+- Consequence: the reader lists the check runs with `filter=latest`.
+- Issues: #139

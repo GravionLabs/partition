@@ -48,7 +48,7 @@ func (f *fake) base(head string, runs ...m) {
 		runs = []m{}
 	}
 	f.set("/git/ref/heads/"+branch, m{"object": m{"sha": head}})
-	f.set("/commits/"+head+"/check-runs?filter=all&per_page=100", m{"check_runs": runs})
+	f.set("/commits/"+head+"/check-runs?filter=latest&per_page=100", m{"check_runs": runs})
 	f.set("/commits/"+head+"/status?per_page=100", m{"statuses": []m{}})
 }
 
@@ -202,6 +202,23 @@ func TestEachChangeOfTheBaseIsWrittenOnce(t *testing.T) {
 	f.base(sha4, checkRun("test", "success"))
 	reconcile(t, s)
 	equal(t, log.keys(), redKey(sha2), greenKey(sha4)+"/1", redKey(sha4)+"/2", greenKey(sha4)+"/3")
+}
+
+// A failed run whose re-run passed is in the answer of filter=all only. The
+// merge does not count it, so it must not hold the base red.
+func TestAPassedReRunTurnsTheBaseGreen(t *testing.T) {
+	f := newFake(t)
+	log := &memory{}
+	s := baseSource(t, f, log)
+	f.base(sha2, checkRun("test", "failure"))
+	f.history(f.commitNode(sha2, "", "FAILURE", time.Hour, 0))
+	reconcile(t, s)
+
+	f.base(sha2, checkRun("test", "success"))
+	f.set("/commits/"+sha2+"/check-runs?filter=all&per_page=100",
+		m{"check_runs": []m{checkRun("test", "failure"), checkRun("test", "success")}})
+	reconcile(t, s)
+	equal(t, log.keys(), redKey(sha2), greenKey(sha2)+"/1")
 }
 
 // The reader judges a base by the states of REST, the merge by the counts of
