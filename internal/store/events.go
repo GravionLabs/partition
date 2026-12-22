@@ -29,6 +29,7 @@ const (
 	EventJobResult        = "job.result"
 	EventJobResultRefused = "job.result_refused"
 	EventJobLeaseLost     = "job.lease_lost"
+	EventJobDropped       = "job.dropped"
 )
 
 // Types of the events of a timer. The dispatcher appends EventTimerSet with

@@ -175,7 +175,30 @@ func TestANewAcceptanceAfterAnEdit(t *testing.T) {
 	reconcile(t, s)
 	f.ready("second text")
 	reconcile(t, s)
-	equal(t, log.keys(), accepted(hash7), withdrawn(hash7), accepted(bodyHash("second text")))
+	equal(t, log.keys(), accepted(hash7), withdrawn(hash7), accepted(bodyHash("second text"))+"/2")
+}
+
+// The same text is accepted again when the accept label comes back, once per
+// withdrawal and whichever path sees it.
+func TestTheSameTextIsAcceptedAgainAfterAWithdrawal(t *testing.T) {
+	f := newFake(t)
+	f.pulls()
+	s, log := newSource(t, f)
+	want := []string{}
+	for _, suffix := range []string{"", "/2", "/4"} {
+		f.ready(body7)
+		reconcile(t, s)
+		deliver(t, s, "issues", "issues_labeled.json", secret)
+		reconcile(t, s)
+		want = append(want, accepted(hash7)+suffix)
+		equal(t, log.keys(), want...)
+		f.set("/issues/7", issueJSON(7, "open", body7))
+		f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+		reconcile(t, s)
+		reconcile(t, s)
+		want = append(want, withdrawn(hash7)+suffix)
+		equal(t, log.keys(), want...)
+	}
 }
 
 func TestABlockerAfterTheAcceptanceDoesNotWithdraw(t *testing.T) {

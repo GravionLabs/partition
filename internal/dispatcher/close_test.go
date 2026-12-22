@@ -61,7 +61,7 @@ func TestAMergeClosesTheIssueOnceAndWakesTheReader(t *testing.T) {
 	}
 	// The reader sees the closed issue; the merged item ignores it.
 	if _, _, err := e.store.AppendEvent(e.ctx, store.NewEvent{
-		Source: events.SourceGitHub, Key: events.WithdrawnKey(repo, 7, "fake-7"), Type: events.ItemWithdrawn, Item: new(ref(7)),
+		Source: events.SourceGitHub, Key: events.WithdrawalOf(events.AcceptedKey(repo, 7, "fake-7")), Type: events.ItemWithdrawn, Item: new(ref(7)),
 	}); err != nil {
 		t.Fatal(err)
 	}

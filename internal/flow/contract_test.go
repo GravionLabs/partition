@@ -202,7 +202,8 @@ var leavesHandover = []string{flow.EventItemResumed, flow.EventPullMerged, flow.
 
 // final follows every decision that reaches a final step with every sample
 // event: none of them enqueues a job, merges, hands over or leaves the step. A
-// handover of a flow with item.resumed is left only by leavesHandover.
+// handover of a flow with item.resumed is left only by leavesHandover, and by
+// a new acceptance when the flow follows withdrawals.
 func final(t *testing.T, f flow.Flow, s suite, step string) {
 	reached := 0
 	for i, item := range s.contract.Items {
@@ -215,6 +216,9 @@ func final(t *testing.T, f flow.Flow, s suite, step string) {
 			after := flow.Apply(item, d)
 			for _, next := range s.contract.Events {
 				if step == flow.StepHandover && flow.Subscribed(f, flow.EventItemResumed) && slices.Contains(leavesHandover, next.Type) {
+					continue
+				}
+				if step == flow.StepHandover && flow.Subscribed(f, flow.EventItemWithdrawn) && next.Type == flow.EventItemAccepted {
 					continue
 				}
 				d2 := f.Decide(after, next, s.policy)

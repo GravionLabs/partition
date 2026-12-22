@@ -93,7 +93,7 @@ func (s *Source) UseBases(of func(repo string) string) {
 
 // lock serializes the reads and appends of one item or pull request, so an
 // older snapshot never overtakes a newer one. A withdrawal cannot be taken
-// back: the key of the same acceptance stays in the log.
+// back: only a new acceptance follows it.
 func (s *Source) lock(repo string, number int) func() {
 	key := repo + "#" + strconv.Itoa(number)
 	s.mu.Lock()
@@ -108,15 +108,21 @@ func (s *Source) lock(repo string, number int) func() {
 }
 
 func (s *Source) emit(ctx context.Context, via Via, typ, key string, item *store.ItemRef, payload any) error {
+	_, err := s.emitAt(ctx, via, typ, key, item, payload)
+	return err
+}
+
+// emitAt is emit and returns the position of the event.
+func (s *Source) emitAt(ctx context.Context, via Via, typ, key string, item *store.ItemRef, payload any) (int64, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, duplicate, err := s.log.AppendEvent(ctx, store.NewEvent{
+	position, duplicate, err := s.log.AppendEvent(ctx, store.NewEvent{
 		Source: events.SourceGitHub, Key: key, Type: typ, Item: item, Payload: data,
 	})
 	if err != nil {
-		return fmt.Errorf("github: append %s: %w", key, err)
+		return 0, fmt.Errorf("github: append %s: %w", key, err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -131,7 +137,7 @@ func (s *Source) emit(ctx context.Context, via Via, typ, key string, item *store
 		n.New++
 		s.logger.Info("event", "type", typ, "key", key, "via", string(via))
 	}
-	return nil
+	return position, nil
 }
 
 // TakeCounts returns the counts since the last call and starts again.
@@ -146,22 +152,33 @@ func (s *Source) TakeCounts() map[Via]SourceCount {
 	return out
 }
 
-// accepted returns the hash of the standing acceptance of each item.
-func (s *Source) accepted(ctx context.Context, repo string) (map[int]string, error) {
+// acceptance is the last thing the log says about the acceptance of an item.
+type acceptance struct {
+	// standing says that it is accepted; hash and key are those of the
+	// acceptance then.
+	standing  bool
+	hash, key string
+	// withdrawal is the position of the withdrawal when it is not.
+	withdrawal int64
+}
+
+// acceptances returns the last acceptance or withdrawal of each item.
+func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptance, error) {
 	latest, err := s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.ItemAccepted, events.ItemWithdrawn)
 	if err != nil {
 		return nil, err
 	}
-	out := map[int]string{}
+	out := map[int]acceptance{}
 	for number, ev := range latest {
 		if ev.Type != events.ItemAccepted {
+			out[number] = acceptance{withdrawal: ev.Position}
 			continue
 		}
 		var payload events.Item
 		if err := json.Unmarshal(ev.Payload, &payload); err != nil {
 			return nil, fmt.Errorf("github: event %s: %w", ev.Key, err)
 		}
-		out[number] = payload.BodySHA256
+		out[number] = acceptance{standing: true, hash: payload.BodySHA256, key: ev.Key}
 	}
 	return out, nil
 }
@@ -182,11 +199,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if !gone && i.PullRequest != nil {
 		return nil
 	}
-	standing, err := s.accepted(ctx, repo)
+	all, err := s.acceptances(ctx, repo)
 	if err != nil {
 		return err
 	}
-	hash, was := standing[number]
+	last := all[number]
 	current := bodyHash(i.Body)
 	labels := s.labels(repo)
 	ready := !gone && i.State == "open" && i.hasLabel(labels.Accept) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
@@ -196,14 +213,14 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		}
 	}
 	item := &store.ItemRef{Repo: repo, Number: number}
-	if was && (!ready || hash != current) {
-		err := s.emit(ctx, via, events.ItemWithdrawn, events.WithdrawnKey(repo, number, hash), item,
-			events.Item{Number: number, BodySHA256: hash})
+	if last.standing && (!ready || last.hash != current) {
+		last.withdrawal, err = s.emitAt(ctx, via, events.ItemWithdrawn, events.WithdrawalOf(last.key), item,
+			events.Item{Number: number, BodySHA256: last.hash})
 		if err != nil {
 			return err
 		}
 	}
-	if !ready || (was && hash == current) {
+	if !ready || (last.standing && last.hash == current) {
 		return nil
 	}
 	blocked, err := s.client.hasOpenBlocker(ctx, repo, number)
@@ -226,7 +243,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	case err != nil:
 		s.logger.Warn("counting the issues that wait failed", "item", item.String(), "waiting", waiting, "error", err)
 	}
-	return s.emit(ctx, via, events.ItemAccepted, events.AcceptedKey(repo, number, current), item, events.Item{
+	key := events.AcceptedKey(repo, number, current)
+	if last.withdrawal != 0 {
+		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
+	}
+	return s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
 		Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
 	})
 }

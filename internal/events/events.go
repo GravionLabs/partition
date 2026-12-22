@@ -5,6 +5,7 @@ package events
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -100,10 +101,17 @@ func AcceptedKey(repo string, number int, bodySHA256 string) string {
 	return subject(repo, number) + "ready/" + bodySHA256
 }
 
-// WithdrawnKey is the key of ItemWithdrawn: the hash of the acceptance it
-// withdraws.
-func WithdrawnKey(repo string, number int, bodySHA256 string) string {
-	return subject(repo, number) + "withdrawn/" + bodySHA256
+// AcceptedAgainKey is the key of an ItemAccepted that follows an ItemWithdrawn
+// at the position. The same text can be accepted again after each withdrawal,
+// and both paths to GitHub find the same position in the log.
+func AcceptedAgainKey(repo string, number int, bodySHA256 string, withdrawal int64) string {
+	return AcceptedKey(repo, number, bodySHA256) + "/" + strconv.FormatInt(withdrawal, 10)
+}
+
+// WithdrawalOf is the key of the ItemWithdrawn that withdraws the acceptance
+// with the key.
+func WithdrawalOf(acceptedKey string) string {
+	return strings.Replace(acceptedKey, "/ready/", "/withdrawn/", 1)
 }
 
 // HeadKey is the key of PullOpened and PullHeadChanged: one head commit is

@@ -51,13 +51,18 @@ type Tracker struct {
 	closed map[store.ItemRef]bool
 	// waiting maps an item to the open one that blocks it.
 	waiting map[store.ItemRef]store.ItemRef
-	fail    error
+	// accepted holds the key of the standing acceptance, withdrawal the
+	// position of the withdrawal after it.
+	accepted   map[store.ItemRef]string
+	withdrawal map[store.ItemRef]int64
+	fail       error
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
 	return &Tracker{log: log, labels: map[store.ItemRef][]string{},
-		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{}}
+		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{},
+		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
 
 // Accept appends item.accepted for the item with its required tags.
@@ -78,8 +83,15 @@ func (t *Tracker) AcceptWaiting(ctx context.Context, item store.ItemRef, waiting
 
 func (t *Tracker) accept(ctx context.Context, item store.ItemRef, payload events.Item) error {
 	hash := "fake-" + strconv.Itoa(item.Number)
+	key := events.AcceptedKey(item.Repo, item.Number, hash)
+	t.mu.Lock()
+	if at := t.withdrawal[item]; at != 0 {
+		key = events.AcceptedAgainKey(item.Repo, item.Number, hash, at)
+	}
+	t.accepted[item] = key
+	t.mu.Unlock()
 	payload.Number, payload.BodySHA256 = item.Number, hash
-	return appendEvent(ctx, t.log, events.ItemAccepted, events.AcceptedKey(item.Repo, item.Number, hash), &item, payload)
+	return appendEvent(ctx, t.log, events.ItemAccepted, key, &item, payload)
 }
 
 // Block makes the item wait for the blocker: Read accepts it once the blocker
@@ -115,6 +127,21 @@ func (t *Tracker) CloseByHand(item store.ItemRef) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.closed[item] = true
+}
+
+// Withdraw appends item.withdrawn for the standing acceptance of the item.
+func (t *Tracker) Withdraw(ctx context.Context, item store.ItemRef) error {
+	payload, err := json.Marshal(events.Item{Number: item.Number, BodySHA256: "fake-" + strconv.Itoa(item.Number)})
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	position, _, err := t.log.AppendEvent(ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: events.WithdrawalOf(t.accepted[item]), Type: events.ItemWithdrawn, Item: &item, Payload: payload,
+	})
+	t.withdrawal[item] = position
+	return err
 }
 
 // Fail makes every write fail with err until it is called with nil.
