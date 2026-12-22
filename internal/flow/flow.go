@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 )
@@ -380,6 +381,12 @@ func (r *Registry) Latest(name string) (Flow, bool) {
 		}
 	}
 	return latest, latest != nil
+}
+
+// Versions returns the registered versions of a flow, ascending; none for a
+// flow that is not registered.
+func (r *Registry) Versions(name string) []int {
+	return slices.Sorted(maps.Keys(r.flows[name]))
 }
 
 // All returns every flow, ordered by name and version.

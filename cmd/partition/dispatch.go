@@ -247,6 +247,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}()
 	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 		strings.Join(settings.Repositories(), ", "), *configPath)
+	printStarts(stdout, settings)
 	viewerCtx, stopViewer := context.WithCancel(ctx)
 	viewed := make(chan struct{})
 	go func() {
@@ -379,6 +380,7 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
+		printStarts(stdout, settings)
 		fmt.Fprintf(stdout, "Skipped the user check: %s is not set.\n", envDatabaseURL)
 		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
 		return 0
@@ -398,6 +400,24 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	printStarts(stdout, settings)
 	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
 	return 0
+}
+
+// printStarts names, per repository and route, the flow and version new items
+// start on. A version the file sets is pointed out, so that it is not
+// forgotten.
+func printStarts(w io.Writer, settings *config.File) {
+	for _, s := range settings.Starts() {
+		of := s.Repo
+		if s.Label != "" {
+			of += ", label " + s.Label
+		}
+		pinned := ""
+		if s.Pinned {
+			pinned = fmt.Sprintf(", version set there; the latest is v%d", s.Latest)
+		}
+		fmt.Fprintf(w, "New items of %s: flow %s v%d (flows.%s%s).\n", of, s.Flow, s.Version, s.Policy, pinned)
+	}
 }

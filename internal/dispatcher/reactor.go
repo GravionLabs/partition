@@ -120,10 +120,11 @@ type ReactorOptions struct {
 	Store *store.Store
 	// Flows are the flows items are decided by; nil is flow.Builtin().
 	Flows *flow.Registry
-	// Route gives the flow and the policy of the items of a repository whose
-	// issue has the labels at its acceptance. It is asked until an item is
-	// accepted; the item keeps the policy of then. Required.
-	Route func(repo string, labels []string) (flowName string, policy flow.Policy, err error)
+	// Route gives the flow, its version and the policy of the items of a
+	// repository whose issue has the labels at its acceptance; version zero is
+	// the latest. It is asked until an item is accepted; the item keeps the
+	// version and policy of then. Required.
+	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -157,7 +158,7 @@ type ReactorOptions struct {
 type Reactor struct {
 	store   *store.Store
 	flows   *flow.Registry
-	route   func(repo string, labels []string) (string, flow.Policy, error)
+	route   func(repo string, labels []string) (string, int, flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
 	now     func() time.Time
@@ -419,8 +420,9 @@ func acceptedLabels(ev *store.Event) ([]string, error) {
 // route for the labels of its acceptance. It is stored with the item, which it
 // then owns, at its item.accepted event; an item that moved before it had one
 // stored gets it at its next event. An item no event has moved yet also takes
-// the flow of its route, at the latest version unless it is on that flow
-// already.
+// the flow of its route, at the version the route names, else the latest. Until
+// its item.accepted event, a route without a version leaves it on the version
+// it has of that flow.
 func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) (flow.Policy, error) {
 	var policy flow.Policy
 	if len(item.Policy) > 0 {
@@ -429,14 +431,20 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 		}
 		return policy, nil
 	}
-	name, policy, err := r.route(item.Ref.Repo, labels)
+	name, version, policy, err := r.route(item.Ref.Repo, labels)
 	if err != nil {
 		return policy, err
 	}
-	if item.Step == flow.StepNew && item.FlowName != name {
+	// Events before item.accepted were routed without the labels, maybe to
+	// another version; the item that had such events is routed anew with them.
+	routedEarly := eventType == flow.EventItemAccepted && item.ProcessedPosition > 0
+	if item.Step == flow.StepNew && (item.FlowName != name || version != 0 || routedEarly) {
 		f, ok := r.flows.Latest(name)
+		if version != 0 {
+			f, ok = r.flows.Get(name, version)
+		}
 		if !ok {
-			return policy, fmt.Errorf("no flow %q", name)
+			return policy, fmt.Errorf("no flow %q of version %d", name, version)
 		}
 		item.FlowName, item.FlowVersion = f.Name(), f.Version()
 	}

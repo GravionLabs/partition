@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
@@ -275,6 +277,30 @@ func TestConfigCheck(t *testing.T) {
 	}
 	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the user check") {
 		t.Errorf("without a database: %d %q %q", code, stdout, stderr)
+	}
+	latest, _ := flow.Builtin().Latest("default")
+	pinned := filepath.Join(dir, "pinned.yaml")
+	two := "repos: [{repo: a/b, base: main, user: owner}, {repo: a/c, base: main, user: owner}]\n" +
+		"flows: {standard: {flow: default}, trial: {flow: default, version: 4}}\n" +
+		"routes: [{repo: a/c, policy: trial}, {label: bug, policy: trial}, {policy: standard}]\n"
+	if err := os.WriteFile(pinned, []byte(two), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stdout, stderr := check("check", pinned)
+	for _, want := range []string{
+		fmt.Sprintf("New items of a/b, label bug: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/b: flow default v%d (flows.standard).", latest.Version()),
+		fmt.Sprintf("New items of a/c: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q %q, want %q", stdout, stderr, want)
+		}
+	}
+	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 4", "version: 99", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [1 2") {
+		t.Errorf("an unknown version: %d %q", code, stderr)
 	}
 	for _, args := range [][]string{nil, {"check"}, {"show", cfg}, {"check", cfg, "x"}} {
 		if code, _, stderr := check(args...); code != 2 || !strings.Contains(stderr, "usage: partition config check") {

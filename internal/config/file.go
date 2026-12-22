@@ -65,9 +65,11 @@ type Repo struct {
 
 // FlowSpec is one named policy of flows.
 type FlowSpec struct {
-	// Flow is the name of a registered flow; a new item starts on its latest
-	// version.
+	// Flow is the name of a registered flow.
 	Flow string `yaml:"flow"`
+	// Version is the version of the flow new items start on; nil is the
+	// latest one. An item keeps the version it started on.
+	Version *int `yaml:"version"`
 	// Roles sets the prompt, tier and harness of the sessions of a role.
 	Roles map[string]Role `yaml:"roles"`
 	// Budget is the number of worker sessions an item may use.
@@ -111,8 +113,12 @@ type Route struct {
 // resolved is a flows entry with its prompt files read, without the user and
 // base of a repository.
 type resolved struct {
-	flow   string
-	policy flow.Policy
+	flow string
+	// version is the one the entry names, zero without one; latest is the
+	// highest registered.
+	version int
+	latest  int
+	policy  flow.Policy
 }
 
 // Load reads and checks partition.yaml: every flow, role, gate and prompt file
@@ -264,6 +270,15 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	if !ok {
 		return none, fmt.Errorf("%s.flow: no flow %q is registered", key, spec.Flow)
 	}
+	// named is the flow as the errors below name it: with the version when the
+	// entry sets one, since its roles and steps are those of that version.
+	latest, version, named := fl.Version(), 0, spec.Flow
+	if v := spec.Version; v != nil {
+		if fl, ok = flows.Get(spec.Flow, *v); !ok {
+			return none, fmt.Errorf("%s.version: flow %s has no version %d; its versions are %v", key, spec.Flow, *v, flows.Versions(spec.Flow))
+		}
+		version, named = *v, fmt.Sprintf("%s v%d", spec.Flow, *v)
+	}
 	p := flow.DefaultPolicy("", "")
 	var optional []string
 	if o, ok := fl.(flow.OptionalSteps); ok {
@@ -272,7 +287,7 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	for _, step := range slices.Sorted(maps.Keys(spec.Steps)) {
 		stepKey, value := key+".steps."+step, spec.Steps[step]
 		if !slices.Contains(optional, step) {
-			return none, fmt.Errorf("%s: flow %s has no optional step %q; its optional steps are %v", stepKey, spec.Flow, step, optional)
+			return none, fmt.Errorf("%s: flow %s has no optional step %q; its optional steps are %v", stepKey, named, step, optional)
 		}
 		switch value {
 		case "on":
@@ -321,14 +336,14 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s.gates[%d]: no gate %q; the gates are %v", key, i, gate, flow.GateNames())
 		}
 		if !slices.Contains(policyGates, gate) {
-			return none, fmt.Errorf("%s.gates[%d]: flow %s has no gate %q; its gates are %v", key, i, spec.Flow, gate, policyGates)
+			return none, fmt.Errorf("%s.gates[%d]: flow %s has no gate %q; its gates are %v", key, i, named, gate, policyGates)
 		}
 	}
 	p.Gates = spec.Gates
 	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
 		role, roleKey := spec.Roles[name], key+".roles."+name
 		if !slices.Contains(fl.Roles(), name) {
-			return none, fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, spec.Flow, name, fl.Roles())
+			return none, fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, named, name, fl.Roles())
 		}
 		if role.Prompt != "" {
 			text, err := os.ReadFile(f.abs(role.Prompt))
@@ -347,7 +362,7 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			p.Roles[name] = flow.RoleOverride{Tier: role.Tier, Harness: role.Harness}
 		}
 	}
-	return resolved{flow: spec.Flow, policy: p}, nil
+	return resolved{flow: spec.Flow, version: version, latest: latest, policy: p}, nil
 }
 
 // abs is a path of the file, relative to its directory.
@@ -408,11 +423,12 @@ func (f *File) FlakyIssues(repo string) bool {
 
 // Route returns the flow and the policy of an item of a repository, whose issue
 // has the labels at its acceptance: the named policy of the first route that
-// matches, with the user and base of the repository.
-func (f *File) Route(repo string, labels []string) (string, flow.Policy, error) {
+// matches, with the user and base of the repository. The version is the one the
+// policy names; zero is the latest.
+func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 {
-		return "", flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed in repos", f.path, repo)
+		return "", 0, flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed in repos", f.path, repo)
 	}
 	for _, route := range f.Routes {
 		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
@@ -424,9 +440,52 @@ func (f *File) Route(repo string, labels []string) (string, flow.Policy, error) 
 		r := f.policies[route.Policy]
 		p := r.policy
 		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
-		return r.flow, p, nil
+		return r.flow, r.version, p, nil
 	}
-	return "", flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// Start is what new items of a repository start on by one of its routes.
+type Start struct {
+	Repo string
+	// Label is that of the route; empty for the default of the repository.
+	Label  string
+	Policy string
+	Flow   string
+	// Version is the version new items start on, Latest the highest registered.
+	Version int
+	Latest  int
+	// Pinned says that the policy names the version.
+	Pinned bool
+}
+
+// Starts returns, per repository in the order of repos, the routes that can
+// apply to it in the order they are tried, up to the first without a label.
+func (f *File) Starts() []Start {
+	var starts []Start
+	for _, repo := range f.Repos {
+		labels := map[string]bool{}
+		for _, route := range f.Routes {
+			label := strings.ToLower(route.Label)
+			if route.Repo != "" && !strings.EqualFold(route.Repo, repo.Repo) || labels[label] {
+				continue
+			}
+			labels[label] = true
+			r := f.policies[route.Policy]
+			s := Start{
+				Repo: repo.Repo, Label: route.Label, Policy: route.Policy,
+				Flow: r.flow, Version: r.version, Latest: r.latest, Pinned: r.version != 0,
+			}
+			if !s.Pinned {
+				s.Version = s.Latest
+			}
+			starts = append(starts, s)
+			if route.Label == "" {
+				break
+			}
+		}
+	}
+	return starts
 }
 
 // CheckUsers checks that every user of repos exists.
