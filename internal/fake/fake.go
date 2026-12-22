@@ -227,6 +227,8 @@ type pull struct {
 	// checks is the conclusion of the checks of head, empty while they run.
 	checks      string
 	conflicting bool
+	// person is why a person has to merge it.
+	person string
 }
 
 // Merge is one merge call of the dispatcher.
@@ -248,6 +250,8 @@ type CodeHost struct {
 	merges     []Merge
 	reads      int
 	unknown    int
+	// failFiles, when set, fails NeedsPerson.
+	failFiles error
 	// failMerge, when set, fails the next merge calls; mergeAnyway merges
 	// first.
 	failMerge   error
@@ -335,6 +339,40 @@ func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
 	}
 	p.conflicting = conflicting
 	return nil
+}
+
+// NeedPerson leaves the merge of a pull request to a person for the reason;
+// empty takes it back.
+func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.person = why
+	return nil
+}
+
+// FailFiles makes NeedsPerson fail with err until it is called with nil.
+func (h *CodeHost) FailFiles(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failFiles = err
+}
+
+// NeedsPerson returns the reason NeedPerson set.
+func (h *CodeHost) NeedsPerson(_ context.Context, repo string, number int, _ events.PullState) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return p.person, nil
 }
 
 // UnknownConflicts makes the next n reads leave open whether the pull request

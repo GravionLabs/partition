@@ -122,7 +122,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `repos[].accept_label` | overrides `github.accept_label` for the repository |
 | `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
 | `repos[].repo` | `owner/repo` |
-| `repos[].close_issues` | `true` makes a merge by the dispatcher close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
+| `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |

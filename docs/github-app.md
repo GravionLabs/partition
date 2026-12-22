@@ -98,7 +98,7 @@ A rate limit answer blocks its quota until the reset: nothing is sent before it,
 
 ## The close
 
-With `close_issues: true` for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item. GitHub does that itself only for a merge into the default branch.
+With `close_issues: true` for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
 
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 
@@ -106,7 +106,7 @@ After the close the reader reads this repository once, items and pull requests, 
 
 ## The code host
 
-`PullState(repo, pr)` returns state, head commit, mergeable state, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+`PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
 
 The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
 
@@ -121,6 +121,18 @@ The counts cover all checks of the base, also more than 100.
 `Merge(repo, pr, head, method)` is `PUT /repos/{repo}/pulls/{pr}/merge` with `sha` set to the approved head and `merge_method` from the policy (default `squash`), so GitHub refuses the merge when the head has moved. The reaction loop calls it only right after a `PullFacts` read that found the gates holding ([flow.md](flow.md)). A refusal comes back with GitHub's message, e.g. `HTTP 405: …` or `HTTP 409: Head branch was modified`.
 
 The app is no bypass actor of any ruleset: required checks and reviews hold for its merges as for a person's.
+
+### Workflow files
+
+A pull request that changes, adds, deletes or renames a file below `.github/workflows/` is reviewed and checked like any other, but a person merges it: a workflow runs with the secrets of the repository. The merge token does not ask for `workflows`, so GitHub is expected to refuse such a merge anyway.
+
+`NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
+
+- A renamed file counts with its old and its new path. GraphQL names only the new one, so the files are not a field of the `PullState` query.
+- **Cost**: one REST request per 100 changed files, so one for most merges, and only when the read before the merge found nothing else against it. The number of files comes with `PullState` and costs nothing more. The answers hold the patches and are not cached.
+- **The commit**: every file that is not removed names the commit the list is of. One of another commit than the head, or a list with another number of files than `PullState` gave, is a failed read. For a pull request that only removes files the number alone is compared, as GitHub names a commit of the base for those. A head pushed after the read is refused by the `sha` of the merge.
+- A failed read of any page merges nothing and counts as a failed merge call, which is tried again.
+- GitHub lists at most 3000 files. A pull request with more goes to a person at once, without a read.
 
 ### delivery-sandbox
 

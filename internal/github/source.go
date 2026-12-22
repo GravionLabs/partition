@@ -364,7 +364,7 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 	}
 	var suites []suite
 	err := s.client.pages(ctx, repo, "/commits/{sha}/check-suites", "/commits/"+head+"/check-suites?per_page=100",
-		func(body []byte) error {
+		false, func(body []byte) error {
 			var page struct {
 				Suites []suite `json:"check_suites"`
 			}

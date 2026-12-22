@@ -508,7 +508,7 @@ func (c *Client) Close(ctx context.Context, item store.ItemRef, pull int) error 
 	}
 	if !said {
 		if err := c.post(ctx, item.Repo, "/issues/{n}/comments", "/issues/"+n+"/comments", map[string]any{
-			"body": fmt.Sprintf("%s\nThe partition dispatcher merged pull request #%d and closes this issue as completed.", closeMark(pull), pull),
+			"body": fmt.Sprintf("%s\nThe partition dispatcher closes this issue as completed after the merged pull request #%d.", closeMark(pull), pull),
 		}); err != nil {
 			return err
 		}

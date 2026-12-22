@@ -327,3 +327,14 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: `statusCheckRollup.state` was `FAILURE` for 23 of the 40. In 18 of them no check had failed, some were `CANCELLED`, because the next merge came before they ended. In 5 a check had failed, in some of them beside a run of the same name that passed. The combined state does not tell these apart. The same query can count the checks by state (`checkRunCountsByState`, `statusContextCountsByState`), over all checks and at a cost of one point.
 - Consequence: the base is red only with a check that failed, timed out, could not start or requires action; cancelled, stale and skipped checks alone leave it unknown ([github-app.md](github-app.md)). A red head on such a base gets a fix session instead of a handover or a wait. The head keeps its rule: a cancelled check is not green.
 - Issues: #126, #117
+
+## 2026-12-22 GraphQL does not name the old path of a renamed file, and a removed file does not name the head
+
+- Hypothesis: baseline
+- Source: #92; the type `PullRequestChangedFile` of the GraphQL schema; `GET /repos/{repo}/pulls/{n}/files` of GravionLabs/skills#1971 and #1974, read with the owner's login; `mergeOutcome` in `internal/flow` and `TestEveryVersionHandsOverAPullRequestThatChangesWorkflowFiles` in `internal/dispatcher`, against Postgres
+- Observation:
+  - A file moved out of `.github/workflows/` shows in GraphQL only with its new path and `RENAMED`. REST has `previous_filename`.
+  - The REST list does not say which commit it is of. The `contents_url` of each file names the head, except for a removed file, where it names a commit of the base. `changedFiles` of GraphQL equals the length of the list (88 and 104, the latter on two pages) at no further cost.
+  - `default` v1 to v5 hand an item over at once for a refusal reason they do not know, with the reason and its text, and v5 starts no repair session for it.
+- Consequence: the dispatcher refuses the merge itself with the reason `workflow_files`, and no flow version is needed. It costs one REST request per 100 changed files right before a merge. With `close_issues` the merge of a person closes the issue after this refusal, which it did not before; every other merge of a person still closes nothing. On v1 and v2 a handover is final, so such an item does not end as merged. Not shown yet: that GitHub refuses such a merge with the token of the dispatcher, and a handover for this reason on a real repository.
+- Issues: #92, #119
