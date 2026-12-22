@@ -228,3 +228,15 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: three items were handed over. #29: its session was cancelled by a restart of the worker, and `cancelled` was a final handover. #77 and #110: other merges had moved the base, and solving the conflicts used up the budget of 5 sessions. The merge refused 8 times because of a conflict, on 7 items, and always after a full review that had to be repeated. Jobs were taken in the order they came: #22 was built in 1.5 minutes and then waited 7 minutes for its review behind newer issues.
 - Consequence: `default` v2. A cancelled session runs again (#97), fixes and reviews run before new issues (#99), and conflicts are looked for before a review and have a budget of their own (#96). Not shown yet: whether handovers for conflicts end with it; the next run has to tell. GitHub starts no checks for a pull request with a conflict, so v1 could wait for them until the timeout; the merge now judges the conflict first.
 - Issues: #96, #97, #99
+
+## 2026-12-22 A second flow needs no change of the protocol, the worker or the store
+
+- Hypothesis: H3
+- Source: the pull request of #86, which adds `draft` v1; its contract fixtures, and `TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls` in `internal/dispatcher`, which delivers two items of one repository on two flows over the HTTP API, against Postgres
+- Observation:
+  - Added: `internal/flow/draft.go`, its fixtures in `testdata/flow/draft-v1/` and one entry in `flow.Builtin()`. A label route chooses it, with the routes that existed before.
+  - Changed: the check of `partition.yaml` took every registered gate for every flow. A flow now says whether a policy may add gates (`PolicyGates`, optional like `OptionalSteps`), so gates under `draft` are refused.
+  - Not changed: the `Flow` interface, the protocol and its schemas, the worker, the store, the reaction loop, the contract test, and what `default` v1 and v2 decide.
+  - `draft` reuses the decision helpers of `default` in the same package. A flow in another package or language would have to write its own.
+- Consequence: H3 holds in tests: the flow is replaced per label from configuration alone. Not shown: a real repository delivered with `draft`, and a flow whose sessions return a result shape the protocol does not have; that one would change the protocol.
+- Issues: #86

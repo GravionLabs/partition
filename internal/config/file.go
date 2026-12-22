@@ -288,9 +288,16 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 		p.ChecksTimeoutMinutes = *m
 	}
+	var policyGates []string
+	if g, ok := fl.(flow.PolicyGates); ok {
+		policyGates = g.PolicyGates()
+	}
 	for i, gate := range spec.Gates {
 		if !slices.Contains(flow.GateNames(), gate) {
 			return none, fmt.Errorf("%s.gates[%d]: no gate %q; the gates are %v", key, i, gate, flow.GateNames())
+		}
+		if !slices.Contains(policyGates, gate) {
+			return none, fmt.Errorf("%s.gates[%d]: flow %s has no gate %q; its gates are %v", key, i, spec.Flow, gate, policyGates)
 		}
 	}
 	p.Gates = spec.Gates

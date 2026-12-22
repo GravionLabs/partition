@@ -1,0 +1,22 @@
+{
+  "items": [
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "owner": "second", "step": "implement", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "second", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"job": "not an object"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "handover", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "handover", "sessions_used": 5, "state": {"branch": "agent/7-delivery"}}
+  ],
+  "events": [
+    {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T08:01:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": ["gpu"]}},
+    {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+    {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "failed", "summary": "the build broke"}},
+    {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+    {"position": 5, "source": "dispatcher", "key": "job.result/5", "type": "job.result", "time": "2030-01-02T08:05:00Z", "payload": {"job": 5, "lease": 5, "outcome": "succeeded", "result": "not an object", "summary": ""}},
+    {"position": 6, "source": "dispatcher", "key": "job.result/6", "type": "job.result", "time": "2030-01-02T08:06:00Z", "payload": {"job": 6, "lease": 6, "outcome": "succeeded", "result": {"branch": "agent/7-delivery"}, "summary": ""}},
+    {"position": 7, "source": "github", "key": "job.result/7", "type": "job.result", "time": "2030-01-02T08:07:00Z", "payload": {"job": 7, "lease": 7, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": ""}},
+    {"position": 8, "source": "dispatcher", "key": "job.lease_lost/8", "type": "job.lease_lost", "time": "2030-01-02T08:08:00Z", "payload": {"job": 8, "lease": 8, "fencing_token": 8, "worker_id": 1}}
+  ]
+}

@@ -1,0 +1,175 @@
+[
+  {
+    "name": "an accepted item is implemented and its pull request goes to a person, without a review or a merge; nothing moves it again",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T08:01:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": ["gpu"]}},
+        "decision": {"step": "implement", "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T08:01:00Z"}}], "actions": [{"kind": "mirror", "step": "implement"}]}
+      },
+      {
+        "event": {"position": 2, "source": "github", "key": "checks.completed/2", "type": "checks.completed", "time": "2030-01-02T08:02:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+        "decision": {"step": "implement"}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "handover", "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"kind": "mirror", "step": "handover"}]}
+      },
+      {
+        "event": {"position": 4, "source": "github", "key": "pull_request.merged/4", "type": "pull_request.merged", "time": "2030-01-02T08:04:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "handover"}
+      },
+      {
+        "event": {"position": 5, "source": "dispatcher", "key": "job.lease_lost/5", "type": "job.lease_lost", "time": "2030-01-02T08:05:00Z", "payload": {"job": 5, "lease": 5, "fencing_token": 5, "worker_id": 1}},
+        "decision": {"step": "handover"}
+      },
+      {
+        "event": {"position": 6, "source": "dispatcher", "key": "job.result/6", "type": "job.result", "time": "2030-01-02T08:06:00Z", "payload": {"job": 6, "lease": 6, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": ""}},
+        "decision": {"step": "handover"}
+      },
+      {
+        "event": {"position": 7, "source": "github", "key": "item.accepted/7", "type": "item.accepted", "time": "2030-01-02T08:07:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": []}},
+        "decision": {"step": "handover"}
+      }
+    ]
+  },
+  {
+    "name": "a failed session runs again, on the strong tier from the fourth on, until the budget is used",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T08:01:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": []}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T08:01:00Z"}}], "actions": [{"kind": "mirror", "step": "implement"}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "failed", "summary": "the build broke"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "failed", "summary": "the build broke"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "failed", "summary": "the build broke"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 5, "source": "dispatcher", "key": "job.result/5", "type": "job.result", "time": "2030-01-02T08:05:00Z", "payload": {"job": 5, "lease": 5, "outcome": "failed", "summary": "the build broke"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 6, "source": "dispatcher", "key": "job.result/6", "type": "job.result", "time": "2030-01-02T08:06:00Z", "payload": {"job": 6, "lease": 6, "outcome": "failed", "summary": "the build broke"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:06:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; last: the implement session ended failed: the build broke"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a lost lease counts as a new session, and past the budget hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 4, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.lease_lost/2", "type": "job.lease_lost", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "fencing_token": 2, "worker_id": 1}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.lease_lost/3", "type": "job.lease_lost", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "fencing_token": 3, "worker_id": 1}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a failed session is followed by one that opens the pull request",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "failed", "summary": ""}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": ""}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a cancelled session runs again without counting, the third in a row hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "cancelled": 3}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:04:00Z"}}], "actions": [{"kind": "handover", "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session."}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a failed session ends the row of cancelled ones, and a lost lease of a session that ran again counts",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "failed", "summary": ""}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      },
+      {
+        "event": {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 5, "source": "dispatcher", "key": "job.lease_lost/5", "type": "job.lease_lost", "time": "2030-01-02T08:05:00Z", "payload": {"job": 5, "lease": 5, "fencing_token": 5, "worker_id": 1}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
+      }
+    ]
+  },
+  {
+    "name": "a result without a pull request hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"branch": "agent/7-delivery"}, "summary": ""}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the implement session named no pull request"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "an unreadable result hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": "not an object", "summary": ""}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the result of the implement session cannot be read"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a result that is not from the dispatcher is skipped",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 2, "source": "github", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": ""}},
+        "decision": {"step": "implement"}
+      }
+    ]
+  },
+  {
+    "name": "a policy without the implement prompt hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "prompts": {"review": "Review."}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T08:01:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": []}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "handover", "at": "2030-01-02T08:01:00Z"}}], "actions": [{"kind": "handover", "reason": "the policy has no prompt for the implement session"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  }
+]

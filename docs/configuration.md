@@ -54,6 +54,18 @@ routes:
   - policy: standard
 ```
 
+The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
+
+```yaml
+flows:
+  sketch:
+    flow: draft
+
+routes:
+  - {label: draft, policy: sketch}
+  - policy: standard
+```
+
 With review off, the dispatcher waits for the checks of the pull request and hands it over to a person, who merges it or not ([flow.md](flow.md)):
 
 ```yaml
@@ -102,21 +114,21 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `repos[].repo` | `owner/repo` |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
-| `flows.<name>.flow` | a registered flow (`default`); a new item starts on its latest version |
+| `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` the strong tier |
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
 | `flows.<name>.budget` | worker sessions per item, default 5 |
 | `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
-| `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away |
+| `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
-| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` only `review` |
+| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` only `review`, of `draft` none |
 | `routes[].repo` | a repository of `repos`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | the entry of `flows` that applies |
 | `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
-The roles of the `default` flow are `implement`, `review` and `fix`. The first route that matches wins, so the default goes last.
+The roles of the `default` flow are `implement`, `review` and `fix`; `draft` has only `implement`, and the keys about conflicts, checks and the merge have no effect there. The first route that matches wins, so the default goes last.
 
 A relative path (`prompt`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
 

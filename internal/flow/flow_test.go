@@ -200,6 +200,9 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 2 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
+	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
+		t.Errorf("the builtin draft flow: %v %v", f, ok)
+	}
 }
 
 // Version 2 differs from version 1 in a cancelled session, the priority of its

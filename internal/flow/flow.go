@@ -59,6 +59,12 @@ type OptionalSteps interface {
 	OptionalSteps() []string
 }
 
+// PolicyGates is implemented by a flow whose merge a policy may give more
+// gates, see Policy.Gates. A flow without it has none.
+type PolicyGates interface {
+	PolicyGates() []string
+}
+
 // Item is the state of an item as a flow sees it.
 type Item struct {
 	Repo   string `json:"repo"`
@@ -322,7 +328,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{})
+	r, err := NewRegistry(Default{}, DefaultV2{}, Draft{})
 	if err != nil {
 		panic(err)
 	}
