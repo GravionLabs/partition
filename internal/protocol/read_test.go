@@ -1,0 +1,69 @@
+package protocol
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// readSide returns the text of the section "Read side" of docs/protocol.md.
+func readSide(t *testing.T) string {
+	t.Helper()
+	doc, err := os.ReadFile("../../docs/protocol.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Read side\n")
+	if !ok {
+		t.Fatal("docs/protocol.md has no section Read side")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	return section
+}
+
+func TestTheDocumentedReadMessagesAreValid(t *testing.T) {
+	section := readSide(t)
+	state := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if state == nil {
+		t.Fatal("no example of the state")
+	}
+	if err := ValidateReadState([]byte(state[1])); err != nil {
+		t.Error(err)
+	}
+	events := regexp.MustCompile("(?m)^data: (.*)$").FindAllStringSubmatch(section, -1)
+	if len(events) == 0 {
+		t.Fatal("no example of an event")
+	}
+	for _, e := range events {
+		if err := ValidateReadEvent([]byte(e[1])); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestInvalidReadMessagesAreRefused(t *testing.T) {
+	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"data":{}}`
+	if err := ValidateReadEvent([]byte(event)); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"another version":                strings.Replace(event, `"version":1`, `"version":2`, 1),
+		"no item":                        strings.Replace(event, `"item":null,`, ``, 1),
+		"a field of a session's payload": strings.Replace(event, `"data":{}`, `"data":{"text":"x"}`, 1),
+		"a nested one":                   strings.Replace(event, `"data":{}`, `"data":{"result":{"findings":[]}}`, 1),
+		"an object":                      strings.Replace(event, `"data":{}`, `"data":{"reason":{"path":"x"}}`, 1),
+		"position 0":                     strings.Replace(event, `"position":1`, `"position":0`, 1),
+	} {
+		if err := ValidateReadEvent([]byte(body)); err == nil {
+			t.Errorf("%s is taken", name)
+		}
+	}
+	const state = `{"version":1,"position":0,"read_at":"2026-12-19T10:00:00Z","workers":[],"items":[],"waiting_jobs":[],"leases":[]}`
+	if err := ValidateReadState([]byte(state)); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateReadState([]byte(strings.Replace(state, `,"leases":[]`, ``, 1))); err == nil {
+		t.Error("a state without leases is taken")
+	}
+}

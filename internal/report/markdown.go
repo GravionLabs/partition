@@ -13,7 +13,7 @@ import (
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
 
-// Markdown writes the report as tables for the research log.
+// Markdown writes the report as tables for a finding in docs/research-log/.
 func (r Report) Markdown(w io.Writer) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Period: %s to %s UTC", stamp(r.Since), stamp(r.Until))
@@ -36,6 +36,9 @@ func (r Report) Markdown(w io.Writer) error {
 		{"Lease losses", fmt.Sprint(t.LeaseLosses)},
 		{"Double takes", fmt.Sprint(t.DoubleTakes)},
 		{"Cost", t.Cost.String()},
+		{"Refused results of lost leases", count(r.RefusedLost)},
+		{"From a GitHub event as read to the lease, median", r.EventToLease.figure(r.EventToLease.Median)},
+		{"From a GitHub event as read to the lease, maximum", r.EventToLease.figure(r.EventToLease.Max)},
 	} {
 		fmt.Fprintf(&b, "| %s | %s |\n", row[0], row[1])
 	}
@@ -79,6 +82,7 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 		fmt.Fprintf(&b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
 	}
+	r.Measured.markdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err
 }

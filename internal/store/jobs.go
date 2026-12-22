@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -30,6 +31,8 @@ type SessionArgs struct {
 	Session protocol.Session `json:"session"`
 	// Waiting is JobSpec.Waiting; a job without it has none.
 	Waiting int `json:"waiting,omitempty"`
+	// Cause is JobSpec.Cause.
+	Cause int64 `json:"cause,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -47,6 +50,9 @@ type JobSpec struct {
 	// Waiting is how many issues wait for the item. Of the jobs of one
 	// priority the one with the most is taken first, then the oldest.
 	Waiting int
+	// Cause is the position of the event the flow decided on when it asked for
+	// the job; zero when it is not known.
+	Cause int64
 }
 
 // waitingLongest is the time in the queue from which on a job goes before every
@@ -70,7 +76,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
-		Waiting: spec.Waiting,
+		Waiting: spec.Waiting, Cause: spec.Cause,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -82,6 +88,9 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 type Capabilities struct {
 	FreeSlots int
 	Accounts  []protocol.Account
+	// Repos restricts the claim to jobs of these repositories, compared
+	// without case; nil is every repository.
+	Repos []string
 }
 
 // HasOpenJobTx reports whether a job of the item waits or runs, in the
@@ -148,7 +157,7 @@ type ClaimedJob struct {
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
-// tags, the worker has a free slot, one account of the job's harness is not
+// tags, its repository is among caps.Repos when they are given, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
 // for an hour or longer are taken by age, then the others by the number of
@@ -197,7 +206,17 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if revoked {
 		return nil, ErrRevokedToken
 	}
-	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2 WHERE id = $1`, workerID, now); err != nil {
+	atLimit := []protocol.Account{}
+	for _, a := range caps.Accounts {
+		if a.AtLimit {
+			atLimit = append(atLimit, a)
+		}
+	}
+	rawLimit, err := json.Marshal(atLimit)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, rawLimit); err != nil {
 		return nil, err
 	}
 	if caps.FreeSlots <= 0 {
@@ -218,6 +237,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, nil
 	}
 
+	var repos []string
+	if caps.Repos != nil {
+		repos = make([]string, len(caps.Repos))
+		for i, repo := range caps.Repos {
+			repos[i] = strings.ToLower(repo)
+		}
+	}
+
 	var jobID int64
 	var rawArgs []byte
 	err = tx.QueryRow(ctx, `
@@ -225,6 +252,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
 		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
+		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
 		  AND NOT EXISTS (
@@ -237,7 +265,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
 			j.scheduled_at, j.id
 		LIMIT 1
-		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest).Scan(&jobID, &rawArgs)
+		FOR UPDATE OF j SKIP LOCKED`, JobKind, userID, usable, tags, userName, waitingLongest, repos).Scan(&jobID, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

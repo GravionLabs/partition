@@ -25,6 +25,8 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
+		{[]string{"token", "create-read", "--all"}, 2, "usage: partition token create-read"},
+		{[]string{"token", "revoke-read"}, 2, "usage: partition token revoke-read"},
 		{[]string{"report"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
@@ -57,7 +59,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -114,6 +116,31 @@ func TestStoreCommands(t *testing.T) {
 	if id.User != "owner" || id.Worker != "mac" {
 		t.Errorf("the token names %+v", id)
 	}
+
+	out, errOut := cmd(0, "token", "create-read", "owner", "--all")
+	read := strings.TrimSuffix(out, "\n")
+	if !strings.HasPrefix(read, "ptr_") || strings.Contains(read, "\n") || strings.Contains(errOut, read) {
+		t.Fatalf("token create-read printed %q and %q", out, errOut)
+	}
+	reader, err := s.AuthenticateReader(ctx, read)
+	if err != nil || reader.User != "owner" || !reader.All {
+		t.Errorf("the read token names %+v, %v", reader, err)
+	}
+	var stored int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM read_tokens WHERE token_hash = sha256(convert_to($1, 'UTF8'))`, read).Scan(&stored); err != nil || stored != 1 {
+		t.Errorf("stored hashes: %d, %v", stored, err)
+	}
+	// A new token replaces the older one.
+	out, _ = cmd(0, "token", "create-read", "owner")
+	if _, err := s.AuthenticateReader(ctx, read); !errors.Is(err, store.ErrUnknownToken) {
+		t.Errorf("the replaced token: %v", err)
+	}
+	cmd(0, "token", "revoke-read", "owner")
+	if _, err := s.AuthenticateReader(ctx, strings.TrimSuffix(out, "\n")); !errors.Is(err, store.ErrRevokedToken) {
+		t.Errorf("after revoke-read: %v", err)
+	}
+	cmd(1, "token", "revoke-read", "nobody")
+	cmd(1, "token", "create-read", "nobody")
 
 	cmd(0, "token", "revoke", "owner", "mac")
 	if _, err := s.Authenticate(ctx, token); !errors.Is(err, store.ErrRevokedToken) {

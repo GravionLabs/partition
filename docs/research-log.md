@@ -1,6 +1,6 @@
 # Research log
 
-Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). Every finding goes in here; the go or stop ADR cites it. Newest entry last; an entry is corrected by a new entry that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
+Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). **This file is closed**: its entries stay, and no new one is added. A new finding is a file of its own, `docs/research-log/<YYYY-MM-DD>-<slug>.md`, in the [entry format](#entry-format) below, in the folder [research-log/](research-log/); there is no index. The names start with the date, so `ls docs/research-log/` lists them in order and `cat docs/research-log/*.md` prints them. An entry, here or there, is corrected by a new one that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
 
 ## Entry format
 
@@ -414,6 +414,22 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: the reader lists the check runs with `filter=latest`.
 - Issues: #139
 
+## 2026-12-22 A stalled TLS reader holds its connection for 5 s after the write deadline
+
+- Hypothesis: baseline
+- Source: `TestAStalledReaderDoesNotDelayTheStop` on a throwaway Postgres 18, 2026-12-22 (Go 1.26, HTTP/1.1)
+- Observation: with a reader that takes nothing, a write deadline in the past ended the blocked write of the event stream, but `Serve` returned only 5.1 to 5.3 s later: the close of a TLS connection sends `close_notify` under a deadline of its own of 5 s.
+- Consequence: when the dispatcher stops and a write of a stream is in progress, it closes the TCP connection of an HTTP/1 stream; the stop takes under 2 s.
+- Issues: #81
+
+## 2026-12-22 A write deadline does not bound a stalled HTTP/2 stream
+
+- Hypothesis: baseline
+- Source: review of pull request #179: a raw h2 client against `Serve` that advertises large flow-control windows and reads nothing after its request, about 32 MB of events, Go 1.26
+- Observation: with a stream write timeout of 3 s the stream was still open 15 s later, and with a request timeout of 3 s the stop took 8.0 s and `Serve` returned `context deadline exceeded`. In HTTP/2 `SetWriteDeadline` applies to the stream, not to the blocked write of the shared TCP connection.
+- Consequence: the dispatcher serves HTTP/1.1 only, so each stream has a connection of its own that the write deadline and the stop can end. Workers negotiate HTTP/1.1.
+- Issues: #81
+
 ## 2026-12-22 A name constraint limits only its own type of name
 
 - Hypothesis: baseline
@@ -426,10 +442,12 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: the constraints close both types. Not shown: that Safari, Chrome and Firefox enforce them for a CA installed by hand, and the install and removal steps of the guide on a real device, macOS in particular.
 - Issues: #183
 
-## 2026-12-22 A web app beside the Go module: what the tools pick up and what the policy needs
+## 2026-12-22 An unused quota has no window, and the figures of #40 are recorded
 
-- Hypothesis: baseline
-- Source: branch agent/170-delivery on `server`, Node.js 26, Angular 22.3, `helix-ui` and `helix-shell` 23.15.0
-- Observation: an npm dependency of the linter (`flatted`) ships a Go file, which `gofmt -l .`, `go vet ./...` and `go test ./...` would take as part of this module. Angular adds style elements while it runs, so a policy without `unsafe-inline` needs a nonce in the page of every response, and its default inlining of critical CSS adds an inline event handler that such a policy blocks.
-- Consequence: `go.mod` ignores the `node_modules` directories and the gate formats only files of the repository; the start page gets a nonce per response and the inlining is off.
-- Issues: #170
+- Hypothesis: H2
+- Source: #182; two calls of `gh api rate_limit` 4 s apart; `TestAReportOverThousandsOfEventsAnswersInSeconds` against Postgres 18 on Linux, 16 cores
+- Observation:
+  - `core` and `graphql`, with use in their windows, named the same `reset` both times. A resource with `used` 0, such as `search`, named a `reset` 4 s later the second time: it is counted from the question.
+  - A report over one day with 200 items and 50,000 further events took about 65 ms.
+- Consequence: the report takes no window from a reading with `used` 0, which would add one window per reading. The quota per hour (H2) can be measured once dispatcher and workers run this version.
+- Issues: #182, #40

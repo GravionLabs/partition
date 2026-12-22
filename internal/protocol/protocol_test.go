@@ -216,6 +216,7 @@ func TestInvalidMessagesAreRefused(t *testing.T) {
 	}{
 		"not JSON":                 {"result.response", `{`},
 		"limit without reset time": {"pull.request", `{"protocol_version":1,"free_slots":0,"accounts":[{"harness":"h","account":"a","at_limit":true}]}`},
+		"empty list of repos":      {"pull.request", `{"protocol_version":1,"free_slots":1,"accounts":[],"repos":[]}`},
 		"negative slots":           {"pull.request", `{"protocol_version":1,"free_slots":-1,"accounts":[]}`},
 		"refusal without reason":   {"register.response", `{"protocol_version":1,"accepted":false}`},
 		"unknown refusal reason":   {"register.response", `{"protocol_version":1,"accepted":false,"reason":"busy"}`},
@@ -253,6 +254,26 @@ func TestOtherProtocolVersion(t *testing.T) {
 func TestEncodeRefusesAnInvalidMessage(t *testing.T) {
 	if _, err := Encode(&HeartbeatRequest{Header: Header{ProtocolVersion: Version}}); err == nil {
 		t.Error("a heartbeat without a lease was encoded")
+	}
+}
+
+func TestReposOfAPull(t *testing.T) {
+	r := PullRequest{Header: Header{Version}, FreeSlots: 1, Accounts: []Account{}}
+	if data, err := Encode(&r); err != nil || bytes.Contains(data, []byte("repos")) {
+		t.Errorf("without repos: %s, %v", data, err)
+	}
+	r.Repos = []string{}
+	if _, err := Encode(&r); err == nil {
+		t.Error("an empty list of repos was encoded")
+	}
+	r.Repos = []string{"o/r"}
+	var got PullRequest
+	data, err := Encode(&r)
+	if err == nil {
+		err = Decode(data, &got)
+	}
+	if err != nil || !slices.Equal(got.Repos, r.Repos) {
+		t.Errorf("repos %v, %v", got.Repos, err)
 	}
 }
 

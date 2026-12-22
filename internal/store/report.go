@@ -46,6 +46,39 @@ type Records struct {
 	// RepoEvents are those of the asked types of no item, from the first one
 	// to the end of the period: they name their repository in "repo".
 	RepoEvents []Event
+	// Counts are the events of the period by source and type, of all items and
+	// of none.
+	Counts []EventCount
+	// RefusedLost are the results of the period that were refused because
+	// their lease was lost.
+	RefusedLost int
+	// Waits are, for each session that started in the period and that an event
+	// of GitHub caused, the time from that event, as it was read, to the lease.
+	Waits []time.Duration
+	// Calls are the call counts the dispatcher recorded from the start of the
+	// period on that began before its end.
+	Calls []Event
+	// Readings are the quota windows the workers saw in the period.
+	Readings []QuotaWindow
+}
+
+// EventCount counts the events of one source and type.
+type EventCount struct {
+	Source string `json:"source"`
+	Type   string `json:"type"`
+	Count  int    `json:"count"`
+}
+
+// QuotaWindow is what the workers read of one window of a quota of the login.
+type QuotaWindow struct {
+	// Quota is core or graphql.
+	Quota string
+	// Reset is when the window ends.
+	Reset time.Time
+	// Used is the greatest use read, Limit the greatest limit.
+	Used, Limit int
+	// Last is when the last reading of the window arrived.
+	Last time.Time
 }
 
 // Records reads the sessions of a period and the events of the items that
@@ -135,5 +168,102 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	if out.RepoEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: repository events: %w", err)
 	}
+	if err := figures(ctx, tx, &out, since, until, repo); err != nil {
+		return out, fmt.Errorf("store: records: %w", err)
+	}
 	return out, nil
+}
+
+// causeKey finds, in the key of an event of the dispatcher, the position of the
+// event it follows from: the events of a flow, its requests to read or merge
+// and their answers, and its claims name it. A timer does not: what it causes
+// was waited for.
+const causeKey = `^(?:(?:answer|merged|refused|failed)/)?(?:flow|read|merge|claim)/[^#]+#[0-9]+/([0-9]+)(?:/|$)`
+
+// figures reads what a report counts over all events of a period.
+func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Time, repo string) error {
+	rows, err := tx.Query(ctx, `
+		SELECT source, type, count(*) FROM events
+		WHERE created_at >= $1 AND created_at < $2 AND ($3 = '' OR item_repo = $3 OR payload->>'repo' = $3)
+		GROUP BY source, type
+		ORDER BY source COLLATE "C", type COLLATE "C"`, since, until, repo)
+	if err != nil {
+		return fmt.Errorf("event counts: %w", err)
+	}
+	if out.Counts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[EventCount]); err != nil {
+		return fmt.Errorf("event counts: %w", err)
+	}
+
+	err = tx.QueryRow(ctx, `
+		SELECT count(*) FROM events e
+		JOIN leases l ON l.id = (e.payload->>'lease')::bigint AND l.fencing_token = (e.payload->>'fencing_token')::bigint
+			AND l.worker_id = (e.payload->>'worker_id')::bigint AND l.release = 'expired'
+		WHERE e.source = $4 AND e.type = $5 AND e.created_at >= $1 AND e.created_at < $2
+			AND ($3 = '' OR l.item_repo = $3)`,
+		since, until, repo, SourceDispatcher, EventJobResultRefused).Scan(&out.RefusedLost)
+	if err != nil {
+		return fmt.Errorf("refused results: %w", err)
+	}
+
+	// A chain of causes is followed back to the first event of GitHub.
+	rows, err = tx.Query(ctx, `
+		WITH RECURSIVE chain (lease, leased_at, position, depth) AS (
+			SELECT l.id, l.leased_at, (j.args->>'cause')::bigint, 0
+			FROM leases l JOIN river_job j ON j.id = l.job_id
+			WHERE l.leased_at >= $1 AND l.leased_at < $2 AND ($3 = '' OR l.item_repo = $3)
+			UNION ALL
+			SELECT c.lease, c.leased_at, substring(e.key FROM $5)::bigint, c.depth + 1
+			FROM chain c JOIN events e ON e.position = c.position
+			WHERE e.source = $4 AND substring(e.key FROM $5) IS NOT NULL AND c.depth < 16
+		)
+		SELECT c.leased_at, e.created_at FROM chain c JOIN events e ON e.position = c.position
+		WHERE e.source = 'github'
+		ORDER BY c.lease`, since, until, repo, SourceDispatcher, causeKey)
+	if err != nil {
+		return fmt.Errorf("waits: %w", err)
+	}
+	out.Waits, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (time.Duration, error) {
+		var leased, read time.Time
+		err := row.Scan(&leased, &read)
+		return leased.Sub(read), err
+	})
+	if err != nil {
+		return fmt.Errorf("waits: %w", err)
+	}
+
+	// A record covers the time before it, so one after the period can hold
+	// calls of it.
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE source = $3 AND type = $4 AND created_at >= $1 AND (payload->>'since')::timestamptz < $2
+		ORDER BY position`, since, until, SourceDispatcher, EventGitHubCalls)
+	if err != nil {
+		return fmt.Errorf("calls: %w", err)
+	}
+	if out.Calls, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return fmt.Errorf("calls: %w", err)
+	}
+
+	// A quota nothing was used of has no window yet: GitHub then answers with
+	// a reset that moves with each question.
+	rows, err = tx.Query(ctx, `
+		SELECT q.name, to_timestamp((e.payload->'partition'->q.name->>'reset')::bigint),
+			max((e.payload->'partition'->q.name->>'used')::integer),
+			max((e.payload->'partition'->q.name->>'limit')::integer), max(e.created_at)
+		FROM events e CROSS JOIN (VALUES ('core'), ('graphql')) q(name)
+		WHERE e.type = $3 AND starts_with(e.source, 'worker:') AND e.created_at >= $1 AND e.created_at < $2
+			AND jsonb_typeof(e.payload->'partition'->q.name->'used') = 'number'
+			AND jsonb_typeof(e.payload->'partition'->q.name->'limit') = 'number'
+			AND jsonb_typeof(e.payload->'partition'->q.name->'reset') = 'number'
+			AND (e.payload->'partition'->q.name->>'used')::numeric > 0
+		GROUP BY 1, 2
+		ORDER BY 1, 2`, since, until, EventQuota)
+	if err != nil {
+		return fmt.Errorf("quota: %w", err)
+	}
+	if out.Readings, err = pgx.CollectRows(rows, pgx.RowToStructByPos[QuotaWindow]); err != nil {
+		return fmt.Errorf("quota: %w", err)
+	}
+	return nil
 }

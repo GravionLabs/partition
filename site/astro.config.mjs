@@ -26,7 +26,7 @@ export default defineConfig({
       components: { Hero: './src/components/Hero.astro' },
       plugins: [
         helixStarlight({
-          brand: '#0f766e',
+          brand: '#8f1d55',
           logo: './src/assets/logo.svg',
           nav: [{ text: 'Docs', link: '/overview' }],
         }),

@@ -69,6 +69,19 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
+`repos` is optional and lists repositories (`owner/name`, compared without case): the dispatcher then hands out a job of one of them only, and everything else that limits a claim holds as without it. Without `repos` every repository is meant; an empty list is refused. A worker with [shares](worker.md#shares) sends it:
+
+```json pull.request
+{
+  "protocol_version": 1,
+  "free_slots": 2,
+  "accounts": [{ "harness": "claude", "account": "personal", "at_limit": false }],
+  "repos": ["GravionLabs/partition", "GravionLabs/cartouche"]
+}
+```
+
+A dispatcher that does not know `repos` ignores it, so update the dispatcher before the workers.
+
 The answer holds no job:
 
 ```json pull.response
@@ -187,6 +200,9 @@ Schema: [`partition-profile.schema.json`](../schema/protocol/partition-profile.s
 | `type` | Fields under `partition` | Tone | When |
 | :-- | :-- | :-- | :-- |
 | `partition.job` | `job` (the job id), `lease` (the lease id), `item` | `neutral` | once per run, after `run.started`: the run belongs to this job |
+| `partition.quota` | `core` and `graphql`, each with `used`, `limit` and `reset` (seconds since 1970) as `gh api rate_limit` names them; at least one of the two | `neutral` | when a session starts, every five minutes while it runs, and when it ends ([worker.md](worker.md#quota-of-the-login)) |
+
+A `partition.quota` only measures: the dispatcher stores it like every event of a session, but it wakes no reaction loop and no flow decides on it. It has no login and no token.
 
 ## result
 
@@ -309,7 +325,7 @@ The field is additive: a result without it stays valid, and the protocol version
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. It is not built yet (#81); its schemas come with it. It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json) and [`read-event.schema.json`](../schema/protocol/read-event.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -369,7 +385,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-- **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only.
+- **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only, and HTTP/1.1 only, so a stalled reader of the event stream holds a connection of its own, which the dispatcher can close.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
 - **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the repositories and their users, the flows and policies, `request_timeout` (default 30 s) and the optional `github` section. An unknown key, or an unknown name of a flow, role, gate, prompt file or user, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
 - **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.

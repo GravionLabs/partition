@@ -77,6 +77,18 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+
+```yaml
+slots: 4
+shares:
+  - {repo: GravionLabs/partition, slots: 2}
+  - {repo: GravionLabs/cartouche, slots: 2}
+lend: true
+```
+
+Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
+
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
 ## 5. Start the dispatcher on server
@@ -238,6 +250,17 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## Read the state
+
+A display reads the state and follows the events with a read token, on the same address and certificate as the workers: [read.md](read.md).
+
+```sh
+(umask 077; partition token create-read owner > owner.read-token)
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
+```
+
+`partition db migrate` creates its tables; run it after an update, before the dispatcher.
+
 ## Certificates for browsers
 
 A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
@@ -330,7 +353,7 @@ On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at 
 partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/cartouche
 ```
 
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for the [research log](research-log.md); `--format json` gives the data.
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
 
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
@@ -340,6 +363,20 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### Counted figures
+
+A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.
+
+| Figure | How to read it | JSON field |
+| :-- | :-- | :-- |
+| Events by source and type | Every event of the period. With `--repo`, those of its items and of the repository itself. | `events` |
+| Refused results of lost leases | Results that came after their lease had expired. A result resent after it was taken is not one. It is missing only when the period has no event at all. | `refused_results_of_lost_leases` |
+| From a GitHub event as read to the lease | Median and maximum over the sessions started in the period that an event of GitHub caused, directly or through a read of the pull request, a merge or a claim. It begins when the event was read, not when GitHub changed: the interval of the reader is not in it. It has the time in the queue. A session that follows from the result of another one or from a timer is not counted, nor is one whose job was made before this was recorded. | `github_event_to_lease` |
+| Calls of the dispatcher | Per route and token, with those answered `304`. Always of all repositories. The dispatcher records them once an hour and when it stops, so the time they cover, which the report names, can begin before the period and end after it, and lacks what a killed dispatcher had not recorded. | `dispatcher_calls` |
+| Quota per window | The greatest `used` that workers read before each `reset` of `core` and `graphql`: everything the login used, also what is not of partition, and always of all repositories. Windows are not added up over workers, as all machines share the login. A window of 2,500 or more is marked (`high`). One marked *seen in part* (`partial`) reaches out of the period or was not read in its last 6 minutes, so more may have been used. No session, no reading: then partition uses nothing of the quota. A reading that saw nothing used opens no window. | `quota` |
+
+The quota readings of a worker and the calls of a dispatcher are in the report only once both run a version that records them.
 
 ## Stop
 
@@ -357,6 +394,7 @@ Only when you no longer need the running setup. Remove the [log viewer](#stop-an
 ```sh
 partition token revoke owner server
 partition token revoke owner mac
+partition token revoke-read owner
 docker compose -f deploy/compose.yaml down              # containers only, the data stays
 docker compose -f deploy/compose.yaml down --volumes    # also the database volume: all events are lost
 ```

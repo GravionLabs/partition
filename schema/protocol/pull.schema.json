@@ -9,6 +9,11 @@
       "properties": {
         "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
         "free_slots": { "$ref": "common.schema.json#/$defs/count" },
+        "repos": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common.schema.json#/$defs/name" }
+        },
         "accounts": {
           "type": "array",
           "items": {
