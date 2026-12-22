@@ -1,0 +1,68 @@
+# ADR 0007: A web app on the read side of the dispatcher
+
+- Status: Accepted
+- Date: 2026-12-22
+- Issues: #90
+- Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), amendment "Read side"
+- Follows: [ADR 0005](0005-go-the-dispatcher-moves-from-study-to-operation.md), which ends the exclusion of a web interface
+- Sign-in after: [ADR 0014](https://github.com/GravionLabs/elysion/blob/main/docs/adr/0014-keycloak-identity-provider.md), 0016 and 0027 of GravionLabs/elysion
+
+## Context
+
+The state of partition belongs to the dispatcher. To see what waits and why, a person needs `psql` on `server` today. poimen will show it too, but not every user runs poimen.
+
+The read side gives a state and an event stream, made for programs: a bearer token and a pinned self-signed certificate. A browser can do neither. `EventSource` sends no `Authorization` header, and a browser does not pin.
+
+A mock-up was shown to the owner on 2026-12-22. It needs facts the read side does not carry: the title of an item, why an item waits (tags it needs, open blockers), the findings of a review and the figures of the day.
+
+## Decision
+
+The dispatcher serves a web app. Its start page answers one question first: what needs a person?
+
+**Pages.** A control room (needs you, running, waiting with the reason, workers), a board by step, the workers, and one item with its timeline. The board takes its columns from the steps that occur, since every flow has its own.
+
+**Stack** (owner, 2026-12-22: Helix and its layout). Angular with `helix-ui`, in the frame of `helix-shell`: navigation, page header, status bar. The content stays plain, without a wall of tiles or charts on the start page. The source is in `web/`.
+
+**One binary.** The built app is embedded with `go:embed`. It is not committed; a binary built without it says so on its start page, so `go build` and `go test` need no Node.js.
+
+**A listener of its own.** `partition dispatch --web-listen <host:port>` serves the app and its API; without the flag there is none. The worker protocol keeps its listener, its certificate and its pinning.
+
+**Certificate.** partition makes a small CA and signs the certificates of the web listener and of Keycloak with it. A person installs the CA once per device. The CA is limited to the name of `server`, and its key stays there with mode 0600.
+
+**Sign-in** (owner, 2026-12-22: as in elysion). Keycloak is the identity provider, and partition never sees a password.
+
+- Keycloak runs on `server` beside the store, from the compose files of `deploy/`: started by hand, no restart policy, a database of its own in the same Postgres, reachable in the home LAN only. Its realm `partition` is a file in the repository without users and secrets.
+- The app is a public client: authorization code flow with PKCE, with `angular-auth-oidc-client`. Tokens are kept in memory only and renewed with the refresh token.
+- The dispatcher only validates: signature against the keys of the realm, issuer, audience, expiry and a fixed algorithm. It does so with a maintained library, not with code of its own.
+- `EventSource` sends no header, so the app reads the stream with `fetch` and the access token. A stream ends when its token expires; the app resumes from its last position with a new one.
+- An account is linked to a user of partition by a person on `server`. An account without a link sees nothing; no user is made by a sign-in.
+- Rights are roles of the realm: `partition-admin` sees the items of all users, `partition-operator` may write. Without a role a person sees their own items and workers.
+
+The read tokens of the read side stay for programs, such as poimen and `partition status`. They do not sign in to the app.
+
+**Entra ID and other OAuth 2 providers, later.** They become identity providers of the realm, as Entra ID is in elysion. Keycloak goes on issuing the token, so neither the dispatcher nor the app changes. The names of the claims and roles are settings for this reason, and no code names Keycloak.
+
+**More facts on the read side.** Title, needed tags, blockers and findings are added there, for every display and not only for this app.
+
+**One write, last.** "Hand over to poimen" is the only write. For an item in `handover` it is a link. For an item in work, the dispatcher first ends its job and lease and moves it to `handover`, so nobody works on it twice. It needs the role `partition-operator`: for the own items, with `partition-admin` too for every item. The access token is in a header and in no cookie, so another site cannot make the browser send it.
+
+## Consequences
+
+- One browser tab answers what `psql` answers today.
+- Node.js becomes part of the build of a release and of CI, not of a build of the Go code.
+- Each device needs the CA once. A device without it shows a certificate warning, which nobody should click away.
+- Keycloak is one more process to start by hand and to keep up to date, with about 500 MB of memory. When it is down nobody can sign in; dispatcher and workers go on.
+- A reload of the page loses the token; the session of Keycloak brings a new one without a form.
+- The accounts are in Keycloak, the users of jobs in the store. The link between them is made by hand.
+- Findings of a review can quote code. They are visible to whoever may see the item.
+
+## Alternatives
+
+- **The read token entered once, with a session cookie**: proposed first, replaced by the owner. It would need sessions of our own and a second way in for Entra ID.
+- **Entra ID directly, without Keycloak**: not chosen, for the reasons of ADR 0027 of elysion: its tokens differ, a second provider would need code, and development would need a tenant.
+- **Tailscale with a public certificate**: not chosen. Neither machine uses it, and it would make the app reachable from outside the home LAN, which stays out of scope.
+- **The self-signed certificate of the workers**: rejected. A browser warns at every device, and people learn to ignore the warning.
+- **A layout of our own instead of `helix-shell`**: rejected by the owner. Navigation, dark mode and the small-screen view would have to be built and kept.
+- **HTML rendered in Go without Angular**: simpler to build, but it would look and behave unlike the other apps of GravionLabs.
+- **Only poimen as a display**: rejected; a user without poimen would see nothing.
+- **A separate service for the app**: rejected; one more process to start by hand.
