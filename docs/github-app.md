@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover and the close; Contents and Pull requests, for the merge |
+| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -88,6 +88,7 @@ Source `github` for both paths, so the same change is one event.
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
+| `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
 
@@ -103,6 +104,32 @@ Source `github` for both paths, so the same change is one event.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
+
+## Flaky checks
+
+A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.
+
+**What is not found.** A head turns from red to green only when somebody runs its checks again: the flow answers a red head with a fix session, which pushes a new one. So partition finds what a person or a repair session ran again, not every flaky test. It also finds none when:
+
+- the check passed on another commit, or was cancelled rather than failed;
+- the head stayed red because another check still failed;
+- the names could not be read when the head was red, or the check is beyond the first 20;
+- the head is that of a pull request that was merged or closed before the pass was read;
+- the check is a commit status only, or of the base branch.
+
+It names the check, not the flaky test inside it, and runs nothing again by itself.
+
+### The issue
+
+With `flaky_issues: true` for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
+
+- The body starts with a mark, `<!-- partition:flaky-check sha256=<of the name> -->`. Before it creates one, the dispatcher looks for an open issue of an app with that mark, so also a restart between the write and its record makes no second one. A person's issue with the mark does not count.
+- While the issue is open, every further case adds a comment, at most one a day; cases that wait for it share one comment. Two commits within 14 days are needed only to create an issue. A commit the issue or its comments name already is not told again.
+- After the issue is closed, the next case that is the second within 14 days makes a new one.
+- A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
+
+The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
 
 ## The ready mark
 

@@ -105,11 +105,13 @@ var (
 
 // comment is a comment of an issue, as far as the ready mark needs it.
 type comment struct {
-	ID          int64  `json:"id"`
-	Body        string `json:"body"`
-	Association string `json:"author_association"`
+	ID          int64     `json:"id"`
+	Body        string    `json:"body"`
+	Association string    `json:"author_association"`
+	CreatedAt   time.Time `json:"created_at"`
 	User        *struct {
 		Login string `json:"login"`
+		Type  string `json:"type"`
 	} `json:"user"`
 }
 

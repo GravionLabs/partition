@@ -57,6 +57,8 @@ type Repo struct {
 	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
 	// it itself only when Base is the default branch.
 	CloseIssues bool `yaml:"close_issues"`
+	// FlakyIssues makes the dispatcher create an issue for a flaky check.
+	FlakyIssues bool `yaml:"flaky_issues"`
 }
 
 // FlowSpec is one named policy of flows.
@@ -388,6 +390,13 @@ func (f *File) Base(repo string) string {
 func (f *File) CloseIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].CloseIssues
+}
+
+// FlakyIssues reports whether the dispatcher creates issues for the flaky
+// checks of a repository; false for one that is not listed.
+func (f *File) FlakyIssues(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i >= 0 && f.Repos[i].FlakyIssues
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue

@@ -189,6 +189,38 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 	return latest, rows.Err()
 }
 
+// EventByKey returns the event of the source with the key, or nil.
+func (s *Store) EventByKey(ctx context.Context, source, key string) (*Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events WHERE source = $1 AND key = $2`, source, key)
+	if err != nil {
+		return nil, fmt.Errorf("store: event %s/%s: %w", source, key, err)
+	}
+	events, err := pgx.CollectRows(rows, scanEvent)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return &events[0], nil
+}
+
+// RepoEventsSince returns the events of no item of the source and type that
+// were stored at since or later, in order.
+func (s *Store) RepoEventsSince(ctx context.Context, source, typ string, since time.Time) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events WHERE source = $1 AND type = $2 AND item_repo IS NULL AND created_at >= $3
+		ORDER BY position`, source, typ, utc(since))
+	if err != nil {
+		return nil, fmt.Errorf("store: repository events: %w", err)
+	}
+	return pgx.CollectRows(rows, scanEvent)
+}
+
 // DueTimers returns the EventTimerSet events of the dispatcher whose time is
 // not after now and whose EventTimerFired is not in the log, in order. Its
 // fixed key makes a fired timer one event, however often it is appended.

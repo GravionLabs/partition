@@ -356,15 +356,20 @@ func (c *Client) post(ctx context.Context, repo, route, path string, body any) e
 // write writes to a resource of a repository with the token that may write
 // issues. path follows /repos/<repo>, route is its template.
 func (c *Client) write(ctx context.Context, method, repo, route, path string, body any) error {
+	_, err := c.writeAnswer(ctx, method, repo, route, path, body)
+	return err
+}
+
+// writeAnswer is write and returns what GitHub answered.
+func (c *Client) writeAnswer(ctx context.Context, method, repo, route, path string, body any) (answer, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return answer{}, err
 	}
-	_, err = c.installation(ctx, repo, "core", request{
+	return c.installation(ctx, repo, "core", request{
 		method: method, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
 		body: data, scope: scopeIssues,
 	})
-	return err
 }
 
 // pages reads every page of a resource and hands each body to decode; uncached

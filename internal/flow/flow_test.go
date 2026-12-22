@@ -799,3 +799,24 @@ func TestAPolicyMayAddNoSecondCopyOfAGate(t *testing.T) {
 		t.Errorf("actions %+v", d.Actions)
 	}
 }
+
+// The names of the failed checks change nothing a flow decides.
+func TestFailedChecksDoNotChangeADecision(t *testing.T) {
+	const head = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	f, ok := flow.Builtin().Latest("default")
+	if !ok {
+		t.Fatal("no default flow")
+	}
+	item := flow.Item{Repo: "o/r", Number: 1, Owner: "owner", Step: flow.StepMerge,
+		State: json.RawMessage(`{"pull":12,"head":"` + head + `"}`)}
+	decide := func(payload string) flow.Decision {
+		return f.Decide(item, flow.Event{
+			Position: 1, Source: "github", Key: "k", Type: flow.EventChecksCompleted, Payload: json.RawMessage(payload),
+		}, flow.DefaultPolicy("owner", "main"))
+	}
+	without := decide(`{"pull":12,"head":"` + head + `","conclusion":"failure"}`)
+	with := decide(`{"pull":12,"head":"` + head + `","conclusion":"failure","failed_checks":[{"name":"test"}]}`)
+	if len(without.Actions) == 0 || !reflect.DeepEqual(with, without) {
+		t.Errorf("%+v, want %+v", with, without)
+	}
+}

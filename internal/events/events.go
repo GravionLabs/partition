@@ -28,6 +28,9 @@ const (
 	// check of its base branch failed, and the base is green again.
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
+	// CheckFlaky is an event of a repository, not of an item, so it wakes no
+	// flow: a check failed on a commit and later passed on the same one.
+	CheckFlaky = "check.flaky"
 )
 
 // Calls is the payload of store.EventGitHubCalls: the calls of the dispatcher
@@ -83,6 +86,58 @@ type Checks struct {
 	Pull       int    `json:"pull"`
 	Head       string `json:"head"`
 	Conclusion string `json:"conclusion"`
+	// Failed names the checks that failed, at most MaxFailedChecks. It is
+	// absent on success and when they could not be read.
+	Failed []FailedCheck `json:"failed_checks,omitempty"`
+}
+
+// MaxFailedChecks bounds the checks ChecksCompleted names.
+const MaxFailedChecks = 20
+
+// FlakyCheck is the payload of CheckFlaky.
+type FlakyCheck struct {
+	Repo  string `json:"repo"`
+	Check string `json:"check"`
+	// URL is the run that failed.
+	URL    string `json:"url,omitempty"`
+	Commit string `json:"commit"`
+	Pull   int    `json:"pull"`
+	// Item is the number of the item of the pull request, 0 without one.
+	Item int `json:"item,omitempty"`
+	// FailedAt is when the failure was read.
+	FailedAt time.Time `json:"failed_at"`
+}
+
+// FlakyIssue is what came of reporting a flaky check to the tracker.
+type FlakyIssue struct {
+	// Number is the open issue of the check, 0 when there is none.
+	Number int
+	// Wait, when set, says that nothing was written: the report is tried
+	// again from then on.
+	Wait time.Time
+}
+
+// Code writes the name of a check as a Markdown code span on one line, so
+// that it mentions nobody and links nothing.
+func Code(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	longest, run := 0, 0
+	for _, r := range name {
+		if r != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	fence := strings.Repeat("`", longest+1)
+	if name == "" || strings.HasPrefix(name, "`") || strings.HasSuffix(name, "`") {
+		name = " " + name + " "
+	}
+	return fence + name + fence
 }
 
 // RedBase is the payload of BaseRed.
@@ -101,7 +156,7 @@ type RedBase struct {
 	Merges []BaseMerge `json:"merges"`
 }
 
-// FailedCheck is a check of the base that failed.
+// FailedCheck is a check that failed, of a head or of the base.
 type FailedCheck struct {
 	Name string `json:"name"`
 	URL  string `json:"url,omitempty"`
@@ -194,6 +249,11 @@ func ChecksKey(repo string, pull int, head, conclusion string) string {
 	return subject(repo, pull) + "checks/" + head + "/" + conclusion
 }
 
+// FlakyKey is the key of CheckFlaky: once per check and commit.
+func FlakyKey(repo, commit, check string) string {
+	return subject(repo, 0) + CheckFlaky + "/" + commit + "/" + check
+}
+
 // BaseKey is the key of BaseRed and BaseGreen. A repository has no number, so
 // its subject is 0, which no item or pull request has: LatestPerSubject finds
 // the last of the two there. after is the position of the one before, 0 for the
@@ -213,4 +273,7 @@ type Log interface {
 	// LatestPerSubject returns, for each number of a repository that starts a
 	// key, the last event of the source among the types.
 	LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]store.Event, error)
+	// EventByKey returns the event of the source with the key, nil when there
+	// is none.
+	EventByKey(ctx context.Context, source, key string) (*store.Event, error)
 }

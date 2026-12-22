@@ -59,34 +59,10 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 	if state.head = ref.Object.SHA; !commit.MatchString(state.head) {
 		return state, fmt.Errorf("github: the head of %s of %s is no commit", branch, repo)
 	}
-	// filter=latest: after a re-run only the latest attempt counts, as in the
-	// checkRunCountsByState of the merge. filter=all also lists the failed runs
-	// of earlier attempts.
-	err := c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+state.head+"/check-runs?filter=latest&per_page=100",
-		false, func(body []byte) error {
-			var page struct {
-				Runs []struct {
-					Name       string `json:"name"`
-					Status     string `json:"status"`
-					Conclusion string `json:"conclusion"`
-					URL        string `json:"html_url"`
-				} `json:"check_runs"`
-			}
-			if err := json.Unmarshal(body, &page); err != nil {
-				return err
-			}
-			for _, r := range page.Runs {
-				if r.Status != "completed" {
-					r.Conclusion = r.Status
-				}
-				state.add(r.Conclusion, r.Name, r.URL)
-			}
-			return nil
-		})
-	if err != nil {
+	if err := c.checkRuns(ctx, repo, state.head, state.add); err != nil {
 		return state, err
 	}
-	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
+	err := c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Statuses []struct {
@@ -104,6 +80,52 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 			return nil
 		})
 	return state, err
+}
+
+// checkRuns reads the latest check runs of a commit and hands each to add
+// with its conclusion, or its status while it runs.
+func (c *Client) checkRuns(ctx context.Context, repo, sha string, add func(state, name, link string)) error {
+	// filter=latest: after a re-run only the latest attempt counts, as in the
+	// checkRunCountsByState of the merge. filter=all also lists the failed runs
+	// of earlier attempts.
+	return c.pages(ctx, repo, "/commits/{sha}/check-runs", "/commits/"+sha+"/check-runs?filter=latest&per_page=100",
+		false, func(body []byte) error {
+			var page struct {
+				Runs []struct {
+					Name       string `json:"name"`
+					Status     string `json:"status"`
+					Conclusion string `json:"conclusion"`
+					URL        string `json:"html_url"`
+				} `json:"check_runs"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return err
+			}
+			for _, r := range page.Runs {
+				if r.Status != "completed" {
+					r.Conclusion = r.Status
+				}
+				add(r.Conclusion, r.Name, r.URL)
+			}
+			return nil
+		})
+}
+
+// failedChecks names the checks of a head that failed, each name once, at
+// most events.MaxFailedChecks. A cancelled one did not fail.
+func (c *Client) failedChecks(ctx context.Context, repo, head string) ([]events.FailedCheck, error) {
+	var failed []events.FailedCheck
+	err := c.checkRuns(ctx, repo, head, func(state, name, link string) {
+		if !failedBase[strings.ToUpper(state)] || len(failed) == events.MaxFailedChecks ||
+			slices.ContainsFunc(failed, func(f events.FailedCheck) bool { return f.Name == name }) {
+			return
+		}
+		failed = append(failed, events.FailedCheck{Name: name, URL: link})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return failed, nil
 }
 
 // baseCommit is one commit of the history of a base.

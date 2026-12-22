@@ -153,12 +153,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
 	var closed func(repo string)
+	var issues dispatcher.IssueTracker
 	if gh != nil {
-		tracker, host, closed = gh.client, gh.client, source.Wake
+		tracker, host, closed, issues = gh.client, gh.client, source.Wake, gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
+		Issues: issues, FlakyIssues: settings.FlakyIssues,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
