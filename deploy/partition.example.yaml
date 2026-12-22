@@ -40,7 +40,12 @@ flows:
       review:
         tier: strong
         harness: claude
+  # A second flow: it opens a pull request and hands it over to a person.
+  # sketch:
+  #   flow: draft
 
 routes:
+  # Issues with the label draft at acceptance; the first match wins.
+  # - {label: draft, policy: sketch}
   # The default: a route without repo. It is required.
   - policy: standard

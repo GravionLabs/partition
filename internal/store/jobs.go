@@ -310,6 +310,8 @@ type Completion struct {
 	Outcome protocol.Outcome
 	Result  json.RawMessage
 	Summary string
+	// Usage is what the session used; nil when it is not known.
+	Usage *protocol.Usage
 }
 
 // Complete releases a lease that still holds, finalizes its River job and
@@ -345,10 +347,14 @@ func (s *Store) refuseResult(ctx context.Context, workerID int64, ref LeaseRef, 
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		payload, err := json.Marshal(map[string]any{
+		fields := map[string]any{
 			"job": jobID, "lease": ref.LeaseID, "fencing_token": ref.FencingToken, "worker_id": workerID,
 			"outcome": c.Outcome, "result": c.Result, "summary": c.Summary,
-		})
+		}
+		if c.Usage != nil {
+			fields["usage"] = c.Usage
+		}
+		payload, err := json.Marshal(fields)
 		if err != nil {
 			return err
 		}
@@ -389,9 +395,13 @@ func (s *Store) complete(ctx context.Context, workerID int64, ref LeaseRef, c Co
 			l.jobID, state, now); err != nil {
 			return err
 		}
-		payload, err := json.Marshal(map[string]any{
+		fields := map[string]any{
 			"job": l.jobID, "lease": l.id, "outcome": c.Outcome, "result": c.Result, "summary": c.Summary,
-		})
+		}
+		if c.Usage != nil {
+			fields["usage"] = c.Usage
+		}
+		payload, err := json.Marshal(fields)
 		if err != nil {
 			return err
 		}

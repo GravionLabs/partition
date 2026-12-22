@@ -22,12 +22,13 @@ type Flow interface {
 - Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
+- A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 and v2. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 and v2 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -97,6 +98,22 @@ An outcome of a merge names the position of the event whose decision asked for i
 Checks may complete before the implement session ends, when the flow does not know its pull request yet. The flow keeps those conclusions by head, with review on and off. The result adopts the one of its own head and drops the others, so the conclusion of an older head is never used for a newer one. With review on, an approval of a head whose checks completed already asks for the merge at once, without a `checks` timer; red checks are refused by the read before the merge and give a `fix` that counts, as in the table above.
 
 This is a fix of `default` v1, not a v2: `early_checks` was already part of the stored state, and no stored state changes meaning. An item in flight on v1 finishes on v1; one that lost its early conclusion before the fix still waits for the `checks` timer.
+
+## The draft flow
+
+`draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `item.accepted` | `implement`: the same session as in `default`, with the same prompt and the priority of v2 |
+| `implement` | result with a pull request | `handover`, the reason names the pull request and its head; a person reviews and merges it |
+| `implement` | a session that ended `failed` | the same session again; it counts against the budget. `default` hands over here |
+| `implement` | `job.lease_lost` | the same session again; it counts against the budget |
+| `implement` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover`, as in `default` v2 |
+| `implement` | a failed session or a lost lease with the budget used | `handover` |
+| `implement` | an unreadable result or one without a pull request | `handover` |
+
+The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. Neither `default` nor `draft` reacts to `item.withdrawn`: a session that runs is finished.
 
 ## The reaction loop
 

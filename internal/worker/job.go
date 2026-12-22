@@ -31,6 +31,8 @@ type ending struct {
 	outcome protocol.Outcome
 	result  json.RawMessage
 	summary string
+	// usage is nil when the harness did not run.
+	usage *protocol.Usage
 }
 
 func failed(summary string) ending {
@@ -106,7 +108,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 
 // session prepares the worktree, runs the harness and reads the result. The
 // worktree is nil when none was made.
-func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog, note *progressNote) (ending, *worktree) {
+func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog, note *progressNote) (result ending, tree *worktree) {
 	s := job.Session
 	log := w.log.With("job", job.JobID)
 	harness, ok := w.harness(s.Harness)
@@ -116,7 +118,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 	if _, ok := shapes[s.ResultSchema]; !ok {
 		return failed("The worker does not know the result schema of the job."), nil
 	}
-	tree, err := w.repos.prepare(ctx, job)
+	var err error
+	tree, err = w.repos.prepare(ctx, job)
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errShutdown) {
 			return ending{outcome: protocol.OutcomeCancelled, summary: "The worker stopped before the session started."}, nil
@@ -169,6 +172,8 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 	defer stop()
 	end := run.run(limited)
 	w.limits.set(harness, end.resetsAt, end.err == nil)
+	// Every way a session ends reports what it used.
+	defer func() { result.usage = end.usage.report(end.duration) }()
 
 	switch {
 	case errors.Is(end.err, errTimeLimit):
@@ -181,12 +186,12 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		log.Error("session failed", "error", end.err)
 		return failed("The session ended with an error."), tree
 	}
-	result, summary, err := readResult(run.resultFile, s.ResultSchema)
+	data, summary, err := readResult(run.resultFile, s.ResultSchema)
 	if err != nil {
 		log.Error("no valid result", "error", err)
 		return failed("The session wrote no valid result file."), tree
 	}
-	return ending{outcome: protocol.OutcomeSucceeded, result: result, summary: summary}, tree
+	return ending{outcome: protocol.OutcomeSucceeded, result: data, summary: summary}, tree
 }
 
 // readResult reads the result file of a session and splits off its summary.
@@ -227,7 +232,12 @@ func readResult(path, schema string) (json.RawMessage, string, error) {
 // report sends the result until the dispatcher takes or refuses it or the
 // lease is lost. When the worker stops, it gives up after a few attempts.
 func (w *Worker) report(ctx context.Context, l *lease, job protocol.Job, end ending) {
-	req := &protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: end.outcome, Result: end.result, Summary: end.summary}
+	req := &protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: end.outcome, Result: end.result, Summary: end.summary, Usage: end.usage}
+	// The usage never costs a session its result.
+	if _, err := protocol.Encode(&protocol.ResultRequest{Header: header, Lease: l.ref, Outcome: protocol.OutcomeFailed, Summary: "Usage.", Usage: end.usage}); err != nil {
+		w.log.Warn("usage dropped", "job", job.JobID, "error", err)
+		req.Usage = nil
+	}
 	// A summary the protocol refuses, such as a long one, is replaced.
 	if _, err := protocol.Encode(req); err != nil {
 		req.Summary = "The session wrote its result."

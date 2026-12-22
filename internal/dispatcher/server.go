@@ -557,7 +557,7 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identit
 		}
 	}
 	err := s.store.Complete(r.Context(), id.WorkerID, ref, store.Completion{
-		Outcome: req.Outcome, Result: req.Result, Summary: req.Summary,
+		Outcome: req.Outcome, Result: req.Result, Summary: req.Summary, Usage: req.Usage,
 	})
 	if errors.Is(err, store.ErrLeaseLost) {
 		rec.set(func(r *record) { r.outcome = "refused" })

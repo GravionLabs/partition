@@ -171,6 +171,36 @@ func TestRouteByLabelNeedsADefault(t *testing.T) {
 	}
 }
 
+// A route may name the second flow; its policy has only what that flow has.
+func TestRouteToDraft(t *testing.T) {
+	draft := func(extra string) string {
+		content := strings.Replace(validFile, "routes:\n", "  sketch:\n    flow: draft\n"+extra+"routes:\n  - {label: draft, policy: sketch}\n", 1)
+		return writeFile(t, content)
+	}
+	f, err := Load(draft("    budget: 2\n    roles:\n      implement: {tier: strong}\n"), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, p, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready", "Draft"})
+	if err != nil || name != "draft" || p.Budget != 2 || p.User != "owner" || p.Roles["implement"].Tier != "strong" {
+		t.Errorf("labelled: %s %+v, %v", name, p, err)
+	}
+	if name, _, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready"}); err != nil || name != "default" {
+		t.Errorf("unlabelled: %s, %v", name, err)
+	}
+	for _, tt := range []struct{ name, extra, want string }{
+		{"step", "    steps: {review: off}\n", `flows.sketch.steps.review: flow draft has no optional step "review"`},
+		{"role", "    roles:\n      review: {tier: strong}\n", `flows.sketch.roles.review: flow draft has no role "review"; its roles are [implement]`},
+		{"gate", "    gates: [checks-green]\n", `flows.sketch.gates[0]: flow draft has no gate "checks-green"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := Load(draft(tt.extra), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadRefuses(t *testing.T) {
 	// Each case replaces the first occurrence of old in the valid file.
 	tests := []struct {

@@ -3,6 +3,31 @@
   "$id": "https://gravionlabs.github.io/partition/schema/protocol/result.schema.json",
   "title": "result",
   "$defs": {
+    "usage": {
+      "description": "what the session used; a value that is not known is left out",
+      "type": "object",
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "turns": { "type": "integer", "minimum": 0 },
+        "cost_usd": { "description": "as the harness names it", "type": "number", "minimum": 0 },
+        "models": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["model"],
+            "properties": {
+              "model": { "$ref": "common.schema.json#/$defs/name" },
+              "input_tokens": { "type": "integer", "minimum": 0 },
+              "output_tokens": { "type": "integer", "minimum": 0 },
+              "cache_read_tokens": { "type": "integer", "minimum": 0 },
+              "cache_write_tokens": { "type": "integer", "minimum": 0 },
+              "cost_usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
     "request": {
       "type": "object",
       "required": ["protocol_version", "lease_id", "fencing_token", "outcome", "summary"],
@@ -17,7 +42,8 @@
           "type": "string",
           "minLength": 1,
           "pattern": "^(?:(?:[^.!?]|[.!?]+[^.!?\\s])*[.!?]+(?:\\s+|$)){0,2}(?:[^.!?]|[.!?]+[^.!?\\s])*(?:[.!?]+\\s*)?$"
-        }
+        },
+        "usage": { "$ref": "#/$defs/usage" }
       },
       "if": { "properties": { "outcome": { "const": "succeeded" } }, "required": ["outcome"] },
       "then": { "required": ["result"] }

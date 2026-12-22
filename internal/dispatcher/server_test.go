@@ -294,7 +294,8 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 
 	var resp protocol.ResultResponse
 	req := protocol.ResultRequest{Header: header, Lease: leaseOf(job), Outcome: protocol.OutcomeSucceeded,
-		Result: json.RawMessage(prResult), Summary: "Added it. The tests pass."}
+		Result: json.RawMessage(prResult), Summary: "Added it. The tests pass.",
+		Usage: &protocol.Usage{Turns: ptr(int64(4)), Models: []protocol.ModelUsage{{Model: "large", OutputTokens: ptr(int64(900))}}}}
 	if status := e.call(protocol.PathResult, mac, req, &resp); status != http.StatusOK || resp.Status != protocol.StatusOK {
 		t.Fatalf("result: %d %+v", status, resp)
 	}
@@ -306,6 +307,7 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 		Outcome string          `json:"outcome"`
 		Result  json.RawMessage `json:"result"`
 		Summary string          `json:"summary"`
+		Usage   *protocol.Usage `json:"usage"`
 	}
 	if err := json.Unmarshal(events[1].Payload, &payload); err != nil {
 		t.Fatal(err)
@@ -315,6 +317,9 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 	_ = json.Unmarshal([]byte(prResult), &wantResult)
 	if payload.Outcome != "succeeded" || payload.Summary != "Added it. The tests pass." || !reflect.DeepEqual(gotResult, wantResult) {
 		t.Errorf("job.result payload = %s", events[1].Payload)
+	}
+	if !reflect.DeepEqual(payload.Usage, req.Usage) {
+		t.Errorf("usage of job.result = %s", events[1].Payload)
 	}
 	if n := e.count(`SELECT count(*) FROM river_job WHERE state = 'completed'`); n != 1 {
 		t.Errorf("completed jobs = %d, want 1", n)
@@ -326,6 +331,23 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 	}
 	if got := types(e.item(9)); !reflect.DeepEqual(got, []string{store.EventJobLeased, store.EventJobResult, store.EventJobResultRefused}) {
 		t.Errorf("events = %v", got)
+	}
+	if refused := e.item(9)[2].Payload; !strings.Contains(string(refused), `"turns"`) {
+		t.Errorf("the refused result lost its usage: %s", refused)
+	}
+}
+
+func TestAResultWithoutUsageIsTakenAndNamesNone(t *testing.T) {
+	e := newEnv(t, Options{})
+	mac := e.worker("owner", "mac", 1, repo)
+	e.enqueue(9)
+	var resp protocol.ResultResponse
+	req := protocol.ResultRequest{Header: header, Lease: leaseOf(e.pull(mac, 1)), Outcome: protocol.OutcomeFailed, Summary: "No."}
+	if status := e.call(protocol.PathResult, mac, req, &resp); status != http.StatusOK {
+		t.Fatalf("result: %d", status)
+	}
+	if payload := e.item(9)[1].Payload; strings.Contains(string(payload), "usage") {
+		t.Errorf("job.result payload = %s", payload)
 	}
 }
 
