@@ -64,9 +64,10 @@ var blockShapes = []*regexp.Regexp{
 }
 
 // A header with its value, also when that is on the next line, and a token
-// after its scheme. Both values may go on in the next lines, see continued.
+// after its scheme. The quote after a header name may be escaped, as in JSON
+// within JSON. Both values may go on in the next lines, see continued.
 var (
-	headerShape = regexp.MustCompile(`(?i)(authorization|x-seq-apikey|x-api-key)["']?\s*[:=]\s*[^\r\n]*`)
+	headerShape = regexp.MustCompile(`(?i)(authorization|x-seq-apikey|x-api-key)(?:\\*["'])?\s*[:=]\s*[^\r\n]*`)
 	schemeShape = regexp.MustCompile(`(?i)\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]+)`)
 )
 

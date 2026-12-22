@@ -204,6 +204,22 @@ func TestPrintsFiles(t *testing.T) {
 		"timeout 5 cat .env": true, "bash -c 'cat .env'": true, `sh -lc "cd x; git show HEAD:a"`: true, "sudo -u a cat .env": true,
 		"timeout 600 go test ./...": false, "bash scripts/verify.sh": false, `echo "$(date)"`: false,
 		`find . -name '*.go'`: false, "find . -name '*.o' -exec rm {} +": false,
+		// A number is an operand unless it is the value of a flag.
+		"sed -n '5p' .env": true, "sed 1d .env": true, "grep 404 app.log": true, "grep -n 5432 .env": true,
+		"grep -A 3 foo": false, "make | grep -m 1 404": false, "make | tail -fn 20": false, "make | head -c 1k": false,
+		// A backslash at the end of a line continues it.
+		"cd /repo && \\\n  cat .env": true, "ca\\\nt .env": true, "echo \"$(\\\n cat .env)\"": true,
+		// Comments.
+		"# don't guess\ncat .env": true, "ls # don't\ncat .env": true, "# see <<EOF\ncat .env": true,
+		"ls # cat .env": false, "echo a#b; echo $#": false,
+		// Words of the shell before a printer, and redirections.
+		"{ cat .env; }": true, "! grep foo .env": true, "if grep -q x .env; then ls; fi": true,
+		"while cat .env; do ls; done": true, "until ! head .env; do ls; done": true,
+		"cat 2>/dev/null .env": true, "cat 2> /dev/null .env": true, "cat &>/dev/null .env": true,
+		"cat >out .env": true, "2>/dev/null cat .env": true, "cat>out .env": true, "< .env cat": true,
+		`grep '>' .env`: true, "bash <<< 'cat .env'": true, "make 2>&1 | tail -5": false, "make &>log": false,
+		// The diff of a pull request.
+		"gh pr diff 249": true, "gh -R a/b pr diff 249": true, "bash -c 'gh pr diff 1'": true, "gh pr view 249": false,
 	} {
 		if got := printsFiles(command); got != want {
 			t.Errorf("printsFiles(%q) = %v", command, got)

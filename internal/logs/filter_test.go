@@ -28,6 +28,8 @@ func TestFilterReplacesSecrets(t *testing.T) {
 		"private key without end":   {"-----BEGIN OPENSSH PRIVATE KEY-----\nMIIEowIBAAKCAQEA", "MIIEow"},
 		"private key without start": {"MIIEowIBAAKCAQEA\n-----END PRIVATE KEY-----", "MIIEow"},
 		"header":                    {"Authorization: token abc123def", "abc123def"},
+		"header in escaped JSON":    {`{\"Authorization\": \"token abc123def456\"}`, "abc123def456"},
+		"header, escaped twice":     {`{\\\"x-api-key\\\":\\\"abc123def456\\\"}`, "abc123def456"},
 		"header on two lines":       {"authorization:\n  token abc123def", "abc123def"},
 		"bearer on two lines":       {"Bearer\nabc123def456", "abc123def456"},
 		"API key header":            {"x-api-key: abc123def", "abc123def"},

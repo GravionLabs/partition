@@ -252,6 +252,10 @@ func heredocsLeftOut(command string) string {
 			continue
 		}
 		out = append(out, line)
+		// A comment opens no here-document.
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
 		for _, m := range heredoc.FindAllStringSubmatch(line, -1) {
 			open = append(open, m[1])
 		}
@@ -268,6 +272,31 @@ var printers = map[string]int{
 }
 
 var shortFlags = regexp.MustCompile(`^-[A-Za-z]+$`)
+
+// numberFlags are the flags of a printer whose value is a number. Every other
+// number is an operand, such as the script of sed or the pattern of grep.
+var numberFlags = map[string][]string{
+	"head": {"-n", "-c", "--lines", "--bytes"}, "tail": {"-n", "-c", "-s", "--lines", "--bytes", "--pid"},
+	"grep": {"-A", "-B", "-C", "-m", "--after-context", "--before-context", "--context", "--max-count"},
+	"rg":   {"-A", "-B", "-C", "-m", "-M", "-d", "-j", "--after-context", "--before-context", "--context", "--max-count", "--max-columns", "--max-depth", "--threads"},
+	"sed":  {"-l"}, "jq": {"--indent"}, "yq": {"-I", "--indent"}, "diff": {"-U", "-C"},
+	"cut": {"-b", "-c", "-f"}, "od": {"-j", "-N", "-w"}, "hexdump": {"-n", "-s"}, "base64": {"-w"},
+	"xxd": {"-c", "-g", "-l", "-s", "-o", "-n", "-k"}, "nl": {"-w", "-i", "-v"},
+	"sort": {"-k", "-S"}, "uniq": {"-f", "-s", "-w"},
+}
+
+func init() {
+	numberFlags["egrep"], numberFlags["fgrep"] = numberFlags["grep"], numberFlags["grep"]
+}
+
+// takesNumber reports whether a flag of a printer is followed by a number. Of
+// flags written together the last one counts.
+func takesNumber(printer, flag string) bool {
+	if shortFlags.MatchString(flag) {
+		flag = "-" + flag[len(flag)-1:]
+	}
+	return slices.Contains(numberFlags[printer], flag)
+}
 
 var number = regexp.MustCompile(`^[+-]?\d+[a-zA-Z]?$`)
 
@@ -287,7 +316,7 @@ func printsFiles(command string) bool {
 		return true
 	}
 	for _, m := range substitution.FindAllStringIndex(command, -1) {
-		inner, _, _ := strings.Cut(command[m[1]:], "\n")
+		inner, _, _ := strings.Cut(strings.ReplaceAll(command[m[1]:], "\\\n", ""), "\n")
 		// $(<file) is the content of the file.
 		if strings.HasPrefix(strings.TrimSpace(inner), "<") || commandPrints(inner) {
 			return true
@@ -304,16 +333,28 @@ func runsPrinter(args []string) bool {
 		words = append(words, strings.FieldsFunc(a, func(r rune) bool { return strings.ContainsRune(" \t\n;|&()<>$`\"'=", r) })...)
 	}
 	git := slices.ContainsFunc(words, func(w string) bool { return base(w) == "git" })
+	if slices.ContainsFunc(words, func(w string) bool { return base(w) == "gh" }) && printsPullDiff(words) {
+		return true
+	}
 	return slices.ContainsFunc(words, func(w string) bool {
 		_, ok := printers[base(w)]
 		return ok || git && slices.Contains(gitPrints, w)
 	})
 }
 
+// printsPullDiff reports whether the arguments of gh are those of `gh pr diff`.
+func printsPullDiff(args []string) bool {
+	return slices.Contains(args, "pr") && slices.Contains(args, "diff")
+}
+
+// prefixes stand before a command: wrappers and words of the shell.
+var prefixes = []string{"sudo", "env", "time", "nohup", "command", "then", "do", "else", "elif", "if", "while", "until", "{", "!"}
+
 func commandPrints(command string) bool {
-	for _, words := range shellCommands(command) {
+	for _, c := range shellCommands(command) {
+		words := c.words
 		// Variables and wrappers stand before the command.
-		for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains([]string{"sudo", "env", "time", "nohup", "command", "then", "do", "else"}, words[0])) {
+		for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains(prefixes, words[0])) {
 			words = words[1:]
 		}
 		if len(words) == 0 {
@@ -337,27 +378,28 @@ func commandPrints(command string) bool {
 			}
 			continue
 		}
+		if name == "gh" {
+			if printsPullDiff(args) {
+				return true
+			}
+			continue
+		}
 		skip, ok := printers[name]
 		if !ok {
 			continue
 		}
-		operands, redirected := 0, false
+		if c.input {
+			return true
+		}
+		operands := 0
 		for i, a := range args {
 			switch {
-			case strings.HasPrefix(a, "<<"):
-				// A here-document, its text is in the command itself.
-			case strings.HasPrefix(a, "<"):
-				return true
-			case strings.HasPrefix(a, ">"), strings.HasPrefix(a, "2>"), strings.HasPrefix(a, "1>"):
-				redirected = true
-			case redirected:
-				redirected = strings.HasSuffix(args[i-1], ">")
 			case a == "--recursive", shortFlags.MatchString(a) && strings.ContainsAny(a, "rR"):
 				// The pattern of a search is followed by files, also none.
 				if skip > 0 {
 					return true
 				}
-			case strings.HasPrefix(a, "-"), number.MatchString(a):
+			case strings.HasPrefix(a, "-"), i > 0 && number.MatchString(a) && takesNumber(name, args[i-1]):
 			default:
 				operands++
 			}
@@ -373,33 +415,91 @@ func base(command string) string {
 	return command[strings.LastIndexByte(command, '/')+1:]
 }
 
-// shellCommands splits a shell command line into its commands and their words,
-// with regard to quotes.
-func shellCommands(line string) [][]string {
-	var commands [][]string
-	var words []string
+// shellCommand is one command of a command line.
+type shellCommand struct {
+	// words are its words without its redirections.
+	words []string
+	// input says that a file or a process is redirected to it.
+	input bool
+}
+
+// shellCommands splits a shell command line into its commands, with regard to
+// quotes, line continuations, comments and redirections.
+func shellCommands(line string) []shellCommand {
+	var commands []shellCommand
+	var current shellCommand
 	var word strings.Builder
 	var quote rune
-	escaped, started := false, false
+	// operator is the redirection operator being read, pending the one whose
+	// target is the next word.
+	var operator, pending string
+	escaped, started, comment := false, false, false
 	endWord := func() {
-		if started {
-			words = append(words, word.String())
-			word.Reset()
-			started = false
+		if !started {
+			return
 		}
+		// The word of a here-string is kept: it may be a command for a shell.
+		if pending == "" || pending == "<<<" {
+			current.words = append(current.words, word.String())
+		}
+		pending = ""
+		word.Reset()
+		started = false
+	}
+	endOperator := func() {
+		if operator == "" {
+			return
+		}
+		if strings.Contains(operator, "<") && !strings.HasPrefix(operator, "<<") {
+			current.input = true
+		}
+		pending, operator = operator, ""
 	}
 	endCommand := func() {
 		endWord()
-		if len(words) > 0 {
-			commands = append(commands, words)
-			words = nil
+		pending = ""
+		if len(current.words) > 0 || current.input {
+			commands = append(commands, current)
 		}
+		current = shellCommand{}
 	}
-	for _, r := range line {
+	for i, r := range line {
+		if comment {
+			if r == '\n' {
+				comment = false
+				endCommand()
+			}
+			continue
+		}
+		if escaped {
+			escaped = false
+			// A backslash at the end of a line continues it.
+			if r != '\n' {
+				word.WriteRune(r)
+				started = true
+			}
+			continue
+		}
+		if quote == 0 {
+			redirects := r == '<' || r == '>' ||
+				r == '&' && (operator != "" || strings.HasPrefix(line[i+1:], ">")) ||
+				r == '|' && strings.HasSuffix(operator, ">") ||
+				r == '-' && operator == "<<"
+			if redirects {
+				if operator == "" {
+					// Digits before the operator name a file descriptor.
+					if started && strings.Trim(word.String(), "0123456789") == "" {
+						word.Reset()
+						started = false
+					}
+					endWord()
+				}
+				operator += string(r)
+				continue
+			}
+			endOperator()
+		}
 		switch {
-		case escaped:
-			word.WriteRune(r)
-			escaped, started = false, true
 		case r == '\\' && quote != '\'':
 			escaped = true
 		case quote != 0 && r == quote:
@@ -410,8 +510,8 @@ func shellCommands(line string) [][]string {
 			quote, started = r, true
 		case r == ' ' || r == '\t':
 			endWord()
-		case r == '&' && strings.HasSuffix(word.String(), ">"):
-			word.WriteRune(r)
+		case r == '#' && !started:
+			comment = true
 		case strings.ContainsRune("|;&\n()`", r):
 			endCommand()
 		default:
@@ -419,6 +519,7 @@ func shellCommands(line string) [][]string {
 			started = true
 		}
 	}
+	endOperator()
 	endCommand()
 	return commands
 }
