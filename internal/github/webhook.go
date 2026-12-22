@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/logs"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // WebhookPath is where the GitHub App delivers.
@@ -91,7 +92,13 @@ func (s *Source) Webhook(secret []byte) http.Handler {
 			return
 		}
 		if err := handle(r.Context()); err != nil {
-			logs.Context(s.logger, slog.String("repo", repo)).Error("webhook failed", "event", event, "action", d.Action,
+			log := logs.Context(s.logger, slog.String("repo", repo))
+			// Only the deliveries of issues and their comments name an issue.
+			if d.Issue != nil {
+				item := store.ItemRef{Repo: repo, Number: d.Issue.Number}
+				log = logs.Context(log, slog.String("item", item.String()))
+			}
+			log.Error("webhook failed", "event", event, "action", d.Action,
 				"delivery", r.Header.Get("X-GitHub-Delivery"), "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return

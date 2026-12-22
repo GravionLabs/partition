@@ -108,13 +108,14 @@ func (s *Source) lock(repo string, number int) func() {
 	return m.Unlock
 }
 
-func (s *Source) emit(ctx context.Context, via Via, typ, key string, item *store.ItemRef, payload any) error {
-	_, err := s.emitAt(ctx, via, typ, key, item, payload)
+func (s *Source) emit(ctx context.Context, via Via, typ, key, repo string, item *store.ItemRef, payload any) error {
+	_, err := s.emitAt(ctx, via, typ, key, repo, item, payload)
 	return err
 }
 
-// emitAt is emit and returns the position of the event.
-func (s *Source) emitAt(ctx context.Context, via Via, typ, key string, item *store.ItemRef, payload any) (int64, error) {
+// emitAt is emit and returns the position of the event. The repository is
+// named to the viewer also when the event has no item.
+func (s *Source) emitAt(ctx context.Context, via Via, typ, key, repo string, item *store.ItemRef, payload any) (int64, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return 0, err
@@ -136,9 +137,9 @@ func (s *Source) emitAt(ctx context.Context, via Via, typ, key string, item *sto
 		n.Duplicate++
 	} else {
 		n.New++
-		log := s.logger
+		log := logs.Context(s.logger, slog.String("repo", repo))
 		if item != nil {
-			log = logs.Context(log, slog.String("repo", item.Repo), slog.String("item", item.String()))
+			log = logs.Context(log, slog.String("item", item.String()))
 		}
 		log.Info("event", "type", typ, "key", key, "via", string(via))
 	}
@@ -219,7 +220,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	item := &store.ItemRef{Repo: repo, Number: number}
 	if last.standing && (!ready || last.hash != current) {
-		last.withdrawal, err = s.emitAt(ctx, via, events.ItemWithdrawn, events.WithdrawalOf(last.key), item,
+		last.withdrawal, err = s.emitAt(ctx, via, events.ItemWithdrawn, events.WithdrawalOf(last.key), repo, item,
 			events.Item{Number: number, BodySHA256: last.hash})
 		if err != nil {
 			return err
@@ -252,7 +253,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if last.withdrawal != 0 {
 		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
 	}
-	return s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
+	return s.emit(ctx, via, events.ItemAccepted, key, repo, item, events.Item{
 		Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
 	})
 }
@@ -340,7 +341,7 @@ func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) 
 	if _, seen := heads[p.Number]; seen {
 		typ = events.PullHeadChanged
 	}
-	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), repo, s.itemOf(repo, p), p.payload(repo))
 }
 
 func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
@@ -349,9 +350,9 @@ func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull
 	}
 	defer s.lock(repo, p.Number)()
 	if p.Merged || p.MergedAt != nil {
-		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), s.itemOf(repo, p), p.payload(repo))
+		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), repo, s.itemOf(repo, p), p.payload(repo))
 	}
-	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), repo, s.itemOf(repo, p), p.payload(repo))
 }
 
 // passing are the conclusions of a check suite that do not fail it.
@@ -401,5 +402,5 @@ func (s *Source) observeChecks(ctx context.Context, via Via, repo string, number
 		return err
 	}
 	return s.emit(ctx, via, events.ChecksCompleted, events.ChecksKey(repo, number, head, conclusion),
-		heads[number].Item, events.Checks{Pull: number, Head: head, Conclusion: conclusion})
+		repo, heads[number].Item, events.Checks{Pull: number, Head: head, Conclusion: conclusion})
 }
