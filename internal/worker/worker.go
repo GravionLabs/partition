@@ -54,7 +54,11 @@ type Worker struct {
 	log    *slog.Logger
 	repos  *repositories
 	limits limits
-	timing timing
+	// pulling is held during a pull. A session that met the limit waits for it
+	// before it marks the account and reports, so no pull that still calls the
+	// account available can take the job its result frees.
+	pulling sync.Mutex
+	timing  timing
 }
 
 // New returns a worker. It contacts nobody until Run.
@@ -186,6 +190,8 @@ func (w *Worker) register(ctx context.Context) error {
 // pull asks for one job. It is not cut off when the worker stops: a lease the
 // dispatcher gave out would be left to expire.
 func (w *Worker) pull(free int) (*protocol.Job, error) {
+	w.pulling.Lock()
+	defer w.pulling.Unlock()
 	var resp protocol.PullResponse
 	err := w.client.call(context.Background(), protocol.PathPull, &protocol.PullRequest{
 		Header: header, FreeSlots: free, Accounts: w.limits.accounts(w.config.Harnesses, time.Now()),
@@ -197,22 +203,22 @@ func (w *Worker) pull(free int) (*protocol.Job, error) {
 }
 
 // limits remembers per harness when its account's limit ends, from the limit
-// message of the last session. An account nothing is known of is available.
+// messages of its sessions. An account nothing is known of is available.
 type limits struct {
 	mu     sync.Mutex
 	resets map[string]time.Time
 }
 
-func (l *limits) set(h Harness, resetsAt time.Time, succeeded bool) {
+// set marks the account of h as at its limit until resetsAt, or longer when a
+// later time is known. A session that succeeds does not lift the mark: it may
+// have begun before the limit.
+func (l *limits) set(h Harness, resetsAt time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.resets == nil {
 		l.resets = map[string]time.Time{}
 	}
-	switch {
-	case succeeded:
-		delete(l.resets, h.Harness)
-	case !resetsAt.IsZero():
+	if resetsAt.After(l.resets[h.Harness]) {
 		l.resets[h.Harness] = resetsAt
 	}
 }

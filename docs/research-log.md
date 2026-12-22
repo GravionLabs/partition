@@ -278,3 +278,10 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: a flaky test had turned `release/next` of GravionLabs/cartouche red. The checks of the pull request of #194 were red as well, and the flow hands an item over at once when both are. Every later item with a red check would have been handed over for the same reason, for as long as the base was red. In the same way one failed session, for example one without a valid result file, ended an item without a second try.
 - Consequence: `default` v4. An approved head with red checks on a red base stays in the step `merge` and asks again every 5 minutes, at most `base_timeout_minutes` (default 120); a green head is merged, and a head still red on a green base gets a fix session. A failed session runs once more and counts as the first did; the second failure in a row hands over with both reasons. Not shown yet: v4 has not run on a real repository, so neither how often a base turns green within the time nor how often a second try succeeds is known. The wait does not repair a base and does not run a flaky check again: the app may only read Actions. A flaky test of the pull request alone still costs a fix session.
 - Issues: #117
+## 2026-12-22 One account limit would have handed over every item its sessions worked on
+
+- Hypothesis: baseline
+- Source: the code of `internal/worker`, read for #116; tests with a harness script that prints the limit message. Not seen in a run
+- Observation: a session stopped by the limit of its account was reported `failed`, which hands its item over; four slots on one account would hand over four items at once. Two gaps let the account look available again: a session that began before the limit and succeeded after it lifted the mark, and a pull already on its way could take the job the result had just freed.
+- Consequence: such a session is `cancelled` and runs again, uncounted from `default` v2 on. The mark holds until the reset time, and the result waits for the pull on its way. The protocol and the flows stay as they are. The third `cancelled` in a row still hands an item over, whatever ended the sessions.
+- Issues: #116

@@ -37,7 +37,7 @@ A harness has `harness`, `accounts` (exactly one: a job names none), `command` (
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. A local branch with unpushed commits is never reset: the job fails.
 2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write.
-3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`. A failure summary names no detail; the details are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
+3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary names no detail; the details are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless it holds commits no remote has; then it is kept and logged. A `.cleanup` file beside the worktree names it until it is gone, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository. A kept worktree has to be removed by hand, and blocks further jobs on its branch until then.
 
 ## Events
@@ -50,7 +50,9 @@ A heartbeat every 30 s. On `lease_lost`, or after 90 s without an answered heart
 
 ## Account limits
 
-The limit message of the last session (a rejected `rate_limit_event`, or an error text such as `You've hit your session limit · resets 3pm`) marks the account as at its limit until the reset time, one hour when none can be read. `pull` reports it. An account nothing is known of counts as available.
+The limit message of a session that ended with an error (a rejected `rate_limit_event`, or an error text such as `You've hit your session limit · resets 3pm`) marks the account as at its limit until the reset time, one hour when none can be read. Every `pull` reports it until then, also when another session of the account still succeeds; of two reset times the later one holds. An account nothing is known of counts as available.
+
+The session is reported `cancelled` with a summary that names the limit: nothing is wrong with the work, so it runs again on an account that is free, or waits until the limit ends ([flow.md](flow.md)). The result is sent only after a pull that is on its way is answered, so the worker does not take the same job again for that account. Such a pull may still bring another job; its session meets the limit too and is cancelled in turn. Any other error stays `failed`.
 
 ## Stop
 
