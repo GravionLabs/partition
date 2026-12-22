@@ -46,12 +46,14 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 | `event_stream` | per event its stream position and its log position (migration `0004`) |
 | `read_tokens` | user, token hash, read all, revocation (migration `0004`) |
 | `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
+| `viewer_position` | one row: the stream position up to which the events were sent to the viewer (migration `0006`) |
 | `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
 
 ## Guarantees
 
 - **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
 - **Stream positions follow the commits.** A log position is given out before the commit, so a later one can become visible before an earlier one. A deferred trigger on `events` gives each event a stream position at the commit, under one advisory lock that is held until the commit ends, so a stream position becomes visible only after every smaller one. Only the commits that append events are serialized. `ReadState` and `ReadStream` serve the [read side](read.md) from it ([`read.go`](../internal/store/read.go)).
+- **The viewer follows the commits.** `ViewerEvents` returns the events after a stream position that are not older than a given time, and `SetViewerPosition` stores how far the viewer has taken them ([running.md](running.md#the-events-of-the-log)). The log stays the authority.
 - **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
 - **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
 - **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
