@@ -102,14 +102,20 @@ func claude(slots int, tags ...string) Registration {
 // its limit.
 func free(n int) Capabilities { return Capabilities{FreeSlots: n} }
 
-// enqueue adds a claude session job for an item.
+// enqueue adds a claude session job of the owner for an item.
 func (e *env) enqueue(repo string, number int, needs ...string) int64 {
+	e.t.Helper()
+	return e.enqueueFor("owner", repo, number, needs...)
+}
+
+// enqueueFor is enqueue for a job of the user.
+func (e *env) enqueueFor(user, repo string, number int, needs ...string) int64 {
 	e.t.Helper()
 	var id int64
 	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		id, err = e.store.EnqueueJob(ctx, tx, JobSpec{
-			User: "owner", Item: ItemRef{Repo: repo, Number: number}, Needs: needs,
+			User: user, Item: ItemRef{Repo: repo, Number: number}, Needs: needs,
 			Session: protocol.Session{
 				Role: "writer", Prompt: "Write it.", Ref: "main", Base: "main",
 				Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultPullRequest,

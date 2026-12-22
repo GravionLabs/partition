@@ -140,6 +140,38 @@ func TestPullLeasesOnlyAMatchingJob(t *testing.T) {
 	}
 }
 
+func TestTwoUsersShareARepositoryButNotTheirJobs(t *testing.T) {
+	e := newEnv(t, Options{})
+	mac := e.worker("owner", "mac", 2, repo)
+	laptop := e.worker("guest", "laptop", 2, repo)
+	e.enqueueFor("owner", 1)
+	if job := e.pull(laptop, 2); job != nil {
+		t.Fatalf("the guest got the owner's job: %+v", job)
+	}
+	e.enqueueFor("guest", 2)
+	guests, owners := e.pull(laptop, 2), e.pull(mac, 2)
+	if guests == nil || guests.User != "guest" || guests.Session.Item != "2" {
+		t.Fatalf("job of the guest = %+v", guests)
+	}
+	if owners == nil || owners.User != "owner" || owners.Session.Item != "1" {
+		t.Fatalf("job of the owner = %+v", owners)
+	}
+
+	// The lease of the other user is no lease of this worker.
+	if got := heartbeat(e, laptop, leaseOf(owners)); got.Status != protocol.StatusLeaseLost {
+		t.Errorf("heartbeat on the owner's lease = %+v", got)
+	}
+	var resp protocol.ResultResponse
+	foreign := protocol.ResultRequest{Header: header, Lease: leaseOf(owners), Outcome: protocol.OutcomeSucceeded,
+		Result: json.RawMessage(prResult), Summary: "Done."}
+	if status := e.call(protocol.PathResult, laptop, foreign, &resp); status != http.StatusConflict {
+		t.Errorf("result on the owner's lease: %d, want 409", status)
+	}
+	if got := heartbeat(e, mac, leaseOf(owners)); got.Status != protocol.StatusOK {
+		t.Errorf("the owner lost the lease: %+v", got)
+	}
+}
+
 func TestPullHandsOutNoJobWhileDraining(t *testing.T) {
 	e := newEnv(t, Options{})
 	mac := e.worker("owner", "mac", 1, repo)

@@ -228,3 +228,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: three items were handed over. #29: its session was cancelled by a restart of the worker, and `cancelled` was a final handover. #77 and #110: other merges had moved the base, and solving the conflicts used up the budget of 5 sessions. The merge refused 8 times because of a conflict, on 7 items, and always after a full review that had to be repeated. Jobs were taken in the order they came: #22 was built in 1.5 minutes and then waited 7 minutes for its review behind newer issues.
 - Consequence: `default` v2. A cancelled session runs again (#97), fixes and reviews run before new issues (#99), and conflicts are looked for before a review and have a budget of their own (#96). Not shown yet: whether handovers for conflicts end with it; the next run has to tell. GitHub starts no checks for a pull request with a conflict, so v1 could wait for them until the timeout; the merge now judges the conflict first.
 - Issues: #96, #97, #99
+
+## 2026-12-22 A second user needed one condition in the claim and no change of the protocol
+
+- Hypothesis: H4
+- Source: `Store.ClaimJob`, and tests with two users who are both granted one repository, in the store and over the dispatcher API (#87)
+- Observation: the claim compared the repository grant of the worker's user, but not the user the job names. With two users in one repository the workers of one took the jobs of the other, with the other's budget and on their own account. The tests before gave each user a repository of their own and did not show it. The job names its user since the first version, so the fix is one condition in the query. Messages, schemas and the worker stay as they are.
+- Consequence: H4 holds in tests: a worker gets only the jobs its user may take, and a second user needs no change of the protocol. A job for a user without a running worker waits. Not shown yet: two real users in operation.
+- Issues: #87
