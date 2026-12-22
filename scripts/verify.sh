@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): format, vet, tests.
+# The gate of this repository (.agents/config.json): the web app, format, vet, tests.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-unformatted=$(gofmt -l .)
+# The web app first: the Go tests then run with the app embedded.
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+	(cd web && npm ci && npm run lint && npm test && npm run build)
+else
+	echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+fi
+
+# The files of the repository only: npm packages may hold Go files.
+unformatted=$(git ls-files -z --cached --others --exclude-standard '*.go' | xargs -0 gofmt -l)
 if [[ -n "$unformatted" ]]; then
 	echo "gofmt: these files are not formatted:" >&2
 	echo "$unformatted" >&2
