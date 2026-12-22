@@ -18,7 +18,7 @@ The answer: **everything that happens is an event in one log**. GitHub, workers 
 ## Principles
 
 - **Events, not polling.** Every change is an event in the event log of the store. GitHub changes arrive through a reader or as webhooks; workers and sessions report in the [agent-events](https://github.com/GravionLabs/agent-events) format, a specification of JSON lines for the progress of an agent run (core plus a `partition.` profile), so [poimen](https://github.com/GravionLabs/poimen), a desktop app that runs terminals and coding agents, and other displays read the same stream.
-- **Agents react to events.** A flow subscribes roles to event types (`pull_request.opened` → review, `check.failed` → fix). A reaction becomes a job; no agent polls.
+- **Agents react to events.** A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`). What it decides becomes a job (implement, review, fix, repair); no agent polls.
 - **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. A further user needs no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
 - **Started by hand.** No service, no autostart, no restart policy.
@@ -35,7 +35,7 @@ Two machines take part: `server`, a Linux machine that runs the dispatcher, the 
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
 
-One reader with the token of a GitHub App and ETags turns GitHub changes into events. Webhooks give the same events with the same keys, but need an endpoint GitHub can reach, which the home LAN is not; [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md) proposes a tunnel.
+One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. No such ingress is set up ([not built yet](docs/running.md#not-built-yet)).
 
 ## Architecture
 
@@ -84,28 +84,31 @@ sequenceDiagram
   participant Q as Job queue
   participant W as Worker
 
-  G->>L: issue.accepted (ready mark)
+  G->>L: item.accepted (ready mark)
   L->>F: event
   F->>Q: job implement (role, tags, tier)
   W->>Q: pull
   Q-->>W: job + lease
   W->>L: session events (agent-events)
-  G->>L: pull_request.opened
+  W->>L: job.result (pull request)
   L->>F: event
   F->>Q: job review
-  G->>L: review.changes_requested
+  W->>Q: pull
+  Q-->>W: job + lease
+  W->>L: job.result (verdict: changes)
   L->>F: event
-  F->>Q: job fix
-  G->>L: review.approved (commit sha)
+  F->>Q: job fix, then a review of the new commit
+  W->>L: job.result (verdict: approve, commit)
   L->>F: event
-  F->>G: merge the approved commit
+  F->>L: merge requested
+  L->>G: the dispatcher merges the approved commit
 ```
 
-Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself.
+Every event is stored once with its source and a key, so a webhook that arrives twice is one event. A flow reads the events of its item in order and decides; it never calls GitHub itself. A verdict counts only as the result of a review session the flow started, never as a review on GitHub.
 
 ## A job and its lease
 
-A job is one agent session. It is flow-agnostic: the protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape, and knows nothing about implement, review or fix. A job belongs to a user; a worker only gets jobs its user may take.
+A job is one agent session. It is flow-agnostic: the protocol carries a role, a prompt, a code reference, a tier, a harness and the expected result shape, and knows nothing about implement, review, fix or repair. A job belongs to a user; a worker only gets jobs its user may take.
 
 ```mermaid
 sequenceDiagram
@@ -127,7 +130,8 @@ sequenceDiagram
       D-->>W: lease extended
     end
     W->>D: result(lease, fencing token, outcome, result)
-    D->>S: Complete + Flow.OnResult
+    D->>S: Complete, stores job.result
+    Note over D,S: the flow decides on job.result
   end
 
   Note over W,D: Lease lost (laptop asleep for > 2 min)
@@ -140,29 +144,41 @@ A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`).
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An item gets at most 5 worker sessions, reviews not counted, and the strong tier from the 4th session on. It has one end without a merge: the handover to a person.
+The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> ready: accepted by a person
-  ready --> implement: no open blocker
+  [*] --> implement: accepted, no open blocker
   implement --> review: pull request opened
-  review --> fix: changes requested
+  review --> fix: changes requested, or conflict with the base
   fix --> review: new commits
-  review --> merging: approved this exact commit
-  merging --> review: new commit after the approval
-  merging --> fix: red check or conflict with the base
-  merging --> merged: checks green, merge of the approved commit
-  merged --> [*]
+  review --> merge: approved this exact commit
+  merge --> review: new commit after the approval
+  merge --> fix: red check or conflict with the base
+  merge --> merge: waits while the base is red too
+  merge --> merged: checks green, merge of the approved commit
 
-  implement --> handover: budget used / no result
+  implement --> repair: two failed sessions
+  review --> repair: two failed sessions, conflict budget used
+  fix --> repair: two failed sessions
+  merge --> repair: red base, checks not done, merge keeps failing
+  repair --> implement: go on
+  repair --> review: go on, or new head
+  repair --> fix: go on
+  repair --> merge: go on
+  repair --> handover: needs a person
+
+  implement --> handover: budget used or issue taken back
+  review --> handover: no evidence twice
   fix --> handover: budget used
-  merging --> handover: check red on the base too / checks not done in time / merge keeps failing
+  merge --> handover: still red or waiting, or workflow files changed
   handover --> review: a person gives it back
+  handover --> implement: given back without a pull request
   handover --> merged: a person merged it
+  merged --> [*]
 ```
 
-The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
+With the step `review` switched off, `implement` is followed by `checks`, which hands the pull request over to a person once its checks end. [docs/flow.md](docs/flow.md) has every rule. The dispatcher merges only the commit its own review approved; no label or comment on GitHub authorizes a merge.
 
 ## Built to change
 
@@ -174,7 +190,7 @@ Two things are expected to change, so the design keeps them behind seams.
 - Its types are JSON-serializable and its contract tests run from JSON fixtures, so every flow passes the same tests.
 - Configuration chooses the flow per repository or label and sets its policy: steps on or off, prompt, tier and harness per role, budget, named gates.
 - An item finishes on the flow version it started with.
-- Flows are Go in this repository first. The planned extension point is a flow as a subprocess speaking JSON over stdio (for example one written in TypeScript), and an `exec:<script>` gate for gates that are scripts.
+- Flows are Go in this repository first. A flow as a subprocess and gates that are scripts are [not built yet](docs/running.md#not-built-yet).
 
 **The tracker.** GitHub is the first adapter, not the model:
 
@@ -182,41 +198,50 @@ Two things are expected to change, so the design keeps them behind seams.
 classDiagram
   class Tracker {
     <<interface>>
-    Events(since)
-    AcceptedItems()
-    Accepted(item) bool
-    Blockers(item)
-    RequiredTags(item)
-    MirrorStatus(item, step)
     Handover(item, reason)
     Resume(item)
+    Mirror(item, step)
+    Close(item, pull)
+  }
+  class IssueTracker {
+    <<interface>>
+    ReportFlaky(repo, check, cases, create)
   }
   class CodeHost {
     <<interface>>
-    PullState(ref)
-    Merge(ref, sha)
+    PullFacts(repo, number)
+    NeedsPerson(repo, number, facts)
+    Merge(repo, number, head, method)
   }
-  class StateStore {
+  class Log {
     <<interface>>
-    AppendEvent(source, key)
-    EventsAfter(item, position)
-    ClaimJob()
-    Heartbeat()
-    Complete()
-    ExpireLeases()
+    AppendEvent(event)
+    LatestPerSubject(source, repo, types)
+    EventByKey(source, key)
   }
-  class GitHub
+  class Store {
+    Postgres
+  }
+  class Source {
+    GitHub reader and webhook
+  }
+  class Client {
+    GitHub API
+  }
   class Fake
-  class Postgres
-  Tracker <|.. GitHub
-  CodeHost <|.. GitHub
+  Tracker <|.. Client
+  IssueTracker <|.. Client
+  CodeHost <|.. Client
   Tracker <|.. Fake
+  IssueTracker <|.. Fake
   CodeHost <|.. Fake
-  StateStore <|.. Postgres
+  Log <|.. Store
+  Source --> Log : writes
+  Source --> Client : reads with
 ```
 
-- `StateStore` (Postgres) is the authority: the event log and the state of every item. The tracker only mirrors the state, and the mirror is optional.
-- `Tracker.Events` is how a tracker without webhooks still delivers events: the adapter reads and turns changes into events.
+- The store (Postgres) is the authority: the event log and the state of every item. The tracker only mirrors the state, and the mirror is optional.
+- Events come from a source that writes into the log: the GitHub source reads or takes in webhooks and turns changes into events.
 - A fake tracker and code host prove the seam in tests: the dispatcher and the flow run without GitHub.
 - Other trackers (Linear, Azure DevOps, a local file) are not planned.
 
@@ -229,7 +254,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand. More: [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -249,7 +274,7 @@ partition is young: started by hand in one home LAN, with Claude Code and GitHub
 
 | | |
 | :-- | :-- |
-| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, `partition report` |
+| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
 | Still open | The GitHub quota per hour over a working day and a lease loss in operation ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
@@ -258,15 +283,9 @@ The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md)
 
 ### Plan
 
-| Issue | What |
-| :-- | :-- |
-| [#79](https://github.com/GravionLabs/partition/issues/79) | A read side for displays, and `partition status` |
-| [#90](https://github.com/GravionLabs/partition/issues/90) | A web app: what runs, what waits and why, what needs a person |
-| [#94](https://github.com/GravionLabs/partition/issues/94) | Disturbances, figures, error detection, logs, release and learning |
-| [#40](https://github.com/GravionLabs/partition/issues/40) | The measurements that are still open |
-| [#51](https://github.com/GravionLabs/partition/issues/51) | Caching proxy, parked: only if a measurement asks for it |
+What users miss is listed in one place, [not built yet](docs/running.md#not-built-yet). Beside that, the project itself has open measurements ([#40](https://github.com/GravionLabs/partition/issues/40)) and a parked caching proxy ([#51](https://github.com/GravionLabs/partition/issues/51)), only if a measurement asks for it.
 
-partition keeps its own workers: poimen-server does not become one. Handing an item over to a person in poimen is part of [#90](https://github.com/GravionLabs/partition/issues/90).
+partition keeps its own workers: poimen-server does not become one.
 
 ### Out of scope
 

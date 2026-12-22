@@ -28,6 +28,8 @@ There is one dispatcher and one store. Workers run on as many machines as you li
 4. When the review finds something, a session **fixes** it, and the new commit is reviewed again.
 5. The dispatcher **merges** the approved commit once its checks are green.
 
+Before a technical disturbance reaches a person, a **repair** session looks at it: two failed sessions, checks that do not finish, a merge call that keeps failing, a used budget for conflicts, or red checks while those of the base are red too. It lets the issue go on or says that a person has to look. After a repair of a red base the issue waits for the base to turn green.
+
 When the budget of sessions is used up or something needs a decision, the issue is **handed over** to a person, with the reason as a comment. The person repairs what is needed and gives it back, or merges it.
 
 Which steps run, with which model and which budget, is set per repository or label in the [configuration](/configuration). The rules in full are in [flows](/flow).

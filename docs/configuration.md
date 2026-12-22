@@ -9,7 +9,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 ## Example
 
-The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
+The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret):
 
 ```yaml
 request_timeout: 30s
@@ -18,7 +18,6 @@ github:
   app_id: 123456
   app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
-  webhook_secret_file: webhook.secret
 
 repos:
   - repo: acme/shop
@@ -165,10 +164,10 @@ The order of the steps belongs to the flow. An item accepted before its `item.ac
 
 ```yaml
 web:
-  issuer: https://server:8443/realms/partition
-  audience: partition
+  issuer: https://server:8445/realms/partition
+  audience: partition-dispatcher
   client_id: partition-web
-  keys_url: https://server:8443/realms/partition/protocol/openid-connect/certs
+  keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ~/.config/partition/ca.pem
   roles_claim: realm_access.roles
   admin_role: partition-admin

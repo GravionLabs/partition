@@ -55,7 +55,7 @@ lend: true
 - Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
 - Repositories are compared without case. The shares are read at start; they count the sessions of this worker only.
 
-**Update the dispatcher first, then the workers.** An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
+Shares need a dispatcher that knows them ([order of an update](running.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
 
 Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
 
