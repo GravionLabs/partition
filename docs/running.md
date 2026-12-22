@@ -2,7 +2,7 @@
 
 This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** A webhook ingress, through which GitHub could reach the dispatcher, is not built: the dispatcher stays in a home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed.
 
 ## Prerequisites
 
@@ -13,17 +13,30 @@ This guide takes you from nothing to a running dispatcher on `server` with one w
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition
 ```
 
-Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed.
+Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed. The commands of this guide run in the directory that holds `deploy/` and these files. [commands.md](commands.md) lists every command.
+
+## Not built yet
+
+This is the one place that names what partition does not do yet, with the issue where there is one.
+
+| What | Today | Issue |
+| :-- | :-- | :-- |
+| The web app shows the state | one page without data; its listener already [serves a signed-in person](read.md#a-signed-in-person) who is signed in (`GET /v1/me`), state, event stream and findings; the app does not show them | [#171](https://github.com/GravionLabs/partition/issues/171), [#172](https://github.com/GravionLabs/partition/issues/172), [#173](https://github.com/GravionLabs/partition/issues/173), [#174](https://github.com/GravionLabs/partition/issues/174) |
+| Sign-in in the web app | the app does not sign anybody in; Keycloak's account page does | [#211](https://github.com/GravionLabs/partition/issues/211) |
+| Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
+| Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
+| A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
+| Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 
 ## Install from a release
 
-Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`:
+Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`; the files of `deploy/` come from the [source of the same version](#the-files-of-deploy):
 
 | Machine | Archive ends in |
 | :-- | :-- |
@@ -46,7 +59,20 @@ partition version
 
 The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
 
-To update, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
+A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. To update a running setup, see [update](#update).
+
+### The files of deploy
+
+The compose files and the example configurations are not in the archive. Take them from the source of the version you installed, on `server` and on each worker machine:
+
+```sh
+version=$(partition version | awk '{print $2}')
+mkdir -p ~/partition-"$version" && cd ~/partition-"$version"
+gh release download --repo GravionLabs/partition "v$version" --archive=tar.gz
+tar -xzf ./*.tar.gz --strip-components=1
+```
+
+The source archive has no SHA-256 file. Stay in this directory for the commands of this guide. A binary built from the repository has these files beside it already.
 
 ## 1. Database on server
 
@@ -63,7 +89,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every update of `partition`; it applies only what is missing. Whether the dispatcher or the workers go first does not matter for their results; for the change to `default` v6 the workers first is better ([flow.md](flow.md#evidence-of-a-review)).
+Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing.
 
 ## 2. Certificate on server
 
@@ -88,7 +114,13 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 ## 4. Configuration
 
-First [create your GitHub App](github-app.md#create-your-app) and, after copying the example below, set its id and key file in `partition.yaml`; the key file must have mode 0600:
+First [create your GitHub App](github-app.md#create-your-app). Then, on `server`, copy the example:
+
+```sh
+cp deploy/partition.example.yaml partition.yaml
+```
+
+In `partition.yaml`, set the id of your app and the file with its private key, which must have mode 0600:
 
 ```yaml
 github:
@@ -96,14 +128,13 @@ github:
   app_key_file: ~/.config/partition/app.pem
 ```
 
-On `server`:
+The example names `acme/shop` and the user `alice`; change them to yours. Then check the file:
 
 ```sh
-cp deploy/partition.example.yaml partition.yaml
 partition config check partition.yaml
 ```
 
-`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `acme/shop` and the user `alice`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
+`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
@@ -112,7 +143,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 
-To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](#update)):
 
 ```yaml
 slots: 4
@@ -160,6 +191,63 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
 
 The permission can be on and the connection still be blocked; then step 2 helps.
+
+## Operate
+
+### Update
+
+**Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. This is the one rule for the order; other pages link here.
+
+1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
+2. Ctrl-C in the dispatcher terminal.
+3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
+4. `partition db migrate`, then `partition config check partition.yaml`.
+5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
+6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
+
+Exceptions:
+
+- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
+- **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Move a worker
+
+To another terminal or pane of the same machine: Ctrl-C, wait for `Stopped.`, start the same command there.
+
+To another machine: stop the worker, install the same version there with its files of `deploy/`, copy `worker.yaml` and adjust `name`, `tags`, `repositories` and `accounts`, then make a token for it on `server` and stop the old one:
+
+```sh
+(umask 077; partition token create alice desktop > desktop.token)
+partition token revoke alice laptop
+```
+
+Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
+
+`token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
+
+### A machine that slept or was restarted
+
+- **A laptop slept** for more than two minutes: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
+- **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](#6-start-the-workers)); it cleans up the worktrees left over.
+- **`server` was restarted:** start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart.
+
+### A closed terminal
+
+- **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
+- **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 90 s is stopped. Start the dispatcher again.
+
+### tmux and poimen
+
+To keep a worker or the dispatcher running after its window closes, run it in [tmux](https://github.com/tmux/tmux/wiki), which you start by hand; it is no service and does not survive a reboot:
+
+```sh
+tmux new-session -s partition
+partition worker --dispatcher https://<server name>:8443 --token-file laptop.token --config worker.yaml
+```
+
+Detach with Ctrl-b d, return with `tmux attach -t partition`. Closing the pane itself, or `tmux kill-session`, is a [closed terminal](#a-closed-terminal).
+
+A pane of [poimen](https://github.com/GravionLabs/poimen) works like a terminal: start the same command in it, and closing the pane closes the terminal. On macOS a worker in a tmux or poimen pane needs the Local Network permission like any other; if it is blocked, see [`no route to host`](#no-route-to-host-on-laptop).
 
 ## Logs: Seq on server
 
@@ -332,7 +420,7 @@ Caused by: #<n>
 (umask 077; partition token create-read alice > alice.read-token)
 ```
 
-The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode.
 
 ```sh
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
@@ -350,20 +438,34 @@ Each item is followed by the title of its issue, when it is known. Merged items 
 
 ## Web app
 
-The dispatcher serves the web app on a listener of its own, beside the one of the workers, which keeps its certificate. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app is [one page without data](#not-built-yet) so far, but the listener already serves the [read side to a signed-in person](read.md#a-signed-in-person). It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
-  --web-listen <server LAN address>:8444 --web-cert server.crt --web-key server.key
+  --web-listen <server LAN address>:8446 --web-cert server.crt --web-key server.key
 ```
 
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token.
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. Port 8444 is taken by the [log viewer](#logs-seq-on-server), 8445 by [Keycloak](#sign-in-keycloak-on-server).
+
+For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
+
+```yaml
+web:
+  issuer: https://<server name>:8445/realms/partition
+  audience: partition-dispatcher
+  client_id: partition-web
+  keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
+  ca_file: ca.crt
+  roles_claim: realm_access.roles
+  admin_role: partition-admin
+  operator_role: partition-operator
+```
 
 A signed-in person reads the [state, the event stream and the findings](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the one page of the web app and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
 
 **Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
 
@@ -437,7 +539,7 @@ On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` 
 
 ## Sign-in: Keycloak on server
 
-[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
+[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app, whose own sign-in is [not built yet](#not-built-yet). It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
 
 Only the sign-in is reachable: a proxy takes HTTPS and passes `/realms/`, `/resources/` and `/.well-known/`, without the realm `master`. Keycloak publishes no port, no administration console is served, and you administer with `kcadm.sh` inside the container.
 
@@ -585,7 +687,7 @@ An item with the label `agent:handover` waits for a person; [`partition status`]
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
 ## Report
 
@@ -670,7 +772,3 @@ Then, on each machine:
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
 Revoking a token stops it at once; the worker holding it cannot pull jobs again.
-
-## After a reboot
-
-Nothing runs. Repeat steps 1, 5 and 6 to start it again; the event log lets the dispatcher resume where it stopped.

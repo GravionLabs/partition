@@ -1,5 +1,7 @@
-// Command partition is the binary of the second study: a GitHub proxy and,
-// later, a coordinator for several machines (ADR 0003).
+// Command partition delivers ready GitHub issues as reviewed, merged code with
+// the coding agents of several machines: it runs the dispatcher and the
+// workers and holds the commands that set them up and read their state (ADR
+// 0004). The commands are listed in docs/commands.md.
 package main
 
 import (
