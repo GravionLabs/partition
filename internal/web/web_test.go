@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"encoding/base64"
 	"io"
 	"io/fs"
 	"net/http"
@@ -133,5 +135,44 @@ func TestIndexHasThePlaceholder(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `ngCspNonce="`+noncePlaceholder+`"`) {
 		t.Errorf("web/src/index.html lacks ngCspNonce=%q", noncePlaceholder)
+	}
+}
+
+// icon is the drawing of the site; the app has a copy of it.
+func icon(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../../site/public/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestTheAppHasTheIconOfTheSite(t *testing.T) {
+	data, err := os.ReadFile("../../web/public/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(data, icon(t)) {
+		t.Error("web/public/favicon.svg differs from site/public/favicon.svg: copy the file of the site")
+	}
+}
+
+// The stand-in carries the icon in itself, so the browser asks no server for it.
+func TestTheStandInHasTheIcon(t *testing.T) {
+	data, err := fs.ReadFile(embedded, "static/standin.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml;base64,([^"]+)"`).FindSubmatch(data)
+	if m == nil {
+		t.Fatal("standin.html has no icon link with a data: URL")
+	}
+	got, err := base64.StdEncoding.DecodeString(string(m[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, icon(t)) {
+		t.Error("the icon of standin.html differs from site/public/favicon.svg")
 	}
 }

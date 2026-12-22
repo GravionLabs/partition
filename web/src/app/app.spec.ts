@@ -33,6 +33,12 @@ describe('App', () => {
     expect(element.querySelector('helix-status-bar')?.textContent).toContain('partition');
   });
 
+  it('shows the icon in the navigation', async () => {
+    const element = await render('/');
+
+    expect(element.querySelector('helix-nav-rail img')?.getAttribute('src')).toBe('favicon.svg');
+  });
+
   it('switches between light and dark', async () => {
     const element = await render('/');
     const button = element.querySelector<HTMLButtonElement>('[aria-label="Dark mode"]');
