@@ -124,6 +124,9 @@ const (
 	DefaultMergeMethod          = "squash"
 	DefaultChecksTimeoutMinutes = 60
 	DefaultMergeAttempts        = 3
+	// MaxCancelled is the number of cancelled sessions in a row that hand an
+	// item of DefaultV2 over.
+	MaxCancelled = 3
 	// MergeRetryDelay is the wait after a failed merge call.
 	MergeRetryDelay = time.Minute
 )
@@ -186,6 +189,19 @@ func (Default) Subscribes() []string {
 	}
 }
 
+// DefaultV2 is the flow "default" v2. It decides like v1, except that a
+// session its worker stopped runs again instead of ending the item: cancelled
+// says something about the worker, not about the work.
+type DefaultV2 struct{ Default }
+
+// Version implements Flow.
+func (DefaultV2) Version() int { return 2 }
+
+// Decide implements Flow.
+func (f DefaultV2) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
 // defaultState is the state of an item of the default flow.
 type defaultState struct {
 	RequiredTags []string `json:"required_tags,omitempty"`
@@ -216,6 +232,9 @@ type defaultState struct {
 	// implement session named its pull request. The reader writes each key
 	// once, so nothing would deliver them again.
 	EarlyChecks map[string]string `json:"early_checks,omitempty"`
+	// Cancelled counts the cancelled sessions since the last one that
+	// succeeded. Only v2 sets it.
+	Cancelled int `json:"cancelled,omitempty"`
 }
 
 // Payloads of the events the default flow reads.
@@ -250,15 +269,22 @@ type (
 
 // decider holds the inputs of one decision.
 type decider struct {
-	item   Item
-	ev     Event
-	policy Policy
-	st     defaultState
+	version int
+	item    Item
+	ev      Event
+	policy  Policy
+	st      defaultState
 }
 
 // Decide implements Flow.
-func (Default) Decide(item Item, ev Event, policy Policy) Decision {
-	d := &decider{item: item, ev: ev, policy: policy}
+func (f Default) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
+// decideDefault decides for every version of the default flow; an item keeps
+// the version it started with, so what differs asks for the version.
+func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
+	d := &decider{version: version, item: item, ev: ev, policy: policy}
 	if item.Step == StepHandover || item.Step == StepMerged {
 		return d.stay()
 	}
@@ -432,6 +458,19 @@ func (d *decider) leaseLost() Decision {
 	return d.session(d.item.Step, *d.st.Job)
 }
 
+// cancelled enqueues the session in flight again after its worker stopped it.
+// It does not count: the session it replaces did. The state keeps the job as
+// it was, so a lost lease of the new one counts as ever.
+func (d *decider) cancelled(reason string) Decision {
+	d.st.Cancelled++
+	if d.st.Cancelled >= MaxCancelled {
+		return d.handover(fmt.Sprintf("%d sessions in a row were cancelled; last: %s", d.st.Cancelled, reason))
+	}
+	job := *d.st.Job
+	job.Counted = false
+	return d.to(d.item.Step, []Job{job})
+}
+
 func (d *decider) result() Decision {
 	// A result is written by the store; one from elsewhere is no session's.
 	if d.st.Job == nil || d.ev.Source != SourceDispatcher {
@@ -447,13 +486,16 @@ func (d *decider) result() Decision {
 		if p.Summary != "" {
 			reason += ": " + p.Summary
 		}
+		if d.version >= 2 && p.Outcome == "cancelled" {
+			return d.cancelled(reason)
+		}
 		return d.handover(reason)
 	}
 	var r sessionResult
 	if err := json.Unmarshal(p.Result, &r); err != nil {
 		return d.handover("the result of the " + role + " session cannot be read")
 	}
-	d.st.Job = nil
+	d.st.Job, d.st.Cancelled = nil, 0
 	switch role {
 	case RoleImplement:
 		if r.Number <= 0 || r.HeadCommit == "" {

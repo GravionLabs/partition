@@ -180,7 +180,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 1 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 2 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -252,6 +252,37 @@ func TestLostLeasesCountAndTheSixthSessionIsNeverStarted(t *testing.T) {
 	if len(handovers) != 1 || !strings.Contains(handovers[0], "budget of 5") {
 		t.Errorf("handovers %q, want one with the reason", handovers)
 	}
+}
+
+// A worker that is stopped twice while it runs the session of an item costs
+// the item nothing: another worker may take the session, and it goes on.
+func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	for range flow.MaxCancelled - 1 {
+		job := e.take()
+		if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{
+			Outcome: protocol.OutcomeCancelled, Summary: "The worker stopped the session.",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+	}
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 2 {
+		t.Errorf("item after two cancelled sessions: %+v", item)
+	}
+	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
+	e.react()
+	if item := e.itemState(7); item.Step != flow.StepReview || item.SessionsUsed != 1 {
+		t.Errorf("item after the session succeeded: %+v", item)
+	}
+	if got := e.take(); got.Session.Role != flow.RoleReview {
+		t.Errorf("next session %q, want the review", got.Session.Role)
+	}
+	e.none()
 }
 
 func TestAFailedDecisionEnqueuesNothingAndTheEventIsHandledAgain(t *testing.T) {

@@ -54,4 +54,4 @@ The limit message of the last session (a rejected `rate_limit_event`, or an erro
 
 ## Stop
 
-SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once.
+SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). What a stopped session had not pushed is lost.

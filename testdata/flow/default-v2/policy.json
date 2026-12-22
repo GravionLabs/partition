@@ -1,0 +1,14 @@
+{
+  "user": "owner",
+  "base": "main",
+  "harness": "claude",
+  "tier": "standard",
+  "strong_tier": "strong",
+  "budget": 5,
+  "strong_from": 4,
+  "prompts": {
+    "implement": "Implement {repo}#{item} on {branch}.",
+    "review": "Review #{pull} at {head}.",
+    "fix": "Fix #{pull} on {branch}:\n{findings}"
+  }
+}

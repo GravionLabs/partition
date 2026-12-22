@@ -2,6 +2,7 @@ package flow_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -193,8 +194,50 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 1 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 2 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
+	}
+}
+
+// Version 2 differs from version 1 in nothing but a cancelled session.
+func TestTheDefaultFlowV2DecidesLikeV1ButForACancelledSession(t *testing.T) {
+	s := loadSuite(t, flow.Default{})
+	compared := 0
+	same := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
+		t.Helper()
+		compared++
+		one, two := flow.Default{}.Decide(item, ev, policy), flow.DefaultV2{}.Decide(item, ev, policy)
+		if !reflect.DeepEqual(asJSON(t, one), asJSON(t, two)) {
+			t.Errorf("%s: v1 decides %+v, v2 %+v", where, one, two)
+		}
+	}
+	for i, item := range s.contract.Items {
+		for _, ev := range s.contract.Events {
+			same(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
+		}
+	}
+	for _, seq := range s.sequences {
+		policy := s.policy
+		if seq.Policy != nil {
+			policy = *seq.Policy
+		}
+		item := seq.Item
+		for i, st := range seq.Steps {
+			same(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
+			item = flow.Apply(item, decide(flow.Default{}, item, st.Event, policy))
+		}
+	}
+	if compared == 0 {
+		t.Error("nothing compared")
+	}
+	cancelled := flow.Event{Position: 200, Source: flow.SourceDispatcher, Type: flow.EventJobResult,
+		Payload: json.RawMessage(`{"outcome":"cancelled"}`)}
+	item := s.contract.Items[1]
+	if d := (flow.Default{}).Decide(item, cancelled, s.policy); d.Handover() == nil {
+		t.Errorf("v1 on a cancelled session: %+v", d)
+	}
+	if d := (flow.DefaultV2{}).Decide(item, cancelled, s.policy); d.Handover() != nil || len(d.Jobs) != 1 {
+		t.Errorf("v2 on a cancelled session: %+v", d)
 	}
 }
 

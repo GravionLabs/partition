@@ -27,7 +27,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 and v2. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -42,7 +42,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` v1 reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired` and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v2; v1 stays for the items that started on it, and what differs is marked. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired` and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -62,12 +62,14 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
 | `merge` | `item.merge_failed` | a `timer` named `merge_retry` one minute later, which asks for the merge again; the failure numbered `merge_attempts` gives `handover` |
 | `implement`, `review`, `fix`, `merge` | `pull_request.merged` of its pull request, or `item.merge_done` | `merged`, whichever comes first; the other is a duplicate |
-| any but `handover`, `merged` | a session that ended `failed` or `cancelled`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
+| `implement`, `review`, `fix` | a session that ended `cancelled`, because its worker was stopped | the same session again, for any worker; the third in a row gives `handover`. In v1 the first gives `handover` |
+| any but `handover`, `merged` | a session that ended `failed`, an unreadable result, `pull_request.closed` of its pull request | `handover` |
 
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
 
 - **Budget.** At most 5 worker sessions per item; reviews are not counted. From the 4th session on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
+- **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
 - **A handover and a merge are final**: no event moves the item again, and no job is enqueued for it.
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60) and `merge_attempts` (default 3).
