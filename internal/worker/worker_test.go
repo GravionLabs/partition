@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -276,7 +277,7 @@ func TestTheLimitOfAnAccountIsReportedWithPull(t *testing.T) {
 		t.Fatalf("unknown is not available: %+v", before)
 	}
 	f.run(job("limit"))
-	if r := f.result(); r.Outcome != protocol.OutcomeFailed || !strings.Contains(r.Summary, "limit") {
+	if r := f.result(); r.Outcome != protocol.OutcomeCancelled || !strings.Contains(r.Summary, "at its limit") {
 		t.Errorf("result: %+v", r)
 	}
 	if _, err := f.worker.pull(1); err != nil {
@@ -288,6 +289,109 @@ func TestTheLimitOfAnAccountIsReportedWithPull(t *testing.T) {
 			t.Errorf("accounts: %+v", a)
 		}
 	})
+}
+
+func TestTheLimitCancelsEverySessionOfTheAccountOnce(t *testing.T) {
+	f := newFixture(t)
+	const slots = 4
+	f.worker.config.Slots = slots
+	limitJob := func(n int) protocol.Job {
+		j := job("limittogether")
+		j.JobID, j.LeaseID = fmt.Sprintf("job-%d", n), fmt.Sprintf("lease-%d", n)
+		j.FencingToken, j.Session.Ref = int64(n), fmt.Sprintf("feat/%d", n)
+		return j
+	}
+	// One more than there are slots: nobody may take it.
+	for n := 1; n <= slots+1; n++ {
+		f.dispatcher.jobs = append(f.dispatcher.jobs, limitJob(n))
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(ctx, nil) }()
+	waitFor(t, "session in every slot", func() bool {
+		started, _ := filepath.Glob(filepath.Join(f.trace, "started-*"))
+		return len(started) == slots
+	})
+	if err := os.WriteFile(filepath.Join(f.trace, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "pull with every slot free", func() bool {
+		free := false
+		f.dispatcher.snapshot(func() {
+			free = len(f.dispatcher.results) >= slots && f.dispatcher.pulls[len(f.dispatcher.pulls)-1].FreeSlots == slots
+		})
+		return free
+	})
+	stop()
+	finish(t, done)
+	f.dispatcher.snapshot(func() {
+		leases := map[string]bool{}
+		for _, r := range f.dispatcher.results {
+			leases[r.LeaseID] = true
+			if r.Outcome != protocol.OutcomeCancelled || !strings.Contains(r.Summary, "at its limit") {
+				t.Errorf("result: %+v", r)
+			}
+		}
+		if len(f.dispatcher.results) != slots || len(leases) != slots {
+			t.Errorf("%d results of %d leases, want %d", len(f.dispatcher.results), len(leases), slots)
+		}
+		if len(f.dispatcher.jobs) != 1 {
+			t.Errorf("%d jobs left, want 1", len(f.dispatcher.jobs))
+		}
+	})
+}
+
+// A pull on its way still calls the account available. The result, which
+// frees the job for the next pull, waits for it.
+func TestTheResultOfALimitWaitsForThePullOnItsWay(t *testing.T) {
+	f := newFixture(t)
+	arrived, release := make(chan struct{}), make(chan struct{})
+	f.dispatcher.onPull = func() {
+		close(arrived)
+		<-release
+	}
+	pulled, ended := make(chan error, 1), make(chan struct{})
+	go func() {
+		_, err := f.worker.pull(1)
+		pulled <- err
+	}()
+	<-arrived
+	go func() {
+		defer close(ended)
+		f.run(job("limit"))
+	}()
+	select {
+	case <-ended:
+		t.Error("the result was sent while a pull was on its way")
+	case <-time.After(time.Second):
+	}
+	close(release)
+	if err := <-pulled; err != nil {
+		t.Fatal(err)
+	}
+	<-ended
+	if r := f.result(); r.Outcome != protocol.OutcomeCancelled {
+		t.Errorf("result: %+v", r)
+	}
+}
+
+func TestASessionThatSucceedsDoesNotLiftTheLimit(t *testing.T) {
+	f := newFixture(t)
+	f.run(job("limit"))
+	// It stands for a session that began before the limit.
+	j := job("ok")
+	j.JobID, j.LeaseID, j.Session.Ref = "job-18", "lease-32", "feat/other"
+	f.run(j)
+	// An earlier reset time does not shorten the limit either.
+	f.worker.limits.set(f.worker.config.Harnesses[0], time.Now().Add(time.Minute))
+	a := f.worker.limits.accounts(f.worker.config.Harnesses, time.Now())
+	if !a[0].AtLimit || a[0].ResetsAt.Unix() != 4102444800 {
+		t.Errorf("accounts: %+v", a)
+	}
+	if a := f.worker.limits.accounts(f.worker.config.Harnesses, time.Unix(4102444801, 0)); a[0].AtLimit {
+		t.Errorf("still at the limit after the reset time: %+v", a)
+	}
 }
 
 func TestOnlyTheWorkerTokenLeavesTheMachine(t *testing.T) {

@@ -34,6 +34,7 @@ flows:
     gates: [checks-green]
     merge_method: rebase
     checks_timeout_minutes: 15
+    base_timeout_minutes: 45
 routes:
   - {repo: gravionlabs/OTHER, policy: careful}
   - {policy: standard}
@@ -73,14 +74,14 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if name != "default" || p.User != "owner" || p.Base != "release/next" || p.Budget != 5 || p.MergeMethod != "squash" ||
-		p.ChecksTimeoutMinutes != 60 || p.Roles != nil || p.Prompts["implement"] != flow.DefaultPrompts()["implement"] {
+		p.ChecksTimeoutMinutes != 60 || p.BaseTimeoutMinutes != 120 || p.Roles != nil || p.Prompts["implement"] != flow.DefaultPrompts()["implement"] {
 		t.Errorf("default route %s %+v", name, p)
 	}
 	_, p, err = f.Route("GravionLabs/other", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.User != "second" || p.Base != "main" || p.Budget != 3 || p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 ||
+	if p.User != "second" || p.Base != "main" || p.Budget != 3 || p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 || p.BaseTimeoutMinutes != 45 ||
 		p.Prompts["implement"] != "Do {repo}#{item}." || p.Prompts["review"] != flow.DefaultPrompts()["review"] ||
 		!slices.Equal(p.Gates, []string{"checks-green"}) || len(p.Roles) != 2 ||
 		p.Roles["implement"] != (flow.RoleOverride{Tier: "strong"}) || p.Roles["review"] != (flow.RoleOverride{Harness: "codex"}) {
@@ -224,6 +225,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"conflict budget", "budget: 3", "conflict_budget: 0", "flows.careful.conflict_budget: 0 is not from 1"},
 		{"merge method", "rebase", "octopus", `flows.careful.merge_method: "octopus"`},
 		{"checks timeout", "checks_timeout_minutes: 15", "checks_timeout_minutes: -1", "flows.careful.checks_timeout_minutes: -1"},
+		{"base timeout", "base_timeout_minutes: 45", "base_timeout_minutes: 0", "flows.careful.base_timeout_minutes: 0 is not from 1"},
 		{"repository", "GravionLabs/other,", "other,", `repos[1].repo: "other" is not a repository`},
 		{"dot repository", "GravionLabs/other,", "../other,", "repos[1].repo"},
 		{"repository twice", "GravionLabs/other,", "gravionlabs/Delivery-Sandbox,", "is listed twice"},

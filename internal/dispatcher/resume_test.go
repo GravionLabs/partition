@@ -9,7 +9,6 @@ import (
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -17,7 +16,7 @@ func (e *reactEnv) resume(user string) error {
 	return Resume(e.ctx, e.store, flow.Builtin(), ref(7), user)
 }
 
-// handOver brings item 7 to a handover after a failed session of the role.
+// handOver brings item 7 to a handover after two failed sessions of the role.
 func (e *reactEnv) handOver(role string) {
 	e.t.Helper()
 	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
@@ -36,9 +35,9 @@ func (e *reactEnv) handOver(role string) {
 	if job.Session.Role != role {
 		e.t.Fatalf("session %s, want %s", job.Session.Role, role)
 	}
-	if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeFailed, Summary: "No."}); err != nil {
-		e.t.Fatal(err)
-	}
+	e.fail(job, "No.")
+	e.react()
+	e.fail(e.take(), "No.")
 	e.react()
 	if item := e.itemState(7); item.Step != flow.StepHandover {
 		e.t.Fatalf("item %+v, want a handover", item)

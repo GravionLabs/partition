@@ -278,3 +278,17 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: from the merge into `release/next` to the closed issue in the log it took 134 s in the median and 248 s for one in ten, because a workflow closes the issue and the reader sees it at a later read. A close by the dispatcher cannot rely on the rule that a failed tracker write is tried again after the next event of the item: once merged, an item may get none, and a stop between the request and the call leaves no event at all.
 - Consequence: the dispatcher closes the issue after its own merge (`close_issues`, off by default) and wakes the reader. An open close is found in the log on every pass and tried again by time. The other writes keep their rule. Not measured yet: the same time in operation with the setting on.
 - Issues: #119, #95
+## 2026-12-22 A flaky test on the base hands over work that has nothing to do with it
+
+- Hypothesis: baseline
+- Source: the handover comment on GravionLabs/cartouche#194, 2026-12-22 16:25 UTC; the cause as named in #117 and #122; the code of `mergeOutcome` and `result` in `internal/flow`
+- Observation: a flaky test had turned `release/next` of GravionLabs/cartouche red. The checks of the pull request of #194 were red as well, and the flow hands an item over at once when both are. Every later item with a red check would have been handed over for the same reason, for as long as the base was red. In the same way one failed session, for example one without a valid result file, ended an item without a second try.
+- Consequence: `default` v4. An approved head with red checks on a red base stays in the step `merge` and asks again every 5 minutes, at most `base_timeout_minutes` (default 120); a green head is merged, and a head still red on a green base gets a fix session. A failed session runs once more and counts as the first did; the second failure in a row hands over with both reasons. Not shown yet: v4 has not run on a real repository, so neither how often a base turns green within the time nor how often a second try succeeds is known. The wait does not repair a base and does not run a flaky check again: the app may only read Actions. A flaky test of the pull request alone still costs a fix session.
+- Issues: #117
+## 2026-12-22 One account limit would have handed over every item its sessions worked on
+
+- Hypothesis: baseline
+- Source: the code of `internal/worker`, read for #116; tests with a harness script that prints the limit message. Not seen in a run
+- Observation: a session stopped by the limit of its account was reported `failed`, which hands its item over; four slots on one account would hand over four items at once. Two gaps let the account look available again: a session that began before the limit and succeeded after it lifted the mark, and a pull already on its way could take the job the result had just freed.
+- Consequence: such a session is `cancelled` and runs again, uncounted from `default` v2 on. The mark holds until the reset time, and the result waits for the pull on its way. The protocol and the flows stay as they are. The third `cancelled` in a row still hands an item over, whatever ended the sessions.
+- Issues: #116
