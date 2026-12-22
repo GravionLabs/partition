@@ -260,7 +260,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		key = events.AcceptedAgainKey(repo, number, current, last.withdrawal)
 	}
 	return s.emit(ctx, via, events.ItemAccepted, key, item, events.Item{
-		Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
+		Number: number, BodySHA256: current, Title: i.Title, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
 		Paths: parseTouches(i.Body),
 	})
 }

@@ -1,6 +1,7 @@
-// The read side (docs/read.md): GET /v1/state and GET /v1/events, the state
-// snapshot and the event stream a display reads with a read token. It changes
-// nothing and appends no event.
+// The read side (docs/read.md): GET /v1/state, GET /v1/events and GET
+// /v1/findings, the state snapshot, the event stream and the findings of an
+// item a display reads with a read token. It changes nothing and appends no
+// event.
 
 package dispatcher
 
@@ -11,12 +12,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -149,14 +152,14 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	}
 	for _, i := range st.Items {
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
 			SessionsUsed: i.SessionsUsed, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
 	}
 	for _, j := range st.WaitingJobs {
 		out.WaitingJobs = append(out.WaitingJobs, protocol.ReadWaitingJob{
 			Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
-			User: j.User, Role: j.Role, Since: j.Since.UTC(),
+			User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
 		})
 	}
 	for _, l := range st.Leases {
@@ -167,6 +170,52 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		})
 	}
 	return out
+}
+
+// findings serves GET /v1/findings. An item the reader may not see is answered
+// as one that does not exist.
+func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
+	reader, _, ok := s.reader(w, r)
+	if !ok {
+		return
+	}
+	rec := recordOf(r.Context())
+	repo := r.URL.Query().Get("repo")
+	number, err := strconv.Atoi(r.URL.Query().Get("number"))
+	if repo == "" || err != nil || number <= 0 || number > math.MaxInt32 {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, "repo=<owner/repo> and number=<n> are required")
+		return
+	}
+	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repoUsers, store.ItemRef{Repo: repo, Number: number}, flow.RoleReview)
+	if errors.Is(err, store.ErrNotFound) {
+		rec.set(func(r *record) { r.outcome = "no_item" })
+		httpError(w, http.StatusNotFound, "no such item")
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out := protocol.ReadFindings{
+		Version: protocol.ReadVersion, Repo: repo, Number: number, Reviews: []protocol.ReadReview{},
+	}
+	for _, review := range reviews {
+		out.Reviews = append(out.Reviews, protocol.ReadReview{
+			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
+			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
+			Findings: append([]protocol.Finding{}, review.Result.Findings...),
+		})
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "ok" })
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
 }
 
 // position is where a stream starts: the header Last-Event-ID, else the query

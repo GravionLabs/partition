@@ -19,6 +19,13 @@ const NotifyChannel = "partition_events"
 // SourceDispatcher is the source of the events the dispatcher writes itself.
 const SourceDispatcher = "dispatcher"
 
+// SourceGitHub and EventItemAccepted name the event of an acceptance, which the
+// read side takes the title of an item from. Package events writes it.
+const (
+	SourceGitHub      = "github"
+	EventItemAccepted = "item.accepted"
+)
+
 // WorkerSource is the source of the session events a worker delivers:
 // worker:<user>/<worker>.
 func WorkerSource(user, worker string) string { return "worker:" + user + "/" + worker }

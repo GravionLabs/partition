@@ -130,23 +130,24 @@ func TestPrintStatus(t *testing.T) {
 			{User: "owner", Name: "new"},
 		},
 		Items: []protocol.ReadItem{
-			{Repo: "o/r", Number: 1, Step: "handover", HandoverReason: "the budget\nis used up"},
-			{Repo: "o/r", Number: 2, Step: "implement"},
-			{Repo: "o/r", Number: 3, Step: "review"},
+			{Repo: "o/r", Number: 1, Step: "handover", HandoverReason: "the budget\nis used up", Title: "Fix\x1b[2J it"},
+			{Repo: "o/r", Number: 2, Step: "implement", Title: "Add the thing"},
+			{Repo: "o/r", Number: 3, Step: "review", Title: "Name the other"},
 			{Repo: "o/r", Number: 4, Step: "checks"},
 			{Repo: "o/r", Number: 5, Step: "merged"},
 		},
-		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute)}},
-		Leases:      []protocol.ReadLease{{Repo: "o/r", Number: 2, Role: "implement", User: "owner", Worker: "server", Since: *at(5 * time.Minute)}},
+		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute),
+			Reason: protocol.WaitNoFreeSlot}},
+		Leases: []protocol.ReadLease{{Repo: "o/r", Number: 2, Role: "implement", User: "owner", Worker: "server", Since: *at(5 * time.Minute)}},
 	}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
 	inOrder(t, out.String(),
-		"Handed over (1)", "o/r#1", "the budget is used up",
-		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)",
-		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", "o/r#4", "checks",
+		"Handed over (1)", "o/r#1", "the budget is used up", "Fix[2J it",
+		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)", "Add the thing",
+		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", ": no_free_slot", "Name the other", "o/r#4", "checks",
 		"Workers (3)", "owner/server", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
 		"owner/mac", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
 		"owner/new", "never seen  SILENT",
@@ -248,6 +249,11 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 	put("GravionLabs/partition", 3, "review", "review")
 	put("GravionLabs/partition", 4, "merged", "")
 	put("GravionLabs/other", 9, "checks", "")
+	_, _, err = s.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceGitHub, Key: "accepted-3", Type: store.EventItemAccepted,
+		Item: &store.ItemRef{Repo: "GravionLabs/partition", Number: 3}, Payload: json.RawMessage(`{"title":"Review me"}`),
+	})
+	must(err)
 
 	readToken, err := s.CreateReadToken(ctx, "owner", false)
 	must(err)
@@ -268,7 +274,7 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 	inOrder(t, all,
 		"Handed over (1)", "GravionLabs/partition#1", "the checks failed",
 		"Running (1)", "GravionLabs/partition#2", "implement", "owner/server", "since ",
-		"Waiting (2)", "GravionLabs/other#9", "checks", "GravionLabs/partition#3", "review session waits",
+		"Waiting (2)", "GravionLabs/other#9", "checks", "GravionLabs/partition#3", "review session waits", "no_free_slot", "Review me",
 		"Workers (1)", "owner/server", "tags linux", "slots 1 used, 0 free", "last heartbeat",
 		"Merged items: 1")
 	if strings.Contains(all, "SILENT") {

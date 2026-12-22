@@ -107,6 +107,9 @@
             "type": "integer",
             "minimum": 1
           },
+          "title": {
+            "type": "string"
+          },
           "user": {
             "type": "string"
           },
@@ -175,6 +178,15 @@
           },
           "since": {
             "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "enum": ["no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
           }
         },
         "additionalProperties": false

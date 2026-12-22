@@ -122,7 +122,9 @@ type WorkerState struct {
 
 // ItemState is an item the dispatcher has a state for.
 type ItemState struct {
-	Ref            ItemRef
+	Ref ItemRef
+	// Title is that of the last acceptance; empty when it carried none.
+	Title          string
 	User           string
 	Step           string
 	HandoverReason string
@@ -139,7 +141,21 @@ type WaitingJob struct {
 	User  string
 	Role  string
 	Since time.Time
+	Needs []string
+	// Reason is one of the protocol.Wait codes.
+	Reason string
 }
+
+// Review is the verdict of one session of a role that reviews.
+type Review struct {
+	JobID  int64
+	Time   time.Time
+	Result protocol.VerdictResult
+}
+
+// itemVisible holds when the reader may see the item i, whose owner is u: with
+// all ($1) or as its user ($2), by the map of repositories to users ($3).
+const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
 
 // LiveLease is a lease that is not released.
 type LiveLease struct {
@@ -191,15 +207,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw); err != nil {
 				return w, err
 			}
-			var accounts []protocol.Account
-			if err := json.Unmarshal(raw, &accounts); err != nil {
-				return w, fmt.Errorf("store: accounts of worker %s: %w", w.Name, err)
-			}
-			w.AtLimit = []protocol.Account{}
-			for _, a := range accounts {
-				if a.ResetsAt == nil || a.ResetsAt.After(now) {
-					w.AtLimit = append(w.AtLimit, a)
-				}
+			var err error
+			if w.AtLimit, err = stillAtLimit(raw, now); err != nil {
+				return w, fmt.Errorf("worker %s: %w", w.Name, err)
 			}
 			return w, nil
 		})
@@ -216,17 +226,20 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 					ORDER BY e.position DESC LIMIT 1), ''),
 				i.sessions_used,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
-				i.flow_name, i.flow_version
+				i.flow_name, i.flow_version,
+				coalesce((SELECT e.payload->>'title' FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.source = $5 AND e.type = $6
+					ORDER BY e.position DESC LIMIT 1), '')
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE $1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2
-			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher)
+			WHERE `+itemVisible+`
+			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted)
 		if err != nil {
 			return err
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
-				&i.SessionsUsed, &i.Pull, &i.FlowName, &i.FlowVersion)
+				&i.SessionsUsed, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title)
 			return i, err
 		})
 		if err != nil {
@@ -235,7 +248,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 
 		rows, err = tx.Query(ctx, `
 			SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, j.args->>'user',
-				j.args->'session'->>'role', j.created_at
+				j.args->'session'->>'role', j.created_at,
+				ARRAY(SELECT jsonb_array_elements_text(j.args->'needs'))
 			FROM river_job j
 			LEFT JOIN items i ON i.repo = j.args->>'repo' AND i.number = (j.args->>'number')::integer
 			LEFT JOIN users u ON u.id = i.owner_user_id
@@ -247,10 +261,13 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.WaitingJobs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
 			var j WaitingJob
-			err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.User, &j.Role, &j.Since)
+			err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.User, &j.Role, &j.Since, &j.Needs)
 			return j, err
 		})
 		if err != nil {
+			return err
+		}
+		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, now); err != nil {
 			return err
 		}
 
@@ -281,6 +298,66 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
+}
+
+// ReadReviews returns the results of the succeeded sessions of the role for one
+// item, the oldest first. An item the reader may not see is ErrNotFound, as one
+// that does not exist.
+func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[string]string, item ItemRef, role string) ([]Review, error) {
+	users, err := repoUsersJSON(repoUsers)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var reviews []Review
+	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var visible bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+				WHERE i.repo = $4 AND i.number = $5 AND `+itemVisible+`)`,
+			reader.All, reader.User, users, item.Repo, item.Number).Scan(&visible); err != nil {
+			return err
+		}
+		if !visible {
+			return fmt.Errorf("item %s: %w", item, ErrNotFound)
+		}
+		rows, err := tx.Query(ctx, `
+			SELECT j.id, e.created_at, e.payload->'result'
+			FROM events e
+			JOIN river_job j ON j.id = (e.payload->>'job')::bigint
+			WHERE e.item_repo = $1 AND e.item_number = $2 AND e.source = $3 AND e.type = $4
+				AND e.payload->>'outcome' = $5 AND j.args->'session'->>'role' = $6
+				AND e.payload->'result'->>'verdict' IS NOT NULL
+			ORDER BY e.position`,
+			item.Repo, item.Number, SourceDispatcher, EventJobResult, protocol.OutcomeSucceeded, role)
+		if err != nil {
+			return err
+		}
+		reviews, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Review, error) {
+			var r Review
+			var raw []byte
+			if err := row.Scan(&r.JobID, &r.Time, &raw); err != nil {
+				return r, err
+			}
+			// Evidence may have any shape; it is not read.
+			var result struct {
+				Verdict  string             `json:"verdict"`
+				Commit   string             `json:"commit"`
+				Findings []protocol.Finding `json:"findings"`
+			}
+			if err := json.Unmarshal(raw, &result); err != nil {
+				return r, fmt.Errorf("result of job %d: %w", r.JobID, err)
+			}
+			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings}
+			return r, nil
+		})
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read reviews: %w", err)
+	}
+	return reviews, nil
 }
 
 // StreamEnd returns the last stream position, 0 for an empty log.

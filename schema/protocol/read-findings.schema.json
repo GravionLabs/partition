@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-findings.schema.json",
+  "title": "read findings",
+  "type": "object",
+  "required": ["version", "repo", "number", "reviews"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["job", "time", "verdict", "commit", "findings"],
+        "properties": {
+          "job": { "$ref": "common.schema.json#/$defs/name" },
+          "time": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "verdict": { "enum": ["approve", "changes"] },
+          "commit": { "$ref": "common.schema.json#/$defs/commit" },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1 },
+                "path": { "type": "string", "minLength": 1 },
+                "line": { "type": "integer", "minimum": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

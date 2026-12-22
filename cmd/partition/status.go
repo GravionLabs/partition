@@ -28,9 +28,6 @@ const statusUsage = "partition status --dispatcher <url> --token-file <file> --f
 const (
 	statusTimeout = 20 * time.Second
 	maxStateBytes = 64 << 20
-	// silentAfter is how long after its last heartbeat a worker counts as
-	// silent.
-	silentAfter = 2 * time.Minute
 )
 
 var (
@@ -176,10 +173,15 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	merged := 0
 	// busy are the items that run or are listed as waiting.
 	busy := map[string]bool{}
+	titles := map[string]string{}
+	for _, i := range state.Items {
+		titles[item(i.Repo, i.Number)] = clean(i.Title)
+	}
 	for _, l := range state.Leases {
 		busy[item(l.Repo, l.Number)] = true
-		running = append(running, fmt.Sprintf("%s\t%s\t%s/%s\tsince %s",
-			item(l.Repo, l.Number), clean(l.Role), clean(l.User), clean(l.Worker), since(l.Since)))
+		name := item(l.Repo, l.Number)
+		running = append(running, fmt.Sprintf("%s\t%s\t%s/%s\tsince %s\t%s",
+			name, clean(l.Role), clean(l.User), clean(l.Worker), since(l.Since), titles[name]))
 	}
 	jobs := map[string][]protocol.ReadWaitingJob{}
 	for _, j := range state.WaitingJobs {
@@ -187,7 +189,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		jobs[name] = append(jobs[name], j)
 	}
 	queued := func(j protocol.ReadWaitingJob) string {
-		return fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
+		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
+		if j.Reason != "" {
+			text += ": " + clean(j.Reason)
+		}
+		return text
 	}
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
@@ -197,7 +203,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			if reason == "" {
 				reason = "no reason recorded"
 			}
-			handedOver = append(handedOver, name+"\t"+reason)
+			handedOver = append(handedOver, name+"\t"+reason+"\t"+titles[name])
 		case i.Step == flow.StepMerged:
 			merged++
 		case !busy[name]:
@@ -205,7 +211,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			if len(jobs[name]) > 0 {
 				why = queued(jobs[name][0])
 			}
-			waiting = append(waiting, fmt.Sprintf("%s\t%s\t%s", name, clean(i.Step), why))
+			waiting = append(waiting, fmt.Sprintf("%s\t%s\t%s\t%s", name, clean(i.Step), why, titles[name]))
 		}
 		busy[name] = true
 	}
@@ -224,7 +230,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		seen, silent := "never seen", true
 		if worker.LastSeen != nil {
 			seen = "last heartbeat " + since(*worker.LastSeen)
-			silent = state.ReadAt.Sub(*worker.LastSeen) > silentAfter
+			silent = state.ReadAt.Sub(*worker.LastSeen) > protocol.WorkerSilentAfter
 		}
 		if silent {
 			seen += "  SILENT"
