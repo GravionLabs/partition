@@ -47,6 +47,9 @@ func open(head, checks string) events.PullState {
 func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 	conflicting := open(headA, "success")
 	conflicting.Mergeable = events.Conflicting
+	// GitHub starts no checks for a pull request with a conflict.
+	unchecked := open(headA, "")
+	unchecked.Mergeable = events.Conflicting
 	merged := open(headB, "success")
 	merged.State = events.StateMerged
 	closed := open(headA, "success")
@@ -68,6 +71,7 @@ func TestTheMergeJudgesTheGatesByOneReadRightBeforeIt(t *testing.T) {
 		{"red checks on a red base", redBase, flow.EventMergeRefused, flow.RefusedChecksFailed, "failure"},
 		{"running checks", open(headA, ""), flow.EventMergeRefused, flow.RefusedChecksPending, "success"},
 		{"a conflict", conflicting, flow.EventMergeRefused, flow.RefusedConflict, "success"},
+		{"a conflict without checks", unchecked, flow.EventMergeRefused, flow.RefusedConflict, "success"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

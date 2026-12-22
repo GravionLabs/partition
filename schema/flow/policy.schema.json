@@ -11,6 +11,7 @@
     "tier": { "$ref": "common.schema.json#/$defs/name", "description": "the tier of a session before strong_from" },
     "strong_tier": { "$ref": "common.schema.json#/$defs/name" },
     "budget": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "worker sessions per item" },
+    "conflict_budget": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "sessions per item that solve conflicts with the base, apart from the budget" },
     "strong_from": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "the first session on the strong tier" },
     "merge_method": { "enum": ["merge", "squash", "rebase"], "description": "how a pull request is merged; absent is squash" },
     "checks_timeout_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "description": "the wait for the checks of an approved head before a handover" },

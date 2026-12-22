@@ -1,86 +1,40 @@
 {
   "items": [
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0 },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5,
-      "state": { "branch": "agent/7-delivery", "cancelled": 2, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1,
-      "state": {
-        "required_tags": ["gpu"], "branch": "agent/7-delivery",
-        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5,
-      "state": {
-        "branch": "agent/7-delivery",
-        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1,
-      "state": {
-        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 5,
-      "state": {
-        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure",
-        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "owner": "second", "step": "fix", "sessions_used": 2,
-      "state": {
-        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "second", "counted": true, "priority": 1 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 5,
-      "state": {
-        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1 }
-      }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2,
-      "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 5,
-      "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "merged", "sessions_used": 2, "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T11:00:00Z", "request": 115 } },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 5, "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 115, "retry_at": "2030-01-02T10:20:00Z", "merge_failures": 2 } },
-    {
-      "repo": "GravionLabs/sandbox", "number": 7, "step": "handover", "sessions_used": 5,
-      "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
-    },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": { "job": "not an object" } },
-    { "repo": "GravionLabs/sandbox", "number": 7, "step": "checks", "sessions_used": 1, "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T11:00:00Z" } }
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "owner": "second", "step": "fix", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "second", "counted": true, "priority": 1}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "merged", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T11:00:00Z", "request": 115}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 115, "retry_at": "2030-01-02T10:20:00Z", "merge_failures": 2}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "handover", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"job": "not an object"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "checks", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T11:00:00Z"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 115}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 2, "solving": true, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}}
   ],
   "events": [
-    { "position": 101, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": { "number": 7, "body_sha256": "h1", "required_tags": ["gpu"] } },
-    { "position": 102, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T10:01:00Z", "payload": { "job": 1, "lease": 1, "outcome": "succeeded", "result": { "number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, "summary": "opened #12" } },
-    { "position": 103, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T10:02:00Z", "payload": { "job": 2, "lease": 2, "outcome": "succeeded", "result": { "verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [] }, "summary": "fine" } },
-    { "position": 104, "source": "dispatcher", "key": "result/3", "type": "job.result", "time": "2030-01-02T10:03:00Z", "payload": { "job": 3, "lease": 3, "outcome": "succeeded", "result": { "verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{ "text": "add a test" }] }, "summary": "one finding" } },
-    { "position": 105, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T10:04:00Z", "payload": { "job": 4, "lease": 4, "outcome": "succeeded", "result": { "branch": "agent/7-delivery", "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }, "summary": "fixed" } },
-    { "position": 106, "source": "dispatcher", "key": "result/5", "type": "job.result", "time": "2030-01-02T10:05:00Z", "payload": { "job": 5, "lease": 5, "outcome": "failed", "summary": "the build broke" } },
-    { "position": 126, "source": "dispatcher", "key": "result/7", "type": "job.result", "time": "2030-01-02T10:05:30Z", "payload": { "job": 7, "lease": 7, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-    { "position": 107, "source": "dispatcher", "key": "result/6", "type": "job.result", "time": "2030-01-02T10:06:00Z", "payload": { "job": 6, "lease": 6, "outcome": "succeeded", "result": "not an object", "summary": "" } },
-    { "position": 108, "source": "dispatcher", "key": "lease_lost/7", "type": "job.lease_lost", "time": "2030-01-02T10:07:00Z", "payload": { "job": 7, "lease": 7, "fencing_token": 7, "worker_id": 1 } },
-    { "position": 109, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T10:08:00Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main" } },
-    { "position": 110, "source": "github", "key": "GravionLabs/sandbox#13/head/cccccccccccccccccccccccccccccccccccccccc", "type": "pull_request.head_changed", "time": "2030-01-02T10:09:00Z", "payload": { "pull": 13, "head": "cccccccccccccccccccccccccccccccccccccccc", "head_ref": "agent/7-other", "base_ref": "main" } },
-    { "position": 111, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/success", "type": "checks.completed", "time": "2030-01-02T10:10:00Z", "payload": { "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success" } },
-    { "position": 112, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/failure", "type": "checks.completed", "time": "2030-01-02T10:11:00Z", "payload": { "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "failure" } },
-    { "position": 113, "source": "github", "key": "GravionLabs/sandbox#12/closed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "type": "pull_request.closed", "time": "2030-01-02T10:12:00Z", "payload": { "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_ref": "agent/7-delivery", "base_ref": "main" } },
-    { "position": 114, "source": "github", "key": "GravionLabs/sandbox#13/closed/cccccccccccccccccccccccccccccccccccccccc", "type": "pull_request.closed", "time": "2030-01-02T10:13:00Z", "payload": { "pull": 13, "head": "cccccccccccccccccccccccccccccccccccccccc", "head_ref": "agent/7-other", "base_ref": "main" } },
+    {"position": 101, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": ["gpu"]}},
+    {"position": 102, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T10:01:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+    {"position": 103, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T10:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": []}, "summary": "fine"}},
+    {"position": 104, "source": "dispatcher", "key": "result/3", "type": "job.result", "time": "2030-01-02T10:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{"text": "add a test"}]}, "summary": "one finding"}},
+    {"position": 105, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T10:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "succeeded", "result": {"branch": "agent/7-delivery", "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "summary": "fixed"}},
+    {"position": 106, "source": "dispatcher", "key": "result/5", "type": "job.result", "time": "2030-01-02T10:05:00Z", "payload": {"job": 5, "lease": 5, "outcome": "failed", "summary": "the build broke"}},
+    {"position": 126, "source": "dispatcher", "key": "result/7", "type": "job.result", "time": "2030-01-02T10:05:30Z", "payload": {"job": 7, "lease": 7, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+    {"position": 107, "source": "dispatcher", "key": "result/6", "type": "job.result", "time": "2030-01-02T10:06:00Z", "payload": {"job": 6, "lease": 6, "outcome": "succeeded", "result": "not an object", "summary": ""}},
+    {"position": 108, "source": "dispatcher", "key": "lease_lost/7", "type": "job.lease_lost", "time": "2030-01-02T10:07:00Z", "payload": {"job": 7, "lease": 7, "fencing_token": 7, "worker_id": 1}},
+    {"position": 109, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T10:08:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main"}},
+    {"position": 110, "source": "github", "key": "GravionLabs/sandbox#13/head/cccccccccccccccccccccccccccccccccccccccc", "type": "pull_request.head_changed", "time": "2030-01-02T10:09:00Z", "payload": {"pull": 13, "head": "cccccccccccccccccccccccccccccccccccccccc", "head_ref": "agent/7-other", "base_ref": "main"}},
+    {"position": 111, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/success", "type": "checks.completed", "time": "2030-01-02T10:10:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+    {"position": 112, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/failure", "type": "checks.completed", "time": "2030-01-02T10:11:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "failure"}},
+    {"position": 113, "source": "github", "key": "GravionLabs/sandbox#12/closed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "type": "pull_request.closed", "time": "2030-01-02T10:12:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_ref": "agent/7-delivery", "base_ref": "main"}},
+    {"position": 114, "source": "github", "key": "GravionLabs/sandbox#13/closed/cccccccccccccccccccccccccccccccccccccccc", "type": "pull_request.closed", "time": "2030-01-02T10:13:00Z", "payload": {"pull": 13, "head": "cccccccccccccccccccccccccccccccccccccccc", "head_ref": "agent/7-other", "base_ref": "main"}},
     {"position": 115, "source": "github", "key": "GravionLabs/sandbox#12/merged", "type": "pull_request.merged", "time": "2030-01-02T10:14:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_ref": "agent/7-delivery", "base_ref": "main"}},
     {"position": 116, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/checks/2030-01-02T11:00:00Z", "type": "timer.fired", "time": "2030-01-02T11:00:00Z", "payload": {"name": "checks", "at": "2030-01-02T11:00:00Z"}},
     {"position": 117, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/merge_retry/2030-01-02T10:20:00Z", "type": "timer.fired", "time": "2030-01-02T10:20:00Z", "payload": {"name": "merge_retry", "at": "2030-01-02T10:20:00Z"}},
@@ -91,6 +45,9 @@
     {"position": 122, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/115", "type": "item.merge_refused", "time": "2030-01-02T10:18:30Z", "payload": {"request": 115, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_pending"}},
     {"position": 123, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/115", "type": "item.merge_refused", "time": "2030-01-02T10:18:40Z", "payload": {"request": 115, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "conflict"}},
     {"position": 124, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/115", "type": "item.merge_refused", "time": "2030-01-02T10:18:50Z", "payload": {"request": 115, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "closed"}},
-    {"position": 125, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/115", "type": "item.merge_failed", "time": "2030-01-02T10:19:00Z", "payload": {"request": 115, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 502"}}
+    {"position": 125, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/115", "type": "item.merge_failed", "time": "2030-01-02T10:19:00Z", "payload": {"request": 115, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 502"}},
+    {"position": 127, "source": "dispatcher", "key": "item.pull_read/127", "type": "item.pull_read", "time": "2030-01-02T10:30:00Z", "payload": {"request": 115, "pull": 12, "conflict": false, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"position": 128, "source": "dispatcher", "key": "item.pull_read/128", "type": "item.pull_read", "time": "2030-01-02T10:30:01Z", "payload": {"request": 115, "pull": 12, "conflict": true, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+    {"position": 129, "source": "dispatcher", "key": "item.pull_read/129", "type": "item.pull_read", "time": "2030-01-02T10:30:02Z", "payload": {"request": 115, "pull": 12, "conflict": false, "error": "timeout"}}
   ]
 }

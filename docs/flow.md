@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `handover` (reason), `mirror` (step), `timer` (name, time).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request), `handover` (reason), `mirror` (step), `timer` (name, time).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 
@@ -42,21 +42,25 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v2; v1 stays for the items that started on it, and what differs is marked. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired` and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v2; v1 stays for the items that started on it, and what differs is marked. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session on the new branch `agent/<n>-delivery` from the base, result `pull_request` |
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
+| `review` | before the session starts (v2) | the action `read_pull`: does the pull request conflict with its base? |
+| `review` | `item.pull_read` with a conflict (v2) | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
+| `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
 | `fix` | result with a head commit | `review` of that commit |
-| `review` | verdict `approve` of the head, its checks not yet completed | `merge`, waiting for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
+| `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
 | `merge` | `checks.completed` of the head | the action `merge`: the read before it merges green checks and judges red ones |
 | `merge` | `pull_request.head_changed` | `review` of the new head |
 | `merge` | `item.merge_refused`: another head | `review` of that head |
-| `merge` | `item.merge_refused`: a red check, or a conflict with the base | `fix`; it counts against the budget |
+| `merge` | `item.merge_refused`: a red check | `fix`; it counts against the budget |
+| `merge` | `item.merge_refused`: a conflict with the base | `fix`; it counts against the conflict budget, in v1 against the budget |
 | `merge` | `item.merge_refused`: a red check, and the checks of the base are red too | `handover` |
 | `merge` | `item.merge_refused`: the checks still run | `merge`, waiting; the `checks` timer starts unless it runs already |
 | `merge` | `timer.fired` of `checks`, the checks not completed | one last `merge`; still running then gives `handover` |
@@ -68,6 +72,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
 
 - **Budget.** At most 5 worker sessions per item; reviews are not counted. From the 4th session on, a session runs on the strong tier. The 6th is never started: the item is handed over instead.
+- **Conflicts** (v2) have a budget of their own, `conflict_budget` (default 5): other merges cause them, not the work. A lost lease of such a session counts there too. Past it the item is handed over with a reason that starts with `conflict`. When an approved head could not be merged because of a conflict, the next review gets the approved commit and looks only at what the branch changed since then and at the solution. It is a review like any other: only the commit it approves is merged. Every review is told that a conflict is no finding.
 - **A lost lease** enqueues the same session again, as a new job that counts. Lease expiry discards the job, so only the flow decides whether a session runs again.
 - **A cancelled session** (v2) runs again as a new job that does not count: the worker was stopped, the work was not wrong. A lost lease of that job counts. A session that succeeds starts the count of cancelled ones anew.
 - **What has begun is finished first** (v2): a fix has priority 1, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
@@ -102,7 +107,8 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **Every decision is checked** (`flow.Check`): a step, at most one job, the budget, known actions and gates. A decision that breaks a rule is not stored.
 - **Actions become events** in the same transaction: `merge` gives `item.merge_requested`, `timer` gives `timer.set`; `handover` and `mirror` give `tracker.write`.
 - **Timers fire on the sweep and after each notification.** Every `timer.set` whose time has passed gets one `timer.fired`, keyed per item, name and time, so a restart neither loses nor doubles it. The clock is `ReactorOptions.Now`; a timer fires at most one sweep (30 s) late.
-- **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a gate that does not hold or a conflict give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
+- **The merge happens after the commit**, under the item's lock like the tracker writes, with no transaction open. For each `item.merge_requested` without an outcome the loop reads the pull request once (`PullFacts`) and decides by that read: merged already gives `item.merge_done`; closed, another head, a conflict or a gate that does not hold give `item.merge_refused` with the reason and the checks of the base; else it merges the approved head with the method of the action, passing the head as `sha`. A merge call that fails is followed by a second read: a pull request GitHub merged gives `item.merge_done`, one it did not gives `item.merge_failed`. Each outcome is recorded in its own transaction right after the call, so a merge is never recorded before GitHub confirms it. A request whose outcome a stop cut off is done again on the next sweep, read first, so a merge that happened is recorded, not repeated, and GitHub refuses a second merge of another head anyway.
+- **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, so an answer of `UNKNOWN` is asked again twice, 2 s apart. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
 
 Events the loop writes, all with the source `dispatcher`:
@@ -112,6 +118,8 @@ Events the loop writes, all with the source `dispatcher`:
 | events of a decision, e.g. `item.step_changed` | `flow/<repo>#<n>/<position>/<key of the flow>` |
 | `item.merge_requested` | `merge/<repo>#<n>/<position>` |
 | `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
+| `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
+| `item.pull_read` | `answer/` and the key of the request |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>` |

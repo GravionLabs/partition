@@ -28,6 +28,9 @@ const (
 	ActionHandover = "handover"
 	ActionMirror   = "mirror"
 	ActionTimer    = "timer"
+	// ActionReadPull asks whether a pull request conflicts with its base; the
+	// answer is the event EventPullRead.
+	ActionReadPull = "read_pull"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -92,6 +95,10 @@ type Policy struct {
 	StrongTier string `json:"strong_tier"`
 	// Budget is the number of worker sessions an item may use.
 	Budget int `json:"budget"`
+	// ConflictBudget is the number of sessions an item may use to solve
+	// conflicts with the base; they do not count against Budget. Zero is the
+	// default of the flow.
+	ConflictBudget int `json:"conflict_budget,omitempty"`
 	// StrongFrom is the first session, counted from 1, on the strong tier.
 	StrongFrom int `json:"strong_from"`
 	// Prompts holds the prompt text per role.
@@ -157,7 +164,7 @@ const (
 )
 
 // Action is a step outside the store: a merge, a handover to a person, a
-// mirror of the step to the tracker or a timer.
+// mirror of the step to the tracker, a timer or a read of a pull request.
 type Action struct {
 	Kind string `json:"kind"`
 	// Reason says why a handover happens.
@@ -165,7 +172,7 @@ type Action struct {
 	// Step is the step a mirror sets.
 	Step string `json:"step,omitempty"`
 	// Pull, Head and Gates name what a merge merges and what must hold first,
-	// Method how it merges.
+	// Method how it merges. A read names Pull only.
 	Pull   int      `json:"pull,omitempty"`
 	Head   string   `json:"head,omitempty"`
 	Gates  []string `json:"gates,omitempty"`
@@ -249,13 +256,15 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a merge needs a pull request, a head and gates")
 		case a.Kind == ActionMerge && !slices.Contains(MergeMethods, a.Method):
 			return fmt.Errorf("flow: unknown merge method %q", a.Method)
+		case a.Kind == ActionReadPull && a.Pull <= 0:
+			return errors.New("flow: a read needs a pull request")
 		case a.Kind == ActionTimer && (a.Name == "" || a.At.IsZero()):
 			return errors.New("flow: a timer needs a name and a time")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

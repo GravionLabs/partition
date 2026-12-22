@@ -29,6 +29,9 @@ const (
 	// EventMergeRequested records a merge action of a flow; the merge itself
 	// reacts to it.
 	EventMergeRequested = "item.merge_requested"
+	// EventPullReadRequested records a read action of a flow; its outcome is
+	// flow.EventPullRead.
+	EventPullReadRequested = "item.pull_read_requested"
 	// EventTrackerWrite asks for a handover or mirror write to the tracker,
 	// done after the commit.
 	EventTrackerWrite = "tracker.write"
@@ -44,6 +47,16 @@ const (
 	keyMergeDone    = "merged/"
 	keyMergeRefused = "refused/"
 	keyMergeFailed  = "failed/"
+)
+
+// keyPullRead is the prefix of the key of the answer to a read request.
+const keyPullRead = "answer/"
+
+// GitHub works out whether a pull request conflicts only once someone asks,
+// so a read right after a push is asked again after a short wait.
+const (
+	conflictReads        = 3
+	DefaultConflictPause = 2 * time.Second
 )
 
 // CodeHost is what the merge needs of the code host: one read of a pull
@@ -82,6 +95,9 @@ type ReactorOptions struct {
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
 	Sweep time.Duration
+	// ConflictPause is the wait before a pull request is read again whose
+	// conflicts are not known yet; zero is DefaultConflictPause.
+	ConflictPause time.Duration
 	// Logger receives the errors and decisions; nil discards them.
 	Logger *slog.Logger
 }
@@ -97,6 +113,7 @@ type Reactor struct {
 	host    CodeHost
 	now     func() time.Time
 	sweep   time.Duration
+	pause   time.Duration
 	log     *slog.Logger
 
 	// fault, when set, runs in the transaction of a decision before the
@@ -111,7 +128,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tracker: opts.Tracker, host: opts.CodeHost,
-		now: opts.Now, sweep: opts.Sweep, log: opts.Logger,
+		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -124,6 +141,9 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	}
 	if r.sweep <= 0 {
 		r.sweep = DefaultSweep
+	}
+	if r.pause <= 0 {
+		r.pause = DefaultConflictPause
 	}
 	if r.log == nil {
 		r.log = slog.New(slog.DiscardHandler)
@@ -182,7 +202,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
-	for _, ref := range open {
+	reads, err := r.store.OpenRequests(ctx, EventPullReadRequested, keyPullRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	for _, ref := range append(open, reads...) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
 		}
@@ -397,6 +421,12 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return merr
 			}
 			err = r.appendTx(ctx, tx, item.Ref, EventMergeRequested, fmt.Sprintf("merge/%s/%d", item.Ref, ev.Position), payload)
+		case flow.ActionReadPull:
+			payload, merr := json.Marshal(readRequest{Request: ev.Position, Pull: a.Pull})
+			if merr != nil {
+				return merr
+			}
+			err = r.appendTx(ctx, tx, item.Ref, EventPullReadRequested, fmt.Sprintf("read/%s/%d", item.Ref, ev.Position), payload)
 		case flow.ActionTimer:
 			at := a.At.UTC().Format(time.RFC3339Nano)
 			payload, merr := json.Marshal(timerSet{
@@ -437,12 +467,12 @@ type write struct {
 	Action flow.Action `json:"action"`
 }
 
-// act does the merges of the item without an outcome and, when writes are
-// due, the tracker writes that are not done yet. It records each outcome as
+// act does the merges and the reads of the item without an outcome and, when
+// writes are due, the tracker writes that are not done yet. It records each outcome as
 // an event right after its call, in a transaction of its own:
 // tracker.write_done, or tracker.write_failed with the error keyed by the
 // triggering position; item.merge_done, item.merge_refused or
-// item.merge_failed. The item's lock is held throughout, so no other
+// item.merge_failed; item.pull_read. The item's lock is held throughout, so no other
 // goroutine does the same call meanwhile, but no transaction is open during a
 // call to GitHub: a slow call does not run into the query timeout, and a
 // recorded outcome is never rolled back by a later one. It reports whether it
@@ -452,9 +482,10 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 		var writes []write
 		var merges []pendingMerge
+		var reads []pendingRead
 		err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 			var err error
-			writes, merges, err = r.pending(ctx, tx, ref)
+			writes, merges, reads, err = r.pending(ctx, tx, ref)
 			return err
 		})
 		if err != nil {
@@ -463,7 +494,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		if !writesDue {
 			writes = nil
 		}
-		ran = len(writes) > 0 || len(merges) > 0
+		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0
 		// An outcome that ran out of time is recorded all the same.
 		record := func(typ, key string, payload any) error {
 			data, err := json.Marshal(payload)
@@ -486,6 +517,14 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				"reason", outcome.Reason, "error", outcome.Error)
 			if err := record(typ, prefix+m.key, outcome); err != nil {
 				return fmt.Errorf("recording the merge of #%d: %w", m.Pull, err)
+			}
+		}
+		for _, q := range reads {
+			answer := r.readPull(ctx, ref, q.readRequest)
+			r.log.Info("pull request read", "item", ref.String(), "pull", q.Pull, "head", answer.Head,
+				"conflict", answer.Conflict, "error", answer.Error)
+			if err := record(flow.EventPullRead, keyPullRead+q.key, answer); err != nil {
+				return fmt.Errorf("recording the read of #%d: %w", q.Pull, err)
 			}
 		}
 		for _, w := range writes {
@@ -522,6 +561,18 @@ type pendingMerge struct {
 	key string
 }
 
+// readRequest is the payload of item.pull_read_requested.
+type readRequest struct {
+	Request int64 `json:"request"`
+	Pull    int   `json:"pull"`
+}
+
+// pendingRead is a read request without an answer and the key of its event.
+type pendingRead struct {
+	readRequest
+	key string
+}
+
 // timerSet is the payload of timer.set.
 type timerSet struct {
 	Name     string    `json:"name"`
@@ -530,17 +581,18 @@ type timerSet struct {
 }
 
 // pending returns the requested writes of the item without a
-// tracker.write_done and its merge requests without an outcome, each in
-// order. The caller holds the item's lock; whatever an earlier holder
+// tracker.write_done, its merge requests without an outcome and its read
+// requests without an answer, each in order. The caller holds the item's lock; whatever an earlier holder
 // appended is committed.
-func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, error) {
+func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, []pendingRead, error) {
 	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	done := map[string]bool{}
 	var requested []write
 	var merges []pendingMerge
+	var reads []pendingRead
 	for _, ev := range all {
 		var w write
 		switch ev.Type {
@@ -550,7 +602,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 		case EventTrackerWrite:
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
-				return nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			requested = append(requested, w)
 		case EventMergeRequested:
@@ -559,10 +611,19 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			m := pendingMerge{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &m.mergeRequest); err != nil {
-				return nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			merges = append(merges, m)
-		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed:
+		case EventPullReadRequested:
+			if ev.Source != store.SourceDispatcher {
+				continue
+			}
+			q := pendingRead{key: ev.Key}
+			if err := json.Unmarshal(ev.Payload, &q.readRequest); err != nil {
+				return nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			reads = append(reads, q)
+		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -580,10 +641,43 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			open = append(open, m)
 		}
 	}
-	return writes, open, nil
+	unanswered := slices.DeleteFunc(reads, func(q pendingRead) bool { return done[keyPullRead+q.key] })
+	return writes, open, unanswered, nil
 }
 
 var errNoCodeHost = errors.New("no code host is configured")
+
+// readPull asks whether a pull request conflicts with its base. A read that
+// fails or stays without an answer is reported as such, not tried forever:
+// the read before the merge comes later.
+func (r *Reactor) readPull(ctx context.Context, ref store.ItemRef, q readRequest) flow.PullRead {
+	answer := flow.PullRead{Request: q.Request, Pull: q.Pull}
+	if r.host == nil {
+		answer.Error = errNoCodeHost.Error()
+		return answer
+	}
+	for i := range conflictReads {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				answer.Error = ctx.Err().Error()
+				return answer
+			case <-time.After(r.pause):
+			}
+		}
+		state, err := r.host.PullFacts(ctx, ref.Repo, q.Pull)
+		if err != nil {
+			answer.Error = err.Error()
+			return answer
+		}
+		answer.Head, answer.Conflict = state.Head, state.Mergeable == events.Conflicting
+		if state.State != events.StateOpen || state.Mergeable != events.Unknown {
+			return answer
+		}
+	}
+	answer.Error = "the code host does not know yet whether the pull request conflicts"
+	return answer
+}
 
 // merge does one merge request: one read of the pull request, the gates
 // judged by that read, and the merge of exactly the approved head. A merge
@@ -624,8 +718,9 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 }
 
 // judge decides a merge request by a read of the pull request: done when it
-// is merged; refused when it is closed, has another head, a gate does not
-// hold or it conflicts with its base. It reports false when the merge may go
+// is merged; refused when it is closed, has another head, conflicts with its
+// base or a gate does not hold. The conflict comes before the checks, which
+// GitHub does not start for a pull request with one. It reports false when the merge may go
 // ahead.
 func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string, bool) {
 	o.Head, o.BaseChecks = state.Head, state.BaseChecks
@@ -640,6 +735,8 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 		return refuse(flow.RefusedClosed)
 	case state.Head != m.Head:
 		return refuse(flow.RefusedHeadChanged)
+	case state.Mergeable == events.Conflicting:
+		return refuse(flow.RefusedConflict)
 	}
 	ok, why, err := flow.CheckGates(m.Gates, flow.Facts{Head: state.Head, Checks: state.Checks, Approved: m.Head})
 	switch {
@@ -655,8 +752,6 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 	case !ok:
 		o.Error = why
 		return refuse("gates")
-	case state.Mergeable == events.Conflicting:
-		return refuse(flow.RefusedConflict)
 	}
 	return "", false
 }

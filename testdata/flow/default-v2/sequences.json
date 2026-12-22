@@ -1,76 +1,223 @@
 [
   {
-    "name": "a cancelled session runs again without counting, also with the budget used, and the third in a row hands over",
-    "item": { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": { "branch": "agent/7-delivery", "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } } },
+    "name": "a review waits for the read of the pull request, findings are fixed, the merge says when the checks are still missing, and green checks merge",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
     "steps": [
       {
-        "event": { "position": 20, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T11:00:00Z", "payload": { "job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-        "decision": { "step": "implement", "state": { "branch": "agent/7-delivery", "cancelled": 1, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }, "jobs": [{ "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3 }] }
+        "event": {"position": 10, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T08:00:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 10}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "review", "at": "2030-01-02T08:00:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
       },
       {
-        "event": { "position": 22, "source": "dispatcher", "key": "result/5", "type": "job.result", "time": "2030-01-02T11:10:00Z", "payload": { "job": 5, "lease": 5, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-        "decision": { "step": "implement", "state": { "branch": "agent/7-delivery", "cancelled": 2, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }, "jobs": [{ "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3 }] }
+        "event": {"position": 12, "source": "dispatcher", "key": "item.pull_read/12", "type": "item.pull_read", "time": "2030-01-02T08:00:05Z", "payload": {"request": 10, "pull": 12, "conflict": false, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
       },
       {
-        "event": { "position": 24, "source": "dispatcher", "key": "result/6", "type": "job.result", "time": "2030-01-02T11:20:00Z", "payload": { "job": 6, "lease": 6, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-        "decision": {
-          "step": "handover", "state": { "branch": "agent/7-delivery", "cancelled": 3 },
-          "actions": [
-            { "kind": "handover", "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session." },
-            { "kind": "mirror", "step": "handover" }
-          ],
-          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T11:20:00Z" } }]
-        }
+        "event": {"position": 14, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T08:05:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{"text": "a test is missing", "path": "a.go", "line": 3}]}}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- a.go:3: a test is missing\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- a.go:3: a test is missing\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T08:05:00Z"}}], "actions": [{"kind": "mirror", "step": "fix"}]}
+      },
+      {
+        "event": {"position": 16, "source": "dispatcher", "key": "result/3", "type": "job.result", "time": "2030-01-02T08:10:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "read": 16}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "review", "at": "2030-01-02T08:10:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
+      },
+      {
+        "event": {"position": 18, "source": "dispatcher", "key": "item.pull_read/18", "type": "item.pull_read", "time": "2030-01-02T08:10:05Z", "payload": {"request": 16, "pull": 12, "conflict": false, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
+      },
+      {
+        "event": {"position": 20, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T08:15:00Z", "payload": {"job": 4, "lease": 4, "outcome": "succeeded", "result": {"verdict": "approve", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "request": 20}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "merge", "at": "2030-01-02T08:15:00Z"}}], "actions": [{"kind": "merge", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "gates": ["checks-green", "approved-commit"], "method": "squash"}, {"kind": "mirror", "step": "merge"}]}
+      },
+      {
+        "event": {"position": 22, "source": "dispatcher", "key": "item.merge_refused/22", "type": "item.merge_refused", "time": "2030-01-02T08:15:05Z", "payload": {"request": 20, "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "reason": "checks_pending"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "deadline": "2030-01-02T09:15:05Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T09:15:05Z"}]}
+      },
+      {
+        "event": {"position": 24, "source": "github", "key": "checks.completed/24", "type": "checks.completed", "time": "2030-01-02T08:20:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conclusion": "success"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "request": 24, "deadline": "2030-01-02T09:15:05Z"}, "actions": [{"kind": "merge", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "gates": ["checks-green", "approved-commit"], "method": "squash"}]}
+      },
+      {
+        "event": {"position": 26, "source": "dispatcher", "key": "item.merge_done/26", "type": "item.merge_done", "time": "2030-01-02T08:20:05Z", "payload": {"request": 24, "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "commit": "cccccccccccccccccccccccccccccccccccccccc"}},
+        "decision": {"step": "merged", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "merged", "at": "2030-01-02T08:20:05Z"}}], "actions": [{"kind": "mirror", "step": "merged"}]}
+      }
+    ]
+  },
+  {
+    "name": "a conflict before the review is solved first, does not count with the budget used, and past the conflict budget hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- x\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true, "priority": 1}}},
+    "steps": [
+      {
+        "event": {"position": 30, "source": "dispatcher", "key": "result/5", "type": "job.result", "time": "2030-01-02T09:00:00Z", "payload": {"job": 5, "lease": 5, "outcome": "succeeded", "result": {"head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "read": 30}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "review", "at": "2030-01-02T09:00:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
+      },
+      {
+        "event": {"position": 32, "source": "dispatcher", "key": "item.pull_read/32", "type": "item.pull_read", "time": "2030-01-02T09:00:05Z", "payload": {"request": 30, "pull": 12, "conflict": true, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conflicts": 1, "solving": true, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T09:00:05Z"}}], "actions": [{"kind": "mirror", "step": "fix"}]}
+      },
+      {
+        "event": {"position": 34, "source": "dispatcher", "key": "result/6", "type": "job.result", "time": "2030-01-02T09:05:00Z", "payload": {"job": 6, "lease": 6, "outcome": "succeeded", "result": {"head_commit": "cccccccccccccccccccccccccccccccccccccccc"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "cccccccccccccccccccccccccccccccccccccccc", "conflicts": 1, "read": 34}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "review", "at": "2030-01-02T09:05:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
+      },
+      {
+        "event": {"position": 36, "source": "dispatcher", "key": "item.pull_read/36", "type": "item.pull_read", "time": "2030-01-02T09:05:05Z", "payload": {"request": 34, "pull": 12, "conflict": true, "head": "cccccccccccccccccccccccccccccccccccccccc"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "cccccccccccccccccccccccccccccccccccccccc", "conflicts": 2, "solving": true, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T09:05:05Z"}}], "actions": [{"kind": "mirror", "step": "fix"}]}
+      },
+      {
+        "event": {"position": 38, "source": "dispatcher", "key": "result/7", "type": "job.result", "time": "2030-01-02T09:10:00Z", "payload": {"job": 7, "lease": 7, "outcome": "succeeded", "result": {"head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 2, "read": 38}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "review", "at": "2030-01-02T09:10:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
+      },
+      {
+        "event": {"position": 40, "source": "dispatcher", "key": "item.pull_read/40", "type": "item.pull_read", "time": "2030-01-02T09:10:05Z", "payload": {"request": 38, "pull": 12, "conflict": true, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 2}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "handover", "at": "2030-01-02T09:10:05Z"}}], "actions": [{"kind": "handover", "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a conflict at the merge is solved, the next review looks only at the solution, and its findings make the one after it a full review",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 50}},
+    "steps": [
+      {
+        "event": {"position": 52, "source": "dispatcher", "key": "item.merge_refused/52", "type": "item.merge_refused", "time": "2030-01-02T10:00:00Z", "payload": {"request": 50, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "conflict"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "solving": true, "settled": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "fix", "at": "2030-01-02T10:00:00Z"}}], "actions": [{"kind": "mirror", "step": "fix"}]}
+      },
+      {
+        "event": {"position": 54, "source": "dispatcher", "key": "result/8", "type": "job.result", "time": "2030-01-02T10:05:00Z", "payload": {"job": 8, "lease": 8, "outcome": "succeeded", "result": {"head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "settled": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 54}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "review", "at": "2030-01-02T10:05:00Z"}}], "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}]}
+      },
+      {
+        "event": {"position": 56, "source": "dispatcher", "key": "item.pull_read/56", "type": "item.pull_read", "time": "2030-01-02T10:05:05Z", "payload": {"request": 54, "pull": 12, "conflict": false, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "settled": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\nA review approved this pull request at commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; only a conflict with main kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from main, at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\nA review approved this pull request at commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; only a conflict with main kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from main, at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
+      },
+      {
+        "event": {"position": 58, "source": "dispatcher", "key": "result/9", "type": "job.result", "time": "2030-01-02T10:10:00Z", "payload": {"job": 9, "lease": 9, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "findings": [{"text": "the button is there twice"}]}}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conflicts": 1}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "handover", "at": "2030-01-02T10:10:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; the next fix session is not started"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "an approval after a solved conflict is merged, and the next conflict refers to it",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "settled": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n\nA review approved this pull request at commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; only a conflict with main kept it from being merged. Do not review again what was approved. Look at what the branch changed since then that does not come from main, at how the conflict was solved, and at whether both sides still fit together: nothing of either side is lost, and nothing is there twice.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}},
+    "steps": [
+      {
+        "event": {"position": 60, "source": "dispatcher", "key": "result/10", "type": "job.result", "time": "2030-01-02T11:00:00Z", "payload": {"job": 10, "lease": 10, "outcome": "succeeded", "result": {"verdict": "approve", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conflicts": 1, "request": 60}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "merge", "at": "2030-01-02T11:00:00Z"}}], "actions": [{"kind": "merge", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "gates": ["checks-green", "approved-commit"], "method": "squash"}, {"kind": "mirror", "step": "merge"}]}
+      },
+      {
+        "event": {"position": 62, "source": "dispatcher", "key": "item.merge_refused/62", "type": "item.merge_refused", "time": "2030-01-02T11:00:05Z", "payload": {"request": 60, "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "reason": "conflict"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conflicts": 2, "solving": true, "settled": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "fix", "at": "2030-01-02T11:00:05Z"}}], "actions": [{"kind": "mirror", "step": "fix"}]}
+      }
+    ]
+  },
+  {
+    "name": "a lost lease of a session that solves a conflict counts against the conflict budget, a cancelled one does not",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "fix", "sessions_used": 3, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "solving": true, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}},
+    "steps": [
+      {
+        "event": {"position": 70, "source": "dispatcher", "key": "result/11", "type": "job.result", "time": "2030-01-02T12:00:00Z", "payload": {"job": 11, "lease": 11, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 1, "solving": true, "cancelled": 1, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}]}
+      },
+      {
+        "event": {"position": 72, "source": "dispatcher", "key": "job.lease_lost/72", "type": "job.lease_lost", "time": "2030-01-02T12:10:00Z", "payload": {"job": 12, "lease": 12, "fencing_token": 12, "worker_id": 1}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 2, "solving": true, "cancelled": 1, "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": false, "priority": 1}]}
+      },
+      {
+        "event": {"position": 74, "source": "dispatcher", "key": "job.lease_lost/74", "type": "job.lease_lost", "time": "2030-01-02T12:20:00Z", "payload": {"job": 13, "lease": 13, "fencing_token": 13, "worker_id": 1}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conflicts": 2, "solving": true, "cancelled": 1}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "fix", "to": "handover", "at": "2030-01-02T12:20:00Z"}}], "actions": [{"kind": "handover", "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts"}, {"kind": "mirror", "step": "handover"}]}
+      }
+    ]
+  },
+  {
+    "name": "a read without an answer does not hold up the review, a read finds a newer head, and answers of older requests or other pull requests are skipped",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 80}},
+    "steps": [
+      {
+        "event": {"position": 81, "source": "dispatcher", "key": "item.pull_read/81", "type": "item.pull_read", "time": "2030-01-02T13:00:00Z", "payload": {"request": 79, "pull": 12, "conflict": true, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "review"}
+      },
+      {
+        "event": {"position": 82, "source": "dispatcher", "key": "item.pull_read/82", "type": "item.pull_read", "time": "2030-01-02T13:00:01Z", "payload": {"request": 80, "pull": 13, "conflict": true, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "review"}
+      },
+      {
+        "event": {"position": 84, "source": "dispatcher", "key": "item.pull_read/84", "type": "item.pull_read", "time": "2030-01-02T13:00:02Z", "payload": {"request": 80, "pull": 12, "conflict": false, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "error": "the code host does not know yet whether the pull request conflicts"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
+      },
+      {
+        "event": {"position": 86, "source": "dispatcher", "key": "item.pull_read/86", "type": "item.pull_read", "time": "2030-01-02T13:00:03Z", "payload": {"request": 80, "pull": 12, "conflict": true, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+        "decision": {"step": "review"}
+      }
+    ]
+  },
+  {
+    "name": "a new head while the pull request is read is the one that is reviewed",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 90}},
+    "steps": [
+      {
+        "event": {"position": 91, "source": "github", "key": "pull_request.head_changed/91", "type": "pull_request.head_changed", "time": "2030-01-02T14:00:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "read": 90}}
+      },
+      {
+        "event": {"position": 92, "source": "dispatcher", "key": "item.pull_read/92", "type": "item.pull_read", "time": "2030-01-02T14:00:02Z", "payload": {"request": 90, "pull": 12, "conflict": false, "error": "no answer"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
+      }
+    ]
+  },
+  {
+    "name": "a cancelled session runs again without counting, also with the budget used, and the third in a row hands over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 5, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
+    "steps": [
+      {
+        "event": {"position": 20, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T11:00:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 22, "source": "dispatcher", "key": "result/5", "type": "job.result", "time": "2030-01-02T11:10:00Z", "payload": {"job": 5, "lease": 5, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
+      },
+      {
+        "event": {"position": 24, "source": "dispatcher", "key": "result/6", "type": "job.result", "time": "2030-01-02T11:20:00Z", "payload": {"job": 6, "lease": 6, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "cancelled": 3}, "actions": [{"kind": "handover", "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session."}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T11:20:00Z"}}]}
       }
     ]
   },
   {
     "name": "a lost lease of a session that runs again counts",
-    "item": { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 3, "state": { "branch": "agent/7-delivery", "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } } },
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 3, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
     "steps": [
       {
-        "event": { "position": 30, "source": "dispatcher", "key": "result/7", "type": "job.result", "time": "2030-01-02T12:00:00Z", "payload": { "job": 7, "lease": 7, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-        "decision": { "step": "implement", "state": { "branch": "agent/7-delivery", "cancelled": 1, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }, "jobs": [{ "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3 }] }
+        "event": {"position": 30, "source": "dispatcher", "key": "result/7", "type": "job.result", "time": "2030-01-02T12:00:00Z", "payload": {"job": 7, "lease": 7, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": false, "priority": 3}]}
       },
       {
-        "event": { "position": 32, "source": "dispatcher", "key": "lease_lost/8", "type": "job.lease_lost", "time": "2030-01-02T12:10:00Z", "payload": { "job": 8, "lease": 8, "fencing_token": 8, "worker_id": 1 } },
-        "decision": { "step": "implement", "state": { "branch": "agent/7-delivery", "cancelled": 1, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } }, "jobs": [{ "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 }] }
+        "event": {"position": 32, "source": "dispatcher", "key": "lease_lost/8", "type": "job.lease_lost", "time": "2030-01-02T12:10:00Z", "payload": {"job": 8, "lease": 8, "fencing_token": 8, "worker_id": 1}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "cancelled": 1, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}]}
       }
     ]
   },
   {
     "name": "a session that succeeds ends the count of cancelled ones",
-    "item": { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": { "branch": "agent/7-delivery", "cancelled": 2, "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } } },
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "cancelled": 2, "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
     "steps": [
       {
-        "event": { "position": 40, "source": "dispatcher", "key": "result/9", "type": "job.result", "time": "2030-01-02T13:00:00Z", "payload": { "job": 9, "lease": 9, "outcome": "succeeded", "result": { "number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } } },
-        "decision": {
-          "step": "review", "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 } },
-          "jobs": [{ "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }],
-          "actions": [{ "kind": "mirror", "step": "review" }],
-          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "review", "at": "2030-01-02T13:00:00Z" } }]
-        }
+        "event": {"position": 40, "source": "dispatcher", "key": "result/9", "type": "job.result", "time": "2030-01-02T13:00:00Z", "payload": {"job": 9, "lease": 9, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "read": 40}, "actions": [{"kind": "read_pull", "pull": 12}, {"kind": "mirror", "step": "review"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "review", "at": "2030-01-02T13:00:00Z"}}]}
       },
       {
-        "event": { "position": 42, "source": "dispatcher", "key": "result/10", "type": "job.result", "time": "2030-01-02T13:10:00Z", "payload": { "job": 10, "lease": 10, "outcome": "cancelled", "summary": "The worker stopped the session." } },
-        "decision": { "step": "review", "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "cancelled": 1, "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 } }, "jobs": [{ "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2 }] }
+        "event": {"position": 41, "source": "dispatcher", "key": "item.pull_read/41", "type": "item.pull_read", "time": "2030-01-02T13:00:05Z", "payload": {"request": 40, "pull": 12, "conflict": false, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
+      },
+      {
+        "event": {"position": 42, "source": "dispatcher", "key": "result/10", "type": "job.result", "time": "2030-01-02T13:10:00Z", "payload": {"job": 10, "lease": 10, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "cancelled": 1, "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}}, "jobs": [{"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n\nA conflict with main is not a finding: it is solved before the merge.\n", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false, "priority": 2}]}
       }
     ]
   },
   {
     "name": "a failed session still hands over",
-    "item": { "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": { "branch": "agent/7-delivery", "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3 } } },
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true, "priority": 3}}},
     "steps": [
       {
-        "event": { "position": 50, "source": "dispatcher", "key": "result/11", "type": "job.result", "time": "2030-01-02T14:00:00Z", "payload": { "job": 11, "lease": 11, "outcome": "failed", "summary": "the tests do not build" } },
-        "decision": {
-          "step": "handover", "state": { "branch": "agent/7-delivery" },
-          "actions": [
-            { "kind": "handover", "reason": "the implement session ended failed: the tests do not build" },
-            { "kind": "mirror", "step": "handover" }
-          ],
-          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T14:00:00Z" } }]
-        }
+        "event": {"position": 50, "source": "dispatcher", "key": "result/11", "type": "job.result", "time": "2030-01-02T14:00:00Z", "payload": {"job": 11, "lease": 11, "outcome": "failed", "summary": "the tests do not build"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "actions": [{"kind": "handover", "reason": "the implement session ended failed: the tests do not build"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T14:00:00Z"}}]}
       }
     ]
   }
