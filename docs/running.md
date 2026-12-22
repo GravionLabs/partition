@@ -105,6 +105,15 @@ partition worker --dispatcher https://<server name>:8443 --token-file mac.token 
 
 The worker checks the dispatcher's certificate against `dispatcher_fingerprint` and sends only its token. A worker whose token file is not mode 0600, or whose fingerprint does not match, refuses to start or to connect. The session pushes and opens pull requests with the `gh` login of its own machine. See [worker.md](worker.md).
 
+### `no route to host` on mac
+
+If the worker logs `register failed, tried again` with `connect: no route to host`, but `nc -vz <server name> 8443` on `mac` connects, macOS blocks the worker, not the network. macOS checks the Local Network permission of the app the worker was started from; Apple's own tools such as `nc` and `curl` are not blocked.
+
+1. Allow that app in System Settings → Privacy & Security → Local Network, then start the worker again.
+2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
+
+The permission can be on and the connection still be blocked, as seen with poimen on 2026-12-22; see the [research log](research-log.md).
+
 ## Stop
 
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
