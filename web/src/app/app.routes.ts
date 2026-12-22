@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
-import { Start } from './start';
+import { ControlRoom } from './room/control-room';
 
 export const routes: Routes = [
-  { path: '', component: Start, title: 'Control room' },
+  { path: '', component: ControlRoom, title: 'Control room' },
   { path: '**', redirectTo: '' },
 ];
