@@ -28,7 +28,7 @@ const (
 
 // Reconcile reads every repository once: the open issues with its accept label
 // and the standing acceptances, the open pull requests with those the log
-// still holds as open, and the checks of its base. A failure of one item does not stop the others; a rate
+// still holds as open, the checks of its base and its bug issues. A failure of one item does not stop the others; a rate
 // limit stops the whole read.
 func (s *Source) Reconcile(ctx context.Context) error {
 	var failures []error
@@ -50,7 +50,7 @@ func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 	delete(s.due, repo)
 	s.mu.Unlock()
 	var failures []error
-	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase} {
+	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase, s.reconcileDefects} {
 		err := read(ctx, repo)
 		var limit *RateLimitError
 		if errors.As(err, &limit) {

@@ -46,6 +46,12 @@ type Records struct {
 	// RepoEvents are those of the asked types of no item, from the first one
 	// to the end of the period: they name their repository in "repo".
 	RepoEvents []Event
+	// Defects are the reports and withdrawals of bug issues up to now, also
+	// after the period: a fault counts for the period its cause was merged in.
+	Defects []Event
+	// CauseEvents are the events of the asked types of every item a bug issue
+	// named as a cause, over all time.
+	CauseEvents []Event
 	// Counts are the events of the period by source and type, of all items and
 	// of none.
 	Counts []EventCount
@@ -167,6 +173,33 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.RepoEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: repository events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		FROM events
+		WHERE source = $2 AND type = ANY($3) AND item_repo IS NULL AND ($1 = '' OR payload->>'repo' = $1)
+		ORDER BY position`, repo, SourceGitHub, []string{EventDefectReported, EventDefectWithdrawn})
+	if err != nil {
+		return out, fmt.Errorf("store: records: defects: %w", err)
+	}
+	if out.Defects, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: defects: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		WITH causes AS (
+			SELECT DISTINCT payload->>'repo' AS repo, (payload->>'item')::bigint AS number
+			FROM events
+			WHERE source = $3 AND type = $4 AND payload ? 'item' AND ($1 = '' OR payload->>'repo' = $1)
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at
+		FROM events e JOIN causes c ON c.repo = e.item_repo AND c.number = e.item_number
+		WHERE e.type = ANY($2)
+		ORDER BY e.position`, repo, types, SourceGitHub, EventDefectReported)
+	if err != nil {
+		return out, fmt.Errorf("store: records: causes: %w", err)
+	}
+	if out.CauseEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: causes: %w", err)
 	}
 	if err := figures(ctx, tx, &out, since, until, repo); err != nil {
 		return out, fmt.Errorf("store: records: %w", err)
