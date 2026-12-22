@@ -38,6 +38,9 @@ type Item struct {
 	RequiredTags []string `json:"required_tags,omitempty"`
 	// Labels are all labels of the issue at acceptance, as GitHub names them.
 	Labels []string `json:"labels,omitempty"`
+	// Waiting is how many open issues of the repository waited for the item at
+	// its acceptance, directly or through others; absent counts as none.
+	Waiting int `json:"waiting,omitempty"`
 }
 
 // Pull is the payload of the pull request events.
