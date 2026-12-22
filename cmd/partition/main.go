@@ -58,6 +58,9 @@ Commands:
   db migrate                     create or update the tables of the store
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
+  user link <user> <account>     link an account of the identity provider, by
+                                 its sub, to a user for the web app
+  user unlink <user> <account>   end that link
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]
@@ -88,7 +91,9 @@ Commands:
     [--cert <file>] [--key <file>] to renew
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
-                                 read GitHub until SIGINT or SIGTERM
+    [--web-listen <addr>         read GitHub until SIGINT or SIGTERM; the web
+    --web-cert <file>            flags serve the web app on a listener of its
+    --web-key <file>]            own
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>

@@ -30,6 +30,8 @@ type File struct {
 	RequestTimeout Duration `yaml:"request_timeout"`
 	// GitHub makes GitHub an event source of Repos; nil leaves it out.
 	GitHub *GitHub `yaml:"github"`
+	// Web is needed by --web-listen; nil leaves the web app out.
+	Web *Web `yaml:"web"`
 	// Repos are the repositories the dispatcher works on.
 	Repos []Repo `yaml:"repos"`
 	// Flows are the named policies.
@@ -165,6 +167,11 @@ func (f *File) check(flows *flow.Registry) error {
 	}
 	if !hasDefault {
 		return errors.New("routes: a default, a route without repo or label, is required")
+	}
+	if f.Web != nil {
+		if err := f.Web.check(f.path); err != nil {
+			return err
+		}
 	}
 	if f.GitHub != nil {
 		switch f.GitHub.Reader {

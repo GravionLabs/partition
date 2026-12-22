@@ -26,6 +26,19 @@ github:
   # Without a webhook secret the dispatcher only reads.
   # webhook_secret_file: webhook.secret
 
+# Who signs in to the web app; needed by --web-listen. The values are those of
+# your identity provider; see docs/configuration.md.
+# web:
+#   issuer: https://server:8443/realms/partition
+#   audience: partition
+#   client_id: partition-web
+#   keys_url: https://server:8443/realms/partition/protocol/openid-connect/certs
+#   # Without it the roots of the system verify keys_url.
+#   ca_file: ~/.config/partition/ca.pem
+#   roles_claim: realm_access.roles
+#   admin_role: partition-admin
+#   operator_role: partition-operator
+
 repos:
   - repo: acme/shop
     base: release/next

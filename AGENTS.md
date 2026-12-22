@@ -12,6 +12,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
 | `internal/dispatcher/` | API, read side, lease expiry, reactions      |
 | `internal/web/`        | serves the web app embedded in the binary    |
+| `internal/webauth/`    | checks the access tokens of the web app      |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
