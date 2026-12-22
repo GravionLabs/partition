@@ -1,0 +1,25 @@
+---
+// The hero of the theme with a picture beside it.
+import HelixHero from '@gravionlabs/helix-starlight/components/Hero.astro';
+import Picture from './Picture.astro';
+---
+
+<div class="hero">
+  <div><HelixHero /></div>
+  <Picture />
+</div>
+
+<style>
+  .hero {
+    display: grid;
+    align-items: center;
+    max-width: 1152px;
+    margin: 0 auto;
+  }
+  @media (min-width: 960px) {
+    .hero {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 48px;
+    }
+  }
+</style>
