@@ -279,14 +279,26 @@ Compose needs the values of `deploy/.env` for these too, so delete that file aft
 
 ## Read the state
 
-A display reads the state and follows the events with a read token, on the same address and certificate as the workers: [read.md](read.md).
+`partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 (umask 077; partition token create-read owner > owner.read-token)
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
 ```
 
-`partition db migrate` creates its tables; run it after an update, before the dispatcher.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read owner` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `mac` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+
+```sh
+partition status --dispatcher https://<server name>:8443 --token-file owner.read-token --fingerprint sha256:<64 hex>
+```
+
+The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
+
+- **Handed over:** the items that need a person, with the reason.
+- **Running:** the sessions, with item, role, worker and start.
+- **Waiting:** the other open items with their step, and since when a session waits for a worker.
+- **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+
+Merged items are only counted. `--repo <owner/repo>` limits the items and sessions to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Certificates for browsers
 
@@ -364,7 +376,7 @@ On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` 
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>
@@ -384,7 +396,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
-- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge.
+- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.

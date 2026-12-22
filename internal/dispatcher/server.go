@@ -25,6 +25,7 @@ import (
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/web"
 )
 
 // Defaults of Options.
@@ -75,6 +76,8 @@ type Server struct {
 	log         *slog.Logger
 	mux         *http.ServeMux
 	handler     http.Handler
+	// web serves the web app; the worker listener does not have it.
+	web http.Handler
 	// draining is set when the server stops: pull hands out no job.
 	draining atomic.Bool
 
@@ -138,6 +141,7 @@ func New(opts Options) (*Server, error) {
 		}
 		bounded.ServeHTTP(w, r)
 	}))
+	s.web = s.logged(web.Handler())
 	return s, nil
 }
 
@@ -151,6 +155,11 @@ func (s *Server) Mount(pattern string, h http.Handler) {
 // Handler returns the handler of the server: the exchanges and the mounted
 // handlers, each with the request timeout and one log line per request.
 func (s *Server) Handler() http.Handler { return s.handler }
+
+// WebHandler returns the handler of the web app embedded in the binary (ADR
+// 0007), with one log line per request. It is for a listener of its own: the
+// app is not part of Handler.
+func (s *Server) WebHandler() http.Handler { return s.web }
 
 // StopStreams ends the open event streams; new ones end at once. A reader
 // reconnects with its last position.
@@ -519,7 +528,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, id store.Identity)
 		return
 	}
 	claimed, err := s.store.ClaimJob(r.Context(), id.WorkerID, store.Capabilities{
-		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos,
+		FreeSlots: req.FreeSlots, Accounts: req.Accounts, Repos: req.Repos, Work: InWork(),
 	})
 	if errors.Is(err, store.ErrRevokedToken) || errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "revoked_token" })

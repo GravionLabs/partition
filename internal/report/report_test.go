@@ -179,6 +179,16 @@ func TestTheReportOfADeliveredItem(t *testing.T) {
 	if i.Cost.USD == nil || *i.Cost.USD != 1.75 || i.Cost.Unknown != 1 {
 		t.Errorf("cost %s, want the unknown one named", i.Cost)
 	}
+	if per := r.Totals.ConflictsPerMerged; per == nil || *per != 1 {
+		t.Errorf("conflicts per merged item %v, want 1", per)
+	}
+	var md bytes.Buffer
+	if err := r.Markdown(&md); err != nil || !strings.Contains(md.String(), "| Conflicts per merged item | 1.00 |") {
+		t.Errorf("markdown %v: %s", err, md.String())
+	}
+	if before := w.report(0, 10, "").Totals.ConflictsPerMerged; before != nil {
+		t.Errorf("conflicts per merged item %v with none merged", *before)
+	}
 	if r.Totals.Merged != 1 || r.Totals.MergedByHand != 0 || *r.Totals.MedianLead != minutes(20) || r.Totals.DoubleTakes != 0 {
 		t.Errorf("totals %+v", r.Totals)
 	}
@@ -429,5 +439,19 @@ func TestHowOftenAndHowLongABaseWasRed(t *testing.T) {
 		if !strings.Contains(b.String(), row) {
 			t.Errorf("no %q in\n%s", row, b.String())
 		}
+	}
+}
+
+// Only the conflicts of merged items count, over the number of merged items.
+func TestConflictsPerMergedItemLeaveOutOpenItems(t *testing.T) {
+	w := newWorld(t)
+	delivered(w)
+	w.accept(30, ref(2))
+	w.step(31, ref(2), flow.StepMerged)
+	w.accept(32, ref(3))
+	w.at(33, ref(3), store.SourceDispatcher, flow.EventPullRead, `{"conflict":true}`)
+	r := w.report(0, 60, "")
+	if per := r.Totals.ConflictsPerMerged; r.Totals.Conflicts != 2 || per == nil || *per != 0.5 {
+		t.Errorf("%d conflicts, %v per merged item; want 2 and 0.5", r.Totals.Conflicts, per)
 	}
 }

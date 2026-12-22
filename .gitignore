@@ -3,3 +3,7 @@
 /.work/
 coverage.out
 .env
+/web/node_modules/
+/web/.angular/
+/web/out-tsc/
+/internal/web/static/app/
