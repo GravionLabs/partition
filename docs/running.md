@@ -238,6 +238,17 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## Read the state
+
+A display reads the state and follows the events with a read token, on the same address and certificate as the workers: [read.md](read.md).
+
+```sh
+(umask 077; partition token create-read owner > owner.read-token)
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
+```
+
+`partition db migrate` creates its tables; run it after an update, before the dispatcher.
+
 ## Certificates for browsers
 
 A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
@@ -357,6 +368,7 @@ Only when you no longer need the running setup. Remove the [log viewer](#stop-an
 ```sh
 partition token revoke owner server
 partition token revoke owner mac
+partition token revoke-read owner
 docker compose -f deploy/compose.yaml down              # containers only, the data stays
 docker compose -f deploy/compose.yaml down --volumes    # also the database volume: all events are lost
 ```

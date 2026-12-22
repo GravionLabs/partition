@@ -56,6 +56,10 @@ Commands:
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
+  token create-read <user> [--all]
+                                 print a new read token of a user once; with
+                                 --all it reads what belongs to every user
+  token revoke-read <user>       stop the read token of a user
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request

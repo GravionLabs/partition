@@ -10,7 +10,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/`            | packages of the binary, see below            |
 | `internal/protocol/`   | worker protocol and event types              |
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
-| `internal/dispatcher/` | API, lease expiry, reactions; later merge    |
+| `internal/dispatcher/` | API, read side, lease expiry, reactions      |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
@@ -24,6 +24,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `deploy/`              | compose files and example files              |
 | `scripts/verify.sh`    | the gate                                     |
 | `docs/protocol.md`     | the worker protocol                          |
+| `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |

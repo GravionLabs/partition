@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -17,15 +19,18 @@ const envDatabaseURL = "PARTITION_DATABASE_URL"
 // storeCommand runs the db, user, token and item commands, which need the database.
 func storeCommand(args []string, stdout, stderr io.Writer) int {
 	usageOf := map[string]string{
-		"db migrate":   "db migrate",
-		"user create":  "user create <name>",
-		"user grant":   "user grant <name> <owner/repo>",
-		"token create": "token create <user> <worker>",
-		"token revoke": "token revoke <user> <worker>",
-		"item resume":  "item resume <user> <owner/repo#n>",
+		"db migrate":        "db migrate",
+		"user create":       "user create <name>",
+		"user grant":        "user grant <name> <owner/repo>",
+		"token create":      "token create <user> <worker>",
+		"token revoke":      "token revoke <user> <worker>",
+		"token create-read": "token create-read <user> [--all]",
+		"token revoke-read": "token revoke-read <user>",
+		"item resume":       "item resume <user> <owner/repo#n>",
 	}
 	wantArgs := map[string]int{
 		"db migrate": 0, "user create": 1, "user grant": 2, "token create": 2, "token revoke": 2,
+		"token create-read": 1, "token revoke-read": 1,
 		"item resume": 2,
 	}
 	if len(args) < 2 {
@@ -39,7 +44,13 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	rest := args[2:]
-	if len(rest) != n {
+	readAll := false
+	if name == "token create-read" {
+		if i := slices.Index(rest, "--all"); i >= 0 {
+			rest, readAll = slices.Delete(slices.Clone(rest), i, i+1), true
+		}
+	}
+	if len(rest) != n || (n > 0 && strings.HasPrefix(rest[0], "--")) {
 		fmt.Fprintf(stderr, "partition: usage: partition %s\n", usageOf[name])
 		return 2
 	}
@@ -103,6 +114,23 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 			// The one time the token is shown; only its hash is stored.
 			fmt.Fprintln(stdout, token)
 			fmt.Fprintf(stderr, "Token of worker %s of user %s. It is shown only now; store it with mode 0600.\n", rest[1], rest[0])
+		}
+	case "token create-read":
+		var token string
+		token, err = s.CreateReadToken(ctx, rest[0], readAll)
+		if err == nil {
+			// The one time the token is shown; only its hash is stored.
+			fmt.Fprintln(stdout, token)
+			scope := "what belongs to them"
+			if readAll {
+				scope = "everything"
+			}
+			fmt.Fprintf(stderr, "Read token of user %s, which reads %s. It is shown only now; store it with mode 0600.\n", rest[0], scope)
+		}
+	case "token revoke-read":
+		err = s.RevokeReadToken(ctx, rest[0])
+		if err == nil {
+			fmt.Fprintf(stdout, "Revoked the read token of user %s.\n", rest[0])
 		}
 	case "token revoke":
 		err = s.RevokeToken(ctx, rest[0], rest[1])

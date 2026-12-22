@@ -414,6 +414,22 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: the reader lists the check runs with `filter=latest`.
 - Issues: #139
 
+## 2026-12-22 A stalled TLS reader holds its connection for 5 s after the write deadline
+
+- Hypothesis: baseline
+- Source: `TestAStalledReaderDoesNotDelayTheStop` on a throwaway Postgres 18, 2026-12-22 (Go 1.26, HTTP/1.1)
+- Observation: with a reader that takes nothing, a write deadline in the past ended the blocked write of the event stream, but `Serve` returned only 5.1 to 5.3 s later: the close of a TLS connection sends `close_notify` under a deadline of its own of 5 s.
+- Consequence: when the dispatcher stops and a write of a stream is in progress, it closes the TCP connection of an HTTP/1 stream; the stop takes under 2 s.
+- Issues: #81
+
+## 2026-12-22 A write deadline does not bound a stalled HTTP/2 stream
+
+- Hypothesis: baseline
+- Source: review of pull request #179: a raw h2 client against `Serve` that advertises large flow-control windows and reads nothing after its request, about 32 MB of events, Go 1.26
+- Observation: with a stream write timeout of 3 s the stream was still open 15 s later, and with a request timeout of 3 s the stop took 8.0 s and `Serve` returned `context deadline exceeded`. In HTTP/2 `SetWriteDeadline` applies to the stream, not to the blocked write of the shared TCP connection.
+- Consequence: the dispatcher serves HTTP/1.1 only, so each stream has a connection of its own that the write deadline and the stop can end. Workers negotiate HTTP/1.1.
+- Issues: #81
+
 ## 2026-12-22 A name constraint limits only its own type of name
 
 - Hypothesis: baseline

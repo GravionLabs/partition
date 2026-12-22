@@ -197,7 +197,17 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if revoked {
 		return nil, ErrRevokedToken
 	}
-	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2 WHERE id = $1`, workerID, now); err != nil {
+	atLimit := []protocol.Account{}
+	for _, a := range caps.Accounts {
+		if a.AtLimit {
+			atLimit = append(atLimit, a)
+		}
+	}
+	rawLimit, err := json.Marshal(atLimit)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE workers SET last_seen = $2, accounts_at_limit = $3 WHERE id = $1`, workerID, now, rawLimit); err != nil {
 		return nil, err
 	}
 	if caps.FreeSlots <= 0 {

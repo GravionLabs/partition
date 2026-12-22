@@ -56,9 +56,17 @@ type Options struct {
 	// Logger receives one line per request and the errors of the expiry
 	// loop; nil discards them.
 	Logger *slog.Logger
+	// RepoUsers is the user of each repository of partition.yaml, who sees an
+	// item of it that has no owner yet.
+	RepoUsers map[string]string
+	// KeepAlive is the interval of the comments of an idle event stream.
+	KeepAlive time.Duration
+	// StreamWriteTimeout bounds each write of an event stream; a reader that
+	// does not take it is disconnected.
+	StreamWriteTimeout time.Duration
 }
 
-// Server serves the worker protocol.
+// Server serves the worker protocol and the read side.
 type Server struct {
 	store       *store.Store
 	now         func() time.Time
@@ -69,6 +77,14 @@ type Server struct {
 	handler     http.Handler
 	// draining is set when the server stops: pull hands out no job.
 	draining atomic.Bool
+
+	repoUsers   map[string]string
+	keepAlive   time.Duration
+	streamWrite time.Duration
+	wakeup      wakeup
+	// stopping ends when the server stops: the open streams end.
+	stopping context.Context
+	stop     context.CancelFunc
 }
 
 // New returns a server with the five exchanges mounted.
@@ -83,6 +99,16 @@ func New(opts Options) (*Server, error) {
 		expireEvery: opts.ExpireEvery,
 		log:         opts.Logger,
 		mux:         http.NewServeMux(),
+		repoUsers:   opts.RepoUsers,
+		keepAlive:   opts.KeepAlive,
+		streamWrite: opts.StreamWriteTimeout,
+	}
+	s.stopping, s.stop = context.WithCancel(context.Background())
+	if s.keepAlive <= 0 {
+		s.keepAlive = DefaultKeepAlive
+	}
+	if s.streamWrite <= 0 {
+		s.streamWrite = DefaultStreamWriteTimeout
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -101,7 +127,17 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathHeartbeat, s.authenticated(s.heartbeat))
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
-	s.handler = s.logged(http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`))
+	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
+	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
+	// around it.
+	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)
+	s.handler = s.logged(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == protocol.PathStream {
+			s.stream(w, r)
+			return
+		}
+		bounded.ServeHTTP(w, r)
+	}))
 	return s, nil
 }
 
@@ -116,15 +152,25 @@ func (s *Server) Mount(pattern string, h http.Handler) {
 // handlers, each with the request timeout and one log line per request.
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// Serve serves HTTPS on ln until ctx ends and runs the expiry loop meanwhile.
-// When ctx ends, pull hands out no job any more, the listener closes, open
-// requests finish and Serve returns. Leases stay as they are; if the
+// StopStreams ends the open event streams; new ones end at once. A reader
+// reconnects with its last position.
+func (s *Server) StopStreams() { s.stop() }
+
+// Serve serves HTTPS, HTTP/1.1 only, on ln until ctx ends and runs the expiry loop meanwhile.
+// When ctx ends, pull hands out no job any more, the open event streams end,
+// the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
 // dispatcher stays down, they expire when it runs again.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
 	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
 		return errors.New("dispatcher: serving needs a TLS certificate")
 	}
+	// No HTTP/2: the write deadline of a stream would not bound the write of
+	// the shared connection, and a reader that takes nothing would hold its
+	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
 	srv := &http.Server{
+		Protocols:         protocols,
 		Handler:           s.handler,
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -132,12 +178,26 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 		WriteTimeout:      s.timeout + 5*time.Second,
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, c)
+		},
 	}
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())
 	expiryDone := make(chan struct{})
 	go func() {
 		defer close(expiryDone)
 		s.RunExpiry(expiryCtx)
+	}()
+	listenCtx, stopListening := context.WithCancel(context.Background())
+	listenDone := make(chan struct{})
+	go func() {
+		defer close(listenDone)
+		s.RunStream(listenCtx)
+	}()
+	defer func() {
+		s.StopStreams()
+		stopListening()
+		<-listenDone
 	}()
 	served := make(chan error, 1)
 	go func() { served <- srv.ServeTLS(ln, "", "") }()
@@ -150,6 +210,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	case <-ctx.Done():
 	}
 	s.draining.Store(true)
+	s.StopStreams()
 	stopExpiry()
 	<-expiryDone
 	shutdown, cancel := context.WithTimeout(context.Background(), s.timeout+5*time.Second)
@@ -247,6 +308,9 @@ type statusWriter struct {
 	status int
 }
 
+// Unwrap lets http.ResponseController flush and set deadlines.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *statusWriter) WriteHeader(status int) {
 	if w.status == 0 {
 		w.status = status
@@ -276,15 +340,22 @@ func (s *Server) logged(next http.Handler) http.Handler {
 			outcome = "timeout"
 		}
 		rec.context(s.log).Info("request",
-			"user", user, "worker", worker, "exchange", exchange(r.URL.Path), "job", job,
+			"user", user, "worker", worker, "exchange", exchange(r), "job", job,
 			"outcome", outcome, "status", sw.status, "duration", time.Since(begin).Round(time.Microsecond))
 	})
 }
 
-// exchange names a request by its path: register for /v1/register, else the
-// path itself.
-func exchange(path string) string {
+// exchange names a request: register for /v1/register, stream for GET
+// /v1/events, else the path itself.
+func exchange(r *http.Request) string {
+	path := r.URL.Path
+	if r.Method == http.MethodGet && path == protocol.PathStream {
+		return "stream"
+	}
 	switch path {
+	case protocol.PathState:
+		return "state"
+
 	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult:
 		return strings.TrimPrefix(path, "/v1/")
 	}
@@ -359,7 +430,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, status int, m pro
 
 func (s *Server) internal(w http.ResponseWriter, r *http.Request, err error) {
 	recordOf(r.Context()).set(func(r *record) { r.outcome = "error" })
-	recordOf(r.Context()).context(s.log).Error("request failed", "exchange", exchange(r.URL.Path), "error", err)
+	recordOf(r.Context()).context(s.log).Error("request failed", "exchange", exchange(r), "error", err)
 	httpError(w, http.StatusInternalServerError, "internal error")
 }
 
