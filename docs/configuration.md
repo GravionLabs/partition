@@ -122,6 +122,14 @@ partition user grant alice acme/shop
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
 | `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
+| `web` | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
+| `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
+| `web.audience` | the `aud` an access token must contain. Required |
+| `web.client_id` | the public client the app signs in with. Required |
+| `web.keys_url` | the `https` address of the key set (JWKS) of the issuer. Required |
+| `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
+| `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
+| `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
 | `github.skip_labels` | labels that keep an issue from being accepted and withdraw an accepted one, default `[interactive, needs-decision]`, compared without case; `[]` names none |
 | `repos[].accept_label` | overrides `github.accept_label` for the repository |
 | `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
@@ -147,13 +155,45 @@ partition user grant alice acme/shop
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
 
-A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
+A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file` and `web.ca_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
 
+## Web app
+
+`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([running.md](running.md#web-app)); the three flags go together. The `web` section names the identity provider:
+
+```yaml
+web:
+  issuer: https://server:8443/realms/partition
+  audience: partition
+  client_id: partition-web
+  keys_url: https://server:8443/realms/partition/protocol/openid-connect/certs
+  ca_file: ~/.config/partition/ca.pem
+  roles_claim: realm_access.roles
+  admin_role: partition-admin
+  operator_role: partition-operator
+```
+
+The values are those of your provider; partition only checks its tokens. An access token is taken from the `Authorization` header only. It needs an RS256 signature of a key of `keys_url` named by its `kid`, the `issuer`, the `audience`, an expiry and a `sub`; clocks may differ by 30 s. Give the provider an audience of its own for access tokens, different from `client_id`, so that an ID token does not pass as one.
+
+The keys are cached for 10 minutes. An unknown key id reads them again, at most once in 30 s. While they cannot be read, a token that needs them gets 503, not 401.
+
+| Path of the web listener | Answers |
+| :-- | :-- |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}` |
+| `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
+
+A sign-in makes no user and no link. A person on `server` links an account by its `sub`, which the 403 names, to a user; a user may have several accounts, an account one user:
+
+```sh
+partition user link alice <sub>
+partition user unlink alice <sub>
+```
+
 ## Checks
 
-At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
 
 ## Changes
 

@@ -22,6 +22,8 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		"db migrate":        "db migrate",
 		"user create":       "user create <name>",
 		"user grant":        "user grant <name> <owner/repo>",
+		"user link":         "user link <user> <account>",
+		"user unlink":       "user unlink <user> <account>",
 		"token create":      "token create <user> <worker>",
 		"token revoke":      "token revoke <user> <worker>",
 		"token create-read": "token create-read <user> [--all]",
@@ -29,7 +31,7 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		"item resume":       "item resume <user> <owner/repo#n>",
 	}
 	wantArgs := map[string]int{
-		"db migrate": 0, "user create": 1, "user grant": 2, "token create": 2, "token revoke": 2,
+		"db migrate": 0, "user create": 1, "user grant": 2, "user link": 2, "user unlink": 2, "token create": 2, "token revoke": 2,
 		"token create-read": 1, "token revoke-read": 1,
 		"item resume": 2,
 	}
@@ -98,6 +100,16 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		err = s.GrantRepo(ctx, rest[0], rest[1])
 		if err == nil {
 			fmt.Fprintf(stdout, "Granted %s to user %s.\n", rest[1], rest[0])
+		}
+	case "user link":
+		err = s.LinkAccount(ctx, rest[0], rest[1])
+		if err == nil {
+			fmt.Fprintf(stdout, "Linked account %s to user %s.\n", rest[1], rest[0])
+		}
+	case "user unlink":
+		err = s.UnlinkAccount(ctx, rest[0], rest[1])
+		if err == nil {
+			fmt.Fprintf(stdout, "Unlinked account %s from user %s.\n", rest[1], rest[0])
 		}
 	case "item resume":
 		var item store.ItemRef

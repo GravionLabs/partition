@@ -22,6 +22,8 @@ partition db migrate
 | `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
 | `partition user create <name>` | adds a user |
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
+| `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
+| `partition user unlink <user> <account>` | ends that link |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
@@ -43,6 +45,7 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 | `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
 | `event_stream` | per event its stream position and its log position (migration `0004`) |
 | `read_tokens` | user, token hash, read all, revocation (migration `0004`) |
+| `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
 | `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
 
 ## Guarantees

@@ -35,13 +35,14 @@ const noncePlaceholder = "CSP_NONCE_PLACEHOLDER"
 // them; such a file never changes.
 var hashed = regexp.MustCompile(`-[A-Z0-9]{8}\.[a-z0-9]+$`)
 
-// Handler serves the embedded app.
-func Handler() http.Handler {
+// Handler serves the embedded app. The app may connect to its own origin and
+// to the origins of connect.
+func Handler(connect ...string) http.Handler {
 	static, err := fs.Sub(embedded, "static")
 	if err != nil {
 		panic(err) // the directory is embedded
 	}
-	return newHandler(static)
+	return newHandler(static, connect...)
 }
 
 // Built reports whether the app is part of this binary.
@@ -53,11 +54,11 @@ func Built() bool {
 // newHandler serves the app in app/ of static, or the stand-in without it. A
 // path without a file extension is a page of the app, so that a reload gives
 // the app; an unknown file and every path under /api/ is 404.
-func newHandler(static fs.FS) http.Handler {
+func newHandler(static fs.FS, connect ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nonce := rand.Text()
 		h := w.Header()
-		h.Set("Content-Security-Policy", policy(nonce))
+		h.Set("Content-Security-Policy", Policy(nonce, connect...))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -105,15 +106,17 @@ func page(w http.ResponseWriter, r *http.Request, static fs.FS, nonce string) {
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 }
 
-// policy allows only what the binary serves itself: no inline script, and a
-// style element only with the nonce. The icons of helix-ui are data: images.
-func policy(nonce string) string {
+// Policy is the content security policy of every answer of the web listener. It
+// allows only what the binary serves itself and connections to the origins of
+// connect: no inline script, no frame around a page, and a style element only
+// with the nonce. The icons of helix-ui are data: images.
+func Policy(nonce string, connect ...string) string {
 	return "default-src 'none'; " +
 		"script-src 'self'; " +
 		"style-src 'self' 'nonce-" + nonce + "'; " +
 		"img-src 'self' data:; " +
 		"font-src 'self'; " +
-		"connect-src 'self'; " +
+		"connect-src " + strings.Join(append([]string{"'self'"}, connect...), " ") + "; " +
 		"base-uri 'self'; " +
 		"form-action 'none'; " +
 		"frame-ancestors 'none'"

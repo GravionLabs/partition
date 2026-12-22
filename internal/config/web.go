@@ -1,0 +1,82 @@
+package config
+
+import (
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"regexp"
+)
+
+// Web is the web section of partition.yaml: who the people are that sign in to
+// the web app (ADR 0007). It holds no secret.
+type Web struct {
+	// Issuer is the iss of the access tokens, Audience the aud they must
+	// contain.
+	Issuer   string `yaml:"issuer"`
+	Audience string `yaml:"audience"`
+	// ClientID is the public client the app signs in with.
+	ClientID string `yaml:"client_id"`
+	// KeysURL is the address of the key set of the issuer.
+	KeysURL string `yaml:"keys_url"`
+	// CAFile holds the certificates that verify KeysURL; without it the roots
+	// of the system do.
+	CAFile string `yaml:"ca_file"`
+	// RolesClaim names the claim that lists the roles, AdminRole and
+	// OperatorRole the two roles in it.
+	RolesClaim   string `yaml:"roles_claim"`
+	AdminRole    string `yaml:"admin_role"`
+	OperatorRole string `yaml:"operator_role"`
+
+	// Roots are the certificates of CAFile; nil without one.
+	Roots *x509.CertPool `yaml:"-"`
+}
+
+// hostAndPort is a host that may stand in a content security policy.
+var hostAndPort = regexp.MustCompile(`^([A-Za-z0-9_.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
+
+// Origin is the scheme, host and port of the issuer.
+func (w *Web) Origin() string {
+	u, err := url.Parse(w.Issuer)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// check checks the web section and reads the CA file; file is partition.yaml.
+func (w *Web) check(file string) error {
+	for _, f := range []struct{ key, value string }{
+		{"issuer", w.Issuer}, {"audience", w.Audience}, {"client_id", w.ClientID}, {"keys_url", w.KeysURL},
+		{"roles_claim", w.RolesClaim}, {"admin_role", w.AdminRole}, {"operator_role", w.OperatorRole},
+	} {
+		if f.value == "" {
+			return fmt.Errorf("web.%s: is required", f.key)
+		}
+	}
+	for _, f := range []struct{ key, value string }{{"issuer", w.Issuer}, {"keys_url", w.KeysURL}} {
+		u, err := url.Parse(f.value)
+		if err != nil || u.Scheme != "https" || !hostAndPort.MatchString(u.Host) ||
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			// The value is not repeated: it may hold a password.
+			return fmt.Errorf("web.%s: is not an https address without user, query and fragment", f.key)
+		}
+	}
+	if w.AdminRole == w.OperatorRole {
+		return errors.New("web.operator_role: is the same as web.admin_role")
+	}
+	if w.CAFile == "" {
+		return nil
+	}
+	w.CAFile = expandHome(w.CAFile, file)
+	data, err := os.ReadFile(w.CAFile)
+	if err != nil {
+		return fmt.Errorf("web.ca_file: %w", err)
+	}
+	w.Roots = x509.NewCertPool()
+	if !w.Roots.AppendCertsFromPEM(data) {
+		return fmt.Errorf("web.ca_file: %s holds no certificate in PEM", w.CAFile)
+	}
+	return nil
+}

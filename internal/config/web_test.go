@@ -1,0 +1,75 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/webauth/webauthtest"
+)
+
+func TestTheWebSection(t *testing.T) {
+	example, err := os.ReadFile("../../deploy/partition.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const web = `
+web:
+  issuer: https://server:8443/realms/partition
+  audience: partition
+  client_id: app
+  keys_url: https://server:8443/keys
+  roles_claim: realm_access.roles
+  admin_role: boss
+  operator_role: hand
+`
+	load := func(section string) (*File, error) {
+		return Load(writeFile(t, string(example)+section), flow.Builtin())
+	}
+
+	f, err := load("")
+	if err != nil || f.Web != nil {
+		t.Fatalf("without the section: %v %+v", err, f)
+	}
+	f, err = load(web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Web.Origin() != "https://server:8443" || f.Web.Roots != nil {
+		t.Errorf("web = %+v, origin %q", f.Web, f.Web.Origin())
+	}
+	ca := webauthtest.New(t).CAFile()
+	if f, err = load(web + "  ca_file: " + ca + "\n"); err != nil || f.Web.Roots == nil {
+		t.Fatalf("with a CA file: %v", err)
+	}
+
+	notPEM := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(notPEM, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused := map[string]string{
+		"web.ca_file":       web + "  ca_file: " + notPEM + "\n",
+		"ca_file":           web + "  ca_file: missing.pem\n",
+		"web.issuer":        strings.Replace(web, "issuer: https", "issuer: http", 1),
+		"web.keys_url":      strings.Replace(web, "keys_url: https://server:8443", "keys_url: https://u:p@server", 1),
+		"issuer":            strings.Replace(web, "server:8443/realms/partition\n", "server;x/\n", 1),
+		"web.operator_role": strings.Replace(web, "operator_role: hand", "operator_role: boss", 1),
+		"field secret":      web + "  secret: x\n",
+	}
+	for _, key := range []string{"issuer", "audience", "client_id", "keys_url", "roles_claim", "admin_role", "operator_role"} {
+		lines := strings.SplitAfter(web, "\n")
+		for i, line := range lines {
+			if strings.HasPrefix(line, "  "+key+":") {
+				lines[i] = ""
+			}
+		}
+		refused["web."+key+": is required"] = strings.Join(lines, "")
+	}
+	for want, section := range refused {
+		if _, err := load(section); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

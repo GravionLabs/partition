@@ -51,6 +51,18 @@ routes: [{policy: standard}]
 	full := func(listen, cfg string) []string {
 		return []string{"dispatch", "--listen", listen, "--config", cfg, "--cert", crt, "--key", key}
 	}
+	webSection := write("web.yaml", valid+`web:
+  issuer: https://server:8443/realm
+  audience: partition
+  client_id: app
+  keys_url: https://server:8443/keys
+  roles_claim: roles
+  admin_role: boss
+  operator_role: hand
+`, 0o600)
+	web := func(cfg, listen string) []string {
+		return append(full("192.168.1.10:8443", cfg), "--web-listen", listen, "--web-cert", crt, "--web-key", key)
+	}
 	tests := []struct {
 		name       string
 		args       []string
@@ -71,6 +83,16 @@ routes: [{policy: standard}]
 		{"bad app key", full("192.168.1.10:8443", github), 1, "not a PEM file"},
 		{"reconcile zero", append(full("192.168.1.10:8443", config), "--reconcile", "0s"), 2, "is not positive"},
 		{"bad certificate", []string{"dispatch", "--listen", "192.168.1.10:8443", "--config", config, "--cert", config, "--key", key}, 1, "certificate:"},
+		{"web address only", append(full("192.168.1.10:8443", webSection), "--web-listen", "192.168.1.10:8444"), 2, "all three or none"},
+		{"web certificate only", append(full("192.168.1.10:8443", webSection), "--web-cert", crt), 2, "all three or none"},
+		{"no web key", append(full("192.168.1.10:8443", webSection), "--web-listen", "192.168.1.10:8444", "--web-cert", crt), 2, "all three or none"},
+		{"empty web flag", append(full("192.168.1.10:8443", webSection), "--web-listen", ""), 2, "all three or none"},
+		{"web on every interface", web(webSection, "0.0.0.0:8444"), 2, `--web-listen "0.0.0.0:8444" listens on every interface`},
+		{"web on every interface v6", web(webSection, "[::]:8444"), 2, "listens on every interface"},
+		{"web without host", web(webSection, ":8444"), 2, "names no host"},
+		{"web without section", web(config, "192.168.1.10:8444"), 1, "web: --web-listen needs this section"},
+		{"bad web certificate", append(full("192.168.1.10:8443", webSection), "--web-listen", "192.168.1.10:8444", "--web-cert", config, "--web-key", key), 1, "web certificate:"},
+		{"web and no database", web(webSection, "192.168.1.10:8444"), 1, "PARTITION_DATABASE_URL is not set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -21,20 +21,21 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/webauth"
 )
 
-// checkListen refuses an address that listens on every interface: the
-// dispatcher listens only on the LAN address of server.
-func checkListen(addr string) error {
+// checkListen refuses an address of a flag that listens on every interface:
+// the dispatcher listens only on the LAN address of server.
+func checkListen(flagName, addr string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		return fmt.Errorf("--listen %q: %w", addr, err)
+		return fmt.Errorf("%s %q: %w", flagName, addr, err)
 	}
 	if host == "" {
-		return fmt.Errorf("--listen %q names no host; give the LAN address of server", addr)
+		return fmt.Errorf("%s %q names no host; give the LAN address of server", flagName, addr)
 	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
-		return fmt.Errorf("--listen %q listens on every interface; give the LAN address of server", addr)
+		return fmt.Errorf("%s %q listens on every interface; give the LAN address of server", flagName, addr)
 	}
 	return nil
 }
@@ -48,12 +49,15 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	certPath := flags.String("cert", "", "the TLS certificate in PEM (required)")
 	keyPath := flags.String("key", "", "the key of the certificate in PEM (required)")
 	reconcile := flags.Duration("reconcile", 0, "the interval of the GitHub reader (default 5m, or github.reconcile)")
+	webListen := flags.String("web-listen", "", "the LAN address of the web app, host:port")
+	webCert := flags.String("web-cert", "", "the TLS certificate of the web app in PEM")
+	webKey := flags.String("web-key", "", "the key of --web-cert in PEM")
 	viewer := addLogFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *listen == "" || *configPath == "" || *certPath == "" || *keyPath == "" {
-		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file> "+logUsage)
+		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file> [--web-listen <addr> --web-cert <file> --web-key <file>] "+logUsage)
 		return 2
 	}
 	reconcileSet := false
@@ -62,9 +66,25 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: --reconcile %s is not positive\n", *reconcile)
 		return 2
 	}
-	if err := checkListen(*listen); err != nil {
+	if err := checkListen("--listen", *listen); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
+	}
+	webFlags := 0
+	flags.Visit(func(f *flag.Flag) {
+		if strings.HasPrefix(f.Name, "web-") {
+			webFlags++
+		}
+	})
+	if webFlags != 0 && (*webListen == "" || *webCert == "" || *webKey == "") {
+		fmt.Fprintln(stderr, "partition: --web-listen, --web-cert and --web-key go together: all three or none")
+		return 2
+	}
+	if webFlags != 0 {
+		if err := checkListen("--web-listen", *webListen); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 2
+		}
 	}
 	if err := viewer.check(); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -90,6 +110,22 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: certificate: %v\n", err)
 		return 1
+	}
+	var webOptions *dispatcher.WebOptions
+	var webPair tls.Certificate
+	if webFlags != 0 {
+		if settings.Web == nil {
+			fmt.Fprintf(stderr, "partition: config %s: web: --web-listen needs this section\n", *configPath)
+			return 1
+		}
+		if webPair, err = tls.LoadX509KeyPair(*webCert, *webKey); err != nil {
+			fmt.Fprintf(stderr, "partition: web certificate: %v\n", err)
+			return 1
+		}
+		if webOptions, err = loadWeb(*settings.Web); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
@@ -126,7 +162,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		repoUsers[r.Repo] = r.User
 	}
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
+		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers, Web: webOptions,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -171,7 +207,18 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	var webLn net.Listener
+	if webOptions != nil {
+		if webLn, err = net.Listen("tcp", *webListen); err != nil {
+			ln.Close()
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+	}
 	fmt.Fprintf(stdout, "Dispatching on https://%s; stop with Ctrl-C.\n", ln.Addr())
+	if webLn != nil {
+		fmt.Fprintf(stdout, "Serving the web app on https://%s.\n", webLn.Addr())
+	}
 	stopReader := func() {}
 	if source != nil {
 		readerCtx, cancel := context.WithCancel(ctx)
@@ -195,7 +242,21 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}()
 	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 		strings.Join(settings.Repositories(), ", "), *configPath)
-	err = server.Serve(ctx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+	// A listener that fails stops the other one.
+	serveCtx, stopServing := context.WithCancel(ctx)
+	defer stopServing()
+	webServed := make(chan error, 1)
+	if webLn != nil {
+		go func() {
+			defer stopServing()
+			webServed <- server.ServeWeb(serveCtx, webLn, &tls.Config{Certificates: []tls.Certificate{webPair}, MinVersion: tls.VersionTLS13})
+		}()
+	} else {
+		webServed <- nil
+	}
+	err = server.Serve(serveCtx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+	stopServing()
+	err = errors.Join(err, <-webServed)
 	stopReacting()
 	<-reacted
 	stopReader()
@@ -205,6 +266,20 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// loadWeb makes the sign-in of the web section.
+func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
+	verifier, err := webauth.New(webauth.Options{
+		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,
+		RolesClaim: c.RolesClaim, AdminRole: c.AdminRole, OperatorRole: c.OperatorRole,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &dispatcher.WebOptions{
+		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
+	}, nil
 }
 
 // githubSettings is what the files of the GitHub section give.
