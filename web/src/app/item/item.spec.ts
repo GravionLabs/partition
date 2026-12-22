@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, item, origin, state } from '../../testing/dispatcher';
-import { findings, recorded } from '../../testing/recorded';
+import { findings, recorded } from '../../testing/item-events';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';

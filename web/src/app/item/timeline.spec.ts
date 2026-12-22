@@ -1,4 +1,4 @@
-import { findings, recorded } from '../../testing/recorded';
+import { findings, recorded } from '../../testing/item-events';
 import { steps, timeline, type Note, type Session } from './timeline';
 
 const sessions = () =>

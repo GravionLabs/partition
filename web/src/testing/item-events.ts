@@ -1,5 +1,5 @@
-// The events of one item as GET /v1/item-events answers them, after a run of a
-// real item. Names and texts are made up.
+// The events of one item in the shape GET /v1/item-events answers them. Written
+// by hand after the fields of the read side, not recorded from a real run.
 import type { ReadEvent, ReadFindings } from '../app/data/read';
 
 const ref = { repo: 'acme/shop', number: 42 };
