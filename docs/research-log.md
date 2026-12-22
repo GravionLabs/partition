@@ -359,3 +359,18 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Consequence: `default` v6 asks for the evidence itself, with the shape, on top of the review prompt of any policy, and judges it; the schema describes the shape and refuses nothing. An approval that does not show every criterion runs the review once more and then goes to a person.
 - Not measured yet: the comparison #142 asks for, rounds, time and cost per review of at least 10 items with those before. v6 has not run, so there are no figures, neither for how often an approval lacks its evidence nor for what it costs to take back a change. `partition report` gives the review rounds per item, and the `usage` in `job.result` the time and cost of each review; a later entry has to compare them. Also not shown: that a session on an old worker follows the prompt against the shape it is told, and that the evidence a session gives is true.
 - Issues: #142, #135
+
+## 2026-12-22 One day in operation: 79 items merged by two machines without a double take
+
+- Hypothesis: H1, H2
+- Source: the store on `server`, read with `psql` in a read-only session, events of 2026-12-22 from 03:39 to 18:12 UTC, while the dispatcher was running; the `gh` call logs of both machines, by worktree `partition-job-<n>`. `mac` had 4 slots and `server` 2 at the end. The day covers several versions of partition and `default` v1 to v5, and includes the runs of the earlier entries of this date
+- Observation:
+  - Items: 73 of GravionLabs/cartouche and 6 of GravionLabs/delivery-sandbox merged by the dispatcher. Accepted to merged in cartouche: 17:11 min in the median, 40:51 min for one in ten or longer, 2:20:40 h at most.
+  - Sessions: 365 ended, 359 of them succeeded, 4 cancelled and 2 failed. By role, with those still running: 179 review, 96 implement, 94 fix. `mac` finished 221 and `server` 144; the peak was 4 and 2 at a time, all slots of each. No session ran from 03:59 to 07:22 and from 08:20 to 08:47.
+  - Leases: no two leases of one item overlap. None expired and no result was refused, so the loss of a lease was not seen.
+  - Handovers: 11 on 10 items. 4 for a used budget, 4 for a red base, and one each for a cancelled session, a worktree that could not be prepared and the time limit of a session. 3 were given back; 8 items were with a person at the end.
+  - Cost: known for 59 of the 365 sessions, 47.40 USD. The others ran before the workers reported it, so this is not the cost of the day.
+  - GitHub: the sessions ran at most 491 `gh` commands in an hour (10:00 to 11:00 UTC). All `gh` commands of both machines, with the owner's other work, were at most 1,659 in an hour (12:00 to 13:00 UTC). The counts include commands answered by a local cache.
+  - #86 of cartouche has two `item.merge_done` for one merge: a second request was already in the log, and its read found the pull request merged. Only the first names a commit.
+- Consequence: H1 holds for a day in operation, except for the lease loss, which is shown in tests only. H2 is not settled: a `gh` command can send several requests, and the `X-RateLimit-*` headers were not recorded per hour. Both stay with #40. A count of `item.merge_done` is not a count of merges; it has to count items.
+- Issues: #40, #50
