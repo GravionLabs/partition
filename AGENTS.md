@@ -24,7 +24,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
-| `deploy/`              | compose files and example files              |
+| `deploy/`              | compose files, Keycloak and example files    |
 | `scripts/verify.sh`    | the gate                                     |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
