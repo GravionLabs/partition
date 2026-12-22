@@ -57,6 +57,10 @@ func GateNames() []string {
 	return names
 }
 
+// PolicyGates implements PolicyGates: a policy may add every registered gate
+// to the merge of the default flow.
+func (Default) PolicyGates() []string { return GateNames() }
+
 // CheckGates judges the facts by the named gates in order. It returns the
 // reasons of every gate that does not hold; an unknown name is an error.
 func CheckGates(names []string, f Facts) (ok bool, reason string, err error) {

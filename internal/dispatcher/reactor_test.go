@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"reflect"
 	"slices"
@@ -680,6 +681,77 @@ func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
 				t.Errorf("base %q, want %q", job.Session.Base, tc.base)
 			}
 		})
+	}
+}
+
+// Two items of one repository run on two flows, chosen by label; the worker
+// delivers both with the same calls and does not know the flow.
+func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{Route: func(_ string, labels []string) (string, flow.Policy, error) {
+		name := "default"
+		if slices.Contains(labels, "draft") {
+			name = "draft"
+		}
+		return name, flow.DefaultPolicy("owner", "main"), nil
+	}})
+	if err := e.tracker.AcceptLabeled(e.ctx, ref(7), []string{"ready"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tracker.AcceptLabeled(e.ctx, ref(8), []string{"ready", "draft"}); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+
+	worker := e.env.worker("owner", "server", 1, repo)
+	sessions := map[int][]string{}
+	for range 3 {
+		job := e.pull(worker, 1)
+		if job == nil {
+			t.Fatalf("no job after %v", sessions)
+		}
+		number, err := strconv.Atoi(job.Session.Item[strings.LastIndex(job.Session.Item, "#")+1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessions[number] = append(sessions[number], job.Session.Role)
+		pull := number + 100
+		result := fmt.Sprintf(`{"number":%d,"head_commit":"%s"}`, pull, headA)
+		if job.Session.Role == flow.RoleReview {
+			result = `{"verdict":"approve","commit":"` + headA + `","findings":[]}`
+		} else {
+			if err := e.host.Push(e.ctx, ref(number), pull, headA, job.Session.Ref); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.host.Checks(e.ctx, repo, pull, events.ConclusionSuccess); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var resp protocol.ResultResponse
+		if status := e.call(protocol.PathResult, worker, protocol.ResultRequest{
+			Header: header, Lease: leaseOf(job), Outcome: protocol.OutcomeSucceeded, Result: json.RawMessage(result), Summary: "done",
+		}, &resp); status != http.StatusOK {
+			t.Fatalf("result of #%d: %d %+v", number, status, resp)
+		}
+		e.react()
+	}
+	if job := e.pull(worker, 1); job != nil {
+		t.Errorf("another job: %+v", job)
+	}
+
+	if want := map[int][]string{7: {"implement", "review"}, 8: {"implement"}}; !reflect.DeepEqual(sessions, want) {
+		t.Errorf("sessions %v, want %v", sessions, want)
+	}
+	if item := e.itemState(7); item.FlowName != "default" || item.Step != flow.StepMerged {
+		t.Errorf("item 7: %+v", item)
+	}
+	if item := e.itemState(8); item.FlowName != "draft" || item.FlowVersion != 1 || item.Step != flow.StepHandover || item.SessionsUsed != 1 {
+		t.Errorf("item 8: %+v", item)
+	}
+	if got := e.host.Merges(); len(got) != 1 || got[0].Pull != 107 {
+		t.Errorf("merges %+v, want only #107", got)
+	}
+	if got := e.tracker.Labels(ref(8)); !slices.Equal(got, []string{"agent:handover"}) {
+		t.Errorf("labels of the draft item: %v", got)
 	}
 }
 
