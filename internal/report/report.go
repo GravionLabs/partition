@@ -179,6 +179,7 @@ type Report struct {
 	Workers []Worker  `json:"workers"`
 	Bases   []Base    `json:"bases"`
 	Flaky   []Flaky   `json:"flaky_checks"`
+	Defects Defects   `json:"defects"`
 	Measured
 }
 
@@ -320,6 +321,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	slices.SortFunc(out.Items, func(a, b Item) int {
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
+	if out.Defects, err = buildDefects(records, period, out.Items); err != nil {
+		return Report{}, err
+	}
 	out.Totals.MedianLead = median(leads)
 	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
 		per := float64(mergedConflicts) / float64(n)

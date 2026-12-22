@@ -91,6 +91,7 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 		fmt.Fprintf(&b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
 	}
+	r.Defects.markdown(&b)
 	r.Measured.markdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err

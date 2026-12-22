@@ -17,6 +17,7 @@ const blockedByURI = "/issues/7/dependencies/blocked_by?per_page=100"
 func (f *fake) blockedIssue7(body string) m {
 	f.ready(body)
 	f.pulls()
+	f.set(bugsPath, []m{})
 	issue := issueJSON(7, "open", body, "ready")
 	issue["sub_issues_summary"] = m{"total": 0}
 	f.set("/issues?state=open&labels=ready&per_page=100", []m{issue})

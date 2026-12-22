@@ -28,18 +28,27 @@ type webEnv struct {
 
 func newWebEnv(t *testing.T) *webEnv {
 	t.Helper()
+	return newWebEnvWith(t, Options{})
+}
+
+func newWebEnvWith(t *testing.T, opts Options) *webEnv {
+	t.Helper()
 	issuer := webauthtest.New(t)
-	clock := &fakeClock{now: start}
+	// The verifier goes by the clock of the server.
+	var clock *fakeClock
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: issuer.URL, Audience: webauthtest.Audience, KeysURL: issuer.KeysURL, Roots: issuer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand", Now: clock.Now,
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		Now: func() time.Time { return clock.Now() },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := newEnv(t, Options{Web: &WebOptions{
+	opts.Web = &WebOptions{
 		Verifier: verifier, Issuer: issuer.URL, IssuerOrigin: "https://idp.test:8443", ClientID: "app",
-	}})
+	}
+	e := newEnv(t, opts)
+	clock = e.clock
 	ts := httptest.NewTLSServer(e.server.WebHandler())
 	t.Cleanup(ts.Close)
 	return &webEnv{env: e, issuer: issuer, web: ts}
@@ -208,8 +217,9 @@ func TestTheConfigOfTheAppNeedsNoSignIn(t *testing.T) {
 	e.request(http.MethodPost, "/", "")
 }
 
-// Each listener has only its own: no exchange of workers or read tokens on the
-// web listener, nothing of the web app on the worker listener.
+// Each listener has only its own: no exchange of workers on the web listener,
+// whose read side refuses read and worker tokens, and nothing of the web app
+// on the worker listener.
 func TestTheListenersAreApart(t *testing.T) {
 	e := newWebEnv(t)
 	worker := e.worker("alice", "w", 1)
@@ -217,8 +227,12 @@ func TestTheListenersAreApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult, protocol.PathState, protocol.PathStream} {
+	for _, path := range []string{protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			// GET /v1/events is the stream, which is checked below.
+			if path == protocol.PathEvents && method == http.MethodGet {
+				continue
+			}
 			for _, token := range []string{worker, read} {
 				resp, body := e.request(method, path, "Bearer "+token)
 				if resp.StatusCode != http.StatusNotFound {
@@ -232,7 +246,47 @@ func TestTheListenersAreApart(t *testing.T) {
 			t.Errorf("a token of the worker listener signs in: %d", status)
 		}
 	}
-	token := e.issuer.Token("account-1", e.clock.Now(), nil)
+	for _, path := range []string{protocol.PathState, protocol.PathStream + "?after=0", protocol.PathFindings + "?repo=a/b&number=1"} {
+		for _, token := range []string{worker, read} {
+			if resp, body := e.request(http.MethodGet, path, "Bearer "+token); resp.StatusCode != http.StatusUnauthorized {
+				t.Errorf("GET %s on the web listener = %d %s, want 401", path, resp.StatusCode, body)
+			}
+		}
+	}
+
+	// An access token is nothing on the worker listener, also of an admin.
+	if err := e.store.LinkAccount(e.ctx, "alice", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	token := e.issuer.Token("account-1", e.clock.Now(), map[string]any{"roles": []string{"boss"}})
+	for _, path := range []string{protocol.PathState, protocol.PathStream + "?after=0", protocol.PathFindings + "?repo=a/b&number=1"} {
+		resp := get(t, e.ctx, e.http.Client(), e.http.URL+path, token)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("GET %s with an access token = %d, want 401", path, resp.StatusCode)
+		}
+	}
+	lease := protocol.Lease{LeaseID: "lease-1", FencingToken: 1}
+	for path, body := range map[string]any{
+		protocol.PathPull:      protocol.PullRequest{Header: header, Accounts: []protocol.Account{}},
+		protocol.PathHeartbeat: protocol.HeartbeatRequest{Header: header, Lease: lease},
+		protocol.PathEvents:    protocol.EventsRequest{Header: header, Lease: lease, Events: []protocol.EventEntry{}},
+		protocol.PathResult:    protocol.ResultRequest{Header: header, Lease: lease, Outcome: protocol.OutcomeFailed},
+	} {
+		if status, out := e.post(path, token, body); status != http.StatusUnauthorized {
+			t.Errorf("%s with an access token: %d %s", path, status, out)
+		}
+	}
+	var registered protocol.RegisterResponse
+	e.call(protocol.PathRegister, token, protocol.RegisterRequest{
+		Header: header, Name: "w", Tags: []string{},
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}}, Slots: 1}, &registered)
+	if registered.Accepted {
+		t.Error("registered with an access token")
+	}
+	if strings.Contains(e.log.String(), token) {
+		t.Error("the log holds the access token")
+	}
 	for _, path := range []string{"/", pathWebConfig, pathMe} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("Authorization", "Bearer "+token)

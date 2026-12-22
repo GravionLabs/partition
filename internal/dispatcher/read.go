@@ -109,10 +109,13 @@ func (s *Server) reader(w http.ResponseWriter, r *http.Request) (store.Reader, s
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	reader, _, ok := s.reader(w, r)
-	if !ok {
-		return
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeState(w, r, reader)
 	}
+}
+
+// writeState answers GET /v1/state for a reader, on either listener.
+func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	state, err := s.store.ReadState(r.Context(), reader, s.repoUsers)
 	if err != nil {
 		s.internal(w, r, err)
@@ -214,13 +217,15 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	return out
 }
 
-// findings serves GET /v1/findings. An item the reader may not see is answered
-// as one that does not exist.
 func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
-	reader, _, ok := s.reader(w, r)
-	if !ok {
-		return
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeFindings(w, r, reader)
 	}
+}
+
+// writeFindings answers GET /v1/findings for a reader, on either listener. An
+// item the reader may not see is answered as one that does not exist.
+func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	rec := recordOf(r.Context())
 	repo := r.URL.Query().Get("repo")
 	number, err := strconv.Atoi(r.URL.Query().Get("number"))
@@ -346,13 +351,33 @@ func (sw *streamWriter) send(data []byte) error {
 	return sw.deadline(time.Time{})
 }
 
-// stream serves GET /v1/events. It runs outside the request timeout and holds
-// no database connection while it writes or waits.
+// streamEnded says why what a stream was opened with holds no more; it is the
+// outcome of the log line.
+type streamEnded string
+
+func (e streamEnded) Error() string { return "stream ended: " + string(e) }
+
+// stream serves GET /v1/events for a read token.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
-	reader, token, ok := s.reader(w, r)
+	_, token, ok := s.reader(w, r)
 	if !ok {
 		return
 	}
+	s.writeStream(r.Context(), w, r, func(ctx context.Context) (store.Reader, error) {
+		reader, err := s.store.AuthenticateReader(ctx, token)
+		if errors.Is(err, store.ErrUnknownToken) || errors.Is(err, store.ErrRevokedToken) {
+			err = streamEnded("token_ended")
+		}
+		return reader, err
+	})
+}
+
+// writeStream answers GET /v1/events until ctx ends or current returns a
+// streamEnded. current says who reads now. It runs outside the request timeout
+// and holds no database connection while it writes or waits. A cause of ctx
+// that is a streamEnded is logged as the outcome.
+func (s *Server) writeStream(ctx context.Context, w http.ResponseWriter, r *http.Request,
+	current func(context.Context) (store.Reader, error)) {
 	rec := recordOf(r.Context())
 	after, ok := position(r)
 	if !ok {
@@ -380,8 +405,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	defer func() {
+		var ended streamEnded
+		if errors.As(context.Cause(ctx), &ended) {
+			rec.set(func(r *record) { r.outcome = string(ended) })
+		}
+	}()
 	unhook := context.AfterFunc(s.stopping, func() {
 		cancel()
 		sw.stop()
@@ -404,9 +435,10 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		// Taken before the read, so an event committed during it is not missed.
 		woken := s.wakeup.wait()
 		// The token must still hold, and may read what it reads now.
-		reader, err = s.store.AuthenticateReader(ctx, token)
-		if errors.Is(err, store.ErrUnknownToken) || errors.Is(err, store.ErrRevokedToken) {
-			rec.set(func(r *record) { r.outcome = "token_ended" })
+		reader, err := current(ctx)
+		var ended streamEnded
+		if errors.As(err, &ended) {
+			rec.set(func(r *record) { r.outcome = string(ended) })
 			return
 		}
 		var events []store.StreamEvent
@@ -423,6 +455,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		if len(events) > 0 {
 			var buf bytes.Buffer
 			for _, ev := range events {
+				// A batch to a slow reader may outlast what holds it open.
+				if ctx.Err() != nil {
+					return
+				}
+				if _, err := current(ctx); errors.As(err, &ended) {
+					rec.set(func(r *record) { r.outcome = string(ended) })
+					return
+				}
 				if err := writeMessage(&buf, ev); err != nil {
 					s.log.Error("stream failed", "error", err)
 					return
