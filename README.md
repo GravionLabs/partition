@@ -13,7 +13,7 @@ It is research by GravionLabs into an **event-driven multi-user, multi-agent sys
 | Still open | A full working day with the quota per hour, a lease loss with `mac` asleep ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users in operation |
 | Delivered with it | [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and, since 2026-12-22, [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor; and this repository itself |
 
-Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md), the design in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The go is proposed in [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
+Scope and exit criteria are in [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md), the design in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The study ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). The first study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
 ## Why
 
