@@ -1,6 +1,6 @@
 # Worker protocol
 
-The contract between the dispatcher and a worker, version 1. The headless worker and poimen-server both implement it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
+The contract between the dispatcher and a worker, version 1. The [headless worker](worker.md) implements it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
 
 A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` is a free string.
 

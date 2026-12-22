@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of the study that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
 
 ## Settings of the app
 
