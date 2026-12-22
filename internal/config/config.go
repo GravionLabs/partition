@@ -1,6 +1,5 @@
 // Package config reads the settings of the dispatcher that come from files:
-// partition.yaml, the webhook secret and the GitHub App of the machine
-// configuration of the deliver loop.
+// partition.yaml, the webhook secret and the GitHub App with its private key.
 package config
 
 import (
@@ -38,8 +37,13 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 
 // GitHub is the github section of partition.yaml.
 type GitHub struct {
-	// AppConfig is the file with the "app" of the GitHub App; empty is
-	// gravionlabs/deliver.json of the machine.
+	// AppID and AppKeyFile are the id of the GitHub App and the file with its
+	// private key, mode 0600.
+	AppID      string `yaml:"app_id"`
+	AppKeyFile string `yaml:"app_key_file"`
+	// AppConfig is a JSON file shared with another tool that names the app
+	// instead, {"app": {"appId": ..., "keyFile": ...}}; it excludes AppID and
+	// AppKeyFile.
 	AppConfig string `yaml:"app_config"`
 	// WebhookSecretFile holds the webhook secret, mode 0600. Without it the
 	// dispatcher runs reader-only and serves no webhook endpoint.
@@ -87,19 +91,29 @@ func validRepository(repo string) bool {
 	return repository.MatchString(repo) && owner != "." && owner != ".." && name != "." && name != ".."
 }
 
-// ReadSecret reads the webhook secret. A file others can read is refused, so
-// is an empty one. No error repeats the content.
-func ReadSecret(path string) ([]byte, error) {
+// readPrivate reads a file that only its owner may read; what names it in an
+// error. No error repeats the content.
+func readPrivate(what, path string) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, fmt.Errorf("config: webhook secret: %w", err)
+		return nil, fmt.Errorf("config: %s: %w", what, err)
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("config: webhook secret %s has mode %04o, want 0600", path, info.Mode().Perm())
+		return nil, fmt.Errorf("config: %s %s has mode %04o, want 0600", what, path, info.Mode().Perm())
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("config: webhook secret: %w", err)
+		return nil, fmt.Errorf("config: %s: %w", what, err)
+	}
+	return data, nil
+}
+
+// ReadSecret reads the webhook secret. A file others can read is refused, so
+// is an empty one. No error repeats the content.
+func ReadSecret(path string) ([]byte, error) {
+	data, err := readPrivate("webhook secret", path)
+	if err != nil {
+		return nil, err
 	}
 	secret := bytes.TrimRight(data, "\r\n")
 	if len(secret) == 0 {
@@ -108,52 +122,82 @@ func ReadSecret(path string) ([]byte, error) {
 	return secret, nil
 }
 
+// The variables that name the GitHub App; they come before partition.yaml.
+const (
+	EnvAppID      = "PARTITION_GITHUB_APP_ID"
+	EnvAppKeyFile = "PARTITION_GITHUB_APP_KEY_FILE"
+)
+
 // App is the GitHub App the dispatcher reads with.
 type App struct {
 	ID      string
 	KeyFile string
+	// KeySource is the key or variable that names KeyFile, for errors.
+	KeySource string
 }
 
-// LoadApp finds the app as the deliver loop does: DELIVER_APP_ID and
-// DELIVER_APP_KEY_FILE first, else "app" of file, else of
-// gravionlabs/deliver.json below XDG_CONFIG_HOME or ~/.config. A leading ~/ of the key file is the home
-// directory. A key command of the loop is not supported.
-func LoadApp(getenv func(string) string, home, file string) (App, error) {
-	app := App{ID: getenv("DELIVER_APP_ID"), KeyFile: getenv("DELIVER_APP_KEY_FILE")}
-	source := "DELIVER_APP_ID"
-	if app.ID == "" {
-		source = file
-		if source == "" {
-			dir := getenv("XDG_CONFIG_HOME")
-			if dir == "" {
-				dir = filepath.Join(home, ".config")
+// ReadKey reads the private key of the app. A file others can read is refused.
+// No error repeats the content.
+func (a App) ReadKey() ([]byte, error) {
+	return readPrivate("GitHub App key", a.KeyFile)
+}
+
+// LoadApp finds the app of a github section: each of PARTITION_GITHUB_APP_ID
+// and PARTITION_GITHUB_APP_KEY_FILE comes first, else app_id and app_key_file,
+// or "app" of the file of app_config. A leading ~/ of the key file is the home
+// directory. There is no default: without an id and a key file it fails.
+func LoadApp(getenv func(string) string, home string, c GitHub) (App, error) {
+	app := App{ID: getenv(EnvAppID), KeyFile: getenv(EnvAppKeyFile), KeySource: EnvAppKeyFile}
+	if app.ID == "" || app.KeyFile == "" {
+		id, keyFile, source := c.AppID, c.AppKeyFile, "github.app_key_file"
+		if c.AppConfig != "" {
+			var err error
+			if id, keyFile, err = readAppConfig(c.AppConfig); err != nil {
+				return App{}, err
 			}
-			source = filepath.Join(dir, "gravionlabs", "deliver.json")
+			source = "github.app_config"
 		}
-		data, err := os.ReadFile(source)
-		if err != nil {
-			return App{}, fmt.Errorf("config: GitHub App: %w", err)
+		if app.ID == "" {
+			app.ID = id
 		}
-		var settings struct {
-			App struct {
-				AppID   json.RawMessage `json:"appId"`
-				KeyFile string          `json:"keyFile"`
-			} `json:"app"`
-		}
-		if err := json.Unmarshal(data, &settings); err != nil {
-			return App{}, fmt.Errorf("config: %s: %w", source, err)
-		}
-		// The app id is a string or a number.
-		app = App{ID: strings.Trim(string(settings.App.AppID), `"`), KeyFile: settings.App.KeyFile}
-		if app.ID == "null" {
-			app.ID = ""
+		if app.KeyFile == "" {
+			app.KeyFile, app.KeySource = keyFile, source
 		}
 	}
 	if app.ID == "" || app.KeyFile == "" {
-		return App{}, fmt.Errorf("config: GitHub App: %s names no app id and key file", source)
+		return App{}, fmt.Errorf("config: no GitHub App: set github.app_id and github.app_key_file in partition.yaml, "+
+			"or %s and %s, or github.app_config", EnvAppID, EnvAppKeyFile)
+	}
+	// A key pasted in place of its path must not appear in the error of a file
+	// that does not exist.
+	if strings.Contains(app.KeyFile, "-----BEGIN") || strings.ContainsAny(app.KeyFile, "\r\n") {
+		return App{}, fmt.Errorf("config: %s: holds a key, not the path of the key file", app.KeySource)
 	}
 	if rest, ok := strings.CutPrefix(app.KeyFile, "~/"); ok {
 		app.KeyFile = filepath.Join(home, rest)
 	}
 	return app, nil
+}
+
+// readAppConfig reads "app" of a file shared with another tool.
+func readAppConfig(path string) (id, keyFile string, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", fmt.Errorf("config: github.app_config: %w", err)
+	}
+	var settings struct {
+		App struct {
+			AppID   json.RawMessage `json:"appId"`
+			KeyFile string          `json:"keyFile"`
+		} `json:"app"`
+	}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return "", "", fmt.Errorf("config: github.app_config: %s: %w", path, err)
+	}
+	// The app id is a string or a number.
+	id = strings.Trim(string(settings.App.AppID), `"`)
+	if id == "null" {
+		id = ""
+	}
+	return id, settings.App.KeyFile, nil
 }

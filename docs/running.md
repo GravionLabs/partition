@@ -61,6 +61,14 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 ## 4. Configuration
 
+First [create your GitHub App](github-app.md#create-your-app) and, after copying the example below, set its id and key file in `partition.yaml`; the key file must have mode 0600:
+
+```yaml
+github:
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
+```
+
 On `server`:
 
 ```sh
@@ -90,6 +98,18 @@ lend: true
 Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
+
+### An instance that used the old default
+
+Until now the dispatcher took the app from `~/.config/gravionlabs/deliver.json` (or below `XDG_CONFIG_HOME`), or from `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE`. Neither is read any more, and the dispatcher does not start without the new keys. Before you start the updated dispatcher, add to the `github` section of its `partition.yaml` the `appId` and `keyFile` of that file, or of those variables:
+
+```yaml
+github:
+  app_id: <appId>
+  app_key_file: <keyFile>
+```
+
+Or keep the file and name it: `app_config: ~/.config/gravionlabs/deliver.json`. A `keyFile` that others can read is now refused: `chmod 600` it. Then run `partition config check partition.yaml` with the new binary.
 
 ## 5. Start the dispatcher on server
 

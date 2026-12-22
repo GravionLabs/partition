@@ -1,6 +1,29 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+
+## Create your app
+
+partition has no app of its own and no default: each instance uses the app of the person who runs it.
+
+1. On GitHub open Settings → Developer settings → GitHub Apps → New GitHub App; for an organization, its settings instead of yours. Give it a name that is free on GitHub and any homepage URL. Switch **Webhook → Active** off unless an ingress is open.
+2. Under **Permissions**, set the repository permissions of [the table](#settings-of-the-app); where it names a permission as read and as write, choose *Read and write*. Under **Subscribe to events**, tick its events (GitHub shows them only with an active webhook). Choose **Only on this account**, then **Create GitHub App**.
+3. Note the **App ID** on the page of the app. Under **Private keys**, choose **Generate a private key**; GitHub downloads a `.pem` file. Keep it outside the repository on the machine of the dispatcher, at mode 0600:
+
+   ```sh
+   mkdir -p ~/.config/partition
+   mv <downloaded>.pem ~/.config/partition/app.pem
+   chmod 600 ~/.config/partition/app.pem
+   ```
+
+4. On the page of the app choose **Install App**, then the account, and select the repositories: every configured one and every one a `Requires:` line names.
+5. Put id and key file into `partition.yaml`, then run `partition config check partition.yaml`:
+
+   ```yaml
+   github:
+     app_id: 123456
+     app_key_file: ~/.config/partition/app.pem
+   ```
 
 ## Settings of the app
 
@@ -15,13 +38,15 @@
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else.
+
+`PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
+
+To share the app with another tool, name a JSON file of this form in `github.app_config` instead of the two keys; together with them it is refused. A `keyCommand` is not supported.
 
 ```json
-{ "app": { "appId": "123456", "keyFile": "~/.config/gravionlabs/deliver-app.pem" } }
+{ "app": { "appId": "123456", "keyFile": "~/.config/partition/app.pem" } }
 ```
-
-`DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first. A `keyCommand` of the loop is not supported.
 
 ## Configuration
 
@@ -29,7 +54,9 @@ The `github` section of `partition.yaml` ([configuration.md](configuration.md)):
 
 ```yaml
 github:
-  webhook_secret_file: ~/.config/gravionlabs/webhook.secret
+  app_id: 123456
+  app_key_file: ~/.config/partition/app.pem
+  webhook_secret_file: ~/.config/partition/webhook.secret
   reconcile: 5m
 repos:
   - repo: GravionLabs/delivery-sandbox
@@ -40,7 +67,9 @@ repos:
 | Field | Meaning |
 | :-- | :-- |
 | `repos` | the repositories read; a delivery of another one is acknowledged and ignored |
-| `github.app_config` | the file with the `app` above, instead of the one of the deliver loop |
+| `github.app_id` | the App ID of [your app](#create-your-app) |
+| `github.app_key_file` | the file with its private key, mode 0600 |
+| `github.app_config` | a file shared with another tool that names both, instead of the two keys |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |

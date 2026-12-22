@@ -46,8 +46,8 @@ routes: [{policy: standard}]
 	}
 	noRepos := write("norepos.yaml", "repos: []\n", 0o600)
 	github := write("github.yaml", valid+"github: {}\n", 0o600)
-	t.Setenv("DELIVER_APP_ID", "1")
-	t.Setenv("DELIVER_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
+	t.Setenv("PARTITION_GITHUB_APP_ID", "1")
+	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
 	full := func(listen, cfg string) []string {
 		return []string{"dispatch", "--listen", listen, "--config", cfg, "--cert", crt, "--key", key}
 	}
@@ -99,8 +99,8 @@ func TestLoadGitHub(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("DELIVER_APP_ID", "1")
-	t.Setenv("DELIVER_APP_KEY_FILE", keyFile)
+	t.Setenv(config.EnvAppID, "1")
+	t.Setenv(config.EnvAppKeyFile, keyFile)
 	logger := slog.New(slog.DiscardHandler)
 
 	g, err := loadGitHub(config.GitHub{}, logger)
@@ -124,6 +124,61 @@ func TestLoadGitHub(t *testing.T) {
 	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil ||
 		!strings.Contains(err.Error(), "github.webhook_secret_file") {
 		t.Errorf("a missing secret file: %v", err)
+	}
+}
+
+func TestGitHubWithoutAnApp(t *testing.T) {
+	t.Setenv(envDatabaseURL, "")
+	t.Setenv(config.EnvAppID, "")
+	t.Setenv(config.EnvAppKeyFile, "")
+	dir := t.TempDir()
+	write := func(name, content string, mode os.FileMode) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const valid = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	write("open.pem", "MIIsecret", 0o644)
+	write("bad.pem", "MIIsecret", 0o600)
+	write("block.pem", "-----BEGIN RSA PRIVATE KEY-----\nMIIsecret\n-----END RSA PRIVATE KEY-----\n", 0o600)
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"cert", "init", "--host", "server.lan", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, errOut.String())
+	}
+	for name, tt := range map[string]struct {
+		github string
+		want   []string
+	}{
+		"no app":     {"github: {}\n", []string{"github.app_id", "github.app_key_file"}},
+		"open key":   {"github: {app_id: 1, app_key_file: open.pem}\n", []string{"github.app_key_file", "want 0600"}},
+		"no PEM":     {"github: {app_id: 1, app_key_file: bad.pem}\n", []string{"github.app_key_file", "not a PEM file"}},
+		"broken key": {"github: {app_id: 1, app_key_file: block.pem}\n", []string{"github.app_key_file"}},
+		"pasted key": {"github:\n  app_id: 1\n  app_key_file: |\n    -----BEGIN RSA PRIVATE KEY-----\n    MIIsecret\n", []string{"github.app_key_file"}},
+	} {
+		cfg := write("partition.yaml", valid+tt.github, 0o600)
+		for _, args := range [][]string{
+			{"config", "check", cfg},
+			{"dispatch", "--listen", "192.168.1.10:8443", "--config", cfg, "--cert", crt, "--key", key},
+		} {
+			var stdout, stderr bytes.Buffer
+			if code := run(args, &stdout, &stderr); code != 1 {
+				t.Errorf("%s: %s = %d, want 1", name, args[0], code)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("%s: %s: stderr %q, want %q", name, args[0], stderr.String(), want)
+				}
+			}
+			if strings.Contains(stdout.String()+stderr.String(), "MIIsecret") {
+				t.Errorf("%s: %s shows the key", name, args[0])
+			}
+		}
 	}
 }
 
@@ -208,9 +263,9 @@ func TestConfigCheck(t *testing.T) {
 	if err := os.WriteFile(broken, []byte(valid+"github: {webhook_secret_file: none}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("DELIVER_APP_ID", "1")
-	t.Setenv("DELIVER_APP_KEY_FILE", filepath.Join(dir, "none.pem"))
-	if code, _, stderr := check("check", broken); code != 1 || !strings.Contains(stderr, "github.app_config") {
+	t.Setenv(config.EnvAppID, "1")
+	t.Setenv(config.EnvAppKeyFile, filepath.Join(dir, "none.pem"))
+	if code, _, stderr := check("check", broken); code != 1 || !strings.Contains(stderr, config.EnvAppKeyFile) {
 		t.Errorf("a missing app key: %d %q", code, stderr)
 	}
 

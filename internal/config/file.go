@@ -174,7 +174,11 @@ func (f *File) check(flows *flow.Registry) error {
 		default:
 			return fmt.Errorf("github.reader: %q is not %s or %s", f.GitHub.Reader, ReaderREST, ReaderPinax)
 		}
+		if f.GitHub.AppConfig != "" && (f.GitHub.AppID != "" || f.GitHub.AppKeyFile != "") {
+			return errors.New("github.app_config: is not allowed together with github.app_id or github.app_key_file")
+		}
 		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
+		f.GitHub.AppKeyFile = expandHome(f.GitHub.AppKeyFile, f.path)
 		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
 	}
 	return nil
@@ -348,8 +352,9 @@ func (f *File) abs(path string) string {
 // expandHome resolves a path of the file: a leading ~/ is the home directory,
 // another relative path is below the directory of the file. Empty stays empty.
 func expandHome(path, file string) string {
-	if path == "" {
-		return ""
+	// A value of several lines is no path; it stays as written for its check.
+	if path == "" || strings.Contains(path, "\n") || strings.HasPrefix(path, "-----BEGIN") {
+		return path
 	}
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
 		if home, err := os.UserHomeDir(); err == nil {
