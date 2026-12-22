@@ -43,7 +43,11 @@ type issue struct {
 	Labels        []label    `json:"labels"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
-	Milestone     *struct {
+	// Dependencies is nil when GitHub names none, as for a pull request.
+	Dependencies *struct {
+		Blocking int `json:"blocking"`
+	} `json:"issue_dependencies_summary"`
+	Milestone *struct {
 		Title string `json:"title"`
 	} `json:"milestone"`
 }
@@ -151,6 +155,45 @@ func (c *Client) hasOpenBlocker(ctx context.Context, repo string, number int) (b
 		return false, err
 	}
 	return slices.ContainsFunc(blockers, func(b issue) bool { return b.State == "open" }), nil
+}
+
+// maxWaitingReads bounds the reads that count what waits for one item.
+const maxWaitingReads = 20
+
+// blocksNone reports whether GitHub says that no open issue waits for this one.
+func (i issue) blocksNone() bool { return i.Dependencies != nil && i.Dependencies.Blocking == 0 }
+
+// waiting counts the open issues of the repository that wait for the item,
+// directly or through others, each once. An issue that names how many it blocks
+// is not asked when it blocks none, so most items cost no read. After
+// maxWaitingReads, or with an error, the count is what was seen until then.
+func (c *Client) waiting(ctx context.Context, repo string, item issue) (int, error) {
+	seen := map[int]bool{item.Number: true}
+	next := []issue{item}
+	for reads := 0; len(next) > 0 && reads < maxWaitingReads; {
+		i := next[0]
+		next = next[1:]
+		if i.blocksNone() {
+			continue
+		}
+		reads++
+		blocked, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocking",
+			"/issues/"+strconv.Itoa(i.Number)+"/dependencies/blocking?per_page=100")
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return len(seen) - 1, err
+		}
+		for _, b := range blocked {
+			if b.State != "open" || seen[b.Number] || (b.repo() != "" && !strings.EqualFold(b.repo(), repo)) {
+				continue
+			}
+			seen[b.Number] = true
+			next = append(next, b)
+		}
+	}
+	return len(seen) - 1, nil
 }
 
 // The Requires: lines, as deliver/scripts/loop/requires.mts reads them.

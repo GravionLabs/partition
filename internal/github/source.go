@@ -214,8 +214,21 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if err != nil || !met {
 		return err
 	}
-	return s.emit(ctx, via, events.ItemAccepted, events.AcceptedKey(repo, number, current), item,
-		events.Item{Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames()})
+	// The number only orders the queue: a failed read does not hold the item
+	// back, but a rate limit stops the read as everywhere.
+	waiting, err := s.client.waiting(ctx, repo, i)
+	var limit *RateLimitError
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.As(err, &limit):
+		return limit
+	case err != nil:
+		s.logger.Warn("counting the issues that wait failed", "item", item.String(), "waiting", waiting, "error", err)
+	}
+	return s.emit(ctx, via, events.ItemAccepted, events.AcceptedKey(repo, number, current), item, events.Item{
+		Number: number, BodySHA256: current, RequiredTags: i.requiredTags(), Labels: i.labelNames(), Waiting: waiting,
+	})
 }
 
 // pull is a pull request as REST and the webhooks show it.

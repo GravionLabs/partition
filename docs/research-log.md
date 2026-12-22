@@ -292,3 +292,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: a session stopped by the limit of its account was reported `failed`, which hands its item over; four slots on one account would hand over four items at once. Two gaps let the account look available again: a session that began before the limit and succeeded after it lifted the mark, and a pull already on its way could take the job the result had just freed.
 - Consequence: such a session is `cancelled` and runs again, uncounted from `default` v2 on. The mark holds until the reset time, and the result waits for the pull on its way. The protocol and the flows stay as they are. The third `cancelled` in a row still hands an item over, whatever ended the sessions.
 - Issues: #116
+
+## 2026-12-22 What waits for an issue can be counted at its acceptance with few reads
+
+- Hypothesis: baseline
+- Source: `GET /repos/GravionLabs/cartouche/issues/210/dependencies/blocking` with the owner's login, read once for #120
+- Observation: the route lists the issues that wait directly, six for #210, with an ETag. Each issue in it, and the issue itself, has `issue_dependencies_summary` with the number it blocks, so an issue that blocks none needs no read, and a walk asks only the issues that block others.
+- Consequence: the reader counts once, right before the acceptance, at most 20 conditional reads, and the number goes with `item.accepted` into the job. The order is one of the queue, so no flow changes. The number is not counted again and may be old. Not measured yet: how much earlier waiting issues start in operation.
+- Issues: #120, #95

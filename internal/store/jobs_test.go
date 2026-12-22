@@ -659,3 +659,47 @@ func TestAFailedClaimLeavesTheJobUnleased(t *testing.T) {
 		})
 	}
 }
+
+// queued enqueues a job that so many issues wait for, put into the queue some
+// time ago.
+func queued(e *env, number, priority, waiting int, ago time.Duration) {
+	e.t.Helper()
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		id, err := e.store.EnqueueJob(ctx, tx, JobSpec{
+			User: "owner", Item: ItemRef{Repo: repo, Number: number}, Priority: priority, Waiting: waiting,
+			Session: protocol.Session{Role: "writer", Harness: "claude"},
+		})
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE river_job SET scheduled_at = now() - $2::interval WHERE id = $1`, id, ago)
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestClaimTakesWhatMostWaitForAndNoJobWaitsForEver(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(20))
+	queued(e, 1, 3, 0, 50*time.Minute)
+	queued(e, 2, 3, 2, 40*time.Minute)
+	queued(e, 3, 3, 10, time.Minute)
+	queued(e, 4, 3, 2, 30*time.Minute)
+	// Longer than an hour: by age alone, before every newer one.
+	queued(e, 5, 3, 0, 61*time.Minute)
+	queued(e, 6, 3, 0, 70*time.Minute)
+	queued(e, 7, 3, 5, 65*time.Minute)
+	// What has begun goes first, however new.
+	queued(e, 8, 2, 0, 0)
+	queued(e, 9, 1, 0, 0)
+
+	var got []int
+	for job := e.claim(w, free(1)); job != nil; job = e.claim(w, free(1)) {
+		got = append(got, job.Item.Number)
+	}
+	if want := []int{9, 8, 6, 7, 5, 3, 2, 4, 1}; !slices.Equal(got, want) {
+		t.Errorf("items in the order %v, want %v", got, want)
+	}
+}
