@@ -305,32 +305,3 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
 	return 0
 }
-
-// certCommand runs partition cert init.
-func certCommand(args []string, stdout, stderr io.Writer) int {
-	const certUsage = "partition: usage: partition cert init --host <name> [--cert <file>] [--key <file>]"
-	if len(args) < 2 || args[1] != "init" {
-		fmt.Fprintln(stderr, certUsage)
-		return 2
-	}
-	flags := flag.NewFlagSet("cert init", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	host := flags.String("host", "", "the host name or IP address workers reach server at (required)")
-	certPath := flags.String("cert", "dispatcher.crt", "where to write the certificate")
-	keyPath := flags.String("key", "dispatcher.key", "where to write the key, mode 0600")
-	if err := flags.Parse(args[2:]); err != nil {
-		return 2
-	}
-	if flags.NArg() != 0 || *host == "" {
-		fmt.Fprintln(stderr, certUsage)
-		return 2
-	}
-	fingerprint, err := dispatcher.WriteCert(*host, *certPath, *keyPath, time.Now())
-	if err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
-	}
-	fmt.Fprintln(stdout, fingerprint)
-	fmt.Fprintf(stderr, "Wrote %s and %s for %s. Workers pin the fingerprint above.\n", *certPath, *keyPath, *host)
-	return 0
-}
