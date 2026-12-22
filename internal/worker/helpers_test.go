@@ -173,6 +173,16 @@ pwd > "$TRACE/pwd"
 git rev-parse HEAD > "$TRACE/head"
 git rev-parse --abbrev-ref HEAD > "$TRACE/branch"
 result() { echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789","summary":"Done."}' > "$PARTITION_RESULT"; }
+usage_messages() {
+  echo '{"type":"assistant","message":{"id":"m1","model":"large","content":[{"type":"text","text":"a"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":10,"output_tokens":1}}}'
+  echo '{"type":"assistant","message":{"id":"m1","model":"large","content":[{"type":"text","text":"b"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":10,"output_tokens":1}}}'
+  echo '{"type":"assistant","message":{"id":"m2","model":"large","content":[],"usage":{"input_tokens":3,"cache_creation_input_tokens":5,"cache_read_input_tokens":110,"output_tokens":1}}}'
+  echo '{"type":"assistant","message":{"id":"m3","model":"small","content":[],"usage":{"input_tokens":7}}}'
+  echo '{"type":"assistant","message":{"id":"m4","model":"<synthetic>","content":[],"usage":{"input_tokens":0}}}'
+}
+usage_result() {
+  echo '{"type":"result","is_error":false,"num_turns":4,"total_cost_usd":'"$1"',"modelUsage":{"small":{"inputTokens":7,"outputTokens":8},"large":{"inputTokens":5,"outputTokens":900,"cacheReadInputTokens":120,"cacheCreationInputTokens":105,"costUSD":0.4}}}'
+}
 case "$prompt" in
 ok)
   echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}'
@@ -182,6 +192,13 @@ ok)
 commit)
   git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m local
   result ;;
+usage) usage_messages; usage_result 0.5; result ;;
+usagefail) usage_result 0.25; exit 1 ;;
+usagebad) usage_result -1; result ;;
+usagehang)
+  usage_messages
+  echo started > "$TRACE/started"
+  exec sleep 30 ;;
 noresult) ;;
 invalid) echo '{"branch":"b"}' > "$PARTITION_RESULT" ;;
 exit) result; exit 1 ;;

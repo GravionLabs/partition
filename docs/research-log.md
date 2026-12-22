@@ -228,3 +228,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: three items were handed over. #29: its session was cancelled by a restart of the worker, and `cancelled` was a final handover. #77 and #110: other merges had moved the base, and solving the conflicts used up the budget of 5 sessions. The merge refused 8 times because of a conflict, on 7 items, and always after a full review that had to be repeated. Jobs were taken in the order they came: #22 was built in 1.5 minutes and then waited 7 minutes for its review behind newer issues.
 - Consequence: `default` v2. A cancelled session runs again (#97), fixes and reviews run before new issues (#99), and conflicts are looked for before a review and have a budget of their own (#96). Not shown yet: whether handovers for conflicts end with it; the next run has to tell. GitHub starts no checks for a pull request with a conflict, so v1 could wait for them until the timeout; the merge now judges the conflict first.
 - Issues: #96, #97, #99
+
+## 2026-12-22 The harness names tokens and cost only when a session ends by itself
+
+- Hypothesis: baseline
+- Source: one session of `claude -p --output-format stream-json --verbose` on `mac`, and the code of #101
+- Observation: the last line, `result`, has the turns, the cost in US dollars and, per model, the input, output and cache tokens, also those of subagents. A session that is stopped writes no such line. The lines of its answers name input and cache tokens; their output tokens are those of an answer that has only begun.
+- Consequence: a job result carries `usage`. A stopped session reports its duration and the input it is known to have read, and no output, turns or cost; a report has to show such sessions as incomplete and not as cheap. The addition is an optional field, so the version of the protocol stays, and workers and dispatcher can be updated in any order.
+- Issues: #101

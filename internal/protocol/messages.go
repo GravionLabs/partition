@@ -184,6 +184,29 @@ type ResultRequest struct {
 	// Result has the shape of Session.ResultSchema, see ValidateResult.
 	Result  json.RawMessage `json:"result,omitempty"`
 	Summary string          `json:"summary"`
+	// Usage is nil when the worker does not report it or no session started.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage is what a session used. A nil value is not known.
+type Usage struct {
+	// DurationMS is how long the harness ran, measured by the worker.
+	DurationMS *int64 `json:"duration_ms,omitempty"`
+	Turns      *int64 `json:"turns,omitempty"`
+	// CostUSD is the cost of the session as the harness names it.
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Models has one entry per model, also those of subagents.
+	Models []ModelUsage `json:"models,omitempty"`
+}
+
+// ModelUsage is the part of one model in a session. A nil value is not known.
+type ModelUsage struct {
+	Model            string   `json:"model"`
+	InputTokens      *int64   `json:"input_tokens,omitempty"`
+	OutputTokens     *int64   `json:"output_tokens,omitempty"`
+	CacheReadTokens  *int64   `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64   `json:"cache_write_tokens,omitempty"`
+	CostUSD          *float64 `json:"cost_usd,omitempty"`
 }
 
 // ResultResponse says whether the result was taken.
