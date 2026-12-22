@@ -1,15 +1,15 @@
 # Read side
 
-A display, for example poimen, reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
 On `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
-(umask 077; partition token create-read owner > owner.read-token)        # what belongs to owner
-(umask 077; partition token create-read owner --all > owner.read-token)  # what belongs to every user
-partition token revoke-read owner
+(umask 077; partition token create-read alice > alice.read-token)        # what belongs to alice
+(umask 077; partition token create-read alice --all > alice.read-token)  # what belongs to every user
+partition token revoke-read alice
 ```
 
 A read token starts with `ptr_`, is shown once and only its SHA-256 hash is stored. A user has at most one; a new one replaces the older one. It is not a worker token: each is refused where the other belongs.
@@ -26,8 +26,8 @@ A user sees their own workers and items. The user of an item is its stored owner
 Both are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
 
 ```sh
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" https://<server name>:8443/v1/state
-curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat owner.read-token)" -N 'https://<server name>:8443/v1/events?after=128'
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" https://<server name>:8443/v1/state
+curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" -N 'https://<server name>:8443/v1/events?after=128'
 ```
 
 - **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction.

@@ -310,8 +310,8 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
-	if err != nil || name != "default" || p.User != "owner" || p.Base != "release/next" {
+	name, p, err := f.Route("acme/shop", nil)
+	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}
 }

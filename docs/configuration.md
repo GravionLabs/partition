@@ -9,7 +9,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 ## Example
 
-The repository `GravionLabs/delivery-sandbox` with the owner as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
+The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
 
 ```yaml
 request_timeout: 30s
@@ -21,9 +21,9 @@ github:
   webhook_secret_file: webhook.secret
 
 repos:
-  - repo: GravionLabs/delivery-sandbox
+  - repo: acme/shop
     base: release/next
-    user: owner
+    user: alice
 
 flows:
   standard:
@@ -87,7 +87,7 @@ flows:
     steps: { review: off }
 ```
 
-An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto`, `ready` stays with people and the deliver loop:
+An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use, for example for work that people take:
 
 ```yaml
 github:
@@ -95,9 +95,9 @@ github:
   skip_labels: [interactive, needs-decision]  # default
 
 repos:
-  - repo: GravionLabs/delivery-sandbox
+  - repo: acme/shop
     base: release/next
-    user: owner
+    user: alice
     accept_label: ready                       # overrides the instance value
 ```
 
@@ -105,8 +105,8 @@ The user must exist before the dispatcher starts:
 
 ```sh
 partition db migrate
-partition user create owner
-partition user grant owner GravionLabs/delivery-sandbox
+partition user create alice
+partition user grant alice acme/shop
 ```
 
 ## Keys
@@ -120,7 +120,7 @@ partition user grant owner GravionLabs/delivery-sandbox
 | `github.app_config` | instead of the two keys, a JSON file shared with another tool, `{"app": {"appId": "...", "keyFile": "..."}}`; together with them it is refused ([github-app.md](github-app.md)) |
 | `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
-| `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax) 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
+| `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
 | `github.skip_labels` | labels that keep an issue from being accepted and withdraw an accepted one, default `[interactive, needs-decision]`, compared without case; `[]` names none |
 | `repos[].accept_label` | overrides `github.accept_label` for the repository |

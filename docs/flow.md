@@ -39,11 +39,11 @@ Gates are named functions over facts (head, conclusion of its checks, approved c
 | `checks-green` | every check of the head has finished and passed (`SUCCESS`, `NEUTRAL` or `SKIPPED`); a head without any check has not |
 | `approved-commit` | the latest verdict of the flow's own review session approves the commit that is the head now |
 
-Only a `job.result` of the source `dispatcher`, the result of a session the flow enqueued, carries a verdict. A label, a comment or a review on GitHub never approves a commit, as in ADR 0013 of GravionLabs/skills.
+Only a `job.result` of the source `dispatcher`, the result of a session the flow enqueued, carries a verdict. A label, a comment or a review on GitHub never approves a commit: anyone who can write one could otherwise approve their own code.
 
 ## The default flow
 
-`default` is at v6; v1 to v5 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. It mirrors the rules of ADR 0029 of GravionLabs/skills without importing its code.
+`default` is at v6; v1 to v5 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -133,7 +133,7 @@ The dispatcher takes evidence of any shape and leaves it to the flow. A refusal 
 
 ### Repair sessions
 
-From v5 on a session of the role `repair` looks at a technical disturbance before a person is asked. It is a version of its own although #122 names v4: items may already run on v4, and what a version decides does not change under them. v5 with `repair` off decides exactly like v4.
+From v5 on a session of the role `repair` looks at a technical disturbance before a person is asked. It is a version of its own, since items may already run on v4, and what a version decides does not change under them. v5 with `repair` off decides exactly like v4.
 
 | Cause | When the session starts |
 | :-- | :-- |

@@ -126,7 +126,7 @@ func TestDecodedJob(t *testing.T) {
 			}
 		}
 	}
-	if r.Job == nil || r.Job.FencingToken != 31 || r.Job.User != "owner" || r.Job.Session.ResultSchema != ResultPullRequest {
+	if r.Job == nil || r.Job.FencingToken != 31 || r.Job.User != "alice" || r.Job.Session.ResultSchema != ResultPullRequest {
 		t.Fatalf("job: %+v", r.Job)
 	}
 }
