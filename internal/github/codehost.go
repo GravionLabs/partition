@@ -167,24 +167,28 @@ func (p PullState) Conclusion() string {
 	return events.ConclusionSuccess
 }
 
-// BaseConclusion says what the checks of the base show about its code. It is
+// BaseConclusion is baseConclusion of the checks of the base.
+func (p PullState) BaseConclusion() string { return baseConclusion(p.BaseChecks) }
+
+// baseConclusion says what the checks of a base, counted by state, show about
+// its code. The merge and the reader both judge a base with it. It is
 // events.ConclusionFailure with at least one check that failed, whatever the
 // others gave, and events.ConclusionSuccess when at least one passed and the
 // others passed or were skipped. Else it is empty: a check that was cancelled,
 // went stale or still runs shows nothing. The combined state of GitHub is no
 // help, it calls a commit with a cancelled check a FAILURE.
-func (p PullState) BaseConclusion() string {
+func baseConclusion(states map[string]int) string {
 	success, unknown := false, false
-	for state, n := range p.BaseChecks {
+	for state, n := range states {
 		if n == 0 {
 			continue
 		}
-		switch state {
-		case "FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED":
+		switch {
+		case failedBase[state]:
 			return events.ConclusionFailure
-		case "SUCCESS", "NEUTRAL":
+		case state == "SUCCESS" || state == "NEUTRAL":
 			success = true
-		case "SKIPPED":
+		case state == "SKIPPED":
 		default:
 			unknown = true
 		}
@@ -193,6 +197,11 @@ func (p PullState) BaseConclusion() string {
 		return events.ConclusionSuccess
 	}
 	return ""
+}
+
+// failedBase are the states of a check that make a base red.
+var failedBase = map[string]bool{
+	"FAILURE": true, "ERROR": true, "TIMED_OUT": true, "STARTUP_FAILURE": true, "ACTION_REQUIRED": true,
 }
 
 // PullFacts reads the pull request with PullState and returns what the merge
