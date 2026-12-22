@@ -32,6 +32,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
+| `docs/web-app/`        | mock-up of the web app, with pictures        |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |
 | `docs/*_test.go`       | tests of the documents                       |
