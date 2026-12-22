@@ -68,6 +68,12 @@ Commands:
                                  items of a period
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin
+  cert ca --host <name>          make a CA for browsers, limited to one host
+    [--ca-cert <file>]           name or IP address
+    [--ca-key <file>]
+  cert server [--ca-cert <file>] make a certificate and key signed by the CA,
+    [--ca-key <file>]            for its name, valid for a year; run it again
+    [--cert <file>] [--key <file>] to renew
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
                                  read GitHub until SIGINT or SIGTERM
