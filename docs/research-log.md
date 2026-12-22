@@ -262,3 +262,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: for each of the four, what was left was a conflict with the base, for #82 also two missing views in a test. After the repair a person had to run the gate, wait for the checks and merge, which the flow does for every other item. The items stay on `handover` in the store although they are merged, so a report would count them as not delivered.
 - Consequence: `default` v3. A person gives an item back and the flow reviews and merges as ever; a pull request a person merges ends the item as merged, and the step change from `handover` shows that it was by hand. The approval from before does not count again. Removing the label `agent:handover` does not give an item back: the reader sees that a label is gone, but not who removed it, and the rights of the store are by user.
 - Issues: #98
+
+## 2026-12-22 The event log holds the figures of a run; only the cost was missing
+
+- Hypothesis: baseline
+- Source: `partition report --since 2026-12-22 --repo GravionLabs/cartouche` on a copy of the store, taken 12:49 UTC; the median checked with a query of its own
+- Observation: 54 items merged by partition and 5 by hand, of 5 handovers one was not merged: #29, whose issue was closed and continued as #91. Median time from accepted to merged 15:02 min. 63 implement, 122 review and 62 fix sessions, 9 conflicts, no lease loss, no double take. `mac` ran 1.9 sessions at a time on average (peak 4), `server` 1.2 (peak 2). No cost is known: every session ran before the workers reported it.
+- Consequence: no figure had to be stored in addition; the report reads the log. The slots are not full on average, so more items or fewer dependencies among them would help more than more slots. The cost is known from the next start of the workers on.
+- Issues: #102, #40

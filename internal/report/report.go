@@ -1,0 +1,453 @@
+// Package report turns the event log of a period into the figures of a run:
+// time, sessions, rounds, conflicts, outcome and cost per item and in total.
+package report
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Outcomes of an item at the end of the period.
+const (
+	Merged       = "merged"
+	MergedByHand = "merged by hand"
+	HandedOver   = "handed over"
+	Open         = "open"
+)
+
+// trackerWrite is the type of the event that carries the reason of a
+// handover.
+const trackerWrite = "tracker.write"
+
+// eventTypes are the events a report reads.
+var eventTypes = []string{
+	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused,
+	flow.EventPullRead, trackerWrite,
+}
+
+// Seconds is a duration, in JSON as whole seconds.
+type Seconds time.Duration
+
+// MarshalJSON implements json.Marshaler.
+func (s Seconds) MarshalJSON() ([]byte, error) {
+	return json.Marshal(int64(time.Duration(s).Round(time.Second) / time.Second))
+}
+
+// Cost is the cost of sessions that ended. A session whose cost is not known,
+// because it was stopped, lost or ran before the worker reported it, counts as
+// Unknown and is never taken for free.
+type Cost struct {
+	// USD is the sum of the known costs, nil when none is known.
+	USD     *float64 `json:"usd"`
+	Unknown int      `json:"sessions_without_cost"`
+}
+
+func (c *Cost) add(s store.SessionRecord) {
+	if s.Usage == nil || s.Usage.CostUSD == nil {
+		c.Unknown++
+		return
+	}
+	sum := *s.Usage.CostUSD
+	if c.USD != nil {
+		sum += *c.USD
+	}
+	c.USD = &sum
+}
+
+// Item is one item that was active in the period.
+type Item struct {
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Outcome string `json:"outcome"`
+	// Step is the step at the end of the period.
+	Step string `json:"step"`
+	// Reason is that of the last handover, also of an item merged since.
+	Reason     string     `json:"handover_reason,omitempty"`
+	AcceptedAt *time.Time `json:"accepted_at"`
+	MergedAt   *time.Time `json:"merged_at"`
+	// Lead is the time from accepted to merged, also when the item was
+	// accepted before the period.
+	Lead *Seconds `json:"lead_seconds"`
+	// Working is the time of the period with a session, Waiting the time
+	// without one, while the item was neither merged nor with a person.
+	Working Seconds `json:"working_seconds"`
+	Waiting Seconds `json:"waiting_seconds"`
+	// Sessions counts the sessions started in the period by role.
+	Sessions map[string]int `json:"sessions"`
+	// ReviewRounds are the reviews that ended with a verdict.
+	ReviewRounds int  `json:"review_rounds"`
+	Conflicts    int  `json:"conflicts"`
+	Cost         Cost `json:"cost"`
+
+	handovers int
+	inPeriod  bool
+}
+
+// Worker is one worker that had a session in the period.
+type Worker struct {
+	Worker   string `json:"worker"`
+	Sessions int    `json:"sessions"`
+	// Slots are those of its last registration.
+	Slots int `json:"slots"`
+	// Active is the time from its first to its last session, Busy the time of
+	// all its sessions together. Busy by Active is the average number of
+	// sessions at a time, Average; Peak is the largest.
+	Active  Seconds `json:"active_seconds"`
+	Busy    Seconds `json:"busy_seconds"`
+	Average float64 `json:"average_parallel"`
+	Peak    int     `json:"peak_parallel"`
+}
+
+// Totals are the figures of the period.
+type Totals struct {
+	Merged       int `json:"merged"`
+	MergedByHand int `json:"merged_by_hand"`
+	// Handovers counts every handover in the period, also of an item that
+	// went on or was merged since.
+	Handovers  int `json:"handovers"`
+	HandedOver int `json:"handed_over"`
+	Open       int `json:"open"`
+	// MedianLead is of the items partition merged in the period.
+	MedianLead *Seconds       `json:"median_lead_seconds"`
+	Sessions   map[string]int `json:"sessions"`
+	Conflicts  int            `json:"conflicts"`
+	// Stopped are the sessions that ended cancelled.
+	Stopped int `json:"stopped_sessions"`
+	// LeaseLosses are the leases that expired in the period.
+	LeaseLosses int `json:"lease_losses"`
+	// DoubleTakes are the pairs of leases of one item that were live at the
+	// same time. The store rules them out; the report checks it.
+	DoubleTakes int  `json:"double_takes"`
+	Cost        Cost `json:"cost"`
+}
+
+// Report is what happened between Since and Until, without Until.
+type Report struct {
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	Repo    string    `json:"repo,omitempty"`
+	Totals  Totals    `json:"totals"`
+	Items   []Item    `json:"items"`
+	Workers []Worker  `json:"workers"`
+}
+
+// Read reads the report of a period from the store; an empty repo means every
+// repository.
+func Read(ctx context.Context, s *store.Store, since, until time.Time, repo string) (Report, error) {
+	if !until.After(since) {
+		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
+	}
+	records, err := s.Records(ctx, since, until, repo, eventTypes)
+	if err != nil {
+		return Report{}, err
+	}
+	return build(records, since, until, repo)
+}
+
+// span is a time from, to; to is excluded.
+type span struct{ from, to time.Time }
+
+// clip cuts a span to another one; the result is empty when they do not
+// overlap.
+func (s span) clip(by span) span {
+	if s.from.Before(by.from) {
+		s.from = by.from
+	}
+	if s.to.After(by.to) {
+		s.to = by.to
+	}
+	if s.to.Before(s.from) {
+		s.to = s.from
+	}
+	return s
+}
+
+func (s span) length() time.Duration { return s.to.Sub(s.from) }
+
+// union returns how long at least one of the spans lasts.
+func union(spans []span) time.Duration {
+	slices.SortFunc(spans, func(a, b span) int { return a.from.Compare(b.from) })
+	var total time.Duration
+	var end time.Time
+	for _, s := range spans {
+		if s.from.Before(end) {
+			s.from = end
+		}
+		if s.to.After(s.from) {
+			total += s.length()
+			end = s.to
+		}
+	}
+	return total
+}
+
+func build(records store.Records, since, until time.Time, repo string) (Report, error) {
+	period := span{since, until}
+	out := Report{
+		Since: since.UTC(), Until: until.UTC(), Repo: repo, Items: []Item{}, Workers: []Worker{},
+		Totals: Totals{Sessions: map[string]int{}},
+	}
+	itemEvents := map[store.ItemRef][]store.Event{}
+	for _, ev := range records.Events {
+		itemEvents[*ev.Item] = append(itemEvents[*ev.Item], ev)
+	}
+	itemSessions := map[store.ItemRef][]store.SessionRecord{}
+	workerSessions := map[string][]store.SessionRecord{}
+	for _, s := range records.Sessions {
+		if s.ReleasedAt != nil && !s.ReleasedAt.Before(until) {
+			// It ended after the period, so in the period it ran.
+			s.ReleasedAt, s.Expired, s.Outcome, s.Usage = nil, false, "", nil
+		}
+		itemSessions[s.Item] = append(itemSessions[s.Item], s)
+		workerSessions[s.Worker] = append(workerSessions[s.Worker], s)
+		if s.Expired {
+			out.Totals.LeaseLosses++
+		}
+		if s.LeasedAt.Before(since) {
+			continue
+		}
+		out.Totals.Sessions[s.Role]++
+		if s.ReleasedAt != nil {
+			out.Totals.Cost.add(s)
+		}
+		if s.Outcome == "cancelled" {
+			out.Totals.Stopped++
+		}
+	}
+
+	var leads []time.Duration
+	for ref, evs := range itemEvents {
+		item, err := buildItem(ref, evs, itemSessions[ref], period)
+		if err != nil {
+			return Report{}, err
+		}
+		if item.AcceptedAt == nil {
+			// An issue no flow ever had.
+			continue
+		}
+		out.Totals.DoubleTakes += overlaps(itemSessions[ref], until)
+		out.Totals.Conflicts += item.Conflicts
+		out.Totals.Handovers += item.handovers
+		switch {
+		case item.Outcome == HandedOver:
+			out.Totals.HandedOver++
+		case item.Outcome == Open:
+			out.Totals.Open++
+		case !item.inPeriod:
+			// Merged before the period: only its last session or a late event
+			// is in it.
+		case item.Outcome == MergedByHand:
+			out.Totals.MergedByHand++
+		default:
+			out.Totals.Merged++
+			leads = append(leads, time.Duration(*item.Lead))
+		}
+		out.Items = append(out.Items, item)
+	}
+	slices.SortFunc(out.Items, func(a, b Item) int {
+		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
+	})
+	out.Totals.MedianLead = median(leads)
+
+	slots := map[string]int{}
+	for _, w := range records.Workers {
+		slots[w.Worker] = w.Slots
+	}
+	for _, name := range slices.Sorted(maps.Keys(workerSessions)) {
+		out.Workers = append(out.Workers, buildWorker(name, slots[name], workerSessions[name], period))
+	}
+	return out, nil
+}
+
+// buildItem follows the steps of an item through its events, in order.
+func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord, period span) (Item, error) {
+	item := Item{Repo: ref.Repo, Number: ref.Number, Outcome: Open, Step: flow.StepNew, Sessions: map[string]int{}}
+	var open []span
+	var since *time.Time
+	stop := func(at time.Time) {
+		if since != nil {
+			open = append(open, span{*since, at}.clip(period))
+			since = nil
+		}
+	}
+	mergeDone := false
+	for _, ev := range evs {
+		at := ev.Time.UTC()
+		in := !at.Before(period.from)
+		var p struct {
+			To       string      `json:"to"`
+			Reason   string      `json:"reason"`
+			Conflict bool        `json:"conflict"`
+			Action   flow.Action `json:"action"`
+		}
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return Item{}, fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+		}
+		merged := func() {
+			stop(at)
+			item.Step, item.MergedAt, item.inPeriod = flow.StepMerged, &at, in
+		}
+		switch ev.Type {
+		case events.ItemAccepted:
+			if item.AcceptedAt == nil {
+				item.AcceptedAt, since = &at, &at
+			}
+		case flow.EventStepChanged:
+			if item.Step == flow.StepMerged {
+				// v3 follows a merge by hand with a step change of its own.
+				continue
+			}
+			switch p.To {
+			case flow.StepMerged:
+				merged()
+				continue
+			case flow.StepHandover:
+				stop(at)
+				if in {
+					item.handovers++
+				}
+			default:
+				if since == nil {
+					since = &at
+				}
+			}
+			item.Step = p.To
+		case events.PullMerged:
+			// The flows before default v3 leave a handed-over item where it is
+			// when a person merges its pull request.
+			if item.Step == flow.StepHandover {
+				merged()
+			}
+		case flow.EventMergeDone:
+			mergeDone = true
+		case flow.EventMergeRefused:
+			if in && p.Reason == flow.RefusedConflict {
+				item.Conflicts++
+			}
+		case flow.EventPullRead:
+			if in && p.Conflict {
+				item.Conflicts++
+			}
+		case trackerWrite:
+			if p.Action.Kind == flow.ActionHandover {
+				item.Reason = p.Action.Reason
+			}
+		}
+	}
+	stop(period.to)
+	switch item.Step {
+	case flow.StepMerged:
+		item.Outcome = Merged
+		if !mergeDone {
+			item.Outcome = MergedByHand
+		}
+		if item.AcceptedAt != nil {
+			lead := Seconds(item.MergedAt.Sub(*item.AcceptedAt))
+			item.Lead = &lead
+		}
+	case flow.StepHandover:
+		item.Outcome = HandedOver
+	}
+
+	var working []span
+	for _, s := range sessions {
+		for _, o := range open {
+			working = append(working, spanOf(s, period.to).clip(o))
+		}
+		if s.LeasedAt.Before(period.from) {
+			continue
+		}
+		item.Sessions[s.Role]++
+		if s.Role == flow.RoleReview && s.Outcome == "succeeded" {
+			item.ReviewRounds++
+		}
+		if s.ReleasedAt != nil {
+			item.Cost.add(s)
+		}
+	}
+	var total time.Duration
+	for _, o := range open {
+		total += o.length()
+	}
+	item.Working = Seconds(union(working))
+	item.Waiting = Seconds(total) - item.Working
+	return item, nil
+}
+
+// spanOf is the time of a session; a live one lasts to the end of the period.
+func spanOf(s store.SessionRecord, end time.Time) span {
+	if s.ReleasedAt != nil {
+		end = *s.ReleasedAt
+	}
+	return span{s.LeasedAt, end}
+}
+
+func overlaps(sessions []store.SessionRecord, end time.Time) int {
+	n := 0
+	for i, a := range sessions {
+		for _, b := range sessions[i+1:] {
+			if spanOf(a, end).clip(spanOf(b, end)).length() > 0 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func buildWorker(name string, slots int, sessions []store.SessionRecord, period span) Worker {
+	w := Worker{Worker: name, Slots: slots}
+	var spans []span
+	for _, s := range sessions {
+		if !s.LeasedAt.Before(period.from) {
+			w.Sessions++
+		}
+		c := spanOf(s, period.to).clip(period)
+		spans = append(spans, c)
+		w.Busy += Seconds(c.length())
+	}
+	first, last := spans[0].from, spans[0].to
+	for _, s := range spans {
+		if s.from.Before(first) {
+			first = s.from
+		}
+		if s.to.After(last) {
+			last = s.to
+		}
+		// The largest number of sessions at a time is reached when one starts.
+		n := 0
+		for _, o := range spans {
+			if !o.from.After(s.from) && o.to.After(s.from) {
+				n++
+			}
+		}
+		w.Peak = max(w.Peak, n)
+	}
+	w.Active = Seconds(last.Sub(first))
+	if w.Active > 0 {
+		w.Average = float64(w.Busy) / float64(w.Active)
+	}
+	return w
+}
+
+func median(all []time.Duration) *Seconds {
+	if len(all) == 0 {
+		return nil
+	}
+	slices.Sort(all)
+	mid := len(all) / 2
+	m := all[mid]
+	if len(all)%2 == 0 {
+		m = (all[mid-1] + all[mid]) / 2
+	}
+	s := Seconds(m)
+	return &s
+}

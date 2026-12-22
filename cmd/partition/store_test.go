@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -24,6 +25,10 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
+		{[]string{"report"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
+		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 	}
@@ -74,6 +79,16 @@ func TestStoreCommands(t *testing.T) {
 		if _, errOut := cmd(1, "item", "resume", "owner", item); !strings.Contains(errOut, want) {
 			t.Errorf("item resume %s: stderr %q, want %q", item, errOut, want)
 		}
+	}
+
+	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {
+		t.Errorf("report printed %q", out)
+	}
+	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {
+		t.Errorf("report as JSON printed %q", out)
+	}
+	if _, errOut := cmd(1, "report", "--since", "2026-12-22", "--until", "2026-12-21"); !strings.Contains(errOut, "not after its start") {
+		t.Errorf("report of an empty period: stderr %q", errOut)
 	}
 
 	out, _ := cmd(0, "token", "create", "owner", "mac")

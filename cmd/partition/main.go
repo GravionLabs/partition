@@ -30,6 +30,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "db", "user", "token", "item":
 		return storeCommand(args, stdout, stderr)
+	case "report":
+		return reportCommand(args[1:], stdout, stderr)
 	case "config":
 		return configCommand(args, stdout, stderr)
 	case "dispatch":
@@ -57,6 +59,9 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  report --since <time> [--until <time>] [--repo <owner/repo>]
+    [--format markdown|json]     print time, sessions, outcome and cost of the
+                                 items of a period
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
@@ -67,5 +72,5 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
                                  run the jobs of the dispatcher until SIGINT
 
-The db, user, token, item and dispatch commands use the database of
+The db, user, token, item, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`
