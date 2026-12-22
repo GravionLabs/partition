@@ -69,7 +69,7 @@ func TestLoad(t *testing.T) {
 		t.Errorf("repositories %v", got)
 	}
 
-	name, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
+	name, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestLoad(t *testing.T) {
 		p.ChecksTimeoutMinutes != 60 || p.BaseTimeoutMinutes != 120 || p.Roles != nil || p.Prompts["implement"] != flow.DefaultPrompts()["implement"] {
 		t.Errorf("default route %s %+v", name, p)
 	}
-	_, p, err = f.Route("GravionLabs/other", nil)
+	_, _, p, err = f.Route("GravionLabs/other", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestLoad(t *testing.T) {
 		p.Roles["implement"] != (flow.RoleOverride{Tier: "strong"}) || p.Roles["review"] != (flow.RoleOverride{Harness: "codex"}) {
 		t.Errorf("first matching route %+v", p)
 	}
-	if _, _, err := f.Route("GravionLabs/unlisted", nil); err == nil {
+	if _, _, _, err := f.Route("GravionLabs/unlisted", nil); err == nil {
 		t.Error("an unlisted repository has a route")
 	}
 }
@@ -115,11 +115,11 @@ func TestStepsOff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, p, err := f.Route("GravionLabs/other", nil)
+		_, _, p, err := f.Route("GravionLabs/other", nil)
 		if err != nil || !slices.Equal(p.StepsOff, want) {
 			t.Errorf("review: %s gives %v, %v; want %v", value, p.StepsOff, err, want)
 		}
-		if _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil {
+		if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil {
 			t.Errorf("another policy has steps off: %v, %v", p.StepsOff, err)
 		}
 	}
@@ -132,10 +132,10 @@ func TestTheRepairIsConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || !slices.Equal(p.StepsOff, []string{"repair"}) {
+	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || !slices.Equal(p.StepsOff, []string{"repair"}) {
 		t.Errorf("steps off %v, %v", p.StepsOff, err)
 	}
-	if _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompts["repair"], "gh run rerun") {
+	if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompts["repair"], "gh run rerun") {
 		t.Errorf("policy %+v, %v, want the repair with its prompt", p, err)
 	}
 
@@ -147,7 +147,7 @@ func TestTheRepairIsConfigured(t *testing.T) {
 	if f, err = Load(file, flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
-	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompts["repair"] != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
+	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompts["repair"] != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 }
@@ -157,7 +157,7 @@ func TestTheFirstRouteWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Budget != 5 {
+	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Budget != 5 {
 		t.Errorf("policy %+v, %v; want that of the first route", p, err)
 	}
 }
@@ -184,7 +184,7 @@ func TestRouteByLabel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, p, err := f.Route(tt.repo, tt.labels)
+			_, _, p, err := f.Route(tt.repo, tt.labels)
 			if err != nil || p.Budget != tt.budget {
 				t.Errorf("budget %d, %v; want %d", p.Budget, err, tt.budget)
 			}
@@ -209,11 +209,11 @@ func TestRouteToDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, p, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready", "Draft"})
+	name, _, p, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready", "Draft"})
 	if err != nil || name != "draft" || p.Budget != 2 || p.User != "owner" || p.Roles["implement"].Tier != "strong" {
 		t.Errorf("labelled: %s %+v, %v", name, p, err)
 	}
-	if name, _, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready"}); err != nil || name != "default" {
+	if name, _, _, err := f.Route("GravionLabs/delivery-sandbox", []string{"ready"}); err != nil || name != "default" {
 		t.Errorf("unlabelled: %s, %v", name, err)
 	}
 	for _, tt := range []struct{ name, extra, want string }{
@@ -310,7 +310,7 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, p, err := f.Route("acme/shop", nil)
+	name, _, p, err := f.Route("acme/shop", nil)
 	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}

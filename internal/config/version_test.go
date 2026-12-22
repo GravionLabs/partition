@@ -1,0 +1,64 @@
+package config
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/flow"
+)
+
+const versionFile = `repos:
+  - {repo: a/b, base: main, user: owner}
+  - {repo: a/c, base: main, user: owner}
+flows:
+  standard: {flow: default}
+  trial: {flow: default, version: 4}
+  sketch: {flow: draft}
+routes:
+  - {repo: a/c, label: draft, policy: sketch}
+  - {repo: a/c, policy: trial}
+  - {label: draft, policy: sketch}
+  - {label: Draft, policy: trial}
+  - {policy: standard}
+`
+
+func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
+	f, err := Load(writeFile(t, versionFile), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for repo, want := range map[string]int{"a/b": 0, "a/c": 4} {
+		if name, v, _, err := f.Route(repo, nil); err != nil || name != "default" || v != want {
+			t.Errorf("%s: %s v%d, %v; want v%d", repo, name, v, err, want)
+		}
+	}
+	latest, _ := flow.Builtin().Latest("default")
+	l := latest.Version()
+	want := []Start{
+		{Repo: "a/b", Label: "draft", Policy: "sketch", Flow: "draft", Version: 1, Latest: 1},
+		{Repo: "a/b", Policy: "standard", Flow: "default", Version: l, Latest: l},
+		{Repo: "a/c", Label: "draft", Policy: "sketch", Flow: "draft", Version: 1, Latest: 1},
+		{Repo: "a/c", Policy: "trial", Flow: "default", Version: 4, Latest: l, Pinned: true},
+	}
+	if got := f.Starts(); !slices.Equal(got, want) {
+		t.Errorf("starts %+v\nwant %+v", got, want)
+	}
+}
+
+func TestLoadRefusesAVersion(t *testing.T) {
+	for name, tt := range map[string]struct{ spec, want string }{
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6]"},
+		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
+		"of draft":       {"{flow: draft, version: 2}", "its versions are [1]"},
+		"a later step":   {"{flow: default, version: 4, steps: {repair: off}}", `flow default v4 has no optional step "repair"`},
+		"a later role":   {"{flow: default, version: 4, roles: {repair: {tier: strong}}}", `flow default v4 has no role "repair"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			content := strings.Replace(versionFile, "{flow: default, version: 4}", tt.spec, 1)
+			if _, err := Load(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
