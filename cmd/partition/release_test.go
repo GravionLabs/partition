@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,13 +13,16 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/GravionLabs/partition/internal/web"
 )
 
 func TestReleaseArchiveHoldsTheVersionedBinary(t *testing.T) {
 	dir := t.TempDir()
 	build := exec.Command("../../scripts/release-archives.sh", "9.8.7", dir)
-	build.Env = append(os.Environ(), "PARTITION_RELEASE_PLATFORMS="+runtime.GOOS+"/"+runtime.GOARCH)
+	build.Env = append(os.Environ(), "PARTITION_RELEASE_PLATFORMS="+runtime.GOOS+"/"+runtime.GOARCH, "PARTITION_RELEASE_WITHOUT_APP=1")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("release-archives.sh: %v\n%s", err, out)
 	}
@@ -48,6 +52,30 @@ func TestReleaseArchiveHoldsTheVersionedBinary(t *testing.T) {
 	}
 	if string(out) != "partition 9.8.7\n" {
 		t.Errorf("partition version = %q", out)
+	}
+	// The release workflow looks for the same name in the binary.
+	binary, err := os.ReadFile(filepath.Join(unpacked, "partition"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := bytes.Contains(binary, []byte("static/app/index.html")); got != web.Built() {
+		t.Errorf("the binary names the web app: %v, want %v", got, web.Built())
+	}
+}
+
+func TestReleaseArchivesNeedTheWebApp(t *testing.T) {
+	if web.Built() {
+		t.Skip("the web app is built")
+	}
+	dir := t.TempDir()
+	build := exec.Command("../../scripts/release-archives.sh", "9.8.7", dir)
+	build.Env = append(os.Environ(), "PARTITION_RELEASE_WITHOUT_APP=")
+	out, err := build.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "the web app is not built") {
+		t.Errorf("release-archives.sh without the app: %v\n%s", err, out)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("it left %d files", len(files))
 	}
 }
 
