@@ -25,7 +25,6 @@ import (
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
-	"github.com/GravionLabs/partition/internal/web"
 )
 
 // Defaults of Options.
@@ -69,6 +68,12 @@ type Options struct {
 	// StreamWriteTimeout bounds each write of an event stream; a reader that
 	// does not take it is disconnected.
 	StreamWriteTimeout time.Duration
+	// Web is who signs in to the web app; without it WebHandler serves the
+	// app only.
+	Web *WebOptions
+	// ViewerEvery is how often RunViewer looks for events without a
+	// notification.
+	ViewerEvery time.Duration
 }
 
 // Server serves the worker protocol and the read side.
@@ -90,6 +95,7 @@ type Server struct {
 	keepAlive   time.Duration
 	streamWrite time.Duration
 	wakeup      wakeup
+	viewerEvery time.Duration
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -111,6 +117,7 @@ func New(opts Options) (*Server, error) {
 		blocked:     opts.Blocked,
 		keepAlive:   opts.KeepAlive,
 		streamWrite: opts.StreamWriteTimeout,
+		viewerEvery: opts.ViewerEvery,
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {
@@ -118,6 +125,9 @@ func New(opts Options) (*Server, error) {
 	}
 	if s.streamWrite <= 0 {
 		s.streamWrite = DefaultStreamWriteTimeout
+	}
+	if s.viewerEvery <= 0 {
+		s.viewerEvery = DefaultViewerEvery
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -148,7 +158,7 @@ func New(opts Options) (*Server, error) {
 		}
 		bounded.ServeHTTP(w, r)
 	}))
-	s.web = s.logged(web.Handler())
+	s.web = s.webHandler(opts.Web)
 	return s, nil
 }
 
@@ -163,9 +173,9 @@ func (s *Server) Mount(pattern string, h http.Handler) {
 // handlers, each with the request timeout and one log line per request.
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// WebHandler returns the handler of the web app embedded in the binary (ADR
-// 0007), with one log line per request. It is for a listener of its own: the
-// app is not part of Handler.
+// WebHandler returns the handler of the web app embedded in the binary and of
+// its API (ADR 0007), with one log line per request. It is for a listener of
+// its own: none of it is part of Handler.
 func (s *Server) WebHandler() http.Handler { return s.web }
 
 // StopStreams ends the open event streams; new ones end at once. A reader
@@ -177,27 +187,10 @@ func (s *Server) StopStreams() { s.stop() }
 // the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
 // dispatcher stays down, they expire when it runs again.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
-	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
-		return errors.New("dispatcher: serving needs a TLS certificate")
+	if err := checkTLS(tlsConfig); err != nil {
+		return err
 	}
-	// No HTTP/2: the write deadline of a stream would not bound the write of
-	// the shared connection, and a reader that takes nothing would hold its
-	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	srv := &http.Server{
-		Protocols:         protocols,
-		Handler:           s.handler,
-		TLSConfig:         tlsConfig,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       s.timeout,
-		WriteTimeout:      s.timeout + 5*time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
-		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-			return context.WithValue(ctx, connKey{}, c)
-		},
-	}
+	srv := s.httpServer(s.handler, tlsConfig)
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())
 	expiryDone := make(chan struct{})
 	go func() {
@@ -229,6 +222,57 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	s.StopStreams()
 	stopExpiry()
 	<-expiryDone
+	return s.shutdown(srv, served)
+}
+
+// ServeWeb serves HTTPS for the web app and its API on ln until ctx ends. It
+// is a listener of its own beside the one of Serve.
+func (s *Server) ServeWeb(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
+	if err := checkTLS(tlsConfig); err != nil {
+		return err
+	}
+	srv := s.httpServer(s.web, tlsConfig)
+	served := make(chan error, 1)
+	go func() { served <- srv.ServeTLS(ln, "", "") }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	return s.shutdown(srv, served)
+}
+
+func checkTLS(tlsConfig *tls.Config) error {
+	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
+		return errors.New("dispatcher: serving needs a TLS certificate")
+	}
+	return nil
+}
+
+// httpServer is a server of one of the two listeners.
+func (s *Server) httpServer(handler http.Handler, tlsConfig *tls.Config) *http.Server {
+	// No HTTP/2: the write deadline of a stream would not bound the write of
+	// the shared connection, and a reader that takes nothing would hold its
+	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	return &http.Server{
+		Protocols:         protocols,
+		Handler:           handler,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       s.timeout,
+		WriteTimeout:      s.timeout + 5*time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, c)
+		},
+	}
+}
+
+// shutdown closes the listener of srv and lets its open requests finish.
+func (s *Server) shutdown(srv *http.Server, served <-chan error) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), s.timeout+5*time.Second)
 	defer cancel()
 	err := srv.Shutdown(shutdown)

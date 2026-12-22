@@ -265,6 +265,12 @@ Only the certificate with that fingerprint is trusted, so `seq.crt` need not be 
 
 The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line.
 
+### The events of the log
+
+With the flags, the dispatcher also sends every event of the log, after it is stored, so that the events of an item stand between its log lines. Each has `position`, `source`, `type`, `key`, `item` where it has one, the time of the event and a readable line such as `step changed: review → fix`. Of the payload only fields named per type are sent, under `data`: for example the reason of a handover, the findings of a review and the outcome, duration and cost of a session. An event of a type that is not named is sent without its payload. Findings and reasons can quote code of a private repository, so keep the viewer as private as the repository.
+
+The dispatcher remembers the last event the viewer took and goes on after it, also after a restart, but with events of the last 24 hours only. An event may be there twice; `position` tells the copies apart. While the viewer is down, the dispatcher asks again after a growing wait of at most a minute, and nothing else waits for it. The viewer is a copy for reading and may have gaps; the log in Postgres stays the authority ([store.md](store.md)). Run `partition db migrate` after the update that brought this.
+
 ### Search for one item
 
 Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
@@ -273,7 +279,20 @@ Every line has `service` (`dispatcher` or `worker`) and, where it applies, `work
 item = 'acme/shop#147'
 ```
 
-shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
+shows the lines of the dispatcher and of every worker about that item, and its events. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
+
+### Saved searches
+
+Run each in the search field and keep it as a [signal](https://datalust.co/docs/signals): press **add to signal** in the filter bar and give it the title here. They search the [events of the log](#the-events-of-the-log).
+
+| Title | Search |
+| :-- | :-- |
+| One item | `item = 'acme/shop#147'` |
+| Handovers of today | `type = 'tracker.write' and data.kind = 'handover' and @Timestamp >= DatePart(now(), 'date', 0h)` |
+| Failed sessions | `(type = 'job.result' and data.outcome = 'failed') or type = 'job.lease_lost'` |
+| Red base | `type = 'base.red' or type = 'base.green'` |
+
+"Today" starts at 00:00 UTC. A red base that was followed by `base.green` for the same `repo` is over.
 
 ### Stop and removal
 
@@ -318,6 +337,17 @@ The URL and the fingerprint are those of the workers (step 2). It prints, in thi
 - **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+
+## Web app
+
+The dispatcher serves the web app on a listener of its own, beside the one of the workers, which keeps its certificate. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+
+```sh
+partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
+  --web-listen <server LAN address>:8444 --web-cert server.crt --web-key server.key
+```
+
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token.
 
 ## Certificates for browsers
 

@@ -23,6 +23,8 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"user", "delete", "x"}, 2, `unknown command "user delete"`},
 		{[]string{"user", "create"}, 2, "usage: partition user create <name>"},
 		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
+		{[]string{"user", "link", "owner"}, 2, "usage: partition user link <user> <account>"},
+		{[]string{"user", "unlink", "owner"}, 2, "usage: partition user unlink <user> <account>"},
 		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
 		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
 		{[]string{"token", "create-read", "--all"}, 2, "usage: partition token create-read"},
@@ -59,7 +61,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -73,6 +75,21 @@ func TestStoreCommands(t *testing.T) {
 	if _, errOut := cmd(1, "user", "grant", "nobody", "GravionLabs/partition"); !strings.Contains(errOut, "not found") {
 		t.Errorf("grant to an unknown user: stderr %q", errOut)
 	}
+
+	cmd(0, "user", "create", "other")
+	if out, _ := cmd(0, "user", "link", "owner", "account-1"); !strings.Contains(out, "Linked account account-1 to user owner") {
+		t.Errorf("link printed %q", out)
+	}
+	cmd(0, "user", "link", "owner", "account-2")
+	if _, errOut := cmd(1, "user", "link", "other", "account-1"); !strings.Contains(errOut, `linked to user "owner"`) {
+		t.Errorf("a second user for an account: stderr %q", errOut)
+	}
+	if _, errOut := cmd(1, "user", "link", "nobody", "account-3"); !strings.Contains(errOut, "not found") {
+		t.Errorf("a link to an unknown user: stderr %q", errOut)
+	}
+	cmd(0, "user", "unlink", "owner", "account-1")
+	cmd(1, "user", "unlink", "owner", "account-1")
+	cmd(0, "user", "link", "other", "account-1")
 
 	for item, want := range map[string]string{
 		"GravionLabs/partition": "is not an item", "GravionLabs/partition#0": "is not an item",
