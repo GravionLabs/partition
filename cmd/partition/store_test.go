@@ -63,7 +63,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -96,6 +96,7 @@ func TestStoreCommands(t *testing.T) {
 	for item, want := range map[string]string{
 		"GravionLabs/partition": "is not an item", "GravionLabs/partition#0": "is not an item",
 		"GravionLabs/partition#7": "not found", "GravionLabs/other#7": "is not granted",
+		"GravionLabs/partition#task-7": "is a task",
 	} {
 		if _, errOut := cmd(1, "item", "resume", "owner", item); !strings.Contains(errOut, want) {
 			t.Errorf("item resume %s: stderr %q, want %q", item, errOut, want)

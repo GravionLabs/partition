@@ -26,6 +26,8 @@ type SessionArgs struct {
 	User   string `json:"user"`
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
+	// ItemKind is the kind of the item; a job without it is an issue's.
+	ItemKind Kind `json:"item_kind,omitempty"`
 	// Needs are the tags a worker must have, from the needs:<tag> labels.
 	Needs   []string         `json:"needs"`
 	Session protocol.Session `json:"session"`
@@ -65,7 +67,8 @@ type JobSpec struct {
 const waitingLongest = time.Hour
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
-// id. The session's repo and item are set from the item.
+// id. The session's repo and item are set from the item; the item of a task is
+// task-<n>.
 func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, error) {
 	if spec.User == "" || !repoPattern.MatchString(spec.Item.Repo) {
 		return 0, errors.New("store: a job needs a user and an item in an owner/name repository")
@@ -76,11 +79,11 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	}
 	session := spec.Session
 	session.Repo = spec.Item.Repo
-	session.Item = strconv.Itoa(spec.Item.Number)
+	session.Item = spec.Item.Name()
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
-		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
+		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
@@ -88,6 +91,18 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	}
 	return res.Job.ID, nil
 }
+
+// jobItemKind is the kind of the item of the job j, as the database names it.
+const jobItemKind = `coalesce(j.args->>'item_kind', 'issue')`
+
+// jobOfItem holds when j is a job of the item with the repository $2, the
+// number $3 and the kind $4.
+const jobOfItem = `j.kind = $1 AND j.args->>'repo' = $2 AND (j.args->>'number')::integer = $3 AND ` + jobItemKind + ` = $4`
+
+// jobItemLeased holds when the item of j has a live lease.
+const jobItemLeased = `EXISTS (
+	SELECT 1 FROM leases l WHERE l.released_at IS NULL AND l.item_repo = j.args->>'repo'
+		AND l.item_number = (j.args->>'number')::integer AND l.item_kind = ` + jobItemKind + `)`
 
 // The rules that keep a job j from a worker. The claim and the reason of a
 // waiting job (waiting.go) share them, with usableHarnesses and hasFreeSlot.
@@ -124,8 +139,8 @@ func (s *Store) HasOpenJobTx(ctx context.Context, tx Tx, item ItemRef) (bool, er
 	defer cancel()
 	var open bool
 	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM river_job WHERE kind = $1 AND finalized_at IS NULL
-			AND args->>'repo' = $2 AND (args->>'number')::integer = $3)`, JobKind, item.Repo, item.Number).Scan(&open)
+		SELECT EXISTS (SELECT 1 FROM river_job j WHERE j.finalized_at IS NULL AND `+jobOfItem+`)`,
+		JobKind, item.Repo, item.Number, item.Kind).Scan(&open)
 	return open, err
 }
 
@@ -137,9 +152,9 @@ func (s *Store) DropJobTx(ctx context.Context, tx Tx, item ItemRef) error {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := tx.Query(ctx, `
-		UPDATE river_job SET state = 'cancelled', finalized_at = $4
-		WHERE kind = $1 AND state = 'available' AND args->>'repo' = $2 AND (args->>'number')::integer = $3
-		RETURNING id`, JobKind, item.Repo, item.Number, utc(s.now()))
+		UPDATE river_job j SET state = 'cancelled', finalized_at = $5
+		WHERE j.state = 'available' AND `+jobOfItem+`
+		RETURNING j.id`, JobKind, item.Repo, item.Number, item.Kind, utc(s.now()))
 	if err != nil {
 		return fmt.Errorf("store: drop jobs: %w", err)
 	}
@@ -276,7 +291,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		SELECT j.id, j.priority,
 			-- The queue time is that of the database, which River sets too.
 			j.scheduled_at <= now() - $6::interval,
-			j.args->>'repo', (j.args->>'number')::integer,
+			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
 			coalesce(j.args->'paths', '[]')
 		FROM river_job j
 		WHERE j.kind = $1 AND j.state = 'available'
@@ -285,9 +300,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND `+needsMet("$4::text[]")+`
-		  AND NOT EXISTS (
-			SELECT 1 FROM leases l WHERE l.released_at IS NULL
-			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
+		  AND NOT `+jobItemLeased+`
 		ORDER BY j.priority,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
@@ -311,9 +324,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		err = tx.QueryRow(ctx, `
 			SELECT j.id, j.args FROM river_job j
 			WHERE j.id = $1 AND j.state = 'available'
-			  AND NOT EXISTS (
-				SELECT 1 FROM leases l WHERE l.released_at IS NULL
-				  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
+			  AND NOT `+jobItemLeased+`
 			FOR UPDATE OF j SKIP LOCKED`, c.job).Scan(&jobID, &rawArgs)
 		if !errors.Is(err, pgx.ErrNoRows) {
 			break
@@ -329,13 +340,13 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
 		return nil, fmt.Errorf("store: job %d: %w", jobID, err)
 	}
-	item := ItemRef{Repo: args.Repo, Number: args.Number}
+	item := ItemRef{Repo: args.Repo, Number: args.Number, Kind: args.ItemKind}
 	expires := now.Add(s.leaseDuration)
 	job := &ClaimedJob{JobID: jobID, ExpiresAt: expires, User: args.User, Item: item, Session: args.Session}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO leases (job_id, worker_id, item_repo, item_number, leased_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, fencing_token`, jobID, workerID, item.Repo, item.Number, now, expires).
+		INSERT INTO leases (job_id, worker_id, item_repo, item_number, leased_at, expires_at, item_kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, fencing_token`, jobID, workerID, item.Repo, item.Number, now, expires, item.Kind).
 		Scan(&job.LeaseRef.LeaseID, &job.LeaseRef.FencingToken)
 	if err != nil {
 		return nil, err
@@ -412,9 +423,9 @@ func lockLive(ctx context.Context, tx pgx.Tx, workerID int64, ref LeaseRef, now 
 	var owner, token int64
 	var released bool
 	err := tx.QueryRow(ctx, `
-		SELECT id, job_id, worker_id, item_repo, item_number, fencing_token, expires_at, released_at IS NOT NULL
+		SELECT id, job_id, worker_id, item_repo, item_number, item_kind, fencing_token, expires_at, released_at IS NOT NULL
 		FROM leases WHERE id = $1 FOR UPDATE`, ref.LeaseID).
-		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &token, &l.expiry, &released)
+		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &l.item.Kind, &token, &l.expiry, &released)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return liveLease{}, ErrLeaseLost
 	}
@@ -481,8 +492,8 @@ func (s *Store) refuseResult(ctx context.Context, workerID int64, ref LeaseRef, 
 			job  int64
 			item ItemRef
 		}
-		err := tx.QueryRow(ctx, `SELECT job_id, item_repo, item_number FROM leases WHERE id = $1`, ref.LeaseID).
-			Scan(&l.job, &l.item.Repo, &l.item.Number)
+		err := tx.QueryRow(ctx, `SELECT job_id, item_repo, item_number, item_kind FROM leases WHERE id = $1`, ref.LeaseID).
+			Scan(&l.job, &l.item.Repo, &l.item.Number, &l.item.Kind)
 		switch {
 		case err == nil:
 			item, jobID = &l.item, &l.job
@@ -625,7 +636,7 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
 		jobs = nil
 		rows, err := tx.Query(ctx, `
-			SELECT id, job_id, item_repo, item_number, worker_id, fencing_token FROM leases
+			SELECT id, job_id, item_repo, item_number, item_kind, worker_id, fencing_token FROM leases
 			WHERE released_at IS NULL AND expires_at <= $1
 			ORDER BY id FOR UPDATE`, now)
 		if err != nil {
@@ -637,7 +648,7 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 		}
 		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (expired, error) {
 			var e expired
-			err := row.Scan(&e.lease, &e.job, &e.item.Repo, &e.item.Number, &e.worker, &e.token)
+			err := row.Scan(&e.lease, &e.job, &e.item.Repo, &e.item.Number, &e.item.Kind, &e.worker, &e.token)
 			return e, err
 		})
 		if err != nil {
@@ -686,10 +697,10 @@ func (s *Store) ExpiredLease(ctx context.Context, jobID int64) (ExpiredLease, er
 	l := ExpiredLease{LeaseInfo: LeaseInfo{JobID: jobID}}
 	var rawArgs []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT l.id, w.name, l.item_repo, l.item_number, j.args
+		SELECT l.id, w.name, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN workers w ON w.id = l.worker_id JOIN river_job j ON j.id = l.job_id
 		WHERE l.job_id = $1 AND l.release = 'expired' ORDER BY l.id DESC LIMIT 1`, jobID).
-		Scan(&l.LeaseID, &l.Worker, &l.Item.Repo, &l.Item.Number, &rawArgs)
+		Scan(&l.LeaseID, &l.Worker, &l.Item.Repo, &l.Item.Number, &l.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ExpiredLease{}, fmt.Errorf("expired lease of job %d: %w", jobID, ErrNotFound)
 	}
@@ -720,10 +731,10 @@ func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, 
 	var info LeaseInfo
 	var rawArgs []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT l.job_id, l.item_repo, l.item_number, j.args
+		SELECT l.job_id, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN river_job j ON j.id = l.job_id
 		WHERE l.id = $1 AND l.worker_id = $2`, leaseID, workerID).
-		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &rawArgs)
+		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &info.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return LeaseInfo{}, ErrLeaseLost
 	}

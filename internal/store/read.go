@@ -2,6 +2,8 @@
 // user, the state snapshot and the events in the order of their stream
 // positions, each as far as the reader may see it.
 //
+// The read side lists issues only: no task is in the state or the stream.
+//
 // A user sees their own workers and items. The user of an item is the stored
 // owner and, before it has one, the user of its repository, which the caller
 // passes as repoUsers with repository names in lower case.
@@ -168,8 +170,8 @@ func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[s
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT i.repo, i.number FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-		WHERE `+itemVisible, reader.All, reader.User, users)
+		SELECT i.repo, i.number, i.kind FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+		WHERE i.kind = 'issue' AND `+itemVisible, reader.All, reader.User, users)
 	if err != nil {
 		return nil, fmt.Errorf("store: visible items: %w", err)
 	}
@@ -259,7 +261,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		rows, err = tx.Query(ctx, `
 			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
-					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.source = $4
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
 						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 					ORDER BY e.position DESC LIMIT 1), ''),
 				i.sessions_used,
@@ -267,10 +269,10 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
 				i.flow_name, i.flow_version,
 				coalesce((SELECT e.payload->>'title' FROM events e
-					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.source = $5 AND e.type = $6
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type = $6
 					ORDER BY e.position DESC LIMIT 1), '')
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE `+itemVisible+`
+			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted)
 		if err != nil {
 			return err
@@ -290,9 +292,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				j.args->'session'->>'role', j.created_at,
 				ARRAY(SELECT jsonb_array_elements_text(j.args->'needs'))
 			FROM river_job j
-			LEFT JOIN items i ON i.repo = j.args->>'repo' AND i.number = (j.args->>'number')::integer
+			LEFT JOIN items i ON i.repo = j.args->>'repo' AND i.number = (j.args->>'number')::integer AND i.kind = 'issue'
 			LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE j.kind = $4 AND j.state = 'available'
+			WHERE j.kind = $4 AND j.state = 'available' AND `+jobItemKind+` = 'issue'
 				AND ($1 OR (j.args->>'user' = $2 AND coalesce(u.name, $3::jsonb ->> lower(j.args->>'repo')) = $2))
 			ORDER BY j.id`, reader.All, reader.User, users, JobKind)
 		if err != nil {
@@ -317,9 +319,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			JOIN river_job j ON j.id = l.job_id
 			JOIN workers w ON w.id = l.worker_id
 			JOIN users wu ON wu.id = w.user_id
-			LEFT JOIN items i ON i.repo = l.item_repo AND i.number = l.item_number
+			LEFT JOIN items i ON i.repo = l.item_repo AND i.number = l.item_number AND i.kind = l.item_kind
 			LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE l.released_at IS NULL
+			WHERE l.released_at IS NULL AND l.item_kind = 'issue'
 				AND ($1 OR (wu.name = $2 AND coalesce(u.name, $3::jsonb ->> lower(l.item_repo)) = $2))
 			ORDER BY l.id`, reader.All, reader.User, users)
 		if err != nil {
@@ -354,8 +356,8 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 		var visible bool
 		if err := tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-				WHERE i.repo = $4 AND i.number = $5 AND `+itemVisible+`)`,
-			reader.All, reader.User, users, item.Repo, item.Number).Scan(&visible); err != nil {
+				WHERE i.repo = $4 AND i.number = $5 AND i.kind = $6 AND `+itemVisible+`)`,
+			reader.All, reader.User, users, item.Repo, item.Number, item.Kind).Scan(&visible); err != nil {
 			return err
 		}
 		if !visible {
@@ -365,11 +367,11 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 			SELECT j.id, e.created_at, e.payload->'result'
 			FROM events e
 			JOIN river_job j ON j.id = (e.payload->>'job')::bigint
-			WHERE e.item_repo = $1 AND e.item_number = $2 AND e.source = $3 AND e.type = $4
+			WHERE e.item_repo = $1 AND e.item_number = $2 AND e.item_kind = $7 AND e.source = $3 AND e.type = $4
 				AND e.payload->>'outcome' = $5 AND j.args->'session'->>'role' = $6
 				AND e.payload->'result'->>'verdict' IS NOT NULL
 			ORDER BY e.position`,
-			item.Repo, item.Number, SourceDispatcher, EventJobResult, protocol.OutcomeSucceeded, role)
+			item.Repo, item.Number, SourceDispatcher, EventJobResult, protocol.OutcomeSucceeded, role, item.Kind)
 		if err != nil {
 			return err
 		}
@@ -451,8 +453,8 @@ func (s *Store) ItemVisible(ctx context.Context, reader Reader, repoUsers map[st
 	var visible bool
 	if err := s.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-			WHERE i.repo = $4 AND i.number = $5 AND `+itemVisible+`)`,
-		reader.All, reader.User, users, item.Repo, item.Number).Scan(&visible); err != nil {
+			WHERE i.repo = $4 AND i.number = $5 AND i.kind = $6 AND `+itemVisible+`)`,
+		reader.All, reader.User, users, item.Repo, item.Number, item.Kind).Scan(&visible); err != nil {
 		return fmt.Errorf("store: item %s: %w", item, err)
 	}
 	if !visible {
@@ -480,14 +482,16 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 	defer cancel()
 	var itemRepo *string
 	var itemNumber *int
+	// Without an item the events of tasks are left out.
+	kind := KindIssue
 	if item != nil {
-		itemRepo, itemNumber = &item.Repo, &item.Number
+		itemRepo, itemNumber, kind = &item.Repo, &item.Number, item.Kind
 	}
 	// A reader without All sees no event without an item, none of an item of
 	// another user and none that names a worker of another user: the worker of
 	// a session event, of a lease taken, lost or refused.
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at,
+		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at,
 			coalesce(wu.name, ''), coalesce(w.name, ''), coalesce(l.id, 0), coalesce(l.job_id, 0),
 			coalesce(j.args->'session'->>'role', '')
 		FROM event_stream s
@@ -498,10 +502,10 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 		LEFT JOIN users wu ON wu.id = w.user_id
 		LEFT JOIN river_job j ON j.id = CASE WHEN e.source = $7 AND e.type = $9 AND e.payload->>'job' ~ '^[0-9]{1,18}$'
 			THEN (e.payload->>'job')::bigint END
-		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
+		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number AND i.kind = e.item_kind
 		LEFT JOIN users iu ON iu.id = i.owner_user_id
 		WHERE s.position > $1 AND s.position <= $2
-			AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
+			AND e.item_kind = $12 AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
 			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
@@ -511,7 +515,7 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
 		ORDER BY s.position
 		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit,
-		EventJobLeased, itemRepo, itemNumber)
+		EventJobLeased, itemRepo, itemNumber, kind)
 	if err != nil {
 		return nil, after, fmt.Errorf("store: read stream: %w", err)
 	}
@@ -519,11 +523,12 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 		var ev StreamEvent
 		var repo *string
 		var number *int
+		var kind Kind
 		var payload []byte
-		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time,
+		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &kind, &payload, &ev.Time,
 			&ev.WorkerUser, &ev.Worker, &ev.Lease, &ev.Job, &ev.Role)
 		if repo != nil && number != nil {
-			ev.Item = &ItemRef{Repo: *repo, Number: *number}
+			ev.Item = &ItemRef{Repo: *repo, Number: *number, Kind: kind}
 		}
 		ev.Payload = payload
 		return ev, err

@@ -58,14 +58,14 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 		owner = &id
 	}
 	_, err := tx.Exec(ctx, `
-		INSERT INTO items (repo, number, owner_user_id, flow_name, flow_version, step, sessions_used, state, policy)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (repo, number) DO UPDATE SET
+		INSERT INTO items (repo, number, kind, owner_user_id, flow_name, flow_version, step, sessions_used, state, policy)
+		VALUES ($1, $2, $10, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (repo, number, kind) DO UPDATE SET
 			owner_user_id = excluded.owner_user_id, flow_name = excluded.flow_name,
 			flow_version = excluded.flow_version, step = excluded.step,
 			sessions_used = excluded.sessions_used, state = excluded.state,
 			policy = coalesce(excluded.policy, items.policy)`,
-		item.Ref.Repo, item.Ref.Number, owner, item.FlowName, item.FlowVersion, item.Step, item.SessionsUsed, []byte(state), []byte(item.Policy))
+		item.Ref.Repo, item.Ref.Number, owner, item.FlowName, item.FlowVersion, item.Step, item.SessionsUsed, []byte(state), []byte(item.Policy), item.Ref.Kind)
 	return err
 }
 
@@ -95,7 +95,7 @@ func getItem(ctx context.Context, q rowQuerier, ref ItemRef) (Item, error) {
 	err := q.QueryRow(ctx, `
 		SELECT u.name, i.flow_name, i.flow_version, i.step, i.sessions_used, i.processed_position, i.state, i.policy
 		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
-		WHERE i.repo = $1 AND i.number = $2`, ref.Repo, ref.Number).
+		WHERE i.repo = $1 AND i.number = $2 AND i.kind = $3`, ref.Repo, ref.Number, ref.Kind).
 		Scan(&owner, &item.FlowName, &item.FlowVersion, &item.Step, &item.SessionsUsed, &item.ProcessedPosition, &state, &policy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Item{}, fmt.Errorf("item %s: %w", ref, ErrNotFound)
@@ -173,10 +173,10 @@ func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT e.item_repo, e.item_number
-		FROM events e LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number
+		SELECT e.item_repo, e.item_number, e.item_kind
+		FROM events e LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number AND i.kind = e.item_kind
 		WHERE e.item_repo IS NOT NULL AND e.position > coalesce(i.processed_position, 0) AND e.type <> $1
-		GROUP BY e.item_repo, e.item_number
+		GROUP BY e.item_repo, e.item_number, e.item_kind
 		ORDER BY min(e.position)`, EventQuota)
 	if err != nil {
 		return nil, err
@@ -191,8 +191,8 @@ func (s *Store) MarkProcessed(ctx context.Context, tx Tx, item ItemRef, position
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var current int64
-	err := tx.QueryRow(ctx, `SELECT processed_position FROM items WHERE repo = $1 AND number = $2 FOR UPDATE`,
-		item.Repo, item.Number).Scan(&current)
+	err := tx.QueryRow(ctx, `SELECT processed_position FROM items WHERE repo = $1 AND number = $2 AND kind = $3 FOR UPDATE`,
+		item.Repo, item.Number, item.Kind).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("item %s: %w", item, ErrNotFound)
 	}
@@ -202,7 +202,7 @@ func (s *Store) MarkProcessed(ctx context.Context, tx Tx, item ItemRef, position
 	if position < current {
 		return fmt.Errorf("item %s at %d, asked %d: %w", item, current, position, ErrPositionBehind)
 	}
-	_, err = tx.Exec(ctx, `UPDATE items SET processed_position = $3 WHERE repo = $1 AND number = $2`,
-		item.Repo, item.Number, position)
+	_, err = tx.Exec(ctx, `UPDATE items SET processed_position = $3 WHERE repo = $1 AND number = $2 AND kind = $4`,
+		item.Repo, item.Number, position, item.Kind)
 	return err
 }

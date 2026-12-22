@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// InWork says how a claim finds the items in work: those that have started a
-// session, are in none of the Ended steps and whose last event of the two
-// types is Accepted. The store knows neither the steps of a flow nor the
+// InWork says how a claim finds the items in work: those of issues that have
+// started a session, are in none of the Ended steps and whose last event of the
+// two types is Accepted. The store knows neither the steps of a flow nor the
 // events of a source, so the caller names them.
 type InWork struct {
 	// Accepted is the type of the event whose payload has the paths of an item
@@ -35,7 +35,7 @@ type candidate struct {
 
 func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 	c := &candidate{}
-	err := row.Scan(&c.job, &c.priority, &c.old, &c.item.Repo, &c.item.Number, &c.paths)
+	err := row.Scan(&c.job, &c.priority, &c.old, &c.item.Repo, &c.item.Number, &c.item.Kind, &c.paths)
 	return c, err
 }
 
@@ -69,10 +69,10 @@ func orderByOverlap(ctx context.Context, tx pgx.Tx, work InWork, candidates []*c
 		FROM items i
 		CROSS JOIN LATERAL (
 			SELECT e.type, e.payload FROM events e
-			WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.type IN ($3, $4)
+			WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.type IN ($3, $4)
 			ORDER BY e.position DESC LIMIT 1) a
-		WHERE i.repo = ANY($1) AND i.step <> ALL($2) AND a.type = $3
-		  AND EXISTS (SELECT 1 FROM leases l WHERE l.item_repo = i.repo AND l.item_number = i.number)`,
+		WHERE i.kind = 'issue' AND i.repo = ANY($1) AND i.step <> ALL($2) AND a.type = $3
+		  AND EXISTS (SELECT 1 FROM leases l WHERE l.item_repo = i.repo AND l.item_number = i.number AND l.item_kind = i.kind)`,
 		repos, ended, work.Accepted, work.Withdrawn)
 	if err != nil {
 		return err
