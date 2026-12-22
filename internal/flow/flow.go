@@ -119,6 +119,9 @@ type Policy struct {
 	// MergeAttempts is the number of merge calls that may fail before the
 	// item is handed over; zero is the default of the flow.
 	MergeAttempts int `json:"merge_attempts,omitempty"`
+	// BaseTimeoutMinutes bounds the wait for a red base to turn green; zero is
+	// the default of the flow.
+	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
 	// Roles overrides the tier and harness of the sessions of a role.
 	Roles map[string]RoleOverride `json:"roles,omitempty"`
 	// Gates are gates a merge must pass on top of those of the flow.
@@ -336,7 +339,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, Draft{})
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, Draft{})
 	if err != nil {
 		panic(err)
 	}

@@ -112,6 +112,8 @@ type Timer struct {
 const (
 	TimerChecks     = "checks"
 	TimerMergeRetry = "merge_retry"
+	// TimerBase asks again for a merge that waits for a red base.
+	TimerBase = "base"
 )
 
 // Steps of the default flow besides StepNew.
@@ -156,11 +158,16 @@ const (
 	DefaultMergeMethod          = "squash"
 	DefaultChecksTimeoutMinutes = 60
 	DefaultMergeAttempts        = 3
+	// DefaultBaseTimeoutMinutes holds when the policy leaves it out.
+	DefaultBaseTimeoutMinutes = 120
 	// MaxCancelled is the number of cancelled sessions in a row that hand an
 	// item of DefaultV2 over.
 	MaxCancelled = 3
 	// MergeRetryDelay is the wait after a failed merge call.
 	MergeRetryDelay = time.Minute
+	// BaseRetryDelay is the wait before a merge that waits for a red base is
+	// asked for again.
+	BaseRetryDelay = 5 * time.Minute
 )
 
 //go:embed prompts/*.md
@@ -186,6 +193,7 @@ func DefaultPolicy(user, base string) Policy {
 		User: user, Base: base, Harness: DefaultHarness, Tier: DefaultTier, StrongTier: DefaultStrongTier,
 		Budget: DefaultBudget, ConflictBudget: DefaultConflictBudget, StrongFrom: DefaultStrongFrom, Prompts: DefaultPrompts(),
 		MergeMethod: DefaultMergeMethod, ChecksTimeoutMinutes: DefaultChecksTimeoutMinutes, MergeAttempts: DefaultMergeAttempts,
+		BaseTimeoutMinutes: DefaultBaseTimeoutMinutes,
 	}
 }
 
@@ -267,6 +275,23 @@ func (f DefaultV3) Decide(item Item, ev Event, policy Policy) Decision {
 	return decideDefault(f.Version(), item, ev, policy)
 }
 
+// DefaultV4 is the flow "default" v4. It decides like v3, except that two
+// disturbances no longer end an item at once:
+//   - red checks while those of the base are red too wait for the base. The
+//     merge is asked for again every BaseRetryDelay until the head is green, the
+//     base is, or the base timeout of the policy has passed;
+//   - a session that failed runs once more. The second failure without a
+//     success in between hands the item over.
+type DefaultV4 struct{ DefaultV3 }
+
+// Version implements Flow.
+func (DefaultV4) Version() int { return 4 }
+
+// Decide implements Flow.
+func (f DefaultV4) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
 // priorities are the priorities of the sessions by role, from v2 on.
 var priorities = map[string]int{RoleFix: PriorityFirst, RoleReview: PriorityFirst + 1, RoleImplement: PriorityFirst + 2}
 
@@ -317,6 +342,15 @@ type defaultState struct {
 	// Opened is the pull request of the item GitHub showed while the flow had
 	// none from a session. Only v3 sets it.
 	Opened *openedPull `json:"opened,omitempty"`
+	// Failure says how a session failed that runs once more; a session that
+	// succeeds clears it. Only v4 sets it and the fields below.
+	Failure string `json:"failure,omitempty"`
+	// BaseDeadline is when the wait for the red base ends; it is set as long as
+	// the merge waits for it. BaseExpired says that its timer has fired.
+	BaseDeadline time.Time `json:"base_deadline,omitzero"`
+	BaseExpired  bool      `json:"base_expired,omitempty"`
+	// BaseAt is when the merge that waits for the base is asked for again.
+	BaseAt time.Time `json:"base_at,omitzero"`
 }
 
 // openedPull is a pull request no session named.
@@ -660,6 +694,27 @@ func (d *decider) cancelled(reason string) Decision {
 	return d.to(d.item.Step, []Job{job})
 }
 
+// failed enqueues the session in flight once more after it failed; the new one
+// counts as the first did. The second failure since a session succeeded hands
+// the item over.
+func (d *decider) failed(reason string) Decision {
+	if d.st.Failure != "" {
+		return d.handover("two sessions in a row failed; first: " + d.st.Failure + "; then: " + reason)
+	}
+	d.st.Failure = reason
+	var dec Decision
+	if d.st.Solving {
+		dec = d.solveConflict()
+	} else {
+		dec = d.session(d.item.Step, *d.st.Job)
+	}
+	// A budget that allows no second try is not all a person has to know.
+	if h := dec.Handover(); h != nil {
+		h.Reason += "; last: " + reason
+	}
+	return dec
+}
+
 func (d *decider) result() Decision {
 	// A result is written by the store; one from elsewhere is no session's.
 	if d.st.Job == nil || d.ev.Source != SourceDispatcher {
@@ -678,13 +733,16 @@ func (d *decider) result() Decision {
 		if d.version >= 2 && p.Outcome == "cancelled" {
 			return d.cancelled(reason)
 		}
+		if d.version >= 4 && p.Outcome == "failed" {
+			return d.failed(reason)
+		}
 		return d.handover(reason)
 	}
 	var r sessionResult
 	if err := json.Unmarshal(p.Result, &r); err != nil {
 		return d.handover("the result of the " + role + " session cannot be read")
 	}
-	d.st.Job, d.st.Cancelled, d.st.Solving = nil, 0, false
+	d.st.Job, d.st.Cancelled, d.st.Solving, d.st.Failure = nil, 0, false, ""
 	switch role {
 	case RoleImplement:
 		if r.Number <= 0 || r.HeadCommit == "" {
@@ -760,13 +818,55 @@ var mergeGates = []string{GateChecksGreen, GateApprovedCommit}
 func (d *decider) leaveMerge() {
 	d.st.Request, d.st.Deadline, d.st.Expired = 0, time.Time{}, false
 	d.st.RetryAt, d.st.MergeFailures = time.Time{}, 0
+	d.st.BaseDeadline, d.st.BaseExpired, d.st.BaseAt = time.Time{}, false, time.Time{}
+}
+
+// waitForBase keeps an approved head whose checks are red in the merge step
+// while those of the base are red too. It ends with a handover once the base
+// timeout has passed.
+func (d *decider) waitForBase(o MergeOutcome) Decision {
+	if d.st.BaseDeadline.IsZero() {
+		minutes := d.policy.BaseTimeoutMinutes
+		if minutes <= 0 {
+			minutes = DefaultBaseTimeoutMinutes
+		}
+		d.st.BaseDeadline = d.ev.Time.Add(time.Duration(minutes) * time.Minute).UTC()
+	}
+	if d.st.BaseExpired || !d.ev.Time.Before(d.st.BaseDeadline) {
+		if o.BaseChecks == "" {
+			return d.handover(fmt.Sprintf("the checks of %s failed, and the checks of the base %s were red too and have not turned green",
+				d.st.Head, d.policy.Base))
+		}
+		return d.handover(d.redBase())
+	}
+	// The checks of the head have finished: checks that run again later get a
+	// wait of their own.
+	d.st.Deadline, d.st.Expired = time.Time{}, false
+	return d.to(StepMerge, nil, d.askAgainForBase())
+}
+
+// redBase is the reason of a handover for a red head on a red base.
+func (d *decider) redBase() string {
+	return fmt.Sprintf("the checks of %s failed, and the checks of the base %s are red too", d.st.Head, d.policy.Base)
+}
+
+// askAgainForBase sets the timer that asks for the merge again, at the latest
+// when the wait for the base ends. The read before it worked, so failed calls
+// are counted anew: a long wait makes many.
+func (d *decider) askAgainForBase() Action {
+	d.st.MergeFailures = 0
+	d.st.BaseAt = d.ev.Time.Add(BaseRetryDelay).UTC()
+	if end := d.st.BaseDeadline; !d.st.BaseExpired && end.After(d.ev.Time) && end.Before(d.st.BaseAt) {
+		d.st.BaseAt = end
+	}
+	return Action{Kind: ActionTimer, Name: TimerBase, At: d.st.BaseAt}
 }
 
 // waitForChecks moves to the step and sets the timer of the wait for the
-// checks of the head.
-func (d *decider) waitForChecks(step string) Decision {
+// checks of the head, besides the other actions.
+func (d *decider) waitForChecks(step string, others ...Action) Decision {
 	d.st.Deadline = d.ev.Time.Add(time.Duration(d.checksTimeoutMinutes()) * time.Minute).UTC()
-	return d.to(step, nil, Action{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline})
+	return d.to(step, nil, append([]Action{{Kind: ActionTimer, Name: TimerChecks, At: d.st.Deadline}}, others...)...)
 }
 
 // checksTimeoutMinutes is the wait for the checks of a head.
@@ -827,7 +927,7 @@ func (d *decider) requestMerge() Decision {
 	if method == "" {
 		method = DefaultMergeMethod
 	}
-	d.st.Request, d.st.RetryAt = d.ev.Position, time.Time{}
+	d.st.Request, d.st.RetryAt, d.st.BaseAt = d.ev.Position, time.Time{}, time.Time{}
 	gates := slices.Clone(mergeGates)
 	for _, gate := range d.policy.Gates {
 		if !slices.Contains(gates, gate) {
@@ -848,8 +948,8 @@ func (d *decider) merged() Decision {
 
 // timer follows a timer of the merge and checks steps: when the checks have
 // not finished by their deadline, one last read decides, with review off the
-// item is handed over; a failed merge is asked for again. A timer the state no
-// longer holds is skipped.
+// item is handed over; a failed merge, and one that waits for the base, is asked
+// for again. A timer the state no longer holds is skipped.
 func (d *decider) timer() Decision {
 	var t Timer
 	if err := json.Unmarshal(d.ev.Payload, &t); err != nil {
@@ -866,6 +966,11 @@ func (d *decider) timer() Decision {
 		d.st.Expired = true
 		return d.requestMerge()
 	case t.Name == TimerMergeRetry && !d.st.RetryAt.IsZero() && t.At.Equal(d.st.RetryAt):
+		return d.requestMerge()
+	case t.Name == TimerBase && !d.st.BaseAt.IsZero() && t.At.Equal(d.st.BaseAt):
+		if !t.At.Before(d.st.BaseDeadline) {
+			d.st.BaseExpired = true
+		}
 		return d.requestMerge()
 	}
 	return d.stay()
@@ -901,15 +1006,30 @@ func (d *decider) mergeOutcome() Decision {
 		if d.st.Expired {
 			return d.handover(fmt.Sprintf("the checks of %s did not finish within %d minutes", d.st.Head, d.checksTimeoutMinutes()))
 		}
-		if d.st.Deadline.IsZero() {
-			return d.waitForChecks(StepMerge)
+		var again []Action
+		if !d.st.BaseDeadline.IsZero() {
+			// The checks of the head run again while the merge waits for the
+			// base. The log has each conclusion of a head once, so no event
+			// may say that they failed again: keep asking.
+			again = append(again, d.askAgainForBase())
 		}
-		return d.to(StepMerge, nil)
+		if d.st.Deadline.IsZero() {
+			return d.waitForChecks(StepMerge, again...)
+		}
+		return d.to(StepMerge, nil, again...)
 	case RefusedChecksFailed:
 		d.st.Checks = "failure"
-		if o.BaseChecks == "failure" {
-			return d.handover(fmt.Sprintf("the checks of %s failed, and the checks of the base %s are red too",
-				d.st.Head, d.policy.Base))
+		waiting := !d.st.BaseDeadline.IsZero()
+		switch {
+		case d.version < 4 && o.BaseChecks == "failure":
+			return d.handover(d.redBase())
+		case d.version >= 4 && (o.BaseChecks == "failure" || (waiting && o.BaseChecks == "")):
+			// A base whose checks run again is not green yet. Without a wait an
+			// unknown base is none to wait for: it may have no checks at all.
+			return d.waitForBase(o)
+		case waiting:
+			return d.fix("- the checks of " + d.st.Head + " ended failure. Those of " + d.policy.Base +
+				" were red too and are green now: when the failure came from there, merge " + d.policy.Base + " into " + d.st.Branch + "\n")
 		}
 		return d.fix("- the checks of " + d.st.Head + " ended failure\n")
 	case RefusedConflict:
@@ -1093,6 +1213,7 @@ func (d *decider) handedOver() Decision {
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
+	d.st.Failure = ""
 	d.st.Approved, d.st.Settled = "", ""
 	d.leaveMerge()
 	if o := d.st.Opened; d.st.Pull == 0 && o != nil {

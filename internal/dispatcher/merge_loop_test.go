@@ -115,7 +115,7 @@ func TestTheChecksTimerFiresOnceAcrossRestartsAndHandsOver(t *testing.T) {
 	}
 }
 
-func TestRedChecksGiveAFixAndRedChecksOnTheBaseHandOver(t *testing.T) {
+func TestRedChecksGiveAFix(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	e.approve(e.toReview(), headA)
 	e.checks(events.ConclusionFailure)
@@ -126,15 +126,94 @@ func TestRedChecksGiveAFixAndRedChecksOnTheBaseHandOver(t *testing.T) {
 	if e.itemState(7).SessionsUsed != 2 || len(e.host.Merges()) != 0 {
 		t.Errorf("the fix does not count, or a merge was tried: %+v, %+v", e.itemState(7), e.host.Merges())
 	}
+}
 
-	e = newReactEnv(t, ReactorOptions{})
+// restart replaces the reaction loop by a new one on the same store.
+func (e *reactEnv) restart() {
+	e.t.Helper()
+	r, err := NewReactor(ReactorOptions{
+		Store: e.store, Route: fixedRoute("default", flow.DefaultPolicy("owner", "main")), Tracker: e.tracker, CodeHost: e.host, Now: e.clock.Now,
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.reactor = r
+}
+
+// waitForRedBase brings item 7 to the wait for a red base.
+func waitForRedBase(t *testing.T) *reactEnv {
+	t.Helper()
+	e := newReactEnv(t, ReactorOptions{})
 	e.host.BaseChecks(events.ConclusionFailure)
 	e.approve(e.toReview(), headA)
 	e.checks(events.ConclusionFailure)
 	e.none()
-	if got := e.handovers(); e.step() != flow.StepHandover || len(got) != 1 || !strings.Contains(got[0], "the base main are red too") {
-		t.Errorf("step %s, handovers %q", e.step(), got)
+	if e.step() != flow.StepMerge || len(e.handovers()) != 0 {
+		t.Fatalf("step %s, handovers %q, want the merge to wait", e.step(), e.handovers())
 	}
+	return e
+}
+
+func TestARedBaseIsWaitedForAcrossRestarts(t *testing.T) {
+	t.Run("the base turns green and the head stays red", func(t *testing.T) {
+		e := waitForRedBase(t)
+		reads := e.host.Reads()
+		e.clock.Advance(4 * time.Minute)
+		e.react()
+		if e.host.Reads() != reads {
+			t.Errorf("%d reads before the 5 minutes", e.host.Reads()-reads)
+		}
+		// The timer falls due while the dispatcher is down.
+		e.clock.Advance(3 * time.Minute)
+		e.restart()
+		e.react()
+		e.react()
+		if e.step() != flow.StepMerge || e.host.Reads() != reads+1 {
+			t.Fatalf("step %s after %d reads, want one more and the wait to go on", e.step(), e.host.Reads()-reads)
+		}
+		e.host.BaseChecks(events.ConclusionSuccess)
+		e.clock.Advance(flow.BaseRetryDelay)
+		e.react()
+		if fix := e.take(); e.step() != flow.StepFix || !strings.Contains(fix.Session.Prompt, "the checks of "+headA+" ended failure") {
+			t.Errorf("step %s, session %+v, want a fix", e.step(), fix.Session)
+		}
+		if len(e.host.Merges()) != 0 {
+			t.Errorf("merges %+v of a red head", e.host.Merges())
+		}
+	})
+	t.Run("the head turns green", func(t *testing.T) {
+		e := waitForRedBase(t)
+		e.checks(events.ConclusionSuccess)
+		if got := e.host.Merges(); e.step() != flow.StepMerged || len(got) != 1 || got[0].Head != headA {
+			t.Errorf("step %s, merges %+v", e.step(), got)
+		}
+		e.clock.Advance(3 * time.Hour)
+		e.react()
+		if len(e.host.Merges()) != 1 || e.step() != flow.StepMerged {
+			t.Errorf("after the timer of the wait: step %s, merges %+v", e.step(), e.host.Merges())
+		}
+	})
+	t.Run("the base stays red", func(t *testing.T) {
+		e := waitForRedBase(t)
+		for range 23 {
+			e.clock.Advance(flow.BaseRetryDelay)
+			e.react()
+		}
+		if e.step() != flow.StepMerge {
+			t.Fatalf("step %s after 115 minutes", e.step())
+		}
+		e.restart()
+		e.clock.Advance(flow.BaseRetryDelay)
+		e.react()
+		e.none()
+		if got := e.handovers(); e.step() != flow.StepHandover || len(got) != 1 ||
+			got[0] != "the checks of "+headA+" failed, and the checks of the base main are red too" {
+			t.Errorf("step %s, handovers %q", e.step(), got)
+		}
+		if len(e.host.Merges()) != 0 {
+			t.Errorf("merges %+v of a red head", e.host.Merges())
+		}
+	})
 }
 
 // A conflict the pull request has before its review is solved first, without

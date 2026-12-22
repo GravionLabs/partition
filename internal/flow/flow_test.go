@@ -3,6 +3,7 @@ package flow_test
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strconv"
@@ -197,7 +198,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 3 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 4 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -237,6 +238,124 @@ func TestTheDefaultFlowV3DecidesLikeV2UntilAHandover(t *testing.T) {
 		for i, st := range seq.Steps {
 			same(item, st.Event, policy, seq.Name+", step "+strconv.Itoa(i))
 			item = flow.Apply(item, flow.DefaultV2{}.Decide(item, st.Event, policy))
+		}
+	}
+}
+
+// Version 4 differs from version 3 only in a session that failed and in red
+// checks on a red base.
+func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
+	s := loadSuite(t, flow.DefaultV3{})
+	kinds := map[string]int{}
+	compare := func(item flow.Item, ev flow.Event, policy flow.Policy, where string) {
+		t.Helper()
+		three, four := flow.DefaultV3{}.Decide(item, ev, policy), flow.DefaultV4{}.Decide(item, ev, policy)
+		h := three.Handover()
+		switch {
+		case h != nil && strings.Contains(h.Reason, " session ended failed"):
+			kinds["failed"]++
+			if len(four.Jobs) != 1 && (four.Handover() == nil || !strings.HasSuffix(four.Handover().Reason, "; last: "+h.Reason)) {
+				t.Errorf("%s: v4 decides %+v, want the session again or a handover for a used budget", where, four)
+			}
+		case h != nil && strings.HasSuffix(h.Reason, " are red too"):
+			kinds["base"]++
+			if four.Step != flow.StepMerge || len(four.Actions) != 1 || four.Actions[0].Name != flow.TimerBase {
+				t.Errorf("%s: v4 decides %+v, want the timer of the base", where, four)
+			}
+		default:
+			kinds["same"]++
+			if !reflect.DeepEqual(asJSON(t, three), asJSON(t, four)) {
+				t.Errorf("%s: v3 decides %+v, v4 %+v", where, three, four)
+			}
+		}
+	}
+	for i, item := range s.contract.Items {
+		for _, ev := range s.contract.Events {
+			compare(item, ev, s.policy, fmt.Sprintf("item %d (%s), %s at %d", i, item.Step, ev.Type, ev.Position))
+		}
+	}
+	for _, seq := range s.sequences {
+		policy, item := s.policy, seq.Item
+		if seq.Policy != nil {
+			policy = *seq.Policy
+		}
+		for i, st := range seq.Steps {
+			compare(item, st.Event, policy, fmt.Sprintf("%s, event %d", seq.Name, i))
+			item = flow.Apply(item, decide(flow.DefaultV3{}, item, st.Event, policy))
+		}
+	}
+	for _, kind := range []string{"failed", "base", "same"} {
+		if kinds[kind] == 0 {
+			t.Errorf("no case of %q was compared", kind)
+		}
+	}
+}
+
+// TestTheWaitForARedBaseAlwaysEnds answers every merge of an item with reads
+// that never let it be merged, in random orders: something is always due next,
+// and the item is handed over once the wait for the base and one for checks
+// that run again have passed.
+func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
+	policy := flow.DefaultPolicy("owner", "main")
+	begin := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
+	limit := begin.Add(time.Duration(policy.BaseTimeoutMinutes+policy.ChecksTimeoutMinutes+10) * time.Minute)
+	for seed := range uint64(300) {
+		rnd := rand.New(rand.NewPCG(seed, 1))
+		f, now, position := flow.DefaultV4{}, begin, int64(10)
+		item := flow.Item{Repo: "o/r", Number: 7, Step: flow.StepMerge, SessionsUsed: 1,
+			State: json.RawMessage(`{"branch":"b","pull":12,"head":"` + commitA + `","approved":"` + commitA + `","checks":"failure","request":9}`)}
+		request := int64(9)
+		timers, set := []flow.Timer{}, map[flow.Timer]bool{}
+		for item.Step == flow.StepMerge {
+			ev := flow.Event{Position: position, Source: flow.SourceDispatcher}
+			if request != 0 {
+				now = now.Add(time.Duration(rnd.IntN(3000)) * time.Millisecond)
+				o := flow.MergeOutcome{Request: request, Pull: 12, Head: commitA, Reason: flow.RefusedChecksFailed, BaseChecks: "failure"}
+				ev.Type = flow.EventMergeRefused
+				switch n := rnd.IntN(10); {
+				case position == 10 || n < 5:
+				case n < 7:
+					o.BaseChecks = ""
+				case n < 9:
+					o.Reason = flow.RefusedChecksPending
+				default:
+					ev.Type, o = flow.EventMergeFailed, flow.MergeOutcome{Request: request, Pull: 12, Error: "HTTP 502"}
+				}
+				request, ev.Payload = 0, must(json.Marshal(o))
+			} else {
+				if len(timers) == 0 {
+					t.Fatalf("seed %d: nothing is due at %s: %s", seed, now, item.State)
+				}
+				slices.SortFunc(timers, func(a, b flow.Timer) int { return a.At.Compare(b.At) })
+				if timers[0].At.After(now) {
+					now = timers[0].At
+				}
+				ev.Type, ev.Payload = flow.EventTimerFired, must(json.Marshal(timers[0]))
+				timers = timers[1:]
+			}
+			ev.Time = now
+			position++
+			d := f.Decide(item, ev, policy)
+			checkDecision(t, item, policy, d, fmt.Sprintf("seed %d", seed))
+			for _, a := range d.Actions {
+				switch a.Kind {
+				case flow.ActionMerge:
+					request = ev.Position
+				case flow.ActionTimer:
+					// The log has a timer once per name and time.
+					if timer := (flow.Timer{Name: a.Name, At: a.At}); !set[timer] {
+						set[timer] = true
+						timers = append(timers, timer)
+					}
+				}
+			}
+			item = flow.Apply(item, d)
+			if now.After(limit) {
+				t.Fatalf("seed %d: still in %s at %s: %s", seed, item.Step, now, item.State)
+			}
+		}
+		if item.Step != flow.StepHandover {
+			t.Errorf("seed %d: step %s, want a handover", seed, item.Step)
 		}
 	}
 }
@@ -403,7 +522,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

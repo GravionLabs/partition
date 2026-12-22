@@ -113,6 +113,14 @@ func (e *reactEnv) finish(job *store.ClaimedJob, result string) {
 	}
 }
 
+// fail ends a session as failed.
+func (e *reactEnv) fail(job *store.ClaimedJob, summary string) {
+	e.t.Helper()
+	if err := e.store.Complete(e.ctx, e.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeFailed, Summary: summary}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 func (e *reactEnv) itemState(number int) store.Item {
 	e.t.Helper()
 	item, err := e.store.GetItem(e.ctx, ref(number))
@@ -182,7 +190,7 @@ func TestTheReactionLoopDeliversAnItemWithoutGitHub(t *testing.T) {
 	e.none()
 
 	item := e.itemState(7)
-	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 3 {
+	if item.Step != flow.StepMerged || item.SessionsUsed != 2 || item.FlowName != "default" || item.FlowVersion != 4 {
 		t.Errorf("item %+v", item)
 	}
 	if got := e.host.Merges(); !reflect.DeepEqual(got, []fake.Merge{{Repo: repo, Pull: 12, Head: headB, Method: "squash"}}) {
@@ -273,7 +281,7 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 		}
 		e.react()
 	}
-	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 3 {
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 1 || item.FlowVersion != 4 {
 		t.Errorf("item after two cancelled sessions: %+v", item)
 	}
 	e.finish(e.take(), `{"number":12,"branch":"agent/7-delivery","head_commit":"`+headA+`"}`)
@@ -289,6 +297,31 @@ func TestASessionItsWorkerStoppedRunsAgainWithoutCounting(t *testing.T) {
 
 // What has begun is finished before another item is started, although the
 // other items waited longer.
+func TestAFailedSessionRunsOnceMoreAndCounts(t *testing.T) {
+	e := newReactEnv(t, ReactorOptions{})
+	if err := e.tracker.Accept(e.ctx, ref(7)); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	first := e.take()
+	e.fail(first, "No result file.")
+	e.react()
+	second := e.take()
+	if !reflect.DeepEqual(first.Session, second.Session) {
+		t.Errorf("the second try is %+v, want %+v", second.Session, first.Session)
+	}
+	if item := e.itemState(7); item.Step != flow.StepImplement || item.SessionsUsed != 2 {
+		t.Errorf("item %+v, want two sessions used", item)
+	}
+	e.fail(second, "No worktree.")
+	e.react()
+	e.none()
+	if got := e.handovers(); e.itemState(7).Step != flow.StepHandover || len(got) != 1 ||
+		!strings.Contains(got[0], "No result file.") || !strings.Contains(got[0], "No worktree.") {
+		t.Errorf("item %+v, handovers %q, want one with both reasons", e.itemState(7), got)
+	}
+}
+
 func TestReviewsAndFixesRunBeforeNewItems(t *testing.T) {
 	e := newReactEnv(t, ReactorOptions{})
 	for _, n := range []int{7, 8, 9} {
