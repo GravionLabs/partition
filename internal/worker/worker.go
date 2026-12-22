@@ -38,6 +38,10 @@ type timing struct {
 	pull time.Duration
 	// retry is the wait before a message is sent again.
 	retry time.Duration
+	// quota is the interval between the readings of the quota during a
+	// session, quotaTimeout bounds each.
+	quota        time.Duration
+	quotaTimeout time.Duration
 }
 
 var defaultTiming = timing{
@@ -46,6 +50,8 @@ var defaultTiming = timing{
 	killAfter:    30 * time.Second,
 	pull:         10 * time.Second,
 	retry:        5 * time.Second,
+	quota:        5 * time.Minute,
+	quotaTimeout: 5 * time.Second,
 }
 
 // Worker pulls and runs jobs.

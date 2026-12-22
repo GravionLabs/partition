@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
@@ -53,6 +54,12 @@ type Source struct {
 
 	// woken tells Run that due is not empty.
 	woken chan struct{}
+
+	// unrecorded are the calls since the last record of them, which was at
+	// recordedAt; recordEvery is RecordEvery, shorter in tests.
+	unrecorded  map[routeToken]CallCount
+	recordedAt  time.Time
+	recordEvery time.Duration
 }
 
 // SourceCount counts the events of one path.
@@ -70,7 +77,7 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		client: client, log: log, logger: logger, list: repositories,
 		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
-		due: map[string]bool{}, woken: make(chan struct{}, 1),
+		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		labels: func(string) config.Labels { return config.DefaultLabels() },
 	}
 	for _, repo := range repositories {

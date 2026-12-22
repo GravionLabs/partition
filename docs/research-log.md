@@ -441,3 +441,13 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - All three verifiers accepted the certificate for the permitted name and refused one signed with the key of the CA for another name or address.
 - Consequence: the constraints close both types. Not shown: that Safari, Chrome and Firefox enforce them for a CA installed by hand, and the install and removal steps of the guide on a real device, macOS in particular.
 - Issues: #183
+
+## 2026-12-22 An unused quota has no window, and the figures of #40 are recorded
+
+- Hypothesis: H2
+- Source: #182; two calls of `gh api rate_limit` 4 s apart; `TestAReportOverThousandsOfEventsAnswersInSeconds` against Postgres 18 on Linux, 16 cores
+- Observation:
+  - `core` and `graphql`, with use in their windows, named the same `reset` both times. A resource with `used` 0, such as `search`, named a `reset` 4 s later the second time: it is counted from the question.
+  - A report over one day with 200 items and 50,000 further events took about 65 ms.
+- Consequence: the report takes no window from a reading with `used` 0, which would add one window per reading. The quota per hour (H2) can be measured once dispatcher and workers run this version.
+- Issues: #182, #40

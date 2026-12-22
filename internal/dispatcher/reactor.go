@@ -465,6 +465,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: waiting,
+			Cause: ev.Position,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
 				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,

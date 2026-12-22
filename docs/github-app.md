@@ -121,6 +121,8 @@ When `pinax` is missing, exits with an error, takes too long or answers somethin
 
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
 
+Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](running.md#counted-figures) sums them. The requests of pinax are not among them.
+
 ## The handover
 
 `Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -28,6 +29,22 @@ const (
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
 )
+
+// Calls is the payload of store.EventGitHubCalls: the calls of the dispatcher
+// to GitHub from Since to the time of the event.
+type Calls struct {
+	Since time.Time `json:"since"`
+	Calls []Call    `json:"calls"`
+}
+
+// Call counts the calls of one route with one token. Token names the token,
+// such as installation:owner/repo; it is never the token itself.
+type Call struct {
+	Route       string `json:"route"`
+	Token       string `json:"token"`
+	Calls       int    `json:"calls"`
+	NotModified int    `json:"not_modified"`
+}
 
 // Conclusions of ChecksCompleted.
 const (
