@@ -13,7 +13,7 @@ import (
 
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") }
 
-// Markdown writes the report as tables for the research log.
+// Markdown writes the report as tables for a finding in docs/research-log/.
 func (r Report) Markdown(w io.Writer) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Period: %s to %s UTC", stamp(r.Since), stamp(r.Until))

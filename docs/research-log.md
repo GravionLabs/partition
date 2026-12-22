@@ -1,6 +1,6 @@
 # Research log
 
-Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). Every finding goes in here; the go or stop ADR cites it. Newest entry last; an entry is corrected by a new entry that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
+Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the-second-study.md). **This file is closed**: its entries stay, and no new one is added. A new finding is a file of its own, `docs/research-log/<YYYY-MM-DD>-<slug>.md`, in the [entry format](#entry-format) below, in the folder [research-log/](research-log/); there is no index. The names start with the date, so `ls docs/research-log/` lists them in order and `cat docs/research-log/*.md` prints them. An entry, here or there, is corrected by a new one that names it, not rewritten. The log of the first study is [study-1/research-log.md](study-1/research-log.md).
 
 ## Entry format
 
@@ -451,14 +451,3 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
   - A report over one day with 200 items and 50,000 further events took about 65 ms.
 - Consequence: the report takes no window from a reading with `used` 0, which would add one window per reading. The quota per hour (H2) can be measured once dispatcher and workers run this version.
 - Issues: #182, #40
-
-## 2026-12-22 The `Touches:` line can order the queue, its effect is not yet measured
-
-- Hypothesis: baseline
-- Source: #121; the store tests of the claim against Postgres 18
-- Observation:
-  - Conflicts were the largest disturbance of the run of 2026-12-22: 9, and GravionLabs/cartouche#44 took 11 sessions. Issues named their files in `Touches:`, and nothing read the line.
-  - A folder at the root of a package is often named and would hold nearly everything back, so overlap is a preference weighted by the depth of the shared path, not a lock.
-  - Two claims at the same moment do not see each other's lease and could both start items that share a file. The claims that compare paths therefore run one at a time.
-- Consequence: the claim prefers the item that overlaps least. Whether this lowers the conflicts is open: compare the conflicts per merged item of `partition report` in a later run with the run of 2026-12-22.
-- Issues: #121

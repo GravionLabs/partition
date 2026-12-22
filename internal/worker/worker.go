@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,6 +67,8 @@ type Worker struct {
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
 	pulling sync.Mutex
+	// ignored logs once that the dispatcher does not filter by repository.
+	ignored sync.Once
 	timing  timing
 }
 
@@ -114,13 +118,16 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	var running sync.WaitGroup
 	running.Go(func() { w.repos.sweep(sessions) })
 
-	finished := make(chan struct{}, w.config.Slots)
+	// finished carries the repository of a session that ended.
+	finished := make(chan string, w.config.Slots)
 	busy := 0
+	// sessions per repository, in lower case, for the shares.
+	perRepo := map[string]int{}
 	var failure error
 	for failure == nil && ctx.Err() == nil {
 		var wait <-chan time.Time
 		if busy < w.config.Slots {
-			job, err := w.pull(w.config.Slots - busy)
+			job, err := w.pullShared(ctx, w.config.Slots-busy, perRepo)
 			switch {
 			case hasStatus(err, http.StatusUnauthorized):
 				failure = fmt.Errorf("pull: %w", err)
@@ -130,8 +137,10 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			case job != nil:
 				w.jobLog(*job).Info("job leased", "job", job.JobID, "repo", job.Session.Repo, "item", job.Session.Item, "role", job.Session.Role)
 				busy++
+				repo := strings.ToLower(job.Session.Repo)
+				perRepo[repo]++
 				running.Go(func() {
-					defer func() { finished <- struct{}{} }()
+					defer func() { finished <- repo }()
 					w.runJob(sessions, *job)
 				})
 				continue
@@ -140,8 +149,9 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 		select {
 		case <-ctx.Done():
-		case <-finished:
+		case repo := <-finished:
 			busy--
+			perRepo[repo]--
 		case <-wait:
 		}
 	}
@@ -200,17 +210,63 @@ func (w *Worker) register(ctx context.Context) error {
 	}
 }
 
-// pull asks for one job. It is not cut off when the worker stops: a lease the
+// pullShared asks for one job as the shares of the configuration say: first
+// for the repositories whose share is not used up, then, when a slot may go to
+// any repository, once more for every one. running counts the sessions per
+// repository in lower case.
+func (w *Worker) pullShared(ctx context.Context, free int, running map[string]int) (*protocol.Job, error) {
+	if len(w.config.Shares) == 0 {
+		return w.pull(free)
+	}
+	var repos []string
+	// unshared is how many slots without a share are free; slots in use beyond
+	// the shares take them.
+	unshared, over := w.config.Slots, 0
+	for _, n := range running {
+		over += n
+	}
+	for _, s := range w.config.Shares {
+		used := running[strings.ToLower(s.Repo)]
+		if used < s.Slots {
+			repos = append(repos, s.Repo)
+		}
+		unshared -= s.Slots
+		over -= min(used, s.Slots)
+	}
+	unshared -= over
+	lend := w.config.Lend == nil || *w.config.Lend
+	// Without lending, the shares are kept by what is not asked for: with a
+	// slot without a share free, one pull for every repository is enough.
+	if len(repos) == 0 || (!lend && unshared > 0) {
+		return w.pull(free)
+	}
+	job, err := w.pull(free, repos...)
+	if err != nil || job != nil || !lend || ctx.Err() != nil {
+		return job, err
+	}
+	return w.pull(free)
+}
+
+// pull asks for one job, of repos only when any are given. It is not cut off when the worker stops: a lease the
 // dispatcher gave out would be left to expire.
-func (w *Worker) pull(free int) (*protocol.Job, error) {
+func (w *Worker) pull(free int, repos ...string) (*protocol.Job, error) {
 	w.pulling.Lock()
 	defer w.pulling.Unlock()
 	var resp protocol.PullResponse
 	err := w.client.call(context.Background(), protocol.PathPull, &protocol.PullRequest{
 		Header: header, FreeSlots: free, Accounts: w.limits.accounts(w.config.Harnesses, time.Now()),
+		Repos: repos,
 	}, &resp)
 	if err != nil {
 		return nil, err
+	}
+	// An older dispatcher ignores repos. Its job is leased, so it runs.
+	if job := resp.Job; job != nil && len(repos) > 0 &&
+		!slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, job.Session.Repo) }) {
+		w.ignored.Do(func() {
+			w.log.Warn("the dispatcher handed out a job of a repository that was not asked for; update it, the shares do not hold until then",
+				"repo", job.Session.Repo)
+		})
 	}
 	return resp.Job, nil
 }

@@ -77,6 +77,18 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+
+```yaml
+slots: 4
+shares:
+  - {repo: GravionLabs/partition, slots: 2}
+  - {repo: GravionLabs/cartouche, slots: 2}
+lend: true
+```
+
+Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
+
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
 
 ## 5. Start the dispatcher on server
@@ -341,7 +353,7 @@ On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at 
 partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo GravionLabs/cartouche
 ```
 
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for the [research log](research-log.md); `--format json` gives the data.
+A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
 
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.

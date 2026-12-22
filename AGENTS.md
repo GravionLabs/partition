@@ -32,7 +32,9 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
-| `docs/research-log.md` | findings of the second study, one entry each |
+| `docs/research-log/`   | findings of the second study, one file each |
+| `docs/research-log.md` | the findings before that folder, closed      |
+| `docs/*_test.go`       | tests of the documents                       |
 | `site/`                | the public site: own pages, and pages written from `docs/` |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
@@ -64,7 +66,7 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
 - Name machines by role, `server` and `mac`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
-- Every finding goes into the [research log](docs/research-log.md).
+- Every finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited. An issue or pull request that says a finding is in the research log means this folder.
 - GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed from here.
 - Issue levels as in GravionLabs: `[Objective]`, `[Feature]`, `[PBI]`; there is no Task level.
 - Work on a branch from `release/next`; a pull request targets `release/next`.

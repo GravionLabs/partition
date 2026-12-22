@@ -103,6 +103,9 @@ type PullRequest struct {
 	Header
 	FreeSlots int       `json:"free_slots"`
 	Accounts  []Account `json:"accounts"`
+	// Repos restricts the pull to jobs of these repositories, compared without
+	// case; nil is every repository. An empty list is refused.
+	Repos []string `json:"repos,omitzero"`
 }
 
 // PullResponse carries one job, or none when Job is nil.

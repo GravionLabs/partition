@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -94,6 +95,9 @@ type Capabilities struct {
 	Accounts  []protocol.Account
 	// Work tells which items are in work. The zero value compares no paths.
 	Work InWork
+	// Repos restricts the claim to jobs of these repositories, compared
+	// without case; nil is every repository.
+	Repos []string
 }
 
 // HasOpenJobTx reports whether a job of the item waits or runs, in the
@@ -160,7 +164,7 @@ type ClaimedJob struct {
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
-// tags, the worker has a free slot, one account of the job's harness is not
+// tags, its repository is among caps.Repos when they are given, the worker has a free slot, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
 // for an hour or longer are taken by age, then the others by the least overlap
@@ -242,6 +246,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		return nil, nil
 	}
 
+	var repos []string
+	if caps.Repos != nil {
+		repos = make([]string, len(caps.Repos))
+		for i, repo := range caps.Repos {
+			repos[i] = strings.ToLower(repo)
+		}
+	}
+
 	// Every job that matches, in the order without the overlap.
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.priority,
@@ -253,6 +265,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
 		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
+		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
 		  AND NOT EXISTS (
@@ -262,7 +275,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest)
+			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos)
 	if err != nil {
 		return nil, err
 	}
