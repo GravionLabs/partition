@@ -86,6 +86,32 @@ flows:
     steps: { review: off }
 ```
 
+### Try a version of a flow
+
+Without `version`, new items start on the latest version of their flow, so an update moves every repository at once. `flows.<name>.version` sets the version the new items of a policy start on. To try the latest version on one repository while the others stay on the version before it:
+
+```yaml
+flows:
+  standard:
+    flow: default
+    version: 5        # what everything else stays on
+  trial:
+    flow: default     # the latest version
+
+routes:
+  - {repo: acme/shop, policy: trial}
+  - policy: standard
+```
+
+Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
+
+```text
+New items of acme/shop: flow default v6 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v6).
+```
+
+To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
+
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use, for example for work that people take:
 
 ```yaml
@@ -138,7 +164,8 @@ partition user grant alice acme/shop
 | `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
-| `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |
+| `flows.<name>.flow` | a registered flow, `default` or `draft` |
+| `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
@@ -226,7 +253,7 @@ When a message goes out, and how often it is tried, is in [running.md](running.m
 
 ## Checks
 
-At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it skips the user check and says so.
 
 ## Changes
 

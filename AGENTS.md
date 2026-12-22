@@ -22,6 +22,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
+| `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host for tests         |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |

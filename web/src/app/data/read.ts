@@ -53,6 +53,19 @@ export interface ReadState {
   items: ReadItem[];
   waiting_jobs: ReadWaitingJob[];
   leases: ReadLease[];
+  /** A dispatcher of an older release sends neither. */
+  blocked_issues?: ReadBlockedIssue[];
+  unread_repos?: string[];
+}
+
+/** An issue only open blockers hold back; it is no item. */
+export interface ReadBlockedIssue {
+  repo: string;
+  number: number;
+  title: string;
+  user: string;
+  blockers: string[];
+  read_at: string;
 }
 
 export interface ReadEvent {

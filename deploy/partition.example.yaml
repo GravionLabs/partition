@@ -65,6 +65,8 @@ repos:
 flows:
   standard:
     flow: default
+    # The version new items start on; default the latest.
+    # version: 5
     budget: 5
     conflict_budget: 5
     merge_method: squash
@@ -74,6 +76,11 @@ flows:
       review:
         tier: strong
         harness: claude
+  # To try the latest version on one repository: set version above to the one
+  # before, add this policy and its route below. To go back, remove the route
+  # and restart; items already started finish on their version.
+  # trial:
+  #   flow: default
   # A second flow: it opens a pull request and hands it over to a person.
   # sketch:
   #   flow: draft
@@ -81,5 +88,6 @@ flows:
 routes:
   # Issues with the label draft at acceptance; the first match wins.
   # - {label: draft, policy: sketch}
+  # - {repo: acme/shop, policy: trial}
   # The default: a route without repo. It is required.
   - policy: standard

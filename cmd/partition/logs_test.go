@@ -185,6 +185,10 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 		}
 	}
 
+	if want := "New items of a/b: flow default v"; !strings.Contains(dispatched.String(), want) {
+		t.Errorf("the start of the dispatcher %q, want %q", dispatched.String(), want)
+	}
+
 	job := map[string]string{"worker": "server", "repo": "a/b", "item": "a/b#1", "role": "writer"}
 	with := func(more ...string) map[string]string {
 		out := map[string]string{}

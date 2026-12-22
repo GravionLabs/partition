@@ -38,6 +38,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return statusCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
+	case "update":
+		return updateCommand(args[1:], stdout, stderr)
 	case "config":
 		return configCommand(args, stdout, stderr)
 	case "dispatch":
@@ -59,6 +61,10 @@ const usage = `Usage: partition <command>
 Commands:
   version                        print the version
   help                           print this help
+  update [--version <v>]         install the latest or a given release in the
+    [--check] [--force]          place of this binary, or with --check only
+                                 compare; the binary before is kept
+  update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
