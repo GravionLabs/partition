@@ -10,7 +10,8 @@ export type Renewal = 'renewed' | 'ended' | 'unavailable';
 export abstract class Session {
   abstract readonly name: Signal<string>;
   abstract start(): Promise<Start>;
-  abstract signIn(): void;
+  /** Leaves for the sign-in; false when the provider cannot be reached. */
+  abstract signIn(): Promise<boolean>;
   abstract signOut(): void;
   /** The access token; null without one. */
   abstract token(): Promise<string | null>;

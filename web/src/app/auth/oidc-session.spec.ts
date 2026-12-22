@@ -190,6 +190,20 @@ describe('OidcSession', () => {
     expect(await load(provider, new Tab(`${origin}/`)).start()).toBe('unreachable');
   });
 
+  it('says so when the person asks to sign in and the provider cannot be reached', async () => {
+    const tab = new Tab(`${origin}/?error=login_required&state=s`);
+    const session = load(provider, tab);
+    expect(await session.start()).toBe('signedOut');
+    provider.away = true;
+
+    expect(await session.signIn()).toBe(false);
+    expect(tab.assigned).toEqual([]);
+    provider.away = false;
+
+    expect(await session.signIn()).toBe(true);
+    await vi.waitFor(() => expect(tab.assigned).toHaveLength(1));
+  });
+
   it('finishes a sign-in once the provider answers again', async () => {
     const tab = new Tab(`${origin}/`);
     await load(provider, tab).start();

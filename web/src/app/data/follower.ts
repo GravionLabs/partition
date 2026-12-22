@@ -14,6 +14,8 @@ const waits = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 const held = 5_000;
 /** The dispatcher writes at least every 15 s; a silent stream is dead. */
 const silence = 40_000;
+/** A request without an answer after this long is given up. */
+const answerWithin = 10_000;
 
 /** Signs in and then keeps the store up to date with the dispatcher. */
 @Injectable({ providedIn: 'root' })
@@ -72,11 +74,23 @@ export class Follower {
     }
   }
 
-  /** "Try now": ends the wait, or follows again after a view that stopped. */
+  /** Leaves for the sign-in; while the provider cannot be reached, says so and tries again. */
+  async signIn(): Promise<void> {
+    const signal = this.restart();
+    while (!signal.aborted) {
+      if ((await this.session.signIn()) || signal.aborted) {
+        return;
+      }
+      this.store.show('unreachable');
+      await this.sleep(signal);
+    }
+  }
+
+  /** "Try now": ends the wait. "Try again": reads anew for an account that was not linked. */
   retry(): void {
     if (this.wake) {
       this.wake();
-    } else {
+    } else if (this.store.view() === 'unlinked') {
       void this.follow(this.restart());
     }
   }
@@ -110,6 +124,9 @@ export class Follower {
       const abort = () => stream.abort();
       signal.addEventListener('abort', abort, { once: true });
       let opened: number | null = null;
+      let silent: boolean;
+      // Until the headers are here; read() watches the stream after that.
+      const unanswered = setTimeout(abort, answerWithin);
       try {
         const response = await this.api.get(`/v1/events?after=${this.cursor}`, stream.signal);
         if (response.status === 409) {
@@ -124,6 +141,7 @@ export class Follower {
           this.store.connected('live');
           // Roles or the link may have changed, and a heartbeat is no event.
           void this.refresh();
+          clearTimeout(unanswered);
           await this.read(response.body, stream);
         }
       } catch (error) {
@@ -131,7 +149,10 @@ export class Follower {
           this.end('ended');
         }
       } finally {
+        clearTimeout(unanswered);
         signal.removeEventListener('abort', abort);
+        // Aborted before this line: given up for want of an answer or of a sign of life.
+        silent = stream.signal.aborted;
         stream.abort();
       }
       if (signal.aborted) {
@@ -139,10 +160,12 @@ export class Follower {
       }
       if (opened !== null && Date.now() - opened >= held) {
         this.failures = 0;
-        this.store.connected('connecting');
-      } else {
-        await this.fail(signal);
+        if (!silent) {
+          this.store.connected('connecting');
+          continue;
+        }
       }
+      await this.fail(signal);
     }
   }
 
@@ -198,8 +221,13 @@ export class Follower {
   }
 
   private async readState(signal: AbortSignal): Promise<void> {
+    // Bounds the answer with its body: every later read waits for this one.
+    const request = new AbortController();
+    const abort = () => request.abort();
+    signal.addEventListener('abort', abort, { once: true });
+    const unanswered = setTimeout(abort, answerWithin);
     try {
-      const response = await this.api.get('/v1/state', signal);
+      const response = await this.api.get('/v1/state', request.signal);
       if (signal.aborted) {
         return;
       }
@@ -224,6 +252,9 @@ export class Follower {
       if (error instanceof SessionEnded && !signal.aborted) {
         this.end('ended');
       }
+    } finally {
+      clearTimeout(unanswered);
+      signal.removeEventListener('abort', abort);
     }
   }
 

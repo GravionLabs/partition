@@ -6,6 +6,7 @@ import { appConfig } from './app.config';
 import { BROWSER } from './auth/browser';
 import { Session } from './auth/session';
 import { FETCH } from './data/api';
+import { Follower } from './data/follower';
 
 // jsdom has no matchMedia; the shell and the theme ask it for the width and the color scheme.
 function stubMatchMedia(): void {
@@ -110,6 +111,20 @@ describe('App', () => {
     expect(element.querySelector('helix-nav-rail')).toBeNull();
     press(element, 'Sign in');
     expect(session.signIns).toBe(1);
+  });
+
+  it('says so when the sign-in cannot be reached', async () => {
+    session.starts = 'signedOut';
+    session.reachable = false;
+    const element = await render('/');
+
+    press(element, 'Sign in');
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+
+    expect(element.querySelector('h1')?.textContent).toBe('The dispatcher cannot be reached');
+    expect(element.querySelector('button')?.textContent?.trim()).toBe('Try now');
+    TestBed.inject(Follower).stop();
   });
 
   it('says that the session ended', async () => {

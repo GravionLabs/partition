@@ -11,9 +11,14 @@ export class FakeSession extends Session {
   access = 'access-1';
   renewals = 0;
   signIns = 0;
+  /** Whether the sign-in can leave for the provider. */
+  reachable = true;
   signOuts = 0;
   start = async () => this.starts;
-  signIn = () => void this.signIns++;
+  signIn = async () => {
+    this.signIns++;
+    return this.reachable;
+  };
   signOut = () => void this.signOuts++;
   token = async () => this.access;
   renew = async () => {
@@ -123,7 +128,11 @@ export class Dispatcher {
       throw scripted;
     }
     if (scripted) {
-      return scripted;
+      // As fetch does, an answer that is still out fails when the request is aborted.
+      const aborted = new Promise<never>((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+      );
+      return Promise.race([scripted, aborted]);
     }
     if (!stream) {
       return json(this.snapshot);

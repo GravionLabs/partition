@@ -49,8 +49,8 @@ export class OidcSession extends Session {
     return (await this.authorize('none', url)) ? 'redirecting' : 'unreachable';
   }
 
-  signIn(): void {
-    void this.authorize(undefined, new URL(this.browser.href()));
+  signIn(): Promise<boolean> {
+    return this.authorize(undefined, new URL(this.browser.href()));
   }
 
   signOut(): void {

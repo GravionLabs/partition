@@ -222,12 +222,77 @@ describe('Follower', () => {
     expect(store.connection()).toBe('live');
   });
 
-  it('gives up a stream that is silent for 40 s', async () => {
+  it('gives up a stream that is silent for 40 s, and says the connection is lost', async () => {
     await start();
 
-    await wait(40_000 + 1);
+    await wait(40_000);
+    expect(store.connection()).toBe('lost');
+    await wait(1_000);
 
     expect(dispatcher.streams).toHaveLength(2);
+    expect(store.connection()).toBe('live');
+  });
+
+  it('gives up a stream that gets no answer, and goes on trying', async () => {
+    await start();
+    await wait(10_000);
+    const silent = () => new Promise<Response>(() => undefined);
+    dispatcher.events.push(silent(), silent());
+    const tries = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/events').length;
+
+    dispatcher.stream.end();
+    await settle();
+    expect(tries()).toBe(2);
+    await wait(10_000);
+    expect(store.connection()).toBe('lost');
+    await wait(1_000);
+    expect(tries()).toBe(3);
+    await wait(10_000 + 2_000);
+
+    expect(tries()).toBe(4);
+    expect(store.connection()).toBe('live');
+  });
+
+  it('gives up a state read that gets no answer, and reads again', async () => {
+    await start();
+    dispatcher.states.push(new Promise<Response>(() => undefined));
+    await wait(15_000);
+    const reads = dispatcher.stateReads;
+
+    await wait(15_000);
+
+    expect(dispatcher.stateReads).toBe(reads + 1);
+  });
+
+  it('says that it cannot be reached when the first state read gets no answer', async () => {
+    dispatcher.states.push(new Promise<Response>(() => undefined));
+
+    await start();
+    await wait(10_000);
+    expect(store.view()).toBe('unreachable');
+    await wait(1_000);
+
+    expect(store.view()).toBe('ready');
+  });
+
+  it('says that the sign-in cannot be reached, and tries it again', async () => {
+    session.starts = 'signedOut';
+    session.reachable = false;
+    await start();
+
+    void follower.signIn();
+    await settle();
+    expect(store.view()).toBe('unreachable');
+    follower.retry();
+    await settle();
+    expect(session.signIns).toBe(2);
+    session.reachable = true;
+    await wait(2_000);
+
+    expect(session.signIns).toBe(3);
+    await wait(60_000);
+    expect(session.signIns).toBe(3);
+    expect(dispatcher.requests).toEqual([]);
   });
 
   it('renews an ended token and goes on', async () => {

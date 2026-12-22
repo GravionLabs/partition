@@ -44,14 +44,14 @@ import { Follower } from './data/follower';
           <h1>Sign in</h1>
           <p>partition shows what you may see after you sign in.</p>
           <div class="actions">
-            <button type="button" (click)="session.signIn()">Sign in</button>
+            <button type="button" (click)="follower.signIn()">Sign in</button>
           </div>
         }
         @case ('ended') {
           <h1>Your session ended</h1>
           <p>Sign in again to go on.</p>
           <div class="actions">
-            <button type="button" (click)="session.signIn()">Sign in again</button>
+            <button type="button" (click)="follower.signIn()">Sign in again</button>
           </div>
         }
         @case ('unlinked') {
