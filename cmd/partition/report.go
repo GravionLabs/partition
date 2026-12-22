@@ -1,0 +1,86 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/report"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+const reportUsage = "partition report --since <time> [--until <time>] [--repo <owner/repo>] [--format markdown|json]"
+
+// parseTime reads an RFC 3339 time, or a day or minute in UTC.
+func parseTime(text string) (time.Time, error) {
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04", "2006-01-02 15:04", time.DateOnly} {
+		if t, err := time.Parse(layout, text); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is not a time, want 2026-12-22, 2026-12-22T08:00 (both UTC) or 2026-12-22T08:00:00+01:00", text)
+}
+
+// reportCommand prints the figures of a period from the store.
+func reportCommand(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("report", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	sinceText := flags.String("since", "", "the start of the period (required)")
+	untilText := flags.String("until", "", "the end of the period, excluded (default now)")
+	repo := flags.String("repo", "", "only the items of this owner/repo")
+	format := flags.String("format", "markdown", "markdown or json")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") {
+		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
+		return 2
+	}
+	until := time.Now()
+	since, err := parseTime(*sinceText)
+	if err == nil && *untilText != "" {
+		until, err = parseTime(*untilText)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
+
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		return fail(fmt.Errorf("%s is not set", envDatabaseURL))
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		return fail(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		return fail(err)
+	}
+	r, err := report.Read(ctx, s, since, until, *repo)
+	if err != nil {
+		return fail(err)
+	}
+	if *format == "json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		err = enc.Encode(r)
+	} else {
+		err = r.Markdown(stdout)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return 0
+}

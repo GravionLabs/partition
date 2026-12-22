@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/flow/item.schema.json",
+  "title": "item: the state of an item as a flow sees it",
+  "type": "object",
+  "required": ["repo", "number", "step", "sessions_used"],
+  "properties": {
+    "repo": { "$ref": "common.schema.json#/$defs/repo" },
+    "number": { "$ref": "common.schema.json#/$defs/number" },
+    "owner": { "$ref": "common.schema.json#/$defs/name" },
+    "step": { "$ref": "common.schema.json#/$defs/name" },
+    "sessions_used": { "$ref": "common.schema.json#/$defs/count" },
+    "state": { "$ref": "common.schema.json#/$defs/object" }
+  }
+}

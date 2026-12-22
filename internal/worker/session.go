@@ -1,0 +1,237 @@
+package worker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+const (
+	maxOutputLine = 8 << 20
+	stderrTail    = 8 << 10
+)
+
+// shapes tells a session what to write for each result schema.
+var shapes = map[string]string{
+	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>"}`,
+	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
+		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional)}], ` +
+		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
+		`(only when the task asks for evidence)}`,
+	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
+}
+
+func instructions(s protocol.Session, resultFile string) string {
+	return fmt.Sprintf("You are a session of a partition worker: role %s, item %s of %s, base branch %s. "+
+		"Before you end, write your result as one JSON object to the file %s (environment variable PARTITION_RESULT), "+
+		"in this shape: %s. Add a field \"summary\" with at most three sentences and no secrets. "+
+		"Without a valid result file the session counts as failed.",
+		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema])
+}
+
+// harnessRun is one run of the harness.
+type harnessRun struct {
+	harness    Harness
+	session    protocol.Session
+	dir        string // the worktree
+	temp       string // holds the result file
+	resultFile string
+	eventsDir  string
+	killAfter  time.Duration
+	// onTool is called for each tool the session uses.
+	onTool func(name string)
+}
+
+// harnessEnd is how a run of the harness ended.
+type harnessEnd struct {
+	err error
+	// resetsAt is set when the output says the account is at its limit.
+	resetsAt time.Time
+	usage    usageCount
+	// duration is zero when the harness did not start.
+	duration time.Duration
+}
+
+func (h harnessRun) command() *exec.Cmd {
+	tier := h.harness.Tiers[h.session.Tier]
+	model := h.session.Model
+	if model == "" {
+		model = tier.Model
+	}
+	args := []string{"-p", "--output-format", "stream-json", "--verbose",
+		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile)}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	args = append(args, h.harness.Args...)
+	args = append(args, tier.Args...)
+	cmd := exec.Command(h.harness.Command, args...)
+	cmd.Dir = h.dir
+	// The prompt goes to stdin: it may be long and stays out of the process list.
+	cmd.Stdin = strings.NewReader(h.session.Prompt)
+	env := make([]string, 0, len(os.Environ())+3)
+	for _, v := range os.Environ() {
+		// The database of the dispatcher is not the session's business.
+		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") {
+			env = append(env, v)
+		}
+	}
+	cmd.Env = append(env, "PARTITION_RESULT="+h.resultFile, "AGENT_EVENTS_DIR="+h.eventsDir, "PARTITION_TIER="+h.session.Tier)
+	return cmd
+}
+
+// run runs the harness until it ends or ctx does. Then its process group gets
+// SIGTERM, and SIGKILL after killAfter.
+func (h harnessRun) run(ctx context.Context) harnessEnd {
+	var end harnessEnd
+	cmd := h.command()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = pipeDelay
+	out := &lineWriter{line: func(line []byte) { h.read(line, &end) }}
+	stderr := &tailWriter{max: stderrTail}
+	cmd.Stdout, cmd.Stderr = out, stderr
+	if ctx.Err() != nil {
+		end.err = context.Cause(ctx)
+		return end
+	}
+	if err := cmd.Start(); err != nil {
+		end.err = err
+		return end
+	}
+	started := time.Now()
+	pid := cmd.Process.Pid
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var err error
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		_ = signalGroup(pid, syscall.SIGTERM)
+		select {
+		case err = <-done:
+		case <-time.After(h.killAfter):
+			_ = signalGroup(pid, syscall.SIGKILL)
+			err = <-done
+		}
+		if cause := context.Cause(ctx); cause != nil {
+			err = cause
+		}
+	}
+	// Nothing the session started outlives it.
+	_ = signalGroup(pid, syscall.SIGKILL)
+	end.err, end.duration = err, time.Since(started)
+	if err != nil && end.resetsAt.IsZero() {
+		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
+			end.resetsAt = reset
+		}
+	}
+	return end
+}
+
+// read takes the tool uses, the limit message and the usage from a line of
+// stream-json.
+func (h harnessRun) read(line []byte, end *harnessEnd) {
+	var msg struct {
+		Type    string `json:"type"`
+		IsError bool   `json:"is_error"`
+		Result  string `json:"result"`
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+		RateLimit struct {
+			Status   string `json:"status"`
+			ResetsAt int64  `json:"resetsAt"`
+		} `json:"rate_limit_info"`
+	}
+	if json.Unmarshal(line, &msg) != nil {
+		return
+	}
+	end.usage.read(msg.Type, line)
+	switch msg.Type {
+	case "assistant":
+		var content []struct {
+			Type string `json:"type"`
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(msg.Message.Content, &content) != nil {
+			return
+		}
+		for _, c := range content {
+			if c.Type == "tool_use" && c.Name != "" {
+				h.onTool(c.Name)
+			}
+		}
+	case "rate_limit_event":
+		if msg.RateLimit.Status == "rejected" {
+			end.resetsAt = time.Now().Add(unknownReset)
+			if msg.RateLimit.ResetsAt > 0 {
+				end.resetsAt = time.Unix(msg.RateLimit.ResetsAt, 0).UTC()
+			}
+		}
+	case "result":
+		if msg.IsError && end.resetsAt.IsZero() {
+			if reset, ok := parseLimit(msg.Result, time.Now()); ok {
+				end.resetsAt = reset
+			}
+		}
+	}
+}
+
+// lineWriter calls line for each line written; an overlong one is skipped.
+type lineWriter struct {
+	line func([]byte)
+	buf  []byte
+	skip bool
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	n := len(p)
+	for {
+		i := bytes.IndexByte(p, '\n')
+		if i < 0 {
+			break
+		}
+		if !w.skip {
+			w.line(append(w.buf, p[:i]...))
+		}
+		w.buf, w.skip, p = w.buf[:0], false, p[i+1:]
+	}
+	if len(w.buf)+len(p) > maxOutputLine {
+		w.buf, w.skip = w.buf[:0], true
+	} else if !w.skip {
+		w.buf = append(w.buf, p...)
+	}
+	return n, nil
+}
+
+// tailWriter keeps the end of what is written.
+type tailWriter struct {
+	mu  sync.Mutex
+	max int
+	buf []byte
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf = append(w.buf, p...)
+	if len(w.buf) > w.max {
+		w.buf = w.buf[len(w.buf)-w.max:]
+	}
+	return len(p), nil
+}
+
+func (w *tailWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return string(w.buf)
+}

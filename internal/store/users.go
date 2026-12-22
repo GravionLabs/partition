@@ -1,0 +1,212 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// tokenPrefix marks a worker token, so a leaked one is recognizable.
+const tokenPrefix = "ptn_"
+
+var repoPattern = regexp.MustCompile(`^[^/\s]+/[^/\s]+$`)
+
+// Identity is the user and worker a token belongs to.
+type Identity struct {
+	UserID   int64
+	User     string
+	WorkerID int64
+	Worker   string
+}
+
+// CreateUser adds a user. A second user with the same name is ErrExists.
+func (s *Store) CreateUser(ctx context.Context, name string) error {
+	if name == "" {
+		return errors.New("store: a user needs a name")
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	_, err := s.pool.Exec(ctx, `INSERT INTO users (name, created_at) VALUES ($1, $2)`, name, utc(s.now()))
+	if isUniqueViolation(err) {
+		return fmt.Errorf("user %q: %w", name, ErrExists)
+	}
+	return err
+}
+
+// UserExists reports whether there is a user with the name.
+func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var exists bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, name).Scan(&exists)
+	return exists, err
+}
+
+// GrantedTx reports whether a repository is granted to a user, in the
+// caller's transaction.
+func (s *Store) GrantedTx(ctx context.Context, tx Tx, user, repo string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var granted bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM user_repos r JOIN users u ON u.id = r.user_id WHERE u.name = $1 AND r.repo = $2)`,
+		user, repo).Scan(&granted)
+	return granted, err
+}
+
+// GrantRepo lets the workers of a user take jobs of a repository (owner/name).
+// Granting twice is no error.
+func (s *Store) GrantRepo(ctx context.Context, user, repo string) error {
+	if !repoPattern.MatchString(repo) {
+		return fmt.Errorf("store: repository %q is not owner/name", repo)
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO user_repos (user_id, repo)
+		SELECT id, $2 FROM users WHERE name = $1
+		ON CONFLICT DO NOTHING`, user, repo)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		var exists bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, user).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return fmt.Errorf("user %q: %w", user, ErrNotFound)
+		}
+	}
+	return nil
+}
+
+// CreateToken creates a new token for a worker of a user and returns it. Only
+// its SHA-256 hash is stored, so the token cannot be shown again. A worker
+// that already has a token gets a new one; the old one stops working.
+func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, error) {
+	if worker == "" {
+		return "", errors.New("store: a worker needs a name")
+	}
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", err
+	}
+	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
+	hash := hashToken(token)
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO workers (user_id, name, token_hash)
+		SELECT id, $2, $3 FROM users WHERE name = $1
+		ON CONFLICT (user_id, name) DO UPDATE SET token_hash = excluded.token_hash, revoked_at = NULL`,
+		user, worker, hash[:])
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", fmt.Errorf("user %q: %w", user, ErrNotFound)
+	}
+	return token, nil
+}
+
+// RevokeToken stops the token of a worker. Revoking twice is no error.
+func (s *Store) RevokeToken(ctx context.Context, user, worker string) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE workers w SET revoked_at = coalesce(w.revoked_at, $3)
+		FROM users u WHERE u.id = w.user_id AND u.name = $1 AND w.name = $2`,
+		user, worker, utc(s.now()))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("worker %q of user %q: %w", worker, user, ErrNotFound)
+	}
+	return nil
+}
+
+// Authenticate returns the identity of a token: ErrUnknownToken for a token
+// that was never issued or was replaced, ErrRevokedToken for a revoked one.
+func (s *Store) Authenticate(ctx context.Context, token string) (Identity, error) {
+	hash := hashToken(token)
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var id Identity
+	var revoked bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT u.id, u.name, w.id, w.name, w.revoked_at IS NOT NULL
+		FROM workers w JOIN users u ON u.id = w.user_id
+		WHERE w.token_hash = $1`, hash[:]).Scan(&id.UserID, &id.User, &id.WorkerID, &id.Worker, &revoked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Identity{}, ErrUnknownToken
+	}
+	if err != nil {
+		return Identity{}, err
+	}
+	if revoked {
+		return Identity{}, ErrRevokedToken
+	}
+	return id, nil
+}
+
+// Registration is what a worker announces about itself.
+type Registration struct {
+	Tags      []string
+	Harnesses []protocol.Harness
+	Slots     int
+}
+
+// RegisterWorker stores the tags, harnesses and slots of a worker and marks
+// it seen. A revoked worker is ErrRevokedToken.
+func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registration) error {
+	if reg.Slots < 0 {
+		return errors.New("store: slots must not be negative")
+	}
+	tags := reg.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	harnesses := reg.Harnesses
+	if harnesses == nil {
+		harnesses = []protocol.Harness{}
+	}
+	raw, err := json.Marshal(harnesses)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var revoked bool
+	err = s.pool.QueryRow(ctx, `
+		UPDATE workers SET tags = $2, harnesses = $3, slots = $4, last_seen = $5
+		WHERE id = $1 AND revoked_at IS NULL
+		RETURNING false`, workerID, tags, raw, reg.Slots, utc(s.now())).Scan(&revoked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if err := s.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM workers WHERE id = $1`, workerID).Scan(&revoked); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("worker %d: %w", workerID, ErrNotFound)
+			}
+			return err
+		}
+		return ErrRevokedToken
+	}
+	return err
+}
+
+func hashToken(token string) [32]byte { return sha256.Sum256([]byte(token)) }
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}

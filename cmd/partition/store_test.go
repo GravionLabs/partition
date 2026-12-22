@@ -1,0 +1,123 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/store/storetest"
+)
+
+func TestStoreCommandsCheckTheirArguments(t *testing.T) {
+	t.Setenv(envDatabaseURL, "")
+	tests := []struct {
+		args       []string
+		wantCode   int
+		wantStderr string
+	}{
+		{[]string{"db"}, 2, "db needs a subcommand"},
+		{[]string{"user", "delete", "x"}, 2, `unknown command "user delete"`},
+		{[]string{"user", "create"}, 2, "usage: partition user create <name>"},
+		{[]string{"user", "grant", "owner"}, 2, "usage: partition user grant <name> <owner/repo>"},
+		{[]string{"token", "create", "owner"}, 2, "usage: partition token create <user> <worker>"},
+		{[]string{"token", "revoke", "a", "b", "c"}, 2, "usage: partition token revoke <user> <worker>"},
+		{[]string{"report"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
+		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
+		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
+		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
+				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
+			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}
+
+func TestStoreCommands(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, args ...string) (string, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String(), stderr.String()
+	}
+
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\n" {
+		t.Errorf("first migrate printed %q", out)
+	}
+	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
+		t.Errorf("second migrate printed %q", out)
+	}
+	cmd(0, "user", "create", "owner")
+	if _, errOut := cmd(1, "user", "create", "owner"); !strings.Contains(errOut, "already exists") {
+		t.Errorf("duplicate user: stderr %q", errOut)
+	}
+	cmd(0, "user", "grant", "owner", "GravionLabs/partition")
+	if _, errOut := cmd(1, "user", "grant", "nobody", "GravionLabs/partition"); !strings.Contains(errOut, "not found") {
+		t.Errorf("grant to an unknown user: stderr %q", errOut)
+	}
+
+	for item, want := range map[string]string{
+		"GravionLabs/partition": "is not an item", "GravionLabs/partition#0": "is not an item",
+		"GravionLabs/partition#7": "not found", "GravionLabs/other#7": "is not granted",
+	} {
+		if _, errOut := cmd(1, "item", "resume", "owner", item); !strings.Contains(errOut, want) {
+			t.Errorf("item resume %s: stderr %q, want %q", item, errOut, want)
+		}
+	}
+
+	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {
+		t.Errorf("report printed %q", out)
+	}
+	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {
+		t.Errorf("report as JSON printed %q", out)
+	}
+	if _, errOut := cmd(1, "report", "--since", "2026-12-22", "--until", "2026-12-21"); !strings.Contains(errOut, "not after its start") {
+		t.Errorf("report of an empty period: stderr %q", errOut)
+	}
+
+	out, _ := cmd(0, "token", "create", "owner", "mac")
+	token := strings.TrimSuffix(out, "\n")
+	if !strings.HasPrefix(token, "ptn_") || strings.Contains(token, "\n") {
+		t.Fatalf("token create printed %q, want one token line", out)
+	}
+
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.Authenticate(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.User != "owner" || id.Worker != "mac" {
+		t.Errorf("the token names %+v", id)
+	}
+
+	cmd(0, "token", "revoke", "owner", "mac")
+	if _, err := s.Authenticate(ctx, token); !errors.Is(err, store.ErrRevokedToken) {
+		t.Errorf("after revoke: %v, want ErrRevokedToken", err)
+	}
+	cmd(1, "token", "revoke", "owner", "server")
+}

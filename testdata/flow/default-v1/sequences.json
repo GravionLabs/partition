@@ -1,0 +1,1250 @@
+[
+  {
+    "name": "an accepted item is implemented, reviewed, fixed, reviewed again, approved and merged",
+    "item": { "repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0 },
+    "steps": [
+      {
+        "event": { "position": 1, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": { "number": 7, "body_sha256": "h1", "required_tags": ["gpu"] } },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery",
+            "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true }
+          },
+          "jobs": [
+            { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "required_tags": ["gpu"], "user": "owner", "counted": true }
+          ],
+          "actions": [{ "kind": "mirror", "step": "implement" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 2, "source": "dispatcher", "key": "leased/1", "type": "job.leased", "time": "2030-01-02T10:00:30Z", "payload": { "job": 1, "lease": 1 } },
+        "decision": { "step": "implement" }
+      },
+      {
+        "event": { "position": 5, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": { "job": 1, "lease": 1, "outcome": "succeeded", "result": { "number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, "summary": "opened #12" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": false }
+          ],
+          "actions": [{ "kind": "mirror", "step": "review" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "review", "at": "2030-01-02T10:20:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 9, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T10:30:00Z", "payload": { "job": 2, "lease": 2, "outcome": "succeeded", "result": { "verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{ "text": "add a test", "path": "x.go", "line": 3 }, { "text": "name it" }] }, "summary": "two findings" } },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- x.go:3: add a test\n- name it\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "required_tags": ["gpu"], "user": "owner", "counted": true }
+          },
+          "jobs": [
+            { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- x.go:3: add a test\n- name it\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "required_tags": ["gpu"], "user": "owner", "counted": true }
+          ],
+          "actions": [{ "kind": "mirror", "step": "fix" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "review", "to": "fix", "at": "2030-01-02T10:30:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 12, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T10:40:00Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main" } },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- x.go:3: add a test\n- name it\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "required_tags": ["gpu"], "user": "owner", "counted": true }
+          }
+        }
+      },
+      {
+        "event": { "position": 13, "source": "dispatcher", "key": "result/3", "type": "job.result", "time": "2030-01-02T10:41:00Z", "payload": { "job": 3, "lease": 3, "outcome": "succeeded", "result": { "branch": "agent/7-delivery", "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }, "summary": "fixed" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "job": { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": false }
+          ],
+          "actions": [{ "kind": "mirror", "step": "review" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "fix", "to": "review", "at": "2030-01-02T10:41:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 15, "source": "github", "key": "GravionLabs/sandbox#12/checks/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/success", "type": "checks.completed", "time": "2030-01-02T10:45:00Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conclusion": "success" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success",
+            "job": { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": false }
+          }
+        }
+      },
+      {
+        "event": { "position": 16, "source": "dispatcher", "key": "result/4", "type": "job.result", "time": "2030-01-02T10:50:00Z", "payload": { "job": 4, "lease": 4, "outcome": "succeeded", "result": { "verdict": "approve", "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "findings": [] }, "summary": "fine" } },
+        "decision": {
+          "step": "merge",
+          "state": { "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "request": 16 },
+          "actions": [
+            { "kind": "merge", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "gates": ["checks-green", "approved-commit"], "method": "squash" },
+            { "kind": "mirror", "step": "merge" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "review", "to": "merge", "at": "2030-01-02T10:50:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 18, "source": "dispatcher", "key": "merged/merge/GravionLabs/sandbox#7/16", "type": "item.merge_done", "time": "2030-01-02T10:51:00Z", "payload": { "request": 16, "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "commit": "dddddddddddddddddddddddddddddddddddddddd" } },
+        "decision": {
+          "step": "merged",
+          "state": { "required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "checks": "success", "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+          "actions": [{ "kind": "mirror", "step": "merged" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "merge", "to": "merged", "at": "2030-01-02T10:51:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 19, "source": "github", "key": "GravionLabs/sandbox#12/merged", "type": "pull_request.merged", "time": "2030-01-02T10:51:05Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main" } },
+        "decision": { "step": "merged" }
+      }
+    ]
+  },
+  {
+    "name": "a lost lease enqueues the same session and counts it, from the fourth on strong, the sixth is never started",
+    "item": {
+      "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 3,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+      }
+    },
+    "steps": [
+      {
+        "event": { "position": 20, "source": "dispatcher", "key": "lease_lost/4", "type": "job.lease_lost", "time": "2030-01-02T11:00:00Z", "payload": { "job": 4, "lease": 4, "fencing_token": 4, "worker_id": 1 } },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+          },
+          "jobs": [
+            { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+          ]
+        }
+      },
+      {
+        "event": { "position": 22, "source": "dispatcher", "key": "lease_lost/5", "type": "job.lease_lost", "time": "2030-01-02T11:10:00Z", "payload": { "job": 5, "lease": 5, "fencing_token": 5, "worker_id": 1 } },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+          },
+          "jobs": [
+            { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+          ]
+        }
+      },
+      {
+        "event": { "position": 24, "source": "dispatcher", "key": "lease_lost/6", "type": "job.lease_lost", "time": "2030-01-02T11:20:00Z", "payload": { "job": 6, "lease": 6, "fencing_token": 6, "worker_id": 1 } },
+        "decision": {
+          "step": "handover",
+          "state": { "branch": "agent/7-delivery" },
+          "actions": [
+            { "kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started" },
+            { "kind": "mirror", "step": "handover" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T11:20:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 30, "source": "github", "key": "GravionLabs/sandbox#7/ready/h2", "type": "item.accepted", "time": "2030-01-02T12:00:00Z", "payload": { "number": 7, "body_sha256": "h2" } },
+        "decision": { "step": "handover" }
+      }
+    ]
+  },
+  {
+    "name": "a lost review is not counted, an approval waits for the checks, red checks the read confirms give a fix and a new head gives a new review",
+    "item": {
+      "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 2,
+      "state": {
+        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+      }
+    },
+    "steps": [
+      {
+        "event": { "position": 40, "source": "dispatcher", "key": "lease_lost/9", "type": "job.lease_lost", "time": "2030-01-02T13:00:00Z", "payload": { "job": 9, "lease": 9, "fencing_token": 9, "worker_id": 2 } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          ]
+        }
+      },
+      {
+        "event": { "position": 41, "source": "dispatcher", "key": "result/10", "type": "job.result", "time": "2030-01-02T13:10:00Z", "payload": { "job": 10, "lease": 10, "outcome": "succeeded", "result": { "verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [] }, "summary": "fine" } },
+        "decision": {
+          "step": "merge",
+          "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T14:10:00Z" },
+          "actions": [
+            { "kind": "timer", "name": "checks", "at": "2030-01-02T14:10:00Z" },
+            { "kind": "mirror", "step": "merge" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "review", "to": "merge", "at": "2030-01-02T13:10:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 42, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/failure", "type": "checks.completed", "time": "2030-01-02T13:15:00Z", "payload": { "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "failure" } },
+        "decision": {
+          "step": "merge",
+          "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T14:10:00Z", "request": 42 },
+          "actions": [{ "kind": "merge", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "gates": ["checks-green", "approved-commit"], "method": "squash" }]
+        }
+      },
+      {
+        "event": { "position": 43, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/42", "type": "item.merge_refused", "time": "2030-01-02T13:15:00Z", "payload": { "request": 42, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_failed", "base_checks": "success", "error": "checks-green: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure" } },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true }
+          },
+          "jobs": [
+            { "role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true }
+          ],
+          "actions": [{ "kind": "mirror", "step": "fix" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "merge", "to": "fix", "at": "2030-01-02T13:15:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 44, "source": "dispatcher", "key": "result/11", "type": "job.result", "time": "2030-01-02T13:30:00Z", "payload": { "job": 11, "lease": 11, "outcome": "succeeded", "result": { "branch": "agent/7-delivery", "head_commit": "cccccccccccccccccccccccccccccccccccccccc" }, "summary": "fixed" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "cccccccccccccccccccccccccccccccccccccccc", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "review", "prompt": "Review #12 at cccccccccccccccccccccccccccccccccccccccc.", "ref": "cccccccccccccccccccccccccccccccccccccccc", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at cccccccccccccccccccccccccccccccccccccccc.", "ref": "cccccccccccccccccccccccccccccccccccccccc", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          ],
+          "actions": [{ "kind": "mirror", "step": "review" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "fix", "to": "review", "at": "2030-01-02T13:30:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 45, "source": "dispatcher", "key": "result/12", "type": "job.result", "time": "2030-01-02T13:40:00Z", "payload": { "job": 12, "lease": 12, "outcome": "succeeded", "result": { "verdict": "approve", "commit": "cccccccccccccccccccccccccccccccccccccccc", "findings": [] }, "summary": "fine" } },
+        "decision": {
+          "step": "merge",
+          "state": { "branch": "agent/7-delivery", "pull": 12, "head": "cccccccccccccccccccccccccccccccccccccccc", "approved": "cccccccccccccccccccccccccccccccccccccccc", "deadline": "2030-01-02T14:40:00Z" },
+          "actions": [
+            { "kind": "timer", "name": "checks", "at": "2030-01-02T14:40:00Z" },
+            { "kind": "mirror", "step": "merge" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "review", "to": "merge", "at": "2030-01-02T13:40:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 46, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T13:45:00Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "cccccccccccccccccccccccccccccccccccccccc",
+            "job": { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          ],
+          "actions": [{ "kind": "mirror", "step": "review" }],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "merge", "to": "review", "at": "2030-01-02T13:45:00Z" } }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an approval of an older commit gives a review of the head",
+    "item": {
+      "repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+      }
+    },
+    "steps": [
+      {
+        "event": { "position": 50, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T14:00:00Z", "payload": { "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "job": { "role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          }
+        }
+      },
+      {
+        "event": { "position": 51, "source": "dispatcher", "key": "result/20", "type": "job.result", "time": "2030-01-02T14:05:00Z", "payload": { "job": 20, "lease": 20, "outcome": "succeeded", "result": { "verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [] }, "summary": "fine" } },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          },
+          "jobs": [
+            { "role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a failed session hands the item over, and a handover is final",
+    "item": {
+      "repo": "GravionLabs/sandbox", "number": 7, "step": "implement", "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": { "role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true }
+      }
+    },
+    "steps": [
+      {
+        "event": { "position": 60, "source": "dispatcher", "key": "result/30", "type": "job.result", "time": "2030-01-02T15:00:00Z", "payload": { "job": 30, "lease": 30, "outcome": "failed", "summary": "the tests do not build" } },
+        "decision": {
+          "step": "handover",
+          "state": { "branch": "agent/7-delivery" },
+          "actions": [
+            { "kind": "handover", "reason": "the implement session ended failed: the tests do not build" },
+            { "kind": "mirror", "step": "handover" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T15:00:00Z" } }]
+        }
+      },
+      {
+        "event": { "position": 61, "source": "dispatcher", "key": "lease_lost/30", "type": "job.lease_lost", "time": "2030-01-02T15:01:00Z", "payload": { "job": 30, "lease": 30, "fencing_token": 30, "worker_id": 1 } },
+        "decision": { "step": "handover" }
+      }
+    ]
+  },
+  {
+    "name": "a close of another pull request is skipped, the close of the item's hands it over",
+    "item": {
+      "repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2,
+      "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    },
+    "steps": [
+      {
+        "event": { "position": 70, "source": "github", "key": "GravionLabs/sandbox#13/closed/cccccccccccccccccccccccccccccccccccccccc", "type": "pull_request.closed", "time": "2030-01-02T16:00:00Z", "payload": { "pull": 13, "head": "cccccccccccccccccccccccccccccccccccccccc", "head_ref": "agent/7-other", "base_ref": "main" } },
+        "decision": { "step": "merge" }
+      },
+      {
+        "event": { "position": 71, "source": "github", "key": "GravionLabs/sandbox#12/closed/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "type": "pull_request.closed", "time": "2030-01-02T16:05:00Z", "payload": { "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_ref": "agent/7-delivery", "base_ref": "main" } },
+        "decision": {
+          "step": "handover",
+          "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+          "actions": [
+            { "kind": "handover", "reason": "pull request #12 was closed without a merge" },
+            { "kind": "mirror", "step": "handover" }
+          ],
+          "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "merge", "to": "handover", "at": "2030-01-02T16:05:00Z" } }]
+        }
+      }
+    ]
+  },
+  {
+    "name": "an approval waits for green checks, merges the approved head, and the merge answer after the merged event is a duplicate",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}}},
+    "steps": [
+      {
+        "event": {"position": 80, "source": "dispatcher", "key": "result/40", "type": "job.result", "time": "2030-01-02T17:00:00Z", "payload": {"job": 40, "lease": 40, "outcome": "succeeded", "result": {"verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": []}, "summary": "fine"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T18:00:00Z"}, {"kind": "mirror", "step": "merge"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "merge", "at": "2030-01-02T17:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 81, "source": "github", "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/success", "type": "checks.completed", "time": "2030-01-02T17:10:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z", "request": 81}, "actions": [{"kind": "merge", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "gates": ["checks-green", "approved-commit"], "method": "squash"}]}
+      },
+      {
+        "event": {"position": 82, "source": "github", "key": "GravionLabs/sandbox#12/merged", "type": "pull_request.merged", "time": "2030-01-02T17:11:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_ref": "agent/7-delivery", "base_ref": "main"}},
+        "decision": {"step": "merged", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "actions": [{"kind": "mirror", "step": "merged"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "merged", "at": "2030-01-02T17:11:00Z"}}]}
+      },
+      {
+        "event": {"position": 83, "source": "dispatcher", "key": "merged/merge/GravionLabs/sandbox#7/81", "type": "item.merge_done", "time": "2030-01-02T17:11:01Z", "payload": {"request": 81, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "commit": "dddddddddddddddddddddddddddddddddddddddd"}},
+        "decision": {"step": "merged"}
+      },
+      {
+        "event": {"position": 84, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/checks/2030-01-02T18:00:00Z", "type": "timer.fired", "time": "2030-01-02T18:00:00Z", "payload": {"name": "checks", "at": "2030-01-02T18:00:00Z"}},
+        "decision": {"step": "merged"}
+      }
+    ]
+  },
+  {
+    "name": "checks that do not finish by the deadline hand over after one last read",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z"}},
+    "steps": [
+      {
+        "event": {"position": 90, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/merge_retry/2030-01-02T18:00:00Z", "type": "timer.fired", "time": "2030-01-02T18:00:00Z", "payload": {"name": "merge_retry", "at": "2030-01-02T18:00:00Z"}},
+        "decision": {"step": "merge"}
+      },
+      {
+        "event": {"position": 91, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/checks/2030-01-02T17:59:00Z", "type": "timer.fired", "time": "2030-01-02T17:59:00Z", "payload": {"name": "checks", "at": "2030-01-02T17:59:00Z"}},
+        "decision": {"step": "merge"}
+      },
+      {
+        "event": {"position": 92, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/checks/2030-01-02T18:00:00Z", "type": "timer.fired", "time": "2030-01-02T18:00:00Z", "payload": {"name": "checks", "at": "2030-01-02T18:00:00Z"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z", "expired": true, "request": 92}, "actions": [{"kind": "merge", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "gates": ["checks-green", "approved-commit"], "method": "squash"}]}
+      },
+      {
+        "event": {"position": 93, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/92", "type": "item.merge_refused", "time": "2030-01-02T18:00:01Z", "payload": {"request": 92, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_pending", "error": "checks-green: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa have not completed"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z", "expired": true}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T18:00:01Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "checks still running at the read of green checks start the wait for them",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 95}},
+    "steps": [
+      {
+        "event": {"position": 96, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/95", "type": "item.merge_refused", "time": "2030-01-02T18:30:00Z", "payload": {"request": 95, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_pending", "error": "checks-green: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa have not completed"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T19:30:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T19:30:00Z"}]}
+      }
+    ]
+  },
+  {
+    "name": "a refusal of an older request is skipped, a conflict with the base gives a fix that counts",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 100}},
+    "steps": [
+      {
+        "event": {"position": 101, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/99", "type": "item.merge_refused", "time": "2030-01-02T19:00:00Z", "payload": {"request": 99, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_pending"}},
+        "decision": {"step": "merge"}
+      },
+      {
+        "event": {"position": 102, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/100", "type": "item.merge_refused", "time": "2030-01-02T19:01:00Z", "payload": {"request": 100, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "conflict", "base_checks": "success"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- the pull request conflicts with main; merge main into agent/7-delivery and resolve the conflict\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "fix"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "fix", "at": "2030-01-02T19:01:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "red checks with red checks on the base hand over",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 110}},
+    "steps": [
+      {
+        "event": {"position": 111, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/110", "type": "item.merge_refused", "time": "2030-01-02T19:10:00Z", "payload": {"request": 110, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_failed", "base_checks": "failure"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T19:10:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "a failed merge call is asked for again a minute later and handed over after the third failure",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 120}},
+    "steps": [
+      {
+        "event": {"position": 121, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/120", "type": "item.merge_failed", "time": "2030-01-02T20:00:00Z", "payload": {"request": 120, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 502"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "retry_at": "2030-01-02T20:01:00Z", "merge_failures": 1}, "actions": [{"kind": "timer", "name": "merge_retry", "at": "2030-01-02T20:01:00Z"}]}
+      },
+      {
+        "event": {"position": 122, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/merge_retry/2030-01-02T20:01:00Z", "type": "timer.fired", "time": "2030-01-02T20:01:00Z", "payload": {"name": "merge_retry", "at": "2030-01-02T20:01:00Z"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 122, "merge_failures": 1}, "actions": [{"kind": "merge", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "gates": ["checks-green", "approved-commit"], "method": "squash"}]}
+      },
+      {
+        "event": {"position": 123, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/122", "type": "item.merge_failed", "time": "2030-01-02T20:02:00Z", "payload": {"request": 122, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 502"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "retry_at": "2030-01-02T20:03:00Z", "merge_failures": 2}, "actions": [{"kind": "timer", "name": "merge_retry", "at": "2030-01-02T20:03:00Z"}]}
+      },
+      {
+        "event": {"position": 124, "source": "dispatcher", "key": "timer/GravionLabs/sandbox#7/merge_retry/2030-01-02T20:03:00Z", "type": "timer.fired", "time": "2030-01-02T20:03:00Z", "payload": {"name": "merge_retry", "at": "2030-01-02T20:03:00Z"}},
+        "decision": {"step": "merge", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 124, "merge_failures": 2}, "actions": [{"kind": "merge", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "gates": ["checks-green", "approved-commit"], "method": "squash"}]}
+      },
+      {
+        "event": {"position": 125, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/124", "type": "item.merge_failed", "time": "2030-01-02T20:04:00Z", "payload": {"request": 124, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 405: Base branch was modified"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "merge_failures": 3}, "actions": [{"kind": "handover", "reason": "the merge of #12 failed 3 times; last: HTTP 405: Base branch was modified"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T20:04:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "a read that finds a new head gives a review of it, and its event after that changes nothing",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "merge", "sessions_used": 2, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "request": 130}},
+    "steps": [
+      {
+        "event": {"position": 131, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/130", "type": "item.merge_refused", "time": "2030-01-02T21:00:00Z", "payload": {"request": 130, "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "reason": "head_changed"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}}, "jobs": [{"role": "review", "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.", "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}], "actions": [{"kind": "mirror", "step": "review"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "review", "at": "2030-01-02T21:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 132, "source": "github", "key": "GravionLabs/sandbox#12/head/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "type": "pull_request.head_changed", "time": "2030-01-02T21:00:05Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main"}},
+        "decision": {"step": "review"}
+      }
+    ]
+  },
+  {
+    "name": "a verdict from another source never counts, and changes withdraw an earlier approval",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "review", "sessions_used": 1, "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}}},
+    "steps": [
+      {
+        "event": {"position": 140, "source": "github", "key": "GravionLabs/sandbox#12/review/1", "type": "job.result", "time": "2030-01-02T22:00:00Z", "payload": {"job": 50, "lease": 50, "outcome": "succeeded", "result": {"verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": []}, "summary": "LGTM"}},
+        "decision": {"step": "review"}
+      },
+      {
+        "event": {"position": 141, "source": "dispatcher", "key": "result/50", "type": "job.result", "time": "2030-01-02T22:05:00Z", "payload": {"job": 50, "lease": 50, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{"text": "add a test"}]}, "summary": "one"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "fix"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T22:05:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "a role replaces the tier and harness of its sessions; the strong tier from the fourth session on stays",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "roles": {"implement": {"tier": "light", "harness": "codex"}, "review": {"tier": "careful"}, "fix": {"tier": "light"}}, "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "GravionLabs/sandbox#7/ready/h1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "codex", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "codex", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "result/1", "type": "job.result", "time": "2030-01-02T10:01:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "review", "state": {"branch": "agent/7-delivery", "job": {"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "careful", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "review", "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base": "main", "tier": "careful", "harness": "claude", "result_schema": "verdict", "user": "owner", "counted": false}], "actions": [{"kind": "mirror", "step": "review"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "review", "at": "2030-01-02T10:01:00Z"}}]}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "result/2", "type": "job.result", "time": "2030-01-02T10:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"verdict": "changes", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": [{"text": "add a test"}]}, "summary": "one finding"}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "fix"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "review", "to": "fix", "at": "2030-01-02T10:02:00Z"}}]}
+      },
+      {
+        "event": {"position": 4, "source": "dispatcher", "key": "lease_lost/3", "type": "job.lease_lost", "time": "2030-01-02T10:03:00Z", "payload": {"job": 3, "lease": 3}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "light", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}]}
+      },
+      {
+        "event": {"position": 5, "source": "dispatcher", "key": "lease_lost/4", "type": "job.lease_lost", "time": "2030-01-02T10:04:00Z", "payload": {"job": 4, "lease": 4}},
+        "decision": {"step": "fix", "state": {"branch": "agent/7-delivery", "job": {"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "jobs": [{"role": "fix", "prompt": "Fix #12 on agent/7-delivery:\n- add a test\n", "ref": "agent/7-delivery", "base": "main", "tier": "strong", "harness": "claude", "result_schema": "commits", "user": "owner", "counted": true}]}
+      }
+    ]
+  },
+  {
+    "name": "review off: green checks hand the pull request to a person, and nothing follows",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "checks_timeout_minutes": 30, "steps_off": ["review"], "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "checks", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T10:50:00Z"}, {"kind": "mirror", "step": "checks"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "checks", "at": "2030-01-02T10:20:00Z"}}]}
+      },
+      {
+        "event": {"position": 3, "source": "github", "key": "checks.completed/3", "type": "checks.completed", "time": "2030-01-02T10:25:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
+      },
+      {
+        "event": {"position": 9, "source": "dispatcher", "key": "timer.fired/9", "type": "timer.fired", "time": "2030-01-02T10:50:00Z", "payload": {"name": "checks", "at": "2030-01-02T10:50:00Z"}},
+        "decision": {"step": "handover"}
+      }
+    ]
+  },
+  {
+    "name": "review off: red checks hand the pull request to a person",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "checks_timeout_minutes": 30, "steps_off": ["review"], "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "checks", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T10:50:00Z"}, {"kind": "mirror", "step": "checks"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "checks", "at": "2030-01-02T10:20:00Z"}}]}
+      },
+      {
+        "event": {"position": 3, "source": "github", "key": "checks.completed/3", "type": "checks.completed", "time": "2030-01-02T10:25:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "failure"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "failure"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are red"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "review off: checks that do not finish by the deadline hand the pull request to a person",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "checks_timeout_minutes": 30, "steps_off": ["review"], "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "checks", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T10:50:00Z"}, {"kind": "mirror", "step": "checks"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "checks", "at": "2030-01-02T10:20:00Z"}}]}
+      },
+      {
+        "event": {"position": 9, "source": "dispatcher", "key": "timer.fired/9", "type": "timer.fired", "time": "2030-01-02T10:50:00Z", "payload": {"name": "checks", "at": "2030-01-02T10:50:00Z"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa timed out after 30 minutes"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:50:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "review off: a new head is waited for until the same deadline",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "checks_timeout_minutes": 30, "steps_off": ["review"], "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "checks", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "timer", "name": "checks", "at": "2030-01-02T10:50:00Z"}, {"kind": "mirror", "step": "checks"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "checks", "at": "2030-01-02T10:20:00Z"}}]}
+      },
+      {
+        "event": {"position": 3, "source": "github", "key": "pull_request.head_changed/3", "type": "pull_request.head_changed", "time": "2030-01-02T10:21:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "head_ref": "agent/7-delivery", "base_ref": "main"}},
+        "decision": {"step": "checks", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "deadline": "2030-01-02T10:50:00Z"}}
+      },
+      {
+        "event": {"position": 4, "source": "github", "key": "checks.completed/4", "type": "checks.completed", "time": "2030-01-02T10:22:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+        "decision": {"step": "checks"}
+      },
+      {
+        "event": {"position": 5, "source": "github", "key": "checks.completed/5", "type": "checks.completed", "time": "2030-01-02T10:23:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conclusion": "success"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:23:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "review off: checks that completed before the implement result are not waited for again",
+    "item": {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    "policy": {"user": "owner", "base": "main", "harness": "claude", "tier": "standard", "strong_tier": "strong", "budget": 5, "strong_from": 4, "checks_timeout_minutes": 30, "steps_off": ["review"], "prompts": {"implement": "Implement {repo}#{item} on {branch}.", "review": "Review #{pull} at {head}.", "fix": "Fix #{pull} on {branch}:\n{findings}"}},
+    "steps": [
+      {
+        "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T10:00:00Z", "payload": {"number": 7, "body_sha256": "h1"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}}, "jobs": [{"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}], "actions": [{"kind": "mirror", "step": "implement"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "implement", "at": "2030-01-02T10:00:00Z"}}]}
+      },
+      {
+        "event": {"position": 2, "source": "github", "key": "checks.completed/2", "type": "checks.completed", "time": "2030-01-02T10:15:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
+        "decision": {"step": "implement", "state": {"branch": "agent/7-delivery", "job": {"role": "implement", "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.", "ref": "agent/7-delivery", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "pull_request", "user": "owner", "counted": true}, "early_checks": {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "success"}}}
+      },
+      {
+        "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T10:20:00Z"}}]}
+      }
+    ]
+  },
+  {
+    "name": "review on: checks that completed before the implement result are known at the approval, which asks for the merge at once",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "implement",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "role": "implement",
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "base": "main",
+          "tier": "standard",
+          "harness": "claude",
+          "result_schema": "pull_request",
+          "user": "owner",
+          "counted": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 20,
+          "source": "github",
+          "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/success",
+          "type": "checks.completed",
+          "time": "2030-01-02T10:15:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "conclusion": "success"
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true
+            },
+            "early_checks": {
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "success"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 21,
+          "source": "dispatcher",
+          "key": "result/21",
+          "type": "job.result",
+          "time": "2030-01-02T10:20:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "opened #12"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "success",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          ],
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "review"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "implement",
+                "to": "review",
+                "at": "2030-01-02T10:20:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 22,
+          "source": "dispatcher",
+          "key": "result/22",
+          "type": "job.result",
+          "time": "2030-01-02T10:30:00Z",
+          "payload": {
+            "job": 2,
+            "lease": 2,
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "approve",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": []
+            },
+            "summary": "fine"
+          }
+        },
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "success",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 22
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash"
+            },
+            {
+              "kind": "mirror",
+              "step": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "review",
+                "to": "merge",
+                "at": "2030-01-02T10:30:00Z"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "review on: red checks that completed before the implement result give a merge request the read refuses, and a fix that counts",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "implement",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "role": "implement",
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "base": "main",
+          "tier": "standard",
+          "harness": "claude",
+          "result_schema": "pull_request",
+          "user": "owner",
+          "counted": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 20,
+          "source": "github",
+          "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/failure",
+          "type": "checks.completed",
+          "time": "2030-01-02T10:15:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "conclusion": "failure"
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true
+            },
+            "early_checks": {
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "failure"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 21,
+          "source": "dispatcher",
+          "key": "result/21",
+          "type": "job.result",
+          "time": "2030-01-02T10:20:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "summary": "opened #12"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+              "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          ],
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "review"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "implement",
+                "to": "review",
+                "at": "2030-01-02T10:20:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 22,
+          "source": "dispatcher",
+          "key": "result/22",
+          "type": "job.result",
+          "time": "2030-01-02T10:30:00Z",
+          "payload": {
+            "job": 2,
+            "lease": 2,
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "approve",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "findings": []
+            },
+            "summary": "fine"
+          }
+        },
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 22
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash"
+            },
+            {
+              "kind": "mirror",
+              "step": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "review",
+                "to": "merge",
+                "at": "2030-01-02T10:30:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 23,
+          "source": "dispatcher",
+          "key": "refused/merge/GravionLabs/sandbox#7/22",
+          "type": "item.merge_refused",
+          "time": "2030-01-02T10:30:05Z",
+          "payload": {
+            "request": 22,
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "reason": "checks_failed",
+            "base_checks": "success",
+            "error": "checks-green: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure"
+          }
+        },
+        "decision": {
+          "step": "fix",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "checks": "failure",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "job": {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true
+            }
+          },
+          "jobs": [
+            {
+              "role": "fix",
+              "prompt": "Fix #12 on agent/7-delivery:\n- the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ended failure\n",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "commits",
+              "user": "owner",
+              "counted": true
+            }
+          ],
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "fix"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "merge",
+                "to": "fix",
+                "at": "2030-01-02T10:30:05Z"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "review on: checks of an older head are not used for the head of the result",
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "implement",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "job": {
+          "role": "implement",
+          "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+          "ref": "agent/7-delivery",
+          "base": "main",
+          "tier": "standard",
+          "harness": "claude",
+          "result_schema": "pull_request",
+          "user": "owner",
+          "counted": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 20,
+          "source": "github",
+          "key": "GravionLabs/sandbox#12/checks/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/success",
+          "type": "checks.completed",
+          "time": "2030-01-02T10:15:00Z",
+          "payload": {
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "conclusion": "success"
+          }
+        },
+        "decision": {
+          "step": "implement",
+          "state": {
+            "branch": "agent/7-delivery",
+            "job": {
+              "role": "implement",
+              "prompt": "Implement GravionLabs/sandbox#7 on agent/7-delivery.",
+              "ref": "agent/7-delivery",
+              "base": "main",
+              "tier": "standard",
+              "harness": "claude",
+              "result_schema": "pull_request",
+              "user": "owner",
+              "counted": true
+            },
+            "early_checks": {
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "success"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 21,
+          "source": "dispatcher",
+          "key": "result/21",
+          "type": "job.result",
+          "time": "2030-01-02T10:20:00Z",
+          "payload": {
+            "job": 1,
+            "lease": 1,
+            "outcome": "succeeded",
+            "result": {
+              "number": 12,
+              "head_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "summary": "opened #12"
+          }
+        },
+        "decision": {
+          "step": "review",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "job": {
+              "role": "review",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+              "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          },
+          "jobs": [
+            {
+              "role": "review",
+              "prompt": "Review #12 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+              "ref": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "base": "main",
+              "tier": "strong",
+              "harness": "claude",
+              "result_schema": "verdict",
+              "user": "owner",
+              "counted": false
+            }
+          ],
+          "actions": [
+            {
+              "kind": "mirror",
+              "step": "review"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "implement",
+                "to": "review",
+                "at": "2030-01-02T10:20:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 22,
+          "source": "dispatcher",
+          "key": "result/22",
+          "type": "job.result",
+          "time": "2030-01-02T10:30:00Z",
+          "payload": {
+            "job": 2,
+            "lease": 2,
+            "outcome": "succeeded",
+            "result": {
+              "verdict": "approve",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "findings": []
+            },
+            "summary": "fine"
+          }
+        },
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "deadline": "2030-01-02T11:30:00Z"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "checks",
+              "at": "2030-01-02T11:30:00Z"
+            },
+            {
+              "kind": "mirror",
+              "step": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "from": "review",
+                "to": "merge",
+                "at": "2030-01-02T10:30:00Z"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

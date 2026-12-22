@@ -1,0 +1,423 @@
+package config
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/GravionLabs/partition/internal/flow"
+	"go.yaml.in/yaml/v3"
+)
+
+// Limits of a flows entry, those of schema/flow/policy.schema.json.
+const (
+	maxBudget  = 1000
+	maxTimeout = 10080
+)
+
+// File is partition.yaml, the configuration of partition dispatch --config.
+// Secrets never go into it; the database URL stays in PARTITION_DATABASE_URL.
+type File struct {
+	// RequestTimeout bounds every request; zero is the default of the
+	// dispatcher.
+	RequestTimeout Duration `yaml:"request_timeout"`
+	// GitHub makes GitHub an event source of Repos; nil leaves it out.
+	GitHub *GitHub `yaml:"github"`
+	// Repos are the repositories the dispatcher works on.
+	Repos []Repo `yaml:"repos"`
+	// Flows are the named policies.
+	Flows map[string]FlowSpec `yaml:"flows"`
+	// Routes say which named policy applies to a repository.
+	Routes []Route `yaml:"routes"`
+
+	path     string
+	policies map[string]resolved
+}
+
+// Repo is one entry of repos.
+type Repo struct {
+	// Repo is owner/name.
+	Repo string `yaml:"repo"`
+	// Base is the branch the work is meant for.
+	Base string `yaml:"base"`
+	// User owns the items of the repository: the user whose workers take
+	// their jobs.
+	User string `yaml:"user"`
+	// AcceptLabel overrides github.accept_label.
+	AcceptLabel *string `yaml:"accept_label"`
+	// SkipLabels replaces github.skip_labels.
+	SkipLabels []string `yaml:"skip_labels"`
+	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
+	// it itself only when Base is the default branch.
+	CloseIssues bool `yaml:"close_issues"`
+}
+
+// FlowSpec is one named policy of flows.
+type FlowSpec struct {
+	// Flow is the name of a registered flow; a new item starts on its latest
+	// version.
+	Flow string `yaml:"flow"`
+	// Roles sets the prompt, tier and harness of the sessions of a role.
+	Roles map[string]Role `yaml:"roles"`
+	// Budget is the number of worker sessions an item may use.
+	Budget *int `yaml:"budget"`
+	// ConflictBudget is the number of sessions an item may use to solve
+	// conflicts with the base.
+	ConflictBudget *int `yaml:"conflict_budget"`
+	// Gates are gates a merge must pass on top of those of the flow.
+	Gates []string `yaml:"gates"`
+	// MergeMethod is merge, squash or rebase.
+	MergeMethod string `yaml:"merge_method"`
+	// ChecksTimeoutMinutes bounds the wait for the checks of an approved head.
+	ChecksTimeoutMinutes *int `yaml:"checks_timeout_minutes"`
+	// BaseTimeoutMinutes bounds the wait for a red base to turn green.
+	BaseTimeoutMinutes *int `yaml:"base_timeout_minutes"`
+	// Steps switches optional steps of the flow on or off; the order of the
+	// steps belongs to the flow.
+	Steps map[string]string `yaml:"steps"`
+}
+
+// Role is one role of a flows entry; what it leaves out stays as the flow has
+// it.
+type Role struct {
+	// Prompt is a file, relative to the directory of partition.yaml.
+	Prompt  string `yaml:"prompt"`
+	Tier    string `yaml:"tier"`
+	Harness string `yaml:"harness"`
+}
+
+// Route is one entry of routes. The first route that matches applies.
+type Route struct {
+	// Repo is owner/name; empty matches every repository, the default.
+	Repo string `yaml:"repo"`
+	// Policy is the name of an entry of flows.
+	Policy string `yaml:"policy"`
+	// Label matches an item whose issue has this label at acceptance, compared
+	// without case; empty matches every label.
+	Label string `yaml:"label"`
+}
+
+// resolved is a flows entry with its prompt files read, without the user and
+// base of a repository.
+type resolved struct {
+	flow   string
+	policy flow.Policy
+}
+
+// Load reads and checks partition.yaml: every flow, role, gate and prompt file
+// it names must exist. The users it names are checked by CheckUsers. An error
+// names the file, the key and the reason.
+func Load(path string, flows *flow.Registry) (*File, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	f := &File{path: path, policies: map[string]resolved{}}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(f); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("config %s: more than one YAML document", path)
+	}
+	if err := f.check(flows); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	return f, nil
+}
+
+func (f *File) check(flows *flow.Registry) error {
+	listed, err := f.checkRepos()
+	if err != nil {
+		return err
+	}
+	if len(f.Flows) == 0 {
+		return errors.New("flows: names no policy")
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Flows)) {
+		r, err := f.resolve("flows."+name, f.Flows[name], flows)
+		if err != nil {
+			return err
+		}
+		f.policies[name] = r
+	}
+	hasDefault := false
+	for i, route := range f.Routes {
+		key := fmt.Sprintf("routes[%d]", i)
+		if route.Repo == "" {
+			if route.Label == "" {
+				hasDefault = true
+			}
+		} else if !listed[strings.ToLower(route.Repo)] {
+			return fmt.Errorf("%s.repo: %q is not listed in repos", key, route.Repo)
+		}
+		if _, ok := f.Flows[route.Policy]; !ok {
+			return fmt.Errorf("%s.policy: no entry %q in flows", key, route.Policy)
+		}
+	}
+	if !hasDefault {
+		return errors.New("routes: a default, a route without repo or label, is required")
+	}
+	if f.GitHub != nil {
+		switch f.GitHub.Reader {
+		case "":
+			f.GitHub.Reader = ReaderREST
+		case ReaderREST, ReaderPinax:
+		default:
+			return fmt.Errorf("github.reader: %q is not %s or %s", f.GitHub.Reader, ReaderREST, ReaderPinax)
+		}
+		f.GitHub.AppConfig = expandHome(f.GitHub.AppConfig, f.path)
+		f.GitHub.WebhookSecretFile = expandHome(f.GitHub.WebhookSecretFile, f.path)
+	}
+	return nil
+}
+
+// checkRepos checks repos and returns the lower-case names it lists.
+func (f *File) checkRepos() (map[string]bool, error) {
+	if len(f.Repos) == 0 {
+		return nil, errors.New("repos: names no repository")
+	}
+	if f.GitHub != nil && emptyLabel(f.GitHub.AcceptLabel) {
+		return nil, errors.New("github.accept_label: is empty")
+	}
+	listed := map[string]bool{}
+	for i, r := range f.Repos {
+		key := fmt.Sprintf("repos[%d]", i)
+		switch {
+		case !validRepository(r.Repo):
+			return nil, fmt.Errorf("%s.repo: %q is not a repository (owner/name)", key, r.Repo)
+		case listed[strings.ToLower(r.Repo)]:
+			return nil, fmt.Errorf("%s.repo: %q is listed twice", key, r.Repo)
+		case r.Base == "":
+			return nil, fmt.Errorf("%s.base: is required", key)
+		case r.User == "":
+			return nil, fmt.Errorf("%s.user: is required", key)
+		case emptyLabel(r.AcceptLabel):
+			return nil, fmt.Errorf("%s.accept_label: is empty", key)
+		}
+		labels := f.labels(r)
+		if slices.ContainsFunc(labels.Skip, func(l string) bool { return strings.EqualFold(l, labels.Accept) }) {
+			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
+		}
+		listed[strings.ToLower(r.Repo)] = true
+	}
+	return listed, nil
+}
+
+func emptyLabel(l *string) bool { return l != nil && strings.TrimSpace(*l) == "" }
+
+// Labels returns the accept and skip labels of a repository: those of its repos
+// entry, else those of the github section, else the defaults.
+func (f *File) Labels(repo string) Labels {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return f.labels(Repo{})
+	}
+	return f.labels(f.Repos[i])
+}
+
+func (f *File) labels(r Repo) Labels {
+	l := DefaultLabels()
+	if g := f.GitHub; g != nil {
+		if g.AcceptLabel != nil {
+			l.Accept = *g.AcceptLabel
+		}
+		if g.SkipLabels != nil {
+			l.Skip = g.SkipLabels
+		}
+	}
+	if r.AcceptLabel != nil {
+		l.Accept = *r.AcceptLabel
+	}
+	if r.SkipLabels != nil {
+		l.Skip = r.SkipLabels
+	}
+	return l
+}
+
+// resolve checks a flows entry and builds its policy from the defaults of the
+// flow.
+func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolved, error) {
+	none := resolved{}
+	fl, ok := flows.Latest(spec.Flow)
+	if !ok {
+		return none, fmt.Errorf("%s.flow: no flow %q is registered", key, spec.Flow)
+	}
+	p := flow.DefaultPolicy("", "")
+	var optional []string
+	if o, ok := fl.(flow.OptionalSteps); ok {
+		optional = o.OptionalSteps()
+	}
+	for _, step := range slices.Sorted(maps.Keys(spec.Steps)) {
+		stepKey, value := key+".steps."+step, spec.Steps[step]
+		if !slices.Contains(optional, step) {
+			return none, fmt.Errorf("%s: flow %s has no optional step %q; its optional steps are %v", stepKey, spec.Flow, step, optional)
+		}
+		switch value {
+		case "on":
+		case "off":
+			p.StepsOff = append(p.StepsOff, step)
+		default:
+			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
+		}
+	}
+	if spec.Budget != nil {
+		if *spec.Budget < 1 || *spec.Budget > maxBudget {
+			return none, fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *spec.Budget, maxBudget)
+		}
+		p.Budget = *spec.Budget
+	}
+	if b := spec.ConflictBudget; b != nil {
+		if *b < 1 || *b > maxBudget {
+			return none, fmt.Errorf("%s.conflict_budget: %d is not from 1 to %d", key, *b, maxBudget)
+		}
+		p.ConflictBudget = *b
+	}
+	if spec.MergeMethod != "" {
+		if !slices.Contains(flow.MergeMethods, spec.MergeMethod) {
+			return none, fmt.Errorf("%s.merge_method: %q is not one of %v", key, spec.MergeMethod, flow.MergeMethods)
+		}
+		p.MergeMethod = spec.MergeMethod
+	}
+	if m := spec.ChecksTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return none, fmt.Errorf("%s.checks_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.ChecksTimeoutMinutes = *m
+	}
+	if m := spec.BaseTimeoutMinutes; m != nil {
+		if *m < 1 || *m > maxTimeout {
+			return none, fmt.Errorf("%s.base_timeout_minutes: %d is not from 1 to %d", key, *m, maxTimeout)
+		}
+		p.BaseTimeoutMinutes = *m
+	}
+	var policyGates []string
+	if g, ok := fl.(flow.PolicyGates); ok {
+		policyGates = g.PolicyGates()
+	}
+	for i, gate := range spec.Gates {
+		if !slices.Contains(flow.GateNames(), gate) {
+			return none, fmt.Errorf("%s.gates[%d]: no gate %q; the gates are %v", key, i, gate, flow.GateNames())
+		}
+		if !slices.Contains(policyGates, gate) {
+			return none, fmt.Errorf("%s.gates[%d]: flow %s has no gate %q; its gates are %v", key, i, spec.Flow, gate, policyGates)
+		}
+	}
+	p.Gates = spec.Gates
+	for _, name := range slices.Sorted(maps.Keys(spec.Roles)) {
+		role, roleKey := spec.Roles[name], key+".roles."+name
+		if !slices.Contains(fl.Roles(), name) {
+			return none, fmt.Errorf("%s: flow %s has no role %q; its roles are %v", roleKey, spec.Flow, name, fl.Roles())
+		}
+		if role.Prompt != "" {
+			text, err := os.ReadFile(f.abs(role.Prompt))
+			if err != nil {
+				return none, fmt.Errorf("%s.prompt: %w", roleKey, err)
+			}
+			if strings.TrimSpace(string(text)) == "" {
+				return none, fmt.Errorf("%s.prompt: %s is empty", roleKey, f.abs(role.Prompt))
+			}
+			p.Prompts[name] = string(text)
+		}
+		if role.Tier != "" || role.Harness != "" {
+			if p.Roles == nil {
+				p.Roles = map[string]flow.RoleOverride{}
+			}
+			p.Roles[name] = flow.RoleOverride{Tier: role.Tier, Harness: role.Harness}
+		}
+	}
+	return resolved{flow: spec.Flow, policy: p}, nil
+}
+
+// abs is a path of the file, relative to its directory.
+func (f *File) abs(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(filepath.Dir(f.path), path)
+}
+
+// expandHome resolves a path of the file: a leading ~/ is the home directory,
+// another relative path is below the directory of the file. Empty stays empty.
+func expandHome(path, file string) string {
+	if path == "" {
+		return ""
+	}
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return (&File{path: file}).abs(path)
+}
+
+// Repositories returns the names of repos.
+func (f *File) Repositories() []string {
+	names := make([]string, len(f.Repos))
+	for i, r := range f.Repos {
+		names[i] = r.Repo
+	}
+	return names
+}
+
+// Base returns the base branch of a repository, empty for one that is not
+// listed.
+func (f *File) Base(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return ""
+	}
+	return f.Repos[i].Base
+}
+
+// CloseIssues reports whether a merge by the dispatcher closes the issue in a
+// repository; false for one that is not listed.
+func (f *File) CloseIssues(repo string) bool {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	return i >= 0 && f.Repos[i].CloseIssues
+}
+
+// Route returns the flow and the policy of an item of a repository, whose issue
+// has the labels at its acceptance: the named policy of the first route that
+// matches, with the user and base of the repository.
+func (f *File) Route(repo string, labels []string) (string, flow.Policy, error) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return "", flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed in repos", f.path, repo)
+	}
+	for _, route := range f.Routes {
+		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
+			continue
+		}
+		if route.Label != "" && !slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, route.Label) }) {
+			continue
+		}
+		r := f.policies[route.Policy]
+		p := r.policy
+		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
+		return r.flow, p, nil
+	}
+	return "", flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// CheckUsers checks that every user of repos exists.
+func (f *File) CheckUsers(ctx context.Context, exists func(context.Context, string) (bool, error)) error {
+	for i, r := range f.Repos {
+		ok, err := exists(ctx, r.User)
+		if err != nil {
+			return fmt.Errorf("config %s: repos[%d].user: %w", f.path, i, err)
+		}
+		if !ok {
+			return fmt.Errorf("config %s: repos[%d].user: there is no user %q; add it with partition user create", f.path, i, r.User)
+		}
+	}
+	return nil
+}

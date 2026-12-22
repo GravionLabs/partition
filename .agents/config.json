@@ -1,3 +1,3 @@
 {
-  "gate": "pnpm verify"
+  "gate": "scripts/verify.sh"
 }

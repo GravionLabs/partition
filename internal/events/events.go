@@ -1,0 +1,143 @@
+// Package events holds the normalized events of the event log and the keys
+// that make the same change one event, however it arrives.
+package events
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// SourceGitHub is the source of every event derived from GitHub. Webhooks and
+// the reconciling reader share it, so their equal keys are duplicates.
+const SourceGitHub = "github"
+
+// Types of the events of GitHub.
+const (
+	ItemAccepted    = "item.accepted"
+	ItemWithdrawn   = "item.withdrawn"
+	PullOpened      = "pull_request.opened"
+	PullHeadChanged = "pull_request.head_changed"
+	PullMerged      = "pull_request.merged"
+	PullClosed      = "pull_request.closed"
+	ChecksCompleted = "checks.completed"
+)
+
+// Conclusions of ChecksCompleted.
+const (
+	ConclusionSuccess = "success"
+	ConclusionFailure = "failure"
+)
+
+// Item is the payload of ItemAccepted and ItemWithdrawn.
+type Item struct {
+	Number     int    `json:"number"`
+	BodySHA256 string `json:"body_sha256"`
+	// RequiredTags are the needs:<tag> labels, required of the item's jobs.
+	RequiredTags []string `json:"required_tags,omitempty"`
+	// Labels are all labels of the issue at acceptance, as GitHub names them.
+	Labels []string `json:"labels,omitempty"`
+	// Waiting is how many open issues of the repository waited for the item at
+	// its acceptance, directly or through others; absent counts as none.
+	Waiting int `json:"waiting,omitempty"`
+}
+
+// Pull is the payload of the pull request events.
+type Pull struct {
+	Pull    int    `json:"pull"`
+	Head    string `json:"head"`
+	HeadRef string `json:"head_ref,omitempty"`
+	BaseRef string `json:"base_ref,omitempty"`
+	// Fork marks a head in another repository.
+	Fork bool `json:"fork,omitempty"`
+}
+
+// Checks is the payload of ChecksCompleted.
+type Checks struct {
+	Pull       int    `json:"pull"`
+	Head       string `json:"head"`
+	Conclusion string `json:"conclusion"`
+}
+
+// States of a pull request in PullState.
+const (
+	StateOpen   = "OPEN"
+	StateClosed = "CLOSED"
+	StateMerged = "MERGED"
+)
+
+// Conflicting is the Mergeable of a pull request that conflicts with its
+// base.
+const Conflicting = "CONFLICTING"
+
+// Unknown is the Mergeable of a pull request whose conflicts the code host has
+// not worked out yet.
+const Unknown = "UNKNOWN"
+
+// PullState is what the merge reads of a pull request right before it
+// merges: one read of the code host, not an event.
+type PullState struct {
+	// State is StateOpen, StateClosed or StateMerged.
+	State string
+	Head  string
+	// Mergeable is MERGEABLE, CONFLICTING or UNKNOWN.
+	Mergeable string
+	// Checks is ConclusionSuccess when every check of Head has finished and
+	// passed, ConclusionFailure when one failed, and empty while one runs or
+	// none has started.
+	Checks string
+	// BaseChecks is the same for the head commit of the base branch.
+	BaseChecks string
+	// ChangedFiles is the number of files the pull request changes.
+	ChangedFiles int
+}
+
+// subject is the start of every key: <repo>#<n>/ with the number of the item
+// or pull request the event is about.
+func subject(repo string, number int) string { return repo + "#" + strconv.Itoa(number) + "/" }
+
+// AcceptedKey is the key of ItemAccepted.
+func AcceptedKey(repo string, number int, bodySHA256 string) string {
+	return subject(repo, number) + "ready/" + bodySHA256
+}
+
+// AcceptedAgainKey is the key of an ItemAccepted that follows an ItemWithdrawn
+// at the position. The same text can be accepted again after each withdrawal,
+// and both paths to GitHub find the same position in the log.
+func AcceptedAgainKey(repo string, number int, bodySHA256 string, withdrawal int64) string {
+	return AcceptedKey(repo, number, bodySHA256) + "/" + strconv.FormatInt(withdrawal, 10)
+}
+
+// WithdrawalOf is the key of the ItemWithdrawn that withdraws the acceptance
+// with the key.
+func WithdrawalOf(acceptedKey string) string {
+	return strings.Replace(acceptedKey, "/ready/", "/withdrawn/", 1)
+}
+
+// HeadKey is the key of PullOpened and PullHeadChanged: one head commit is
+// one event, whichever type the first sight of it gives.
+func HeadKey(repo string, pull int, head string) string { return subject(repo, pull) + "head/" + head }
+
+// MergedKey is the key of PullMerged.
+func MergedKey(repo string, pull int) string { return subject(repo, pull) + "merged" }
+
+// ClosedKey is the key of PullClosed.
+func ClosedKey(repo string, pull int, head string) string {
+	return subject(repo, pull) + "closed/" + head
+}
+
+// ChecksKey is the key of ChecksCompleted.
+func ChecksKey(repo string, pull int, head, conclusion string) string {
+	return subject(repo, pull) + "checks/" + head + "/" + conclusion
+}
+
+// Log is what a source needs of the event log; *store.Store is one.
+type Log interface {
+	// AppendEvent stores an event once per source and key.
+	AppendEvent(ctx context.Context, ev store.NewEvent) (position int64, duplicate bool, err error)
+	// LatestPerSubject returns, for each number of a repository that starts a
+	// key, the last event of the source among the types.
+	LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]store.Event, error)
+}

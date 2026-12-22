@@ -1,0 +1,372 @@
+package github
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/events"
+)
+
+// The hash of body7 with LF line endings, computed with sha256sum.
+const hash7 = "c057872824f13e8c9cda4c70b51448080130e36fd18e3a971b858391594edc63"
+
+func accepted(hash string) string {
+	return "item.accepted " + repo + "#7/ready/" + hash
+}
+
+func withdrawn(hash string) string {
+	return "item.withdrawn " + repo + "#7/withdrawn/" + hash
+}
+
+func TestWebhookAndReaderGiveOneEvent(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7, "needs:macos", "needs:docker")
+	f.pulls(pullJSON(9, "open", sha1))
+	f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": []m{
+		{"status": "completed", "conclusion": "success", "latest_check_runs_count": 2},
+		{"status": "queued", "conclusion": nil, "latest_check_runs_count": 0},
+	}})
+	s, log := newSource(t, f)
+
+	for event, payload := range map[string]string{"issues": "issues_labeled.json"} {
+		if code := deliver(t, s, event, payload, secret); code != http.StatusOK {
+			t.Fatalf("%s: %d", event, code)
+		}
+	}
+	for _, d := range [][2]string{{"pull_request", "pull_request_opened.json"}, {"check_suite", "check_suite_completed.json"}} {
+		if code := deliver(t, s, d[0], d[1], secret); code != http.StatusOK {
+			t.Fatalf("%s: %d", d[0], code)
+		}
+	}
+	want := []string{
+		accepted(hash7),
+		"pull_request.opened " + repo + "#9/head/" + sha1,
+		"checks.completed " + repo + "#9/checks/" + sha1 + "/success",
+	}
+	equal(t, log.keys(), want...)
+	reconcile(t, s)
+	equal(t, log.keys(), want...)
+
+	var item events.Item
+	if err := json.Unmarshal(log.events[0].Payload, &item); err != nil || !slices.Equal(item.RequiredTags, []string{"docker", "macos"}) {
+		t.Errorf("item = %+v, %v", item, err)
+	}
+	if want := []string{"ready", "needs:macos", "needs:docker"}; !slices.Equal(item.Labels, want) {
+		t.Errorf("labels = %v, want all labels of the issue %v", item.Labels, want)
+	}
+	for _, ev := range log.events {
+		if ev.Item == nil || ev.Item.Number != 7 || ev.Item.Repo != repo {
+			t.Errorf("%s belongs to %v", ev.Key, ev.Item)
+		}
+	}
+	counts := s.TakeCounts()
+	if counts[ViaWebhook] != (SourceCount{New: 3}) || counts[ViaReader] != (SourceCount{Duplicate: 2}) {
+		t.Errorf("counts = %+v", counts)
+	}
+}
+
+func TestReaderAloneThenWebhookIsADuplicate(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.pulls()
+	s, log := newSource(t, f)
+	reconcile(t, s)
+	equal(t, log.keys(), accepted(hash7))
+	deliver(t, s, "issues", "issues_labeled.json", secret)
+	equal(t, log.keys(), accepted(hash7))
+}
+
+func TestOnlyAValidMarkAccepts(t *testing.T) {
+	tests := map[string]func(f *fake){
+		"no label": func(f *fake) { f.set("/issues/7", issueJSON(7, "open", body7)) },
+		"closed":   func(f *fake) { f.set("/issues/7", issueJSON(7, "closed", body7, "ready")) },
+		"no mark":  func(f *fake) { f.set("/issues/7/comments?per_page=100", []m{}) },
+		"edited body": func(f *fake) {
+			f.set("/issues/7", issueJSON(7, "open", body7+"more", "ready"))
+		},
+		"mark of a stranger": func(f *fake) {
+			f.set("/issues/7/comments?per_page=100", []m{markJSON(body7, "NONE", "owner")})
+		},
+		"mark of a reader": func(f *fake) { f.set("/collaborators/owner/permission", m{"permission": "read"}) },
+		"a later mark for another text": func(f *fake) {
+			f.set("/issues/7/comments?per_page=100", []m{markJSON(body7, "OWNER", "owner"), markJSON("other", "OWNER", "owner")})
+		},
+		"marker not at the start": func(f *fake) {
+			c := markJSON(body7, "OWNER", "owner")
+			c["body"] = "> " + c["body"].(string)
+			f.set("/issues/7/comments?per_page=100", []m{c})
+		},
+		"open blocker": func(f *fake) {
+			f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{{"number": 3, "state": "open"}})
+		},
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.ready(body7)
+			change(f)
+			s, log := newSource(t, f)
+			if code := deliver(t, s, "issues", "issues_labeled.json", secret); code != http.StatusOK {
+				t.Fatalf("code %d", code)
+			}
+			equal(t, log.keys())
+		})
+	}
+}
+
+func TestClosedBlockersDoNotHoldBack(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{{"number": 3, "state": "closed"}})
+	s, log := newSource(t, f)
+	deliver(t, s, "issues", "issues_labeled.json", secret)
+	equal(t, log.keys(), accepted(hash7))
+}
+
+func TestAFailedPermissionReadNeitherAcceptsNorWithdraws(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	s, log := newSource(t, f)
+	deliver(t, s, "issues", "issues_labeled.json", secret)
+	f.override = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/repos/"+repo+"/collaborators/owner/permission" {
+			w.WriteHeader(http.StatusBadGateway)
+			return true
+		}
+		return false
+	}
+	if code := deliver(t, s, "issues", "issues_labeled.json", secret); code != http.StatusInternalServerError {
+		t.Errorf("code %d, want 500", code)
+	}
+	equal(t, log.keys(), accepted(hash7))
+}
+
+func TestAnAcceptanceIsWithdrawn(t *testing.T) {
+	tests := map[string]func(f *fake){
+		"label removed": func(f *fake) { f.set("/issues/7", issueJSON(7, "open", body7)) },
+		"closed":        func(f *fake) { f.set("/issues/7", issueJSON(7, "closed", body7, "ready")) },
+		"edited":        func(f *fake) { f.set("/issues/7", issueJSON(7, "open", "new text", "ready")) },
+		"deleted":       func(f *fake) { delete(f.bodies, "/repos/"+repo+"/issues/7") },
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.ready(body7)
+			f.pulls()
+			s, log := newSource(t, f)
+			reconcile(t, s)
+			change(f)
+			// The list no longer holds it: the reader still looks.
+			f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+			reconcile(t, s)
+			reconcile(t, s)
+			equal(t, log.keys(), accepted(hash7), withdrawn(hash7))
+		})
+	}
+}
+
+func TestANewAcceptanceAfterAnEdit(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.pulls()
+	s, log := newSource(t, f)
+	reconcile(t, s)
+	f.ready("second text")
+	reconcile(t, s)
+	equal(t, log.keys(), accepted(hash7), withdrawn(hash7), accepted(bodyHash("second text"))+"/2")
+}
+
+// The same text is accepted again when the accept label comes back, once per
+// withdrawal and whichever path sees it.
+func TestTheSameTextIsAcceptedAgainAfterAWithdrawal(t *testing.T) {
+	f := newFake(t)
+	f.pulls()
+	s, log := newSource(t, f)
+	want := []string{}
+	for _, suffix := range []string{"", "/2", "/4"} {
+		f.ready(body7)
+		reconcile(t, s)
+		deliver(t, s, "issues", "issues_labeled.json", secret)
+		reconcile(t, s)
+		want = append(want, accepted(hash7)+suffix)
+		equal(t, log.keys(), want...)
+		f.set("/issues/7", issueJSON(7, "open", body7))
+		f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+		reconcile(t, s)
+		reconcile(t, s)
+		want = append(want, withdrawn(hash7)+suffix)
+		equal(t, log.keys(), want...)
+	}
+}
+
+func TestABlockerAfterTheAcceptanceDoesNotWithdraw(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	f.pulls()
+	s, log := newSource(t, f)
+	reconcile(t, s)
+	f.set("/issues/7/dependencies/blocked_by?per_page=100", []m{{"number": 3, "state": "open"}})
+	reconcile(t, s)
+	equal(t, log.keys(), accepted(hash7))
+}
+
+func TestPullRequestLifecycle(t *testing.T) {
+	f := newFake(t)
+	f.set("/issues?state=open&labels=ready&per_page=100", []m{})
+	f.pulls(pullJSON(9, "open", sha1), pullJSON(10, "open", sha1))
+	for _, head := range []string{sha1, sha2} {
+		f.set("/commits/"+head+"/check-suites?per_page=100", m{"check_suites": []m{}})
+	}
+	s, log := newSource(t, f)
+	reconcile(t, s)
+	f.pulls(pullJSON(9, "open", sha2), pullJSON(10, "open", sha1))
+	reconcile(t, s)
+	merged := pullJSON(9, "closed", sha2)
+	merged["merged"] = true
+	f.set("/pulls/9", merged)
+	f.set("/pulls/10", pullJSON(10, "closed", sha1))
+	f.pulls()
+	reconcile(t, s)
+	reconcile(t, s)
+	equal(t, log.keys(),
+		"pull_request.opened "+repo+"#9/head/"+sha1,
+		"pull_request.opened "+repo+"#10/head/"+sha1,
+		"pull_request.head_changed "+repo+"#9/head/"+sha2,
+		"pull_request.merged "+repo+"#9/merged",
+		"pull_request.closed "+repo+"#10/closed/"+sha1,
+	)
+	if n := f.count("GET /repos/" + repo + "/pulls/"); n != 2 {
+		t.Errorf("closed pull requests were read %d times, want 2", n)
+	}
+	// The webhook of the merge is the same event.
+	deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": merged}, secret)
+	if len(log.keys()) != 5 {
+		t.Errorf("events = %q", log.keys())
+	}
+}
+
+func TestAForkPullRequestBelongsToNoItem(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	fork := pullJSON(9, "open", sha1)
+	fork["head"] = m{"sha": sha1, "ref": "feat/7-x", "repo": m{"full_name": "stranger/sandbox"}}
+	deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": fork}, secret)
+	if len(log.events) != 1 || log.events[0].Item != nil {
+		t.Errorf("events = %+v", log.events)
+	}
+}
+
+// A pull request into another branch than the base of its repository, such as
+// a release pull request, delivers no item, whatever its body and branch say.
+func TestAPullRequestIntoAnotherBranchBelongsToNoItem(t *testing.T) {
+	for base, delivers := range map[string]bool{"release/next": true, "main": false} {
+		t.Run(base, func(t *testing.T) {
+			f := newFake(t)
+			f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": []m{
+				{"status": "completed", "conclusion": "success", "latest_check_runs_count": 1},
+			}})
+			s, log := newSource(t, f)
+			s.UseBases(func(string) string { return "release/next" })
+			pr := pullJSON(9, "open", sha1)
+			pr["base"] = m{"ref": base}
+			deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			deliver(t, s, "check_suite", "check_suite_completed.json", secret)
+			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			pr["merged"] = true
+			deliver(t, s, "pull_request", m{"action": "closed", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+
+			equal(t, log.keys(),
+				"pull_request.opened "+repo+"#9/head/"+sha1,
+				"checks.completed "+repo+"#9/checks/"+sha1+"/success",
+				"pull_request.closed "+repo+"#9/closed/"+sha1,
+				"pull_request.merged "+repo+"#9/merged",
+			)
+			for _, ev := range log.events {
+				if (ev.Item != nil) != delivers {
+					t.Errorf("%s belongs to %v", ev.Key, ev.Item)
+				}
+			}
+		})
+	}
+}
+
+func TestChecksCompleted(t *testing.T) {
+	suite := func(status, conclusion string, runs int) m {
+		return m{"status": status, "conclusion": conclusion, "latest_check_runs_count": runs}
+	}
+	tests := map[string]struct {
+		suites []m
+		want   string
+	}{
+		"none":              {nil, ""},
+		"only empty suites": {[]m{suite("queued", "", 0)}, ""},
+		"one still runs":    {[]m{suite("completed", "failure", 1), suite("in_progress", "", 1)}, ""},
+		"skipped":           {[]m{suite("completed", "skipped", 1), suite("completed", "neutral", 1)}, "success"},
+		"one fails":         {[]m{suite("completed", "success", 1), suite("completed", "timed_out", 1)}, "failure"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.set("/commits/"+sha1+"/check-suites?per_page=100", m{"check_suites": tt.suites})
+			s, log := newSource(t, f)
+			if code := deliver(t, s, "check_suite", "check_suite_completed.json", secret); code != http.StatusOK {
+				t.Fatalf("code %d", code)
+			}
+			if tt.want == "" {
+				equal(t, log.keys())
+			} else {
+				equal(t, log.keys(), "checks.completed "+repo+"#9/checks/"+sha1+"/"+tt.want)
+			}
+		})
+	}
+}
+
+func TestWebhookRefusesAWrongSignature(t *testing.T) {
+	f := newFake(t)
+	f.ready(body7)
+	s, log := newSource(t, f)
+	for name, key := range map[string]string{"missing": "", "forged": "another-secret"} {
+		if code := deliver(t, s, "pull_request", "pull_request_opened.json", key); code != http.StatusUnauthorized {
+			t.Errorf("%s: %d, want 401", name, code)
+		}
+		if code := deliver(t, s, "issues", "issues_labeled.json", key); code != http.StatusUnauthorized {
+			t.Errorf("%s: %d, want 401", name, code)
+		}
+	}
+	equal(t, log.keys())
+	if len(f.calls) != 0 {
+		t.Errorf("GitHub was read: %q", f.calls)
+	}
+}
+
+func TestWebhookAcknowledgesAndIgnores(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	other := m{"action": "labeled", "issue": m{"number": 7}, "repository": m{"full_name": "stranger/repo"}}
+	onPull := m{"action": "created", "issue": m{"number": 7, "pull_request": m{}}, "repository": m{"full_name": repo}}
+	for event, payload := range map[string]any{
+		"issues":        other,
+		"issue_comment": onPull,
+		"ping":          m{"zen": "x"},
+		"pull_request":  m{"action": "labeled", "repository": m{"full_name": repo}, "pull_request": pullJSON(9, "open", sha1)},
+	} {
+		if code := deliver(t, s, event, payload, secret); code != http.StatusAccepted {
+			t.Errorf("%s: %d, want 202", event, code)
+		}
+	}
+	equal(t, log.keys())
+	if len(f.calls) != 0 {
+		t.Errorf("GitHub was read: %q", f.calls)
+	}
+}
+
+func TestWebhookAnswers500WhenTheAppendFails(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	log.fail = true
+	if code := deliver(t, s, "pull_request", "pull_request_opened.json", secret); code != http.StatusInternalServerError {
+		t.Errorf("code %d, want 500", code)
+	}
+}

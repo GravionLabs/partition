@@ -1,0 +1,76 @@
+// Command partition is the binary of the second study: a GitHub proxy and,
+// later, a coordinator for several machines (ADR 0003).
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+)
+
+// version is set at build time with -ldflags "-X main.version=<v>".
+var version = "dev"
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run executes one command and returns the exit code.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "version":
+		fmt.Fprintf(stdout, "partition %s\n", version)
+		return 0
+	case "help", "-h", "--help":
+		fmt.Fprintln(stdout, usage)
+		return 0
+	case "db", "user", "token", "item":
+		return storeCommand(args, stdout, stderr)
+	case "report":
+		return reportCommand(args[1:], stdout, stderr)
+	case "config":
+		return configCommand(args, stdout, stderr)
+	case "dispatch":
+		return dispatchCommand(args[1:], stdout, stderr)
+	case "worker":
+		return workerCommand(args[1:], stdout, stderr)
+	case "cert":
+		return certCommand(args, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "partition: unknown command %q\n\n%s\n", args[0], usage)
+		return 2
+	}
+}
+
+const usage = `Usage: partition <command>
+
+Commands:
+  version                        print the version
+  help                           print this help
+  db migrate                     create or update the tables of the store
+  user create <name>             add a user
+  user grant <name> <owner/repo> let the workers of a user take jobs of a repository
+  token create <user> <worker>   print a new token of a worker once
+  token revoke <user> <worker>   stop the token of a worker
+  item resume <user> <owner/repo#n>
+                                 give a handed-over item back: it goes on with
+                                 a review of its pull request
+  report --since <time> [--until <time>] [--repo <owner/repo>]
+    [--format markdown|json]     print time, sessions, outcome and cost of the
+                                 items of a period
+  cert init --host <name>        make a self-signed certificate and key,
+    [--cert <file>] [--key <file>] print the fingerprint workers pin
+  dispatch --listen <addr> --config <file> --cert <file> --key <file>
+    [--reconcile <interval>]     serve the worker protocol over HTTPS and
+                                 read GitHub until SIGINT or SIGTERM
+  config check <file>            run the checks of dispatch on a
+                                 partition.yaml without starting
+  worker --dispatcher <url> --token-file <file> --config <file>
+                                 run the jobs of the dispatcher until SIGINT
+
+The db, user, token, item, report and dispatch commands use the database of
+PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

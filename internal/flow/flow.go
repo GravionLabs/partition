@@ -1,0 +1,403 @@
+// Package flow holds the exchangeable flow of ADR 0004 and the flows.
+//
+// A flow is a pure function: the state of an item, the next event of the item
+// and the policy in, a decision out. It calls neither GitHub nor the store,
+// reads no clock and draws no random number; time comes with the event. The
+// dispatcher stores the decision and enqueues its jobs in one transaction.
+//
+// The inputs and outputs (Item, Event, Policy, Decision) are JSON and are
+// described by the schemas in schema/flow, so a flow in another language can
+// be held to the same fixtures in testdata/flow.
+package flow
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// StepNew is the step of an item no event has moved yet. Every flow starts
+// there.
+const StepNew = "new"
+
+// Kinds of an Action.
+const (
+	ActionMerge    = "merge"
+	ActionHandover = "handover"
+	ActionMirror   = "mirror"
+	ActionTimer    = "timer"
+	// ActionReadPull asks whether a pull request conflicts with its base; the
+	// answer is the event EventPullRead.
+	ActionReadPull = "read_pull"
+	// ActionResume takes back what a handover wrote to the tracker.
+	ActionResume = "resume"
+	// ActionDropJob drops the session of the item that no worker has taken yet;
+	// the event EventJobDropped follows. One that runs is left alone.
+	ActionDropJob = "drop_job"
+	// ActionClaim asks for a name of which one item of a repository has the
+	// claim at a time, until At. EventClaimed or EventClaimRefused is the answer;
+	// the item that has it already gets it again.
+	ActionClaim = "claim"
+	// ActionRelease ends the claim of the item on a name at At. It has no answer,
+	// and does nothing when another item has the claim.
+	ActionRelease = "release"
+)
+
+// MergeMethods are the methods a merge action may name.
+var MergeMethods = []string{"merge", "squash", "rebase"}
+
+// Flow decides what follows an event of an item.
+type Flow interface {
+	// Name is the name the registry and the store know the flow by.
+	Name() string
+	// Version is stored with every item; an item finishes on the version it
+	// started with.
+	Version() int
+	// Roles lists the roles of the sessions the flow starts.
+	Roles() []string
+	// Subscribes lists the event types the flow reacts to; the other events
+	// of an item are skipped.
+	Subscribes() []string
+	// Decide returns the decision for the next event of the item. It must be
+	// deterministic and free of I/O.
+	Decide(item Item, ev Event, policy Policy) Decision
+}
+
+// OptionalSteps is implemented by a flow with steps a policy may switch off,
+// see Policy.StepsOff. A flow without it has none.
+type OptionalSteps interface {
+	OptionalSteps() []string
+}
+
+// PolicyGates is implemented by a flow whose merge a policy may give more
+// gates, see Policy.Gates. A flow without it has none.
+type PolicyGates interface {
+	PolicyGates() []string
+}
+
+// Item is the state of an item as a flow sees it.
+type Item struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Owner is the user of the item; empty for none.
+	Owner        string `json:"owner,omitempty"`
+	Step         string `json:"step"`
+	SessionsUsed int    `json:"sessions_used"`
+	// State is the flow's own state, a JSON object; nil for none.
+	State json.RawMessage `json:"state,omitempty"`
+}
+
+// Event is one event of the log of an item.
+type Event struct {
+	Position int64     `json:"position"`
+	Source   string    `json:"source"`
+	Key      string    `json:"key"`
+	Type     string    `json:"type"`
+	Time     time.Time `json:"time"`
+	// Payload is a JSON object.
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Policy is the configuration a flow decides with.
+type Policy struct {
+	// User is the user whose workers take the jobs of an item with no owner.
+	User string `json:"user"`
+	// Base is the branch the work is meant for.
+	Base    string `json:"base"`
+	Harness string `json:"harness"`
+	// Tier is the tier of a session before StrongFrom, StrongTier the one
+	// from then on and of every review.
+	Tier       string `json:"tier"`
+	StrongTier string `json:"strong_tier"`
+	// Budget is the number of worker sessions an item may use.
+	Budget int `json:"budget"`
+	// ConflictBudget is the number of sessions an item may use to solve
+	// conflicts with the base; they do not count against Budget. Zero is the
+	// default of the flow.
+	ConflictBudget int `json:"conflict_budget,omitempty"`
+	// StrongFrom is the first session, counted from 1, on the strong tier.
+	StrongFrom int `json:"strong_from"`
+	// Prompts holds the prompt text per role.
+	Prompts map[string]string `json:"prompts"`
+	// MergeMethod is merge, squash or rebase; empty is squash.
+	MergeMethod string `json:"merge_method,omitempty"`
+	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
+	// head; zero is the default of the flow.
+	ChecksTimeoutMinutes int `json:"checks_timeout_minutes,omitempty"`
+	// MergeAttempts is the number of merge calls that may fail before the
+	// item is handed over; zero is the default of the flow.
+	MergeAttempts int `json:"merge_attempts,omitempty"`
+	// BaseTimeoutMinutes bounds the wait for a red base to turn green; zero is
+	// the default of the flow.
+	BaseTimeoutMinutes int `json:"base_timeout_minutes,omitempty"`
+	// Roles overrides the tier and harness of the sessions of a role.
+	Roles map[string]RoleOverride `json:"roles,omitempty"`
+	// Gates are gates a merge must pass on top of those of the flow.
+	Gates []string `json:"gates,omitempty"`
+	// StepsOff are the optional steps of the flow that are switched off.
+	StepsOff []string `json:"steps_off,omitempty"`
+}
+
+// RoleOverride is what a policy sets for the sessions of one role; an empty
+// field leaves it as the flow has it.
+type RoleOverride struct {
+	// Tier replaces the tier before StrongFrom, for a review the strong tier.
+	Tier    string `json:"tier,omitempty"`
+	Harness string `json:"harness,omitempty"`
+}
+
+// Decision is what a flow decides for one event.
+type Decision struct {
+	// Step is the next step; the same step for no change.
+	Step string `json:"step"`
+	// State is the new state; nil leaves it as it is.
+	State   json.RawMessage `json:"state,omitempty"`
+	Jobs    []Job           `json:"jobs,omitempty"`
+	Actions []Action        `json:"actions,omitempty"`
+	Events  []NewEvent      `json:"events,omitempty"`
+	// ResetSessions counts the sessions of the item anew, from those of this
+	// decision on: a person gave the item back.
+	ResetSessions bool `json:"reset_sessions,omitempty"`
+}
+
+// Job is a session to enqueue.
+type Job struct {
+	Role         string   `json:"role"`
+	Prompt       string   `json:"prompt"`
+	Ref          string   `json:"ref"`
+	Base         string   `json:"base"`
+	Tier         string   `json:"tier"`
+	Harness      string   `json:"harness"`
+	Model        string   `json:"model,omitempty"`
+	ResultSchema string   `json:"result_schema"`
+	RequiredTags []string `json:"required_tags,omitempty"`
+	User         string   `json:"user"`
+	// Counted says whether the session counts against the budget.
+	Counted bool `json:"counted"`
+	// Priority orders the jobs a worker may take, from PriorityFirst to
+	// PriorityLast; zero is PriorityFirst.
+	Priority int `json:"priority,omitempty"`
+}
+
+// Bounds of Job.Priority.
+const (
+	PriorityFirst = 1
+	PriorityLast  = 4
+)
+
+// PriorityStart is the priority of a session that starts an item. From it on
+// a job carries how many issues wait for its item, which orders the jobs of one
+// priority; sessions of an item that has begun keep the order they came in.
+const PriorityStart = 3
+
+// Action is a step outside the store: a merge, a handover to a person or its
+// end, a mirror of the step to the tracker, a timer, a read of a pull request,
+// the end of a job that waits, or a claim and its end.
+type Action struct {
+	Kind string `json:"kind"`
+	// Reason says why a handover happens.
+	Reason string `json:"reason,omitempty"`
+	// Step is the step a mirror sets.
+	Step string `json:"step,omitempty"`
+	// Pull, Head and Gates name what a merge merges and what must hold first,
+	// Method how it merges. A read names Pull and the Head it is meant for.
+	Pull   int      `json:"pull,omitempty"`
+	Head   string   `json:"head,omitempty"`
+	Gates  []string `json:"gates,omitempty"`
+	Method string   `json:"method,omitempty"`
+	// Name and At are a timer: the dispatcher appends timer.fired with both
+	// once At has passed, once per item, name and time. A claim and a release
+	// have the name of the claim and its end.
+	Name string    `json:"name,omitempty"`
+	At   time.Time `json:"at,omitzero"`
+}
+
+// NewEvent is an event to append to the log of the item. The dispatcher makes
+// the key unique per item and triggering event.
+type NewEvent struct {
+	Type    string          `json:"type"`
+	Key     string          `json:"key"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+// Counted returns the number of jobs of the decision that count against the
+// budget.
+func (d Decision) Counted() int {
+	n := 0
+	for _, j := range d.Jobs {
+		if j.Counted {
+			n++
+		}
+	}
+	return n
+}
+
+// Handover returns the handover action of the decision, or nil.
+func (d Decision) Handover() *Action {
+	for i := range d.Actions {
+		if d.Actions[i].Kind == ActionHandover {
+			return &d.Actions[i]
+		}
+	}
+	return nil
+}
+
+// Apply returns the item after the decision: its step, its state and the
+// sessions it used.
+func Apply(item Item, d Decision) Item {
+	item.Step = d.Step
+	if d.State != nil {
+		item.State = d.State
+	}
+	if d.ResetSessions {
+		item.SessionsUsed = 0
+	}
+	item.SessionsUsed += d.Counted()
+	return item
+}
+
+// Check refuses a decision that breaks a rule every flow must keep: a step,
+// at most one job, the budget, known actions with their fields (a merge with
+// a known method and gates), and events
+// with a type, a key unique in the decision and an object payload.
+func Check(item Item, policy Policy, d Decision) error {
+	if d.Step == "" {
+		return errors.New("flow: a decision needs a step")
+	}
+	if len(d.Jobs) > 1 {
+		return fmt.Errorf("flow: a decision enqueues %d jobs of one item", len(d.Jobs))
+	}
+	if used := Apply(item, d).SessionsUsed; used > policy.Budget {
+		return fmt.Errorf("flow: %d sessions exceed the budget of %d", used, policy.Budget)
+	}
+	if d.State != nil && !isObject(d.State) {
+		return errors.New("flow: the state of a decision is not a JSON object")
+	}
+	for _, j := range d.Jobs {
+		if j.Role == "" || j.Prompt == "" || j.Ref == "" || j.Base == "" || j.Tier == "" ||
+			j.Harness == "" || j.ResultSchema == "" || j.User == "" {
+			return fmt.Errorf("flow: job %q lacks a field", j.Role)
+		}
+		if j.Priority < 0 || j.Priority > PriorityLast {
+			return fmt.Errorf("flow: job %q has the priority %d, want %d to %d", j.Role, j.Priority, PriorityFirst, PriorityLast)
+		}
+	}
+	for _, a := range d.Actions {
+		switch {
+		case a.Kind == ActionMerge && (a.Pull <= 0 || a.Head == "" || len(a.Gates) == 0):
+			return errors.New("flow: a merge needs a pull request, a head and gates")
+		case a.Kind == ActionMerge && !slices.Contains(MergeMethods, a.Method):
+			return fmt.Errorf("flow: unknown merge method %q", a.Method)
+		case a.Kind == ActionReadPull && (a.Pull <= 0 || a.Head == ""):
+			return errors.New("flow: a read needs a pull request and a head")
+		case a.Kind == ActionTimer && (a.Name == "" || a.At.IsZero()):
+			return errors.New("flow: a timer needs a name and a time")
+		case (a.Kind == ActionClaim || a.Kind == ActionRelease) && (a.Name == "" || a.At.IsZero()):
+			return errors.New("flow: a claim and its release need a name and a time")
+		case a.Kind == ActionHandover && a.Reason == "":
+			return errors.New("flow: a handover needs a reason")
+		case a.Kind == ActionMirror && a.Step == "":
+			return errors.New("flow: a mirror needs a step")
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease:
+			return fmt.Errorf("flow: unknown action %q", a.Kind)
+		}
+		for _, g := range a.Gates {
+			if _, ok := gates[g]; !ok {
+				return fmt.Errorf("flow: unknown gate %q", g)
+			}
+		}
+	}
+	keys := map[string]bool{}
+	for _, e := range d.Events {
+		if e.Type == "" || e.Key == "" || !isObject(e.Payload) {
+			return errors.New("flow: an event needs a type, a key and an object payload")
+		}
+		if keys[e.Key] {
+			return fmt.Errorf("flow: event key %q twice in one decision", e.Key)
+		}
+		keys[e.Key] = true
+	}
+	return nil
+}
+
+func isObject(raw json.RawMessage) bool {
+	var v map[string]any
+	return json.Unmarshal(raw, &v) == nil && v != nil
+}
+
+// Subscribed reports whether the flow reacts to the event type.
+func Subscribed(f Flow, eventType string) bool { return slices.Contains(f.Subscribes(), eventType) }
+
+// Registry maps names and versions to flows.
+type Registry struct {
+	flows map[string]map[int]Flow
+}
+
+// NewRegistry returns a registry of the flows. A name and version twice is
+// refused.
+func NewRegistry(flows ...Flow) (*Registry, error) {
+	r := &Registry{flows: map[string]map[int]Flow{}}
+	for _, f := range flows {
+		if f.Name() == "" || f.Version() < 1 {
+			return nil, fmt.Errorf("flow: %T needs a name and a version from 1", f)
+		}
+		versions := r.flows[f.Name()]
+		if versions == nil {
+			versions = map[int]Flow{}
+			r.flows[f.Name()] = versions
+		}
+		if _, ok := versions[f.Version()]; ok {
+			return nil, fmt.Errorf("flow: %s v%d is registered twice", f.Name(), f.Version())
+		}
+		versions[f.Version()] = f
+	}
+	return r, nil
+}
+
+// Builtin returns the registry of the flows of this repository.
+func Builtin() *Registry {
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{})
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
+
+// Get returns a flow by name and version.
+func (r *Registry) Get(name string, version int) (Flow, bool) {
+	f, ok := r.flows[name][version]
+	return f, ok
+}
+
+// Latest returns the highest version of a flow, the one a new item starts on.
+func (r *Registry) Latest(name string) (Flow, bool) {
+	var latest Flow
+	for v, f := range r.flows[name] {
+		if latest == nil || v > latest.Version() {
+			latest = f
+		}
+	}
+	return latest, latest != nil
+}
+
+// All returns every flow, ordered by name and version.
+func (r *Registry) All() []Flow {
+	var all []Flow
+	for _, versions := range r.flows {
+		for _, f := range versions {
+			all = append(all, f)
+		}
+	}
+	slices.SortFunc(all, func(a, b Flow) int {
+		if a.Name() != b.Name() {
+			if a.Name() < b.Name() {
+				return -1
+			}
+			return 1
+		}
+		return a.Version() - b.Version()
+	})
+	return all
+}

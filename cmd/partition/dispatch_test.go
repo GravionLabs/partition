@@ -1,0 +1,232 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/store/storetest"
+)
+
+func TestDispatchChecksItsArguments(t *testing.T) {
+	t.Setenv(envDatabaseURL, "")
+	dir := t.TempDir()
+	const valid = `repos: [{repo: a/b, base: main, user: owner}]
+flows: {standard: {flow: default}}
+routes: [{policy: standard}]
+`
+	config := filepath.Join(dir, "partition.yaml")
+	bad := filepath.Join(dir, "bad.yaml")
+	for path, content := range map[string]string{config: valid, bad: valid + "nope: 1\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"cert", "init", "--host", "server.lan", "--cert", filepath.Join(dir, "d.crt"), "--key", filepath.Join(dir, "d.key")}, &out, &errOut); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, errOut.String())
+	}
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	write := func(name, content string, mode os.FileMode) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	noRepos := write("norepos.yaml", "repos: []\n", 0o600)
+	github := write("github.yaml", valid+"github: {}\n", 0o600)
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
+	full := func(listen, cfg string) []string {
+		return []string{"dispatch", "--listen", listen, "--config", cfg, "--cert", crt, "--key", key}
+	}
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStderr string
+	}{
+		{"no flags", []string{"dispatch"}, 2, "usage: partition dispatch --listen <addr>"},
+		{"no key", []string{"dispatch", "--listen", "192.168.1.10:8443", "--config", config, "--cert", crt}, 2, "usage: partition dispatch"},
+		{"unknown flag", []string{"dispatch", "--port", "1"}, 2, "flag provided but not defined"},
+		{"every interface", full("0.0.0.0:8443", config), 2, "listens on every interface"},
+		{"every interface v6", full("[::]:8443", config), 2, "listens on every interface"},
+		{"no host", full(":8443", config), 2, "names no host"},
+		{"no port", full("192.168.1.10", config), 2, "missing port"},
+		{"bad config", full("192.168.1.10:8443", bad), 1, "field nope not found"},
+		{"missing config", full("192.168.1.10:8443", filepath.Join(dir, "none.yaml")), 1, "config:"},
+		{"no database", full("192.168.1.10:8443", config), 1, "PARTITION_DATABASE_URL is not set"},
+		{"no repository", full("192.168.1.10:8443", noRepos), 1, "names no repository"},
+		{"bad app key", full("192.168.1.10:8443", github), 1, "not a PEM file"},
+		{"reconcile zero", append(full("192.168.1.10:8443", config), "--reconcile", "0s"), 2, "is not positive"},
+		{"bad certificate", []string{"dispatch", "--listen", "192.168.1.10:8443", "--config", config, "--cert", config, "--key", key}, 1, "certificate:"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
+				t.Errorf("exit code = %d, want %d; stderr %q", code, tt.wantCode, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}
+
+func TestLoadGitHub(t *testing.T) {
+	dir := t.TempDir()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(dir, "app.pem")
+	secretFile := filepath.Join(dir, "secret")
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	for path, content := range map[string][]byte{keyFile: pemKey, secretFile: []byte("hook\n")} {
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", keyFile)
+	logger := slog.New(slog.DiscardHandler)
+
+	g, err := loadGitHub(config.GitHub{}, logger)
+	if err != nil || g.secret != nil || g.interval != 5*time.Minute {
+		t.Fatalf("reader only: %+v, %v", g, err)
+	}
+	g, err = loadGitHub(config.GitHub{WebhookSecretFile: secretFile, Reconcile: config.Duration(time.Minute)}, logger)
+	if err != nil || string(g.secret) != "hook" || g.interval != time.Minute {
+		t.Fatalf("with webhooks: %+v, %v", g, err)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for reader, want := range map[string]string{"": "", "rest": "", "pinax": filepath.Join(cache, "partition", "pinax")} {
+		g, err := loadGitHub(config.GitHub{Reader: reader}, logger)
+		if err != nil || g.pinaxDir != want {
+			t.Errorf("reader %q: %+v, %v; want directory %q", reader, g, err, want)
+		}
+	}
+	if _, err := loadGitHub(config.GitHub{WebhookSecretFile: filepath.Join(dir, "none")}, logger); err == nil ||
+		!strings.Contains(err.Error(), "github.webhook_secret_file") {
+		t.Errorf("a missing secret file: %v", err)
+	}
+}
+
+func TestCertInit(t *testing.T) {
+	dir := t.TempDir()
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"cert", "init", "--host", "server.lan", "--cert", crt, "--key", key}, &stdout, &stderr); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, stderr.String())
+	}
+	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}\n$`).MatchString(stdout.String()) {
+		t.Errorf("stdout = %q, want one fingerprint line", stdout.String())
+	}
+	if info, err := os.Stat(key); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("key: %v %v, want mode 600", info, err)
+	}
+	if code := run([]string{"cert", "init", "--host", "server.lan", "--cert", crt, "--key", key}, &stdout, &stderr); code != 1 {
+		t.Errorf("a second cert init over the files = %d, want 1", code)
+	}
+
+	for _, args := range [][]string{{"cert"}, {"cert", "make"}, {"cert", "init"}, {"cert", "init", "--host", "x", "extra"}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 2 || !strings.Contains(stderr.String(), "usage: partition cert init --host <name>") {
+			t.Errorf("%q = %d, stderr %q", args, code, stderr.String())
+		}
+	}
+}
+
+func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	dir := t.TempDir()
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	var out, errOut bytes.Buffer
+	for _, args := range [][]string{{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, {"db", "migrate"}} {
+		if code := run(args, &out, &errOut); code != 0 {
+			t.Fatalf("%q = %d: %s", args, code, errOut.String())
+		}
+	}
+	for flowName, want := range map[string]string{
+		"waterfall": `flows.standard.flow: no flow "waterfall"`,
+		"default":   `repos[0].user: there is no user "owner"`,
+	} {
+		cfg := filepath.Join(dir, flowName+".yaml")
+		content := "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: " + flowName + "}}\nroutes: [{policy: standard}]\n"
+		if err := os.WriteFile(cfg, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		code := run([]string{"dispatch", "--listen", "127.0.0.1:0", "--config", cfg, "--cert", crt, "--key", key}, &stdout, &stderr)
+		if code != 1 || !strings.Contains(stderr.String(), want) || !strings.Contains(stderr.String(), cfg) {
+			t.Errorf("dispatch = %d, stderr %q; want 1 and %q", code, stderr.String(), want)
+		}
+		if strings.Contains(stdout.String(), "Dispatching") {
+			t.Errorf("it listened before the file was checked: %q", stdout.String())
+		}
+	}
+}
+
+func TestConfigCheck(t *testing.T) {
+	t.Setenv(envDatabaseURL, "")
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "partition.yaml")
+	const valid = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	if err := os.WriteFile(cfg, []byte(valid), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"config"}, args...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the user check") {
+		t.Errorf("without a database: %d %q %q", code, stdout, stderr)
+	}
+	for _, args := range [][]string{nil, {"check"}, {"show", cfg}, {"check", cfg, "x"}} {
+		if code, _, stderr := check(args...); code != 2 || !strings.Contains(stderr, "usage: partition config check") {
+			t.Errorf("%q = %d %q", args, code, stderr)
+		}
+	}
+	broken := filepath.Join(dir, "broken.yaml")
+	if err := os.WriteFile(broken, []byte(valid+"github: {webhook_secret_file: none}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DELIVER_APP_ID", "1")
+	t.Setenv("DELIVER_APP_KEY_FILE", filepath.Join(dir, "none.pem"))
+	if code, _, stderr := check("check", broken); code != 1 || !strings.Contains(stderr, "github.app_config") {
+		t.Errorf("a missing app key: %d %q", code, stderr)
+	}
+
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	var out, errOut bytes.Buffer
+	if code := run([]string{"db", "migrate"}, &out, &errOut); code != 0 {
+		t.Fatalf("db migrate = %d: %s", code, errOut.String())
+	}
+	if code, _, stderr := check("check", cfg); code != 1 || !strings.Contains(stderr, `repos[0].user: there is no user "owner"`) {
+		t.Errorf("an unknown user: %d %q", code, stderr)
+	}
+	if code := run([]string{"user", "create", "owner"}, &out, &errOut); code != 0 {
+		t.Fatalf("user create = %d: %s", code, errOut.String())
+	}
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "passes all checks") {
+		t.Errorf("with the user: %d %q %q", code, stdout, stderr)
+	}
+}

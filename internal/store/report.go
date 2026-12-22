@@ -1,0 +1,122 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/jackc/pgx/v5"
+)
+
+// SessionRecord is a lease with what its session reported.
+type SessionRecord struct {
+	Lease int64
+	Job   int64
+	Item  ItemRef
+	// Worker is <user>/<worker>.
+	Worker   string
+	Role     string
+	LeasedAt time.Time
+	// ReleasedAt is nil while the lease is live. Expired says that it was
+	// lost.
+	ReleasedAt *time.Time
+	Expired    bool
+	// Outcome is empty until there is a result. The usage of a result that
+	// was refused is reported as well: the session ran.
+	Outcome protocol.Outcome
+	Usage   *protocol.Usage
+}
+
+// WorkerRecord is a worker and the slots it registered last.
+type WorkerRecord struct {
+	Worker string
+	Slots  int
+}
+
+// Records are what a report over a period reads, in one snapshot.
+type Records struct {
+	// Sessions are the leases that were live at some time of the period.
+	Sessions []SessionRecord
+	Workers  []WorkerRecord
+	// Events are those of the asked types of every item that was active in
+	// the period, from its first event to the end of the period.
+	Events []Event
+}
+
+// Records reads the sessions of a period and the events of the items that
+// were active in it: that had a session, or an event of one of the types. The
+// end is excluded; an empty repo means every repository.
+func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string) (Records, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var out Records
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return out, fmt.Errorf("store: records: %w", err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+
+	rows, err := tx.Query(ctx, `
+		SELECT l.id, l.job_id, l.item_repo, l.item_number, u.name || '/' || w.name,
+			coalesce(j.args->'session'->>'role', ''), l.leased_at, l.released_at, coalesce(l.release = 'expired', false),
+			coalesce(r.payload->>'outcome', ''), r.payload->'usage'
+		FROM leases l
+		JOIN workers w ON w.id = l.worker_id
+		JOIN users u ON u.id = w.user_id
+		JOIN river_job j ON j.id = l.job_id
+		LEFT JOIN events r ON r.source = $4 AND r.created_at < $2 AND r.key = CASE l.release
+			WHEN 'expired' THEN 'result_refused/' || l.id || '/' || l.fencing_token || '/' || l.worker_id
+			ELSE 'result/' || l.id END
+		WHERE l.leased_at < $2 AND (l.released_at IS NULL OR l.released_at >= $1) AND ($3 = '' OR l.item_repo = $3)
+		ORDER BY l.id`, since, until, repo, SourceDispatcher)
+	if err != nil {
+		return out, fmt.Errorf("store: records: sessions: %w", err)
+	}
+	out.Sessions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SessionRecord, error) {
+		var r SessionRecord
+		var usage []byte
+		if err := row.Scan(&r.Lease, &r.Job, &r.Item.Repo, &r.Item.Number, &r.Worker, &r.Role, &r.LeasedAt, &r.ReleasedAt,
+			&r.Expired, &r.Outcome, &usage); err != nil {
+			return r, err
+		}
+		if len(usage) > 0 {
+			if err := json.Unmarshal(usage, &r.Usage); err != nil {
+				return r, fmt.Errorf("the usage of lease %d: %w", r.Lease, err)
+			}
+		}
+		return r, nil
+	})
+	if err != nil {
+		return out, fmt.Errorf("store: records: sessions: %w", err)
+	}
+
+	rows, err = tx.Query(ctx, `SELECT u.name || '/' || w.name, w.slots FROM workers w JOIN users u ON u.id = w.user_id ORDER BY 1`)
+	if err != nil {
+		return out, fmt.Errorf("store: records: workers: %w", err)
+	}
+	if out.Workers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[WorkerRecord]); err != nil {
+		return out, fmt.Errorf("store: records: workers: %w", err)
+	}
+
+	rows, err = tx.Query(ctx, `
+		WITH active AS (
+			SELECT item_repo, item_number FROM leases
+			WHERE leased_at < $2 AND (released_at IS NULL OR released_at >= $1)
+			UNION
+			SELECT item_repo, item_number FROM events
+			WHERE created_at >= $1 AND created_at < $2 AND type = ANY($4) AND item_repo IS NOT NULL
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at
+		FROM events e JOIN active a ON a.item_repo = e.item_repo AND a.item_number = e.item_number
+		WHERE e.created_at < $2 AND e.type = ANY($4) AND ($3 = '' OR e.item_repo = $3)
+		ORDER BY e.position`, since, until, repo, types)
+	if err != nil {
+		return out, fmt.Errorf("store: records: events: %w", err)
+	}
+	if out.Events, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: events: %w", err)
+	}
+	return out, nil
+}

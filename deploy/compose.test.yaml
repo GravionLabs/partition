@@ -1,0 +1,19 @@
+# A throwaway Postgres for the tests; scripts/verify.sh starts and removes it.
+services:
+  postgres:
+    image: postgres:18
+    restart: "no"
+    environment:
+      POSTGRES_USER: partition
+      POSTGRES_PASSWORD: partition
+      POSTGRES_DB: partition_test
+    ports:
+      - "127.0.0.1::5432" # a free port, so parallel runs do not collide
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # TCP: the server of the init phase listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "partition", "-d", "partition_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 60

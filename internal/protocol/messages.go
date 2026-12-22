@@ -1,0 +1,266 @@
+// Package protocol holds the messages of the worker protocol (docs/protocol.md)
+// and validates them against the JSON Schemas in schema/protocol.
+//
+// A job is a flow-agnostic session: nothing here knows what a role means.
+package protocol
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Version is the protocol version this package speaks.
+const Version = 1
+
+// Paths of the five exchanges, all POST.
+const (
+	PathRegister  = "/v1/register"
+	PathPull      = "/v1/pull"
+	PathHeartbeat = "/v1/heartbeat"
+	PathEvents    = "/v1/events"
+	PathResult    = "/v1/result"
+)
+
+// Reasons of a refused registration.
+const (
+	ReasonUnknownToken    = "unknown_token"
+	ReasonRevokedToken    = "revoked_token"
+	ReasonProtocolVersion = "protocol_version"
+)
+
+// LeaseStatus says whether the lease of a request still holds.
+type LeaseStatus string
+
+const (
+	StatusOK        LeaseStatus = "ok"
+	StatusLeaseLost LeaseStatus = "lease_lost"
+)
+
+// Outcome of a session.
+type Outcome string
+
+const (
+	OutcomeSucceeded Outcome = "succeeded"
+	OutcomeFailed    Outcome = "failed"
+	OutcomeCancelled Outcome = "cancelled"
+)
+
+// Names of the result shapes that ship with the protocol.
+const (
+	ResultPullRequest = "pull_request"
+	ResultVerdict     = "verdict"
+	ResultCommits     = "commits"
+)
+
+// Message is a request or response of the protocol.
+type Message interface {
+	// definition is the schema of the message.
+	definition() string
+	version() int
+}
+
+// Header is the part every message carries.
+type Header struct {
+	ProtocolVersion int `json:"protocol_version"`
+}
+
+func (h Header) version() int { return h.ProtocolVersion }
+
+// Harness is a coding agent of a worker with the accounts it can use.
+type Harness struct {
+	Harness  string   `json:"harness"`
+	Accounts []string `json:"accounts"`
+}
+
+// RegisterRequest announces a worker.
+type RegisterRequest struct {
+	Header
+	Name      string    `json:"name"`
+	Tags      []string  `json:"tags"`
+	Harnesses []Harness `json:"harnesses"`
+	Slots     int       `json:"slots"`
+}
+
+// RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).
+type RegisterResponse struct {
+	Header
+	Accepted bool   `json:"accepted"`
+	User     string `json:"user,omitempty"`
+	Worker   string `json:"worker,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// Account is the limit state of one harness account.
+type Account struct {
+	Harness  string     `json:"harness"`
+	Account  string     `json:"account"`
+	AtLimit  bool       `json:"at_limit"`
+	ResetsAt *time.Time `json:"resets_at,omitempty"`
+}
+
+// PullRequest asks for a job.
+type PullRequest struct {
+	Header
+	FreeSlots int       `json:"free_slots"`
+	Accounts  []Account `json:"accounts"`
+}
+
+// PullResponse carries one job, or none when Job is nil.
+type PullResponse struct {
+	Header
+	Job *Job `json:"job"`
+}
+
+// Job is a leased session.
+type Job struct {
+	JobID          string    `json:"job_id"`
+	LeaseID        string    `json:"lease_id"`
+	FencingToken   int64     `json:"fencing_token"`
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+	User           string    `json:"user"`
+	Session        Session   `json:"session"`
+}
+
+// Session is what the worker runs.
+type Session struct {
+	Repo   string `json:"repo"`
+	Item   string `json:"item"`
+	Role   string `json:"role"`
+	Prompt string `json:"prompt"`
+	// Ref is a branch to work on, or a commit to start detached at.
+	Ref          string `json:"ref"`
+	Base         string `json:"base"`
+	Tier         string `json:"tier"`
+	Harness      string `json:"harness"`
+	Model        string `json:"model,omitempty"`
+	ResultSchema string `json:"result_schema"`
+}
+
+// Lease identifies the lease a request belongs to.
+type Lease struct {
+	LeaseID      string `json:"lease_id"`
+	FencingToken int64  `json:"fencing_token"`
+}
+
+// HeartbeatRequest extends a lease.
+type HeartbeatRequest struct {
+	Header
+	Lease
+	Note string `json:"note"`
+}
+
+// HeartbeatResponse carries the new expiry, or StatusLeaseLost.
+type HeartbeatResponse struct {
+	Header
+	Status         LeaseStatus `json:"status"`
+	LeaseExpiresAt *time.Time  `json:"lease_expires_at,omitempty"`
+}
+
+// EventEntry is one agent-events event with an id unique within the lease.
+type EventEntry struct {
+	ID    string          `json:"id"`
+	Event json.RawMessage `json:"event"`
+}
+
+// EventsRequest delivers a batch of session events.
+type EventsRequest struct {
+	Header
+	Lease
+	Events []EventEntry `json:"events"`
+}
+
+// EventsResponse lists the ids the dispatcher has stored, also earlier ones.
+type EventsResponse struct {
+	Header
+	Status   LeaseStatus `json:"status"`
+	Accepted []string    `json:"accepted,omitzero"`
+}
+
+// ResultRequest ends a session.
+type ResultRequest struct {
+	Header
+	Lease
+	Outcome Outcome `json:"outcome"`
+	// Result has the shape of Session.ResultSchema, see ValidateResult.
+	Result  json.RawMessage `json:"result,omitempty"`
+	Summary string          `json:"summary"`
+	// Usage is nil when the worker does not report it or no session started.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage is what a session used. A nil value is not known.
+type Usage struct {
+	// DurationMS is how long the harness ran, measured by the worker.
+	DurationMS *int64 `json:"duration_ms,omitempty"`
+	Turns      *int64 `json:"turns,omitempty"`
+	// CostUSD is the cost of the session as the harness names it.
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Models has one entry per model, also those of subagents.
+	Models []ModelUsage `json:"models,omitempty"`
+}
+
+// ModelUsage is the part of one model in a session. A nil value is not known.
+type ModelUsage struct {
+	Model            string   `json:"model"`
+	InputTokens      *int64   `json:"input_tokens,omitempty"`
+	OutputTokens     *int64   `json:"output_tokens,omitempty"`
+	CacheReadTokens  *int64   `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64   `json:"cache_write_tokens,omitempty"`
+	CostUSD          *float64 `json:"cost_usd,omitempty"`
+}
+
+// ResultResponse says whether the result was taken.
+type ResultResponse struct {
+	Header
+	Status LeaseStatus `json:"status"`
+}
+
+// PullRequestResult is the result shape pull_request.
+type PullRequestResult struct {
+	Number     int    `json:"number"`
+	HeadCommit string `json:"head_commit"`
+}
+
+// Finding is one point of a verdict.
+type Finding struct {
+	Text string `json:"text"`
+	Path string `json:"path,omitempty"`
+	Line int    `json:"line,omitempty"`
+}
+
+// VerdictResult is the result shape verdict.
+type VerdictResult struct {
+	Verdict  string    `json:"verdict"`
+	Commit   string    `json:"commit"`
+	Findings []Finding `json:"findings"`
+	// Evidence is what a review shows for the acceptance criteria. No result is
+	// refused for it, so an entry may have another shape on the wire.
+	Evidence []Evidence `json:"evidence,omitempty"`
+}
+
+// Evidence says whether a criterion is met, and by which test or place.
+type Evidence struct {
+	Criterion string `json:"criterion"`
+	Met       bool   `json:"met"`
+	Test      string `json:"test,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Symbol    string `json:"symbol,omitempty"`
+	Note      string `json:"note,omitempty"`
+}
+
+// CommitsResult is the result shape commits.
+type CommitsResult struct {
+	Branch     string `json:"branch"`
+	HeadCommit string `json:"head_commit"`
+}
+
+func (RegisterRequest) definition() string   { return "register.schema.json#/$defs/request" }
+func (RegisterResponse) definition() string  { return "register.schema.json#/$defs/response" }
+func (PullRequest) definition() string       { return "pull.schema.json#/$defs/request" }
+func (PullResponse) definition() string      { return "pull.schema.json#/$defs/response" }
+func (HeartbeatRequest) definition() string  { return "heartbeat.schema.json#/$defs/request" }
+func (HeartbeatResponse) definition() string { return "heartbeat.schema.json#/$defs/response" }
+func (EventsRequest) definition() string     { return "events.schema.json#/$defs/request" }
+func (EventsResponse) definition() string    { return "events.schema.json#/$defs/response" }
+func (ResultRequest) definition() string     { return "result.schema.json#/$defs/request" }
+func (ResultResponse) definition() string    { return "result.schema.json#/$defs/response" }

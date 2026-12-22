@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/heartbeat.schema.json",
+  "title": "heartbeat",
+  "$defs": {
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "lease_id", "fencing_token", "note"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "lease_id": { "$ref": "common.schema.json#/$defs/name" },
+        "fencing_token": { "$ref": "common.schema.json#/$defs/fencingToken" },
+        "note": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "status"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "status": { "$ref": "common.schema.json#/$defs/leaseStatus" },
+        "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+      },
+      "if": { "properties": { "status": { "const": "ok" } }, "required": ["status"] },
+      "then": { "required": ["lease_expires_at"] }
+    }
+  }
+}

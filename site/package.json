@@ -1,0 +1,26 @@
+{
+  "name": "site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pages": "node pages.mjs",
+    "predev": "npm run pages",
+    "dev": "astro dev",
+    "prebuild": "npm run pages",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/starlight": "~0.43.2",
+    "@gravionlabs/helix-starlight": "23.6.2",
+    "astro": "^7.4.14",
+    "starlight-links-validator": "^0.27.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "vitest": "^4.1.12"
+  }
+}

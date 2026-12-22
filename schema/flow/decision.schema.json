@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/flow/decision.schema.json",
+  "title": "decision: what a flow decides for one event of an item",
+  "type": "object",
+  "required": ["step"],
+  "properties": {
+    "step": { "$ref": "common.schema.json#/$defs/name", "description": "the next step, the same for no change" },
+    "state": { "$ref": "common.schema.json#/$defs/object", "description": "the new state; absent leaves it as it is" },
+    "jobs": { "type": "array", "items": { "$ref": "#/$defs/job" } },
+    "actions": { "type": "array", "items": { "$ref": "#/$defs/action" } },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+    "reset_sessions": { "type": "boolean", "description": "count the sessions of the item anew, from those of this decision on" }
+  },
+  "$defs": {
+    "job": {
+      "type": "object",
+      "description": "a session to enqueue",
+      "required": ["role", "prompt", "ref", "base", "tier", "harness", "result_schema", "user", "counted"],
+      "properties": {
+        "role": { "$ref": "common.schema.json#/$defs/name" },
+        "prompt": { "$ref": "common.schema.json#/$defs/name" },
+        "ref": { "$ref": "common.schema.json#/$defs/name" },
+        "base": { "$ref": "common.schema.json#/$defs/name" },
+        "tier": { "$ref": "common.schema.json#/$defs/name" },
+        "harness": { "$ref": "common.schema.json#/$defs/name" },
+        "model": { "$ref": "common.schema.json#/$defs/name" },
+        "result_schema": { "$ref": "common.schema.json#/$defs/name" },
+        "required_tags": { "$ref": "common.schema.json#/$defs/tags" },
+        "user": { "$ref": "common.schema.json#/$defs/name" },
+        "counted": { "type": "boolean", "description": "whether the session counts against the budget" },
+        "priority": { "type": "integer", "minimum": 1, "maximum": 4, "description": "the order among the jobs a worker may take, 1 first; absent is 1" }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release"] },
+        "reason": { "$ref": "common.schema.json#/$defs/name" },
+        "step": { "$ref": "common.schema.json#/$defs/name" },
+        "pull": { "$ref": "common.schema.json#/$defs/number" },
+        "head": { "$ref": "common.schema.json#/$defs/commit" },
+        "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
+        "method": { "enum": ["merge", "squash", "rebase"] },
+        "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim" },
+        "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires or a claim ends" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "merge" } } },
+          "then": { "required": ["pull", "head", "gates", "method"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "handover" } } },
+          "then": { "required": ["reason"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "mirror" } } },
+          "then": { "required": ["step"] }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["timer", "claim", "release"] } } },
+          "then": { "required": ["name", "at"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "read_pull" } } },
+          "then": { "required": ["pull", "head"] }
+        }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "description": "an event to append; the dispatcher makes the key unique per item and event",
+      "required": ["type", "key", "payload"],
+      "properties": {
+        "type": { "$ref": "common.schema.json#/$defs/name" },
+        "key": { "$ref": "common.schema.json#/$defs/name" },
+        "payload": { "$ref": "common.schema.json#/$defs/object" }
+      }
+    }
+  }
+}

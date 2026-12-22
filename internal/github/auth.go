@@ -1,0 +1,181 @@
+package github
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// renewBefore is how long before its expiry an installation token is replaced.
+const renewBefore = 10 * time.Minute
+
+// reads are the read permissions a token asks for, of those the installation
+// grants.
+var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions"}
+
+type installationToken struct {
+	value   string
+	expires time.Time
+}
+
+// parseKey reads the private key of the app. No error repeats the content.
+func parseKey(data []byte) (*rsa.PrivateKey, error) {
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, errors.New("github: the app key is not a PEM file")
+	}
+	if key, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		return key, nil
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if key, ok := parsed.(*rsa.PrivateKey); err == nil && ok {
+		return key, nil
+	}
+	return nil, errors.New("github: the app key is not an RSA private key")
+}
+
+// jwt signs the short-lived token of the app itself.
+func (c *Client) jwt() (string, error) {
+	now := c.now().Unix()
+	part := func(v any) string {
+		data, _ := json.Marshal(v)
+		return base64.RawURLEncoding.EncodeToString(data)
+	}
+	unsigned := part(map[string]string{"alg": "RS256", "typ": "JWT"}) + "." +
+		part(map[string]any{"iat": now - 60, "exp": now + 540, "iss": c.appID})
+	sum := sha256.Sum256([]byte(unsigned))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, c.key, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", errors.New("github: cannot sign with the app key")
+	}
+	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+}
+
+// scope is what a token may do besides reading.
+type scope int
+
+const (
+	// scopeRead reads and writes nothing.
+	scopeRead scope = iota
+	// scopeIssues writes issues and nothing else: the handover and
+	// the close.
+	scopeIssues
+	// scopeMerge writes contents and pull requests and nothing else: the
+	// merge of a pull request.
+	scopeMerge
+)
+
+// writes are the write permissions of a scope; a token of the scope asks for
+// them alone.
+var writes = map[scope][]string{
+	scopeIssues: {"issues"},
+	scopeMerge:  {"contents", "pull_requests"},
+}
+
+// tokenKey names the token of a repository and scope.
+func tokenKey(repo string, s scope) string {
+	key := strings.ToLower(repo)
+	for _, p := range writes[s] {
+		key += " " + p + ":write"
+	}
+	return key
+}
+
+// token returns an installation token limited to the repository and to read
+// permissions, or to the write permissions of the scope, and mints a new one
+// before the held one expires.
+func (c *Client) token(ctx context.Context, repo string, s scope) (string, error) {
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
+	key := tokenKey(repo, s)
+	if held, ok := c.tokens[key]; ok && c.now().Before(held.expires.Add(-renewBefore)) {
+		return held.value, nil
+	}
+	jwt, err := c.jwt()
+	if err != nil {
+		return "", err
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	var installation struct {
+		ID          int64             `json:"id"`
+		Permissions map[string]string `json:"permissions"`
+	}
+	err = c.app(ctx, jwt, request{
+		method: http.MethodGet, route: "/repos/{repo}/installation",
+		url: c.apiURL + "/repos/" + owner + "/" + name + "/installation",
+	}, &installation)
+	if err != nil {
+		return "", fmt.Errorf("github: installation of the app on %s: %w", repo, err)
+	}
+	permissions := map[string]string{}
+	for _, p := range reads {
+		if _, ok := installation.Permissions[p]; ok {
+			permissions[p] = "read"
+		}
+	}
+	if s != scopeRead {
+		permissions = map[string]string{}
+		for _, p := range writes[s] {
+			if installation.Permissions[p] != "write" {
+				return "", fmt.Errorf("github: the app may not write the %s of %s", strings.ReplaceAll(p, "_", " "), repo)
+			}
+			permissions[p] = "write"
+		}
+	}
+	body, err := json.Marshal(map[string]any{"repositories": []string{name}, "permissions": permissions})
+	if err != nil {
+		return "", err
+	}
+	var created struct {
+		Token     string    `json:"token"`
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	err = c.app(ctx, jwt, request{
+		method: http.MethodPost, route: "/app/installations/{id}/access_tokens",
+		url:  fmt.Sprintf("%s/app/installations/%d/access_tokens", c.apiURL, installation.ID),
+		body: body,
+	}, &created)
+	if err != nil {
+		return "", fmt.Errorf("github: token for %s: %w", repo, err)
+	}
+	if created.Token == "" {
+		return "", fmt.Errorf("github: token for %s: no token in the answer", repo)
+	}
+	if created.ExpiresAt.IsZero() {
+		created.ExpiresAt = c.now().Add(time.Hour)
+	}
+	c.tokens[key] = installationToken{value: created.Token, expires: created.ExpiresAt}
+	return created.Token, nil
+}
+
+// app sends a request of the app itself, signed with its JWT.
+func (c *Client) app(ctx context.Context, jwt string, r request, out any) error {
+	r.bearer, r.tokenName, r.quota = jwt, "app", "app/core"
+	answer, err := c.send(ctx, r)
+	if err != nil {
+		return err
+	}
+	// The parse error of a body can quote it, and the body can hold a token.
+	if json.Unmarshal(answer.body, out) != nil {
+		return errors.New("github: an answer is not the expected JSON")
+	}
+	return nil
+}
+
+// forget drops a token of a repository after GitHub refused it.
+func (c *Client) forget(repo string, s scope) {
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
+	delete(c.tokens, tokenKey(repo, s))
+}

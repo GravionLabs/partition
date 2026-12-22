@@ -1,0 +1,55 @@
+# partition dispatch --config partition.yaml
+# See docs/configuration.md. This file holds no secret. Check it with
+# `partition config check partition.yaml`.
+
+request_timeout: 30s
+
+github:
+  reconcile: 1m
+  # The label that makes an issue work for partition, default ready. With
+  # agent:auto, ready stays with people and the deliver loop. The ready mark is
+  # required with any label.
+  # accept_label: agent:auto
+  # Labels that keep an issue from being accepted; this is the default.
+  # skip_labels: [interactive, needs-decision]
+  # Where the reader takes its candidate issues from: rest (default) or pinax,
+  # which needs pinax 0.13.0 or newer on PATH.
+  # reader: rest
+  # The file with the GitHub App; without it gravionlabs/deliver.json of the
+  # machine.
+  # app_config: ~/.config/gravionlabs/deliver.json
+  # Without a webhook secret the dispatcher only reads.
+  # webhook_secret_file: webhook.secret
+
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+    # Override the values of the github section for this repository.
+    # accept_label: ready
+    # skip_labels: [interactive]
+    # Close the issue after a merge by the dispatcher. GitHub does it itself
+    # only when base is the default branch.
+    # close_issues: true
+
+flows:
+  standard:
+    flow: default
+    budget: 5
+    conflict_budget: 5
+    merge_method: squash
+    checks_timeout_minutes: 60
+    base_timeout_minutes: 120
+    roles:
+      review:
+        tier: strong
+        harness: claude
+  # A second flow: it opens a pull request and hands it over to a person.
+  # sketch:
+  #   flow: draft
+
+routes:
+  # Issues with the label draft at acceptance; the first match wins.
+  # - {label: draft, policy: sketch}
+  # The default: a route without repo. It is required.
+  - policy: standard

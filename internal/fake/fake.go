@@ -1,0 +1,477 @@
+// Package fake holds a tracker and a code host in memory, so the dispatcher
+// and its flows run end to end in tests without GitHub (ADR 0004). Both write
+// the events GitHub would give, with the same types and keys, to an event log.
+package fake
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"sync"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+func appendEvent(ctx context.Context, log events.Log, typ, key string, item *store.ItemRef, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, _, err = log.AppendEvent(ctx, store.NewEvent{Source: events.SourceGitHub, Key: key, Type: typ, Item: item, Payload: data})
+	return err
+}
+
+// Kinds of a Write.
+const (
+	WriteHandover = "handover"
+	WriteMirror   = "mirror"
+	WriteResume   = "resume"
+	WriteClose    = "close"
+)
+
+// Write is one write to the tracker.
+type Write struct {
+	Item store.ItemRef
+	Kind string
+	// Text is the reason of a handover, the step of a mirror or the pull
+	// request of a close, "#12".
+	Text string
+}
+
+// Tracker accepts items and records the writes of the dispatcher.
+type Tracker struct {
+	log events.Log
+
+	mu     sync.Mutex
+	writes []Write
+	labels map[store.ItemRef][]string
+	closed map[store.ItemRef]bool
+	// waiting maps an item to the open one that blocks it.
+	waiting map[store.ItemRef]store.ItemRef
+	// accepted holds the key of the standing acceptance, withdrawal the
+	// position of the withdrawal after it.
+	accepted   map[store.ItemRef]string
+	withdrawal map[store.ItemRef]int64
+	fail       error
+}
+
+// NewTracker returns a tracker that appends to the log.
+func NewTracker(log events.Log) *Tracker {
+	return &Tracker{log: log, labels: map[store.ItemRef][]string{},
+		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{},
+		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
+}
+
+// Accept appends item.accepted for the item with its required tags.
+func (t *Tracker) Accept(ctx context.Context, item store.ItemRef, tags ...string) error {
+	return t.AcceptLabeled(ctx, item, nil, tags...)
+}
+
+// AcceptLabeled appends item.accepted for the item with its labels and its
+// required tags.
+func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels []string, tags ...string) error {
+	return t.accept(ctx, item, events.Item{RequiredTags: tags, Labels: labels})
+}
+
+// AcceptWaiting appends item.accepted for an item that so many issues wait for.
+func (t *Tracker) AcceptWaiting(ctx context.Context, item store.ItemRef, waiting int) error {
+	return t.accept(ctx, item, events.Item{Waiting: waiting})
+}
+
+func (t *Tracker) accept(ctx context.Context, item store.ItemRef, payload events.Item) error {
+	hash := "fake-" + strconv.Itoa(item.Number)
+	key := events.AcceptedKey(item.Repo, item.Number, hash)
+	t.mu.Lock()
+	if at := t.withdrawal[item]; at != 0 {
+		key = events.AcceptedAgainKey(item.Repo, item.Number, hash, at)
+	}
+	t.accepted[item] = key
+	t.mu.Unlock()
+	payload.Number, payload.BodySHA256 = item.Number, hash
+	return appendEvent(ctx, t.log, events.ItemAccepted, key, &item, payload)
+}
+
+// Block makes the item wait for the blocker: Read accepts it once the blocker
+// is closed.
+func (t *Tracker) Block(item, blocker store.ItemRef) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.waiting[item] = blocker
+}
+
+// Read is one read of a repository by the reader: it accepts the items that
+// waited for one that is closed now.
+func (t *Tracker) Read(ctx context.Context, repo string) error {
+	t.mu.Lock()
+	var free []store.ItemRef
+	for item, blocker := range t.waiting {
+		if item.Repo == repo && t.closed[blocker] {
+			free = append(free, item)
+			delete(t.waiting, item)
+		}
+	}
+	t.mu.Unlock()
+	for _, item := range free {
+		if err := t.Accept(ctx, item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CloseByHand closes the issue of an item as a person does.
+func (t *Tracker) CloseByHand(item store.ItemRef) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.closed[item] = true
+}
+
+// Withdraw appends item.withdrawn for the standing acceptance of the item.
+func (t *Tracker) Withdraw(ctx context.Context, item store.ItemRef) error {
+	payload, err := json.Marshal(events.Item{Number: item.Number, BodySHA256: "fake-" + strconv.Itoa(item.Number)})
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	position, _, err := t.log.AppendEvent(ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: events.WithdrawalOf(t.accepted[item]), Type: events.ItemWithdrawn, Item: &item, Payload: payload,
+	})
+	t.withdrawal[item] = position
+	return err
+}
+
+// Fail makes every write fail with err until it is called with nil.
+func (t *Tracker) Fail(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.fail = err
+}
+
+// Handover adds the label agent:handover and records the reason.
+func (t *Tracker) Handover(_ context.Context, item store.ItemRef, reason string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !slices.Contains(t.labels[item], "agent:handover") {
+		t.labels[item] = append(t.labels[item], "agent:handover")
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteHandover, Text: reason})
+	return nil
+}
+
+// Resume removes the label agent:handover.
+func (t *Tracker) Resume(_ context.Context, item store.ItemRef) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	t.labels[item] = slices.DeleteFunc(t.labels[item], func(l string) bool { return l == "agent:handover" })
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteResume})
+	return nil
+}
+
+// Close closes the issue and records the pull request. One that is closed
+// already is left alone.
+func (t *Tracker) Close(_ context.Context, item store.ItemRef, pull int) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	if !t.closed[item] {
+		t.closed[item] = true
+		t.writes = append(t.writes, Write{Item: item, Kind: WriteClose, Text: "#" + strconv.Itoa(pull)})
+	}
+	return nil
+}
+
+// Mirror records the step as the status of the item.
+func (t *Tracker) Mirror(_ context.Context, item store.ItemRef, step string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return t.fail
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteMirror, Text: step})
+	return nil
+}
+
+// Writes returns the writes so far, in order.
+func (t *Tracker) Writes() []Write {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.writes)
+}
+
+// Labels returns the labels the dispatcher added to an item.
+func (t *Tracker) Labels(item store.ItemRef) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.labels[item])
+}
+
+// pull is a pull request of the code host.
+type pull struct {
+	item   store.ItemRef
+	head   string
+	branch string
+	closed bool
+	merged bool
+	// checks is the conclusion of the checks of head, empty while they run.
+	checks      string
+	conflicting bool
+	// person is why a person has to merge it.
+	person string
+}
+
+// Merge is one merge call of the dispatcher.
+type Merge struct {
+	Repo   string
+	Pull   int
+	Head   string
+	Method string
+}
+
+// CodeHost holds pull requests and appends their events. It merges like
+// GitHub: only the head it is given, and it appends pull_request.merged.
+type CodeHost struct {
+	log events.Log
+
+	mu         sync.Mutex
+	pulls      map[string]*pull
+	baseChecks string
+	merges     []Merge
+	reads      int
+	unknown    int
+	// failFiles, when set, fails NeedsPerson.
+	failFiles error
+	// failMerge, when set, fails the next merge calls; mergeAnyway merges
+	// first.
+	failMerge   error
+	mergeAnyway bool
+}
+
+// NewCodeHost returns a code host that appends to the log.
+func NewCodeHost(log events.Log) *CodeHost {
+	return &CodeHost{log: log, pulls: map[string]*pull{}}
+}
+
+func pullKey(repo string, number int) string { return repo + "#" + strconv.Itoa(number) }
+
+// Push sets the head of a pull request of the item, opening it first:
+// pull_request.opened for the first head, pull_request.head_changed after.
+func (h *CodeHost) Push(ctx context.Context, item store.ItemRef, number int, head, branch string) error {
+	h.mu.Lock()
+	p, seen := h.pulls[pullKey(item.Repo, number)]
+	if !seen {
+		p = &pull{item: item}
+		h.pulls[pullKey(item.Repo, number)] = p
+	}
+	p.head, p.branch, p.checks = head, branch, ""
+	h.mu.Unlock()
+	typ := events.PullHeadChanged
+	if !seen {
+		typ = events.PullOpened
+	}
+	return appendEvent(ctx, h.log, typ, events.HeadKey(item.Repo, number, head), &item,
+		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"})
+}
+
+func (h *CodeHost) get(repo string, number int) (pull, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return pull{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return *p, nil
+}
+
+// Checks completes the checks of the head of a pull request.
+func (h *CodeHost) Checks(ctx context.Context, repo string, number int, conclusion string) error {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.pulls[pullKey(repo, number)].checks = conclusion
+	h.mu.Unlock()
+	return appendEvent(ctx, h.log, events.ChecksCompleted, events.ChecksKey(repo, number, p.head, conclusion), &p.item,
+		events.Checks{Pull: number, Head: p.head, Conclusion: conclusion})
+}
+
+// Close closes a pull request without a merge.
+func (h *CodeHost) Close(ctx context.Context, repo string, number int) error {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	h.pulls[pullKey(repo, number)].closed = true
+	h.mu.Unlock()
+	return appendEvent(ctx, h.log, events.PullClosed, events.ClosedKey(repo, number, p.head), &p.item,
+		events.Pull{Pull: number, Head: p.head, HeadRef: p.branch, BaseRef: "main"})
+}
+
+// Head returns the head of a pull request and whether it is open.
+func (h *CodeHost) Head(repo string, number int) (head string, open bool) {
+	p, err := h.get(repo, number)
+	if err != nil {
+		return "", false
+	}
+	return p.head, !p.closed
+}
+
+// Conflict makes a pull request conflict with its base, or no longer.
+func (h *CodeHost) Conflict(repo string, number int, conflicting bool) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.conflicting = conflicting
+	return nil
+}
+
+// NeedPerson leaves the merge of a pull request to a person for the reason;
+// empty takes it back.
+func (h *CodeHost) NeedPerson(repo string, number int, why string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.person = why
+	return nil
+}
+
+// FailFiles makes NeedsPerson fail with err until it is called with nil.
+func (h *CodeHost) FailFiles(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failFiles = err
+}
+
+// NeedsPerson returns the reason NeedPerson set.
+func (h *CodeHost) NeedsPerson(_ context.Context, repo string, number int, _ events.PullState) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	return p.person, nil
+}
+
+// UnknownConflicts makes the next n reads leave open whether the pull request
+// conflicts, as GitHub does right after a push.
+func (h *CodeHost) UnknownConflicts(n int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.unknown = n
+}
+
+// BaseChecks sets the conclusion of the checks of the base.
+func (h *CodeHost) BaseChecks(conclusion string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.baseChecks = conclusion
+}
+
+// FailMerges makes the merge calls fail with err until it is called with nil.
+// With merged, the call merges first and fails after, as a call that times
+// out after GitHub merged.
+func (h *CodeHost) FailMerges(err error, merged bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failMerge, h.mergeAnyway = err, merged
+}
+
+// PullFacts returns the state of a pull request as GitHub would.
+func (h *CodeHost) PullFacts(_ context.Context, repo string, number int) (events.PullState, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.reads++
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return events.PullState{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	state := events.PullState{State: events.StateOpen, Head: p.head, Mergeable: "MERGEABLE", Checks: p.checks, BaseChecks: h.baseChecks}
+	switch {
+	case p.merged:
+		state.State = events.StateMerged
+	case p.closed:
+		state.State = events.StateClosed
+	}
+	if p.conflicting {
+		state.Mergeable = events.Conflicting
+	}
+	if h.unknown > 0 {
+		h.unknown--
+		state.Mergeable = events.Unknown
+	}
+	return state, nil
+}
+
+// Merge merges a pull request when head is its head, records the call and
+// appends pull_request.merged.
+func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, method string) (string, error) {
+	h.mu.Lock()
+	h.merges = append(h.merges, Merge{Repo: repo, Pull: number, Head: head, Method: method})
+	p, ok := h.pulls[pullKey(repo, number)]
+	switch {
+	case !ok:
+		h.mu.Unlock()
+		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	case h.failMerge != nil && !h.mergeAnyway:
+		h.mu.Unlock()
+		return "", h.failMerge
+	case p.merged || p.closed:
+		h.mu.Unlock()
+		return "", fmt.Errorf("fake: pull request %s#%d is not open", repo, number)
+	case p.head != head:
+		h.mu.Unlock()
+		return "", fmt.Errorf("fake: HTTP 409: head branch was modified")
+	case p.conflicting:
+		h.mu.Unlock()
+		return "", fmt.Errorf("fake: HTTP 405: pull request is not mergeable")
+	}
+	p.merged = true
+	fail := h.failMerge
+	item, branch := p.item, p.branch
+	h.mu.Unlock()
+	if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
+		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
+		return "", err
+	}
+	if fail != nil {
+		return "", fail
+	}
+	return "merge-of-" + head, nil
+}
+
+// Merges returns the merge calls so far, in order.
+func (h *CodeHost) Merges() []Merge {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.merges)
+}
+
+// Reads returns the number of PullFacts calls so far.
+func (h *CodeHost) Reads() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.reads
+}

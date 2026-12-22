@@ -1,0 +1,157 @@
+# Configuration of the dispatcher
+
+`partition dispatch --config partition.yaml` reads one YAML file: which repositories the dispatcher works on, for which user, and per repository which flow runs with which policy. Package [`internal/config`](../internal/config/file.go).
+
+```sh
+partition config check partition.yaml
+partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
+```
+
+## Example
+
+The repository `GravionLabs/delivery-sandbox` with the owner as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
+
+```yaml
+request_timeout: 30s
+
+github:
+  reconcile: 1m
+  webhook_secret_file: webhook.secret
+
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+
+flows:
+  standard:
+    flow: default
+    budget: 5
+    merge_method: squash
+    checks_timeout_minutes: 60
+    base_timeout_minutes: 120
+    roles:
+      implement:
+        prompt: prompts/implement.md
+        tier: standard
+      review:
+        tier: strong
+        harness: claude
+
+routes:
+  - policy: standard
+```
+
+A route by label applies to an item whose issue has that label when it is accepted. The first route that matches wins, so a label route goes before the default:
+
+```yaml
+flows:
+  bug:
+    flow: default
+    budget: 3
+
+routes:
+  - {label: bug, policy: bug}
+  - policy: standard
+```
+
+The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
+
+```yaml
+flows:
+  sketch:
+    flow: draft
+
+routes:
+  - {label: draft, policy: sketch}
+  - policy: standard
+```
+
+A repair session looks at a technical disturbance before a person does, for example at red checks on a red base ([flow.md](flow.md#repair-sessions)). It runs checks again, pushes repairs and opens issues with the `gh` login of the worker. A policy can switch it off:
+
+```yaml
+flows:
+  unrepaired:
+    flow: default
+    steps: { repair: off }
+```
+
+With review off, the dispatcher waits for the checks of the pull request and hands it over to a person, who merges it or not ([flow.md](flow.md)):
+
+```yaml
+flows:
+  unreviewed:
+    flow: default
+    steps: { review: off }
+```
+
+An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto`, `ready` stays with people and the deliver loop:
+
+```yaml
+github:
+  accept_label: agent:auto                    # instance-wide, default ready
+  skip_labels: [interactive, needs-decision]  # default
+
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+    accept_label: ready                       # overrides the instance value
+```
+
+The user must exist before the dispatcher starts:
+
+```sh
+partition db migrate
+partition user create owner
+partition user grant owner GravionLabs/delivery-sandbox
+```
+
+## Keys
+
+| Key | Meaning |
+| :-- | :-- |
+| `request_timeout` | bounds every request, default `30s` |
+| `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
+| `github.app_config` | the file with the `app` of the GitHub App, default `gravionlabs/deliver.json`; `DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first ([github-app.md](github-app.md)) |
+| `github.webhook_secret_file` | the webhook secret, mode 0600; without it the dispatcher runs reader-only |
+| `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
+| `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax) 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
+| `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
+| `github.skip_labels` | labels that keep an issue from being accepted and withdraw an accepted one, default `[interactive, needs-decision]`, compared without case; `[]` names none |
+| `repos[].accept_label` | overrides `github.accept_label` for the repository |
+| `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
+| `repos[].repo` | `owner/repo` |
+| `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
+| `repos[].base` | the branch the work is meant for |
+| `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
+| `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |
+| `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
+| `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
+| `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
+| `flows.<name>.budget` | worker sessions per item, default 5 |
+| `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
+| `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
+| `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
+| `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
+| `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
+| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` none |
+| `routes[].repo` | a repository of `repos`; a route without it and without `label` is the default, which is required |
+| `routes[].policy` | the entry of `flows` that applies |
+| `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
+
+The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
+
+A relative path (`prompt`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
+
+The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Checks
+
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+
+## Changes
+
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues` is no policy: it applies to every merge after the start. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+
+`partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

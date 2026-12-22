@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-verdict.schema.json",
+  "title": "result shape verdict",
+  "type": "object",
+  "required": ["verdict", "commit", "findings"],
+  "properties": {
+    "verdict": { "enum": ["approve", "changes"] },
+    "commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+        }
+      }
+    },
+    "evidence": {
+      "description": "What a review shows for each acceptance criterion, in the shape of $defs/evidence. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its evidence. The flow takes evidence of another shape as missing."
+    }
+  },
+  "$defs": {
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["criterion", "met"],
+        "anyOf": [{ "required": ["test"] }, { "required": ["path"] }],
+        "properties": {
+          "criterion": { "type": "string", "minLength": 1 },
+          "met": { "type": "boolean" },
+          "test": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "symbol": { "type": "string", "minLength": 1 },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

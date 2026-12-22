@@ -1,0 +1,66 @@
+# Store
+
+The state store of the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)) in Postgres 18, package [`internal/store`](../internal/store/). It holds the event log, users and their workers, the generic state of each item, and jobs as River jobs with leases. Its API knows no GitHub types.
+
+## Running it on `server`
+
+By hand, never as a service:
+
+```sh
+cp deploy/.env.example deploy/.env    # set POSTGRES_PASSWORD, chmod 600
+docker compose --file deploy/compose.yaml up --detach
+export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/partition?sslmode=disable'
+partition db migrate
+```
+
+[`deploy/compose.yaml`](../deploy/compose.yaml) binds Postgres to `127.0.0.1`, keeps the data in the named volume `partition-data` and has `restart: "no"`. `deploy/.env` is not committed.
+
+## Commands
+
+| Command | Does |
+| :-- | :-- |
+| `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
+| `partition user create <name>` | adds a user |
+| `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
+| `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
+| `partition token revoke <user> <worker>` | revokes the worker's token |
+| `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
+| `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
+
+All of them read the database URL from `PARTITION_DATABASE_URL`.
+
+## Tables
+
+| Table | Holds |
+| :-- | :-- |
+| `users` | name, creation time |
+| `user_repos` | the repositories a user's workers may take jobs of |
+| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen |
+| `events` | the append-only log: position, source, key, type, item or none, payload, time; unique on `(source, key)` |
+| `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
+| `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
+| `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
+
+## Guarantees
+
+- **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
+- **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
+- **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
+- **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
+- **One item at a time.** `LockItem` takes an advisory lock of the item until the caller's transaction ends. `HoldItem` takes the same lock on a connection of its own and holds it while a function runs outside any transaction, bounded by its context only, not by the query timeout; the reaction loop calls the tracker under it. The function runs its queries on the held connection (`Held.InTx`), never on a second one of the pool: the callers waiting in `LockItem` for the item each hold a pool connection, and with a small pool a second one would never come free. `GetItemTx` and `NextEventTx` read the item and its next event in that transaction; `ItemsBehind` lists the items with an event after their processed position, also those without state yet ([flow.md](flow.md)).
+- **Timers are events.** `DueTimers(now)` returns the `timer.set` events of the dispatcher whose `at` has passed and whose `timer.fired`, under the key `fired_key` of the payload, is not in the log. The fixed key makes a fired timer one event however often it is appended, also after a restart.
+- **Requests without an outcome.** `OpenRequests(type, prefixes…)` lists the items with a request of the dispatcher, such as `item.merge_requested`, for which no event of the dispatcher has the key of the request behind one of the prefixes. The reaction loop does such a request again after a stop (migration `0002` indexes both kinds).
+- **Waking on new events.** `Listen` holds a connection of its own with `LISTEN partition_events` and wakes the caller once it listens and after each notification. A notification sent while no one listened is lost, so the caller sweeps as well.
+- **No double take.** `ClaimJob` leases at most one job in one transaction with the River job state and a `job.leased` event. Among the jobs that match it takes the first priority; within it first the jobs that are in the queue for an hour, the oldest first, then those with the most issues waiting for their item (`waiting` of the job), then the oldest. It matches the user of the job, who must be the worker's user, the repository grant of that user, the job's `needs` against the worker's tags, a free slot of the worker and an account of the job's harness that is not at its limit. A partial unique index allows one live lease per job and one per item; a claim that loses the race for an item retries without it.
+- **Fencing.** Every lease gets a token from one growing sequence, so a new lease of a job has a larger token than every earlier one. `Heartbeat`, `Complete` and `AppendSessionEvents` refuse a lease of another worker, an old token, a released lease or an expired one with `ErrLeaseLost`. `Lease` returns the job, item and session of a lease of the worker whether it still holds or not, so the dispatcher can check a late result's shape and log its job.
+- **A result and its event are one.** `Complete` releases the lease, finalizes the River job and appends `job.result` with the outcome, result, summary and, when the worker reports it, usage in one transaction. A result on a lease that no longer holds is `ErrLeaseLost` and is appended as `job.result_refused` (on the lease's item when the lease exists); a resent refusal is stored once.
+- **Session events name their worker.** `AppendSessionEvents` stores each event with the source `worker:<user>/<worker>` and the key `<lease>/<id>`.
+- **Expiry.** `ExpireLeases(now)` releases every expired lease, discards its job and appends `job.lease_lost`; the flow of the item decides whether the session runs again. It and `Complete` lock the lease row, so exactly one of them wins a race.
+- **Timeouts.** Every call is bounded by `Options.QueryTimeout`. A lost connection is an error, and the transaction leaves no lease behind.
+- **A fake clock.** All times come from `Options.Now` or the `now` argument of `ExpireLeases`, never from the database.
+
+No River client works the queue: River's job lock is not visible to remote workers, so leases are a table of their own and only `ClaimJob` hands out jobs.
+
+## Tests
+
+The tests of `internal/store` and of the commands run against Postgres when `PARTITION_TEST_DATABASE_URL` is set; each test gets a database of its own ([`storetest`](../internal/store/storetest/)). `scripts/verify.sh` provides the server.

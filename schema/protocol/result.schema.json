@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result.schema.json",
+  "title": "result",
+  "$defs": {
+    "usage": {
+      "description": "what the session used; a value that is not known is left out",
+      "type": "object",
+      "properties": {
+        "duration_ms": { "type": "integer", "minimum": 0 },
+        "turns": { "type": "integer", "minimum": 0 },
+        "cost_usd": { "description": "as the harness names it", "type": "number", "minimum": 0 },
+        "models": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["model"],
+            "properties": {
+              "model": { "$ref": "common.schema.json#/$defs/name" },
+              "input_tokens": { "type": "integer", "minimum": 0 },
+              "output_tokens": { "type": "integer", "minimum": 0 },
+              "cache_read_tokens": { "type": "integer", "minimum": 0 },
+              "cache_write_tokens": { "type": "integer", "minimum": 0 },
+              "cost_usd": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["protocol_version", "lease_id", "fencing_token", "outcome", "summary"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "lease_id": { "$ref": "common.schema.json#/$defs/name" },
+        "fencing_token": { "$ref": "common.schema.json#/$defs/fencingToken" },
+        "outcome": { "enum": ["succeeded", "failed", "cancelled"] },
+        "result": { "type": "object" },
+        "summary": {
+          "description": "at most three sentences; a sentence ends at '.', '!' or '?' followed by white space or the end of the text",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:(?:[^.!?]|[.!?]+[^.!?\\s])*[.!?]+(?:\\s+|$)){0,2}(?:[^.!?]|[.!?]+[^.!?\\s])*(?:[.!?]+\\s*)?$"
+        },
+        "usage": { "$ref": "#/$defs/usage" }
+      },
+      "if": { "properties": { "outcome": { "const": "succeeded" } }, "required": ["outcome"] },
+      "then": { "required": ["result"] }
+    },
+    "response": {
+      "type": "object",
+      "required": ["protocol_version", "status"],
+      "properties": {
+        "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
+        "status": { "$ref": "common.schema.json#/$defs/leaseStatus" }
+      }
+    }
+  }
+}

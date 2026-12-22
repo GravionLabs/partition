@@ -1,43 +1,68 @@
 # AGENTS.md
 
-partition is a research repository for [Objective #1](https://github.com/GravionLabs/partition/issues/1): can the GravionLabs delivery flow be declared in a repo-owned `WORKFLOW.md`, and does a neutral runner of it beat the workflow skills? The answer is a decision ADR (#7). Scope and exit criteria: [ADR 0001](docs/adr/0001-scope-and-exit-criteria-of-the-research.md). No work in GravionLabs/skills depends on this repository.
+partition delivers ready GitHub issues as reviewed, merged code with the coding agents of several users on several machines: an event-driven multi-user, multi-agent system with one event log and exchangeable flows. The GitHub quota is a constraint, not the goal. It began as research; the second study ([Objective #32](https://github.com/GravionLabs/partition/issues/32), [ADR 0003](docs/adr/0003-scope-and-exit-criteria-of-the-second-study.md)) ended with a go, [ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md). Design: [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). The first study ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in `docs/study-1/`, its code at the tag `study-1`. No work in GravionLabs/skills depends on this repository.
 
 ## Layout
 
-| Path                       | What                                                              |
-| :------------------------- | :---------------------------------------------------------------- |
-| `schema/`                  | JSON Schema of the `WORKFLOW.md` frontmatter, the source of truth |
-| `src/`                     | TypeScript: loader and prompt rendering                           |
-| `test/`                    | tests; language-neutral cases under `test/fixtures/`              |
-| `examples/`                | the GravionLabs delivery written as `WORKFLOW.md` (#15)           |
-| `docs/adr/`                | decisions                                                         |
-| `docs/research-log.md`     | findings, one entry each                                          |
-| `docs/measurement-plan.md` | the four measures of ADR 0001                                     |
-| `docs/conformance.md`      | test profiles Core, Extension, Real Integration                   |
+| Path                   | What                                         |
+| :--------------------- | :------------------------------------------- |
+| `cmd/partition/`       | the binary and its commands                  |
+| `internal/`            | packages of the binary, see below            |
+| `internal/protocol/`   | worker protocol and event types              |
+| `internal/store/`      | Postgres: event log, items, jobs, leases     |
+| `internal/dispatcher/` | API, lease expiry, reactions; later merge    |
+| `internal/events/`     | normalized events and their keys             |
+| `internal/github/`     | GitHub: event source, tracker, code host     |
+| `internal/config/`     | `partition.yaml` and the files it names      |
+| `internal/worker/`     | the headless worker                          |
+| `internal/flow/`       | the flow interface, gates and the flows      |
+| `internal/report/`     | the figures of a period from the event log   |
+| `internal/fake/`       | fake tracker and code host for tests         |
+| `schema/`              | JSON Schemas: protocol, flow, agent-events   |
+| `testdata/flow/`       | JSON fixtures every flow is held to          |
+| `deploy/`              | compose files and example files              |
+| `scripts/verify.sh`    | the gate                                     |
+| `docs/protocol.md`     | the worker protocol                          |
+| `docs/store.md`        | the store and its guarantees                 |
+| `docs/github-app.md`   | GitHub App, events and their keys            |
+| `docs/worker.md`       | the headless worker                          |
+| `docs/running.md`      | running the dispatcher and workers by hand   |
+| `docs/flow.md`         | flows and the reaction loop                  |
+| `docs/configuration.md` | `partition.yaml`                            |
+| `docs/adr/`            | decisions                                    |
+| `docs/research-log.md` | findings of the second study, one entry each |
+| `site/`                | the public site: own pages, and pages written from `docs/` |
+| `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
 
-Node.js 26 or newer and pnpm.
+Go 1.26 or newer. Docker with Compose for the tests that need Postgres.
 
-| Command                           | Does                                                      |
-| :-------------------------------- | :-------------------------------------------------------- |
-| `pnpm install`                    | install                                                   |
-| `pnpm verify`                     | the gate: format and lint check, type check, tests        |
-| `pnpm test`                       | Core and Extension tests; live tests are reported skipped |
-| `PARTITION_LIVE=1 pnpm test:live` | only the live tests; fails when there is none             |
-| `pnpm run format`                 | format with oxfmt                                         |
+| Command                                 | Does                                                             |
+| :-------------------------------------- | :--------------------------------------------------------------- |
+| `scripts/verify.sh`                     | the gate: `gofmt -l` empty, `go vet`, `go test` with a database  |
+| `go test ./...`                         | tests; live and database tests are skipped                       |
+| `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
+| `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
+| `go build -o partition ./cmd/partition` | build the binary                                                 |
 
-CI is local only (`pnpm verify`, the gate in `.agents/config.json`) until the repository is public.
+`scripts/verify.sh` starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
+
+`npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page.
+
+CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after a check passed.
 
 ## Rules
 
 - Write everything in US English.
-- Every code change ships with tests. Pick a profile for each suite ([docs/conformance.md](docs/conformance.md)).
-- Run `pnpm verify` before a commit. Never use `--no-verify`.
-- A rule the schema can express goes into `schema/`, not into code. A rule in code instead is listed in the header comment of the file.
-- Test cases of the loader and the templates are fixtures that name no TypeScript or library detail. Do not format `test/fixtures/`: the bytes are the case.
-- An ADR stays `Proposed` until the owner accepts it.
+- Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
+- Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
+- Standard library first. A new dependency is named and justified in the pull request.
+- Never log or store a token. Key files are written with mode 0600.
+- No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
+- Name machines by role, `server` and `mac`, never by host name.
+- An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - Every finding goes into the [research log](docs/research-log.md).
-- GravionLabs/skills is read-only from here: read it at a ref, call its gate scripts, never copy them.
+- GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed from here.
 - Issue levels as in GravionLabs: `[Objective]`, `[Feature]`, `[PBI]`; there is no Task level.
 - Work on a branch from `release/next`; a pull request targets `release/next`.

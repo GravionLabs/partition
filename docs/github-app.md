@@ -1,0 +1,139 @@
+# GitHub as an event source
+
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of the GitHub App `gravionlabs-deliver`. Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). The owner's login is never used.
+
+## Settings of the app
+
+| Setting | Value |
+| :-- | :-- |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
+| Repository permissions, write | Issues, for the handover and the close; Contents and Pull requests, for the merge |
+| Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
+| Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
+| Webhook content type | `application/json` |
+| Webhook secret | the content of `github.webhook_secret_file` |
+
+The app must be installed on every configured repository and on every repository a `Requires:` line names.
+
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. App id and key file come from the machine configuration of the deliver loop, `~/.config/gravionlabs/deliver.json` (`XDG_CONFIG_HOME` is honored):
+
+```json
+{ "app": { "appId": "123456", "keyFile": "~/.config/gravionlabs/deliver-app.pem" } }
+```
+
+`DELIVER_APP_ID` and `DELIVER_APP_KEY_FILE` come first. A `keyCommand` of the loop is not supported.
+
+## Configuration
+
+The `github` section of `partition.yaml` ([configuration.md](configuration.md)):
+
+```yaml
+github:
+  webhook_secret_file: ~/.config/gravionlabs/webhook.secret
+  reconcile: 5m
+repos:
+  - repo: GravionLabs/delivery-sandbox
+    base: release/next
+    user: owner
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `repos` | the repositories read; a delivery of another one is acknowledged and ignored |
+| `github.app_config` | the file with the `app` above, instead of the one of the deliver loop |
+| `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
+| `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
+| `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
+| `github.skip_labels`, `repos[].skip_labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+
+## Events
+
+Source `github` for both paths, so the same change is one event.
+
+| Type | Key | When |
+| :-- | :-- | :-- |
+| `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
+| `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
+| `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
+| `pull_request.merged` | `<repo>#<pr>/merged` | |
+| `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
+| `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
+
+- **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
+- **The ready mark** is checked as `ready-mark.mts verify` of GravionLabs/skills does: the last comment that starts with `<!-- ready: sha256=… -->`, by an owner, member or collaborator with write access, holds the SHA-256 of the body with LF line endings.
+- **Required tags** of an item's jobs are its `needs:<tag>` labels, in `required_tags` of `item.accepted`.
+- **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
+- **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
+- **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
+- **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
+- A blocker added after the acceptance does not withdraw it.
+- The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
+- What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
+- Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+
+## The two paths
+
+- **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head. After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+
+### The candidates from pinax
+
+With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax) instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+
+- every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
+- every standing acceptance, whatever the copy shows.
+
+The copy only rules candidates out: each `item.accepted` and `item.withdrawn` follows a live read of the issue, its mark, its blockers and `Requires:`, as with `rest`. A stale or wrong copy can only delay an acceptance. Webhooks and the pull requests are read as before.
+
+The child gets the read token of the repository in `GH_TOKEN`, never in an argument or a file of partition. Its `XDG_STATE_HOME` and `XDG_CONFIG_HOME` are below `partition/pinax` in the cache directory of the user (`~/.cache` on Linux), so the copy and the accounts of the person on the machine are neither used nor changed. Of the other variables it gets only `PATH`, the home and temporary directories, the certificate and the proxy variables. A call ends after 2 minutes, and its output is bounded.
+
+When `pinax` is missing, exits with an error, takes too long or answers something else, the reader logs `pinax failed, reading with REST` with the reason and reads this repository with REST. Each refresh is logged as `pinax refresh` with `outcome`, `rest_calls` and `graphql_points`; `rest_calls` counts the requests pinax sent, those answered `304` included.
+
+A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
+
+## The handover
+
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
+
+## The close
+
+With `close_issues: true` for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
+
+`Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
+
+After the close the reader reads this repository once, items and pull requests, so an issue that waited only for this one is accepted without waiting for the interval. The reaction loop does not wait for that read. Closes before the read begins share it, and the interval goes on as before. During a rate limit nothing is read; the read after the reset covers it. Each such read is logged as `reading at once`, and its calls are in the counts.
+
+## The code host
+
+`PullState(repo, pr)` returns state, head commit, mergeable state, the number of changed files, the check runs and commit statuses of the head and the checks of the base, counted by state, in one GraphQL query. It fails when the checks of the head are more than 100 or belong to another commit than the head. `PullFacts` turns it into the facts the merge judges: the checks of the head are `success` when there are some and every one has finished with `SUCCESS`, `NEUTRAL` or `SKIPPED`, `failure` as soon as one has finished otherwise, also cancelled, and empty while one runs or none has started.
+
+The checks of the base are judged by what they show about its code, not by GitHub's combined state, which is `FAILURE` for a cancelled check too:
+
+- `failure` with at least one check that is `FAILURE`, `TIMED_OUT`, `STARTUP_FAILURE`, `ACTION_REQUIRED` or, for a commit status, `ERROR`. A failure counts even when another run of the same name, repeated or in parallel, passed or was cancelled: one run that failed shows a fault, if only a flaky test.
+- `success` when at least one is `SUCCESS` or `NEUTRAL` and the others are too or are `SKIPPED`.
+- Empty, so unknown, otherwise: a check that is `CANCELLED`, `STALE` or still runs shows nothing, and neither do skipped checks alone.
+
+The counts cover all checks of the base, also more than 100.
+
+## The merge
+
+`Merge(repo, pr, head, method)` is `PUT /repos/{repo}/pulls/{pr}/merge` with `sha` set to the approved head and `merge_method` from the policy (default `squash`), so GitHub refuses the merge when the head has moved. The reaction loop calls it only right after a `PullFacts` read that found the gates holding ([flow.md](flow.md)). A refusal comes back with GitHub's message, e.g. `HTTP 405: …` or `HTTP 409: Head branch was modified`.
+
+The app is no bypass actor of any ruleset: required checks and reviews hold for its merges as for a person's.
+
+### Workflow files
+
+A pull request that changes, adds, deletes or renames a file below `.github/workflows/` is reviewed and checked like any other, but a person merges it: a workflow runs with the secrets of the repository. The merge token does not ask for `workflows`, so GitHub is expected to refuse such a merge anyway.
+
+`NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
+
+- A renamed file counts with its old and its new path. GraphQL names only the new one, so the files are not a field of the `PullState` query.
+- **Cost**: one REST request per 100 changed files, so one for most merges, and only when the read before the merge found nothing else against it. The number of files comes with `PullState` and costs nothing more. The answers hold the patches and are not cached.
+- **The commit**: every file that is not removed names the commit the list is of. One of another commit than the head, or a list with another number of files than `PullState` gave, is a failed read. For a pull request that only removes files the number alone is compared, as GitHub names a commit of the base for those. A head pushed after the read is refused by the `sha` of the merge.
+- A failed read of any page merges nothing and counts as a failed merge call, which is tried again.
+- GitHub lists at most 3000 files. A pull request with more goes to a person at once, without a read.
+
+### delivery-sandbox
+
+Read on 2026-12-19 with the owner's login: the default branch `main` has no branch protection and no ruleset. The ruleset `release (trial #1834)` covers `refs/heads/release/**`, is active, requires the status check `test` and lets only the repository role admin bypass. So the app may merge into `main` with the permissions above, and into a `release/*` branch once `test` is green; it must stay out of the bypass list. Squash, merge commits and rebase are all allowed.

@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// envDatabaseURL names the variable that holds the URL of the database.
+const envDatabaseURL = "PARTITION_DATABASE_URL"
+
+// storeCommand runs the db, user, token and item commands, which need the database.
+func storeCommand(args []string, stdout, stderr io.Writer) int {
+	usageOf := map[string]string{
+		"db migrate":   "db migrate",
+		"user create":  "user create <name>",
+		"user grant":   "user grant <name> <owner/repo>",
+		"token create": "token create <user> <worker>",
+		"token revoke": "token revoke <user> <worker>",
+		"item resume":  "item resume <user> <owner/repo#n>",
+	}
+	wantArgs := map[string]int{
+		"db migrate": 0, "user create": 1, "user grant": 2, "token create": 2, "token revoke": 2,
+		"item resume": 2,
+	}
+	if len(args) < 2 {
+		fmt.Fprintf(stderr, "partition: %s needs a subcommand\n\n%s\n", args[0], usage)
+		return 2
+	}
+	name := args[0] + " " + args[1]
+	n, known := wantArgs[name]
+	if !known {
+		fmt.Fprintf(stderr, "partition: unknown command %q\n\n%s\n", name, usage)
+		return 2
+	}
+	rest := args[2:]
+	if len(rest) != n {
+		fmt.Fprintf(stderr, "partition: usage: partition %s\n", usageOf[name])
+		return 2
+	}
+
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
+		return 1
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	defer pool.Close()
+
+	if name == "db migrate" {
+		applied, err := store.Migrate(ctx, pool)
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if len(applied) == 0 {
+			fmt.Fprintln(stdout, "The database is up to date.")
+		}
+		for _, v := range applied {
+			fmt.Fprintf(stdout, "Applied migration %d.\n", v)
+		}
+		return 0
+	}
+
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	switch name {
+	case "user create":
+		err = s.CreateUser(ctx, rest[0])
+		if err == nil {
+			fmt.Fprintf(stdout, "Created user %s.\n", rest[0])
+		}
+	case "user grant":
+		err = s.GrantRepo(ctx, rest[0], rest[1])
+		if err == nil {
+			fmt.Fprintf(stdout, "Granted %s to user %s.\n", rest[1], rest[0])
+		}
+	case "item resume":
+		var item store.ItemRef
+		if item, err = store.ParseItemRef(rest[1]); err == nil {
+			err = dispatcher.Resume(ctx, s, flow.Builtin(), item, rest[0])
+		}
+		if err == nil {
+			fmt.Fprintf(stdout, "Gave %s back for user %s. The running dispatcher goes on with it.\n", item, rest[0])
+		}
+	case "token create":
+		var token string
+		token, err = s.CreateToken(ctx, rest[0], rest[1])
+		if err == nil {
+			// The one time the token is shown; only its hash is stored.
+			fmt.Fprintln(stdout, token)
+			fmt.Fprintf(stderr, "Token of worker %s of user %s. It is shown only now; store it with mode 0600.\n", rest[1], rest[0])
+		}
+	case "token revoke":
+		err = s.RevokeToken(ctx, rest[0], rest[1])
+		if err == nil {
+			fmt.Fprintf(stdout, "Revoked the token of worker %s of user %s.\n", rest[1], rest[0])
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	return 0
+}
