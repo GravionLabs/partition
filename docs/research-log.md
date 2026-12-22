@@ -181,3 +181,34 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: it gave the item `delivery-sandbox#3` in step `new`, an issue closed in November that was never accepted. The event source mapped a pull request to an item whatever its base, and the reaction loop stored a row for every item with an event.
 - Consequence: a pull request delivers an item only into the base of its repository, and an item row exists only once the item has an `item.accepted`; rows stored before stay.
 - Issues: #78
+
+## 2026-12-22 Two machines deliver six issues at the same time without a double take
+
+- Hypothesis: H1
+- Source: `release/next` at 2f70231 on both machines, run by hand per [running.md](running.md), reader only (`reconcile: 1m`), `accept_label: agent:auto`; one worker on `server` (tag `linux`) and one on `mac` (tag `macos`), one slot each; GravionLabs/delivery-sandbox#83 alone, then #78 to #82 together, pull requests #84 to #89 there; events after position 1579 of the store, 2026-12-22 03:43 to 03:59 UTC
+- Observation: all six were merged by the dispatcher with one counted session each: 12 jobs, 12 leases, 12 accepted results, no lease loss, no refused result, no fix and no handover. No item had two sessions at once, while both machines worked at the same time.
+
+  | Issue | Label | Worker | Implement | Review | Accepted to merged |
+  | :-- | :-- | :-- | --: | --: | --: |
+  | #83 (alone) | – | `mac` | 23 s | 27 s | 1:10 min |
+  | #78 | `needs:macos` | `mac` | 56 s | 16 s | 2:32 min |
+  | #79 | `needs:macos` | `mac` | 46 s | 22 s | 2:52 min |
+  | #80 | `needs:linux` | `server` | 105 s | 19 s | 4:01 min |
+  | #81 | `needs:linux` | `server` | 110 s | 29 s | 4:29 min |
+  | #82 | – | `mac` | 22 s | 15 s | 3:25 min |
+
+  A job waited up to 110 s for a free slot. For #83 the reader took 55 s from the label to `item.accepted`, and the job was leased 2 s later.
+- Consequence: H1 holds for a short run; the matching of `needs:<tag>` works with two machines. This is an interim result of #40, not its measurement day: a full working day and a lease loss provoked with `mac` asleep are still open. With one slot per worker the wait for a slot is a large part of the time of an item.
+- Issues: #40
+
+## 2026-12-22 The run costs the owner few GitHub calls, and most of its tokens are the start of the sessions
+
+- Hypothesis: H2
+- Source: the run of the entry before. Dispatcher: its `github calls` and `github events` log lines, 03:39 to 04:19 UTC. Sessions: the `gh` wrapper log of both machines, by worktree `partition-job-<n>`. Tokens: the Claude Code transcripts of the 12 sessions, at the API list prices of 2026-12-22
+- Observation:
+  - Dispatcher: 252 calls with the app, 161 of them answered `304`. An idle dispatcher makes 30 calls in 10 minutes, all `304`. The reader wrote 36 new events and dropped 76 duplicates.
+  - Sessions: 58 `gh` commands with the owner's login (36 on `mac`, 22 on `server`, 4 of those the local `gh auth token`), about 5 per session. A command can send more than one request. None looked for work.
+  - Owner's quota: 350 of 5,000 core requests used at about 04:20 UTC in the current window, with the owner's other work included.
+  - Tokens: 2.19 USD for six issues, 0.30 to 0.45 USD each: 0.76 USD for implement (`claude-sonnet-5-6`), 1.43 USD for review (`claude-opus-5-6`). About 75 % of it is cache writes (269,409 tokens), the context every session loads anew.
+- Consequence: nothing in this run is near the limit of 2,500 core requests an hour; the exact use per hour is still to be measured, since the logs hold the owner's other work too and give estimates. For small issues the start of a session costs more than its work, and the review on the strong tier costs about twice the implementation. The token cost is a comparison value; a subscription is not billed per token. partition records no tokens: `run.finished` has no usage, so they had to be read from the transcripts.
+- Issues: #40
