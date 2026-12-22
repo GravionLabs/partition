@@ -122,7 +122,7 @@ An item with the label `agent:handover` waits for a person. The comment on the i
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
 ## Report
 

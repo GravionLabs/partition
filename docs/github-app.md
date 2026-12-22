@@ -52,8 +52,8 @@ Source `github` for both paths, so the same change is one event.
 
 | Type | Key | When |
 | :-- | :-- | :-- |
-| `item.accepted` | `<repo>#<n>/ready/<body sha256>` | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
-| `item.withdrawn` | `<repo>#<n>/withdrawn/<body sha256 of the acceptance>` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
+| `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
 | `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
@@ -67,7 +67,8 @@ Source `github` for both paths, so the same change is one event.
 - **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
-- The same text accepted again after a withdrawal gives no new event ([research log](research-log.md)).
+- The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
+- What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
 
 ## The two paths

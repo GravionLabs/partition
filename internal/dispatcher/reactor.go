@@ -495,6 +495,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return merr
 			}
 			err = r.appendTx(ctx, tx, item.Ref, store.EventTimerSet, fmt.Sprintf("timer/%s/%s/%s", item.Ref, a.Name, at), payload)
+		case flow.ActionDropJob:
+			err = r.store.DropJobTx(ctx, tx, item.Ref)
 		default:
 			id := fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i)
 			body, merr := json.Marshal(map[string]any{"id": id, "action": json.RawMessage(action)})
@@ -579,6 +581,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			})
 		}
 		for _, m := range merges {
+			m.withdrawn = func(ctx context.Context) (bool, error) { return r.withdrawnSince(ctx, held, ref, m.Request) }
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
 			prefix := map[string]string{
 				flow.EventMergeDone: keyMergeDone, flow.EventMergeRefused: keyMergeRefused, flow.EventMergeFailed: keyMergeFailed,
@@ -662,6 +665,32 @@ func (r *Reactor) closeTried(ref store.ItemRef, failure error) {
 type mergeRequest struct {
 	Request int64 `json:"request"`
 	flow.Action
+	// withdrawn, when set, is asked right before the merge call; a withdrawal
+	// since the request refuses the merge.
+	withdrawn func(ctx context.Context) (bool, error)
+}
+
+// withdrawnSince reports whether the issue of an item was taken back after the
+// event at the position. It holds also when the issue was accepted again since:
+// the merge was asked for under the old acceptance. A flow that does not follow
+// withdrawals merges all the same.
+func (r *Reactor) withdrawnSince(ctx context.Context, held store.Held, ref store.ItemRef, position int64) (bool, error) {
+	withdrawn := false
+	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		item, err := r.store.GetItemTx(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		if f, ok := r.flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventItemWithdrawn) {
+			return nil
+		}
+		after, err := r.store.EventsAfterTx(ctx, tx, ref, position)
+		withdrawn = slices.ContainsFunc(after, func(ev store.Event) bool {
+			return ev.Source == events.SourceGitHub && ev.Type == events.ItemWithdrawn
+		})
+		return err
+	})
+	return withdrawn, err
 }
 
 // pendingMerge is a merge request without an outcome and the key of its
@@ -833,6 +862,18 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
+	}
+	// The read comes first: a merge that happened is done, also when the issue
+	// was taken back after it.
+	if m.withdrawn != nil {
+		switch withdrawn, err := m.withdrawn(ctx); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		case withdrawn:
+			o.Reason = flow.RefusedWithdrawn
+			return flow.EventMergeRefused, o
+		}
 	}
 	commit, err := r.host.Merge(ctx, ref.Repo, m.Pull, m.Head, m.Method)
 	if err == nil {

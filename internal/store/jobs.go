@@ -86,6 +86,39 @@ func (s *Store) HasOpenJobTx(ctx context.Context, tx Tx, item ItemRef) (bool, er
 	return open, err
 }
 
+// DropJobTx cancels the jobs of the item no worker has taken yet and appends
+// job.dropped for each, in the caller's transaction. A job that is leased, or is
+// being leased at the same time, is left alone: its result or lost lease is
+// still to come.
+func (s *Store) DropJobTx(ctx context.Context, tx Tx, item ItemRef) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := tx.Query(ctx, `
+		UPDATE river_job SET state = 'cancelled', finalized_at = $4
+		WHERE kind = $1 AND state = 'available' AND args->>'repo' = $2 AND (args->>'number')::integer = $3
+		RETURNING id`, JobKind, item.Repo, item.Number, utc(s.now()))
+	if err != nil {
+		return fmt.Errorf("store: drop jobs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return fmt.Errorf("store: drop jobs: %w", err)
+	}
+	for _, id := range ids {
+		payload, err := json.Marshal(map[string]any{"job": id})
+		if err != nil {
+			return err
+		}
+		if _, _, err := s.appendEvent(ctx, tx, NewEvent{
+			Source: SourceDispatcher, Key: "dropped/" + strconv.FormatInt(id, 10),
+			Type: EventJobDropped, Item: &item, Payload: payload,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // LeaseRef names a lease as a worker presents it.
 type LeaseRef struct {
 	LeaseID      int64
