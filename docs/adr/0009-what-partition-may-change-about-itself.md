@@ -84,7 +84,7 @@ No session changes these without a person:
 | :-- | :-- |
 | rules of the merge | `internal/flow/`, `internal/dispatcher/`, `internal/github/`, `internal/events/`, `internal/protocol/`, `schema/`, `testdata/` |
 | gates | `scripts/`, `.agents/`, `.claude/`, `.github/`, `AGENTS.md`, `internal/fake/`, `docs/*_test.go`, the build and lint settings of `web/` and `site/` |
-| rights and tokens | `internal/github/`, `internal/webauth/`, `internal/pinned/`, `internal/web/`, `internal/worker/`, `internal/store/`, `deploy/`, `web/` |
+| rights and tokens | `internal/github/`, `internal/webauth/`, `internal/pinned/`, `internal/web/`, `internal/logs/`, `internal/worker/`, `internal/store/`, `deploy/`, `web/` |
 | limits and budgets | `internal/config/`, `internal/store/`, `internal/flow/`, `internal/worker/` |
 | update and pause | `cmd/partition/`, `internal/update/`, `internal/restart/`, `internal/store/migrations/`, `GitVersion.yml`, `cliff.toml` |
 | what judges a change | `internal/report/` |
@@ -95,7 +95,6 @@ No session changes these without a person:
 
 - `docs/`, without `docs/adr/` and the tests,
 - `site/src/content/`,
-- `internal/logs/`,
 
 and in them no test file is removed or renamed.
 
@@ -145,12 +144,17 @@ A text can still mislead the session that implements the issue. What bounds that
 - Closed as not planned or as a duplicate: declined. Only a person opens it again.
 - Closed as completed: only evidence from a version that holds the fix creates a new issue. That one is proposed and never self-released, since the first fix did not hold.
 
-Issues of red bases (#140), acceptance (#141) and candidates (ADR 0008) keep their own rules until step 2 is switched on; from then on they share the fingerprint.
+A check name alone does not tell two faults apart: a base may have only one check. For a red base the two rules for closed issues are therefore limited to a red phase, from a `base.red` to the next `base.green`:
+
+- Declined holds for the red phase of its evidence. A later red phase is a new fault.
+- Completed: a red phase of the same check that begins within 7 days after the issue was closed is proposed and never self-released, since the fix may not have held. A later one is a new fault.
+
+Issues of red bases (#140), acceptance (#141) and candidates (ADR 0008) keep their own rules until step 2 is switched on; from then on they share the fingerprint. From step 1 the dispatcher already creates no issue from the watching session for a red phase that a task of #140 waits or runs for or has made an issue for, nor for a criterion of an item that has an issue from acceptance or a candidate.
 
 ### Better or worse
 
 - Every change that was released by the dispatcher says beforehand what shows it: for a fault, the check passes or the criterion holds; for an improvement, its figure and size.
-- An installed version holds at most one self-released improvement, else the comparison cannot say which one did it.
+- An installed version holds at most one self-released improvement, else the comparison cannot say which one did it. The dispatcher releases no further improvement until the log records an installed version that holds the previous one, or that one was closed without a merge.
 - After the installation `partition report --compare` puts the time before beside the time after, per merged item. It counts once both have at least 10 merged items. It does not say whether a difference is chance, and later faults still make the new period look better than it is.
 - Guard figures, for every change: faults, handovers, lost leases and cost per merged item.
 
@@ -165,7 +169,7 @@ Issues of red bases (#140), acceptance (#141) and candidates (ADR 0008) keep the
 | the database | the backup made before the migration (#230); migrations only go forward. A correction forward comes first | a restore loses the events since the backup, while GitHub keeps its merges and comments, so the log no longer matches GitHub |
 | a release | marked as faulty, the version before is the latest again (#254), then a new release with the fix | a published release was downloaded and stays where it is; packages in registries and caches of a site remain |
 
-A change that brings a migration is never one the dispatcher released, since the migrations are protected. A secret that was exposed is replaced, not taken back. The event log is only appended to: a take-back is a new event.
+A change that brings a migration is never merged without a person, since the migrations are protected, but the dispatcher may have released its item. Its take-back is a revert of the code that keeps the migration, as migrations only go forward; the database is then corrected forward by a new migration, or restored from the backup. A secret that was exposed is replaced, not taken back. The event log is only appended to: a take-back is a new event.
 
 ## Consequences
 
