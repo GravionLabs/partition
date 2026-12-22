@@ -120,7 +120,7 @@ The tag does not match the version tags of `GitVersion.yml` and `cliff.toml` of 
 
 ### The test
 
-The release starts a task of ADR 0006 of the new kind `candidate`, with the release and the number of the candidate as its cause. It uses the way of the acceptance session of #141: it gets the items with their criteria and what changed since the last candidate, downloads the files, checks their SHA-256 and uses the product as a user would. A worker with the tools it needs is chosen by tags.
+The release starts a task of ADR 0006 of the new kind `candidate`, with the release and the number of the candidate as its cause. It uses the way of the acceptance session of #141: it gets the items with their criteria, what changed since the last candidate and the fault issues of this release, those set aside marked as such, downloads the files, checks their SHA-256 and uses the product as a user would. A worker with the tools it needs is chosen by tags.
 
 | Option for what the session does with faults | For | Against |
 | :-- | :-- | :-- |
@@ -128,13 +128,13 @@ The release starts a task of ADR 0006 of the new kind `candidate`, with the rele
 | **It reports them, and the dispatcher writes the issues** | the dispatcher counts, checks and limits | a new result shape, and workers have to be updated first |
 | A `verdict` with a text per finding | no protocol change | no item and no criterion can be checked |
 
-**Decision:** it reports. The result shape `report` holds the commit, per item and criterion `works`, `fails` or `untried` with what was done, and per fault a title, steps, what was expected, what happened and, when known, the item, the criterion and the open issue that has it. The candidate task writes nothing to GitHub. That is a rule of its prompt, since the session has the login of the worker (ADR 0006); it runs code that nobody has used yet on that machine.
+**Decision:** it reports. The result shape `report` holds the commit, per item and criterion `works`, `fails` or `untried` with what was done, and per fault a title, steps, what was expected, what happened and, when known, the item, the criterion and the issue that has it: an open one, or one set aside in this release. The candidate task writes nothing to GitHub. That is a rule of its prompt, since the session has the login of the worker (ADR 0006); it runs code that nobody has used yet on that machine.
 
 An item that could not be tried is named in the summary and never counted as working. A test task that fails is started once more, since it wrote nothing; the second failure asks a person.
 
 ### How faults become work
 
-The dispatcher creates one issue per fault, with the label `bug`, the steps, what was expected and what happened, `Caused by: #<item>` when known, and a mark of the release. A fault with an open issue gets a comment there.
+The dispatcher creates one issue per fault, with the label `bug`, the steps, what was expected and what happened, `Caused by: #<item>` when known, and a mark of the release. A fault with an open issue gets a comment there. The log records which issue belongs to which fault of the release, for both.
 
 | Option | For | Against |
 | :-- | :-- | :-- |
@@ -145,26 +145,35 @@ The dispatcher creates one issue per fault, with the label `bug`, the steps, wha
 **Decision:** the aim is that partition creates the issues for faults and releases them itself, within the limits below: option B of #235. Proposing them is the beginning, and the default (`faults: propose`). The step to the aim is `faults: release`, set per repository. With it the dispatcher releases a fault only when all of this holds, and proposes every other one:
 
 - it names an item of this candidate and a criterion that the issue of that item has, and the report says it `fails`,
-- it has no open issue yet,
+- it has no open issue yet, and none that was set aside in this release,
+- no fault set aside in this release has the same item and criterion,
 - it is among the first 3 released for this candidate.
 
 To release, the dispatcher sets the mark and the accept label and records `release.fault_released` with the issue and the SHA-256 of its text. The reader accepts a mark of the app only when the log holds that record; every other mark counts as before. No session sets `ready` or the accept label: the rule of ADR 0006 stands.
 
-The next candidate starts when every fault issue of this one is merged or closed, and takes the newest green commit that holds those merges. A person sets a fault aside by closing its issue. When all are set aside and none was fixed, there is nothing new to build: the same candidate waits for the approval, and the summary names what was set aside.
+The next candidate starts when every fault issue of this one is merged or closed, and takes the newest green commit that holds those merges. When all are set aside and none was fixed, there is nothing new to build: the same candidate waits for the approval, and the summary names what was set aside.
+
+**A fault set aside.** A person sets a fault aside by closing its issue without a merge that fixes it. That holds for the rest of this release, also after `continue`, and ends when the issue is opened again. Later candidates still have the fault, so the test may report it again:
+
+- When the report names the closed issue, the dispatcher checks in the log that it is a fault issue of this release that was set aside. Then it creates no issue, writes no comment and releases nothing; the summary for the approval names the fault with that issue. This is so with `propose` and with `release`.
+- When the report names no issue, but the item and the criterion of a fault set aside, it may be the same fault or another one. The dispatcher proposes it with a link to the closed issue and never releases it, so a person decides.
+- A candidate whose only faults were set aside earlier has passed. They do not count as faults of the 3rd candidate either.
+
+An issue closed by a merge is not set aside: when its fault comes back, it is a new fault.
 
 ### Limits and what ends the loop
 
-A release has at most **3 candidates**. When the third has faults, a person is asked, with what is open, and chooses:
+A release has at most **3 candidates**. When the third has faults that were not set aside, the dispatcher creates their issues as proposals and releases none of them, also with `faults: release`. A person is asked first, with what is open, and chooses:
 
-- `partition release approve`: release this candidate with its faults,
-- `partition release continue`: allow 3 more candidates,
-- `partition release stop`.
+- `partition release approve`: release this candidate with its faults; their issues stay proposals,
+- `partition release continue`: allow 3 more candidates; with `faults: release` the dispatcher now releases the faults of this one, by the conditions above, and with `propose` the owner does,
+- `partition release stop`: end the release; the issues stay proposals.
 
-So with `faults: release` a release releases at most 9 issues without a person, until a person says `continue`. Each fault issue also has the budget of an item. A fault issue that is handed over stays open and the release waits; `release status` says for which one.
+The same holds for the last candidate that a `continue` allowed. So with `faults: release` a release releases at most 6 issues before a person is asked, 3 for each of the first two candidates, and at most 9 more after each such `continue`: those of the candidate it was said for and of the next two. Each fault issue also has the budget of an item. A fault issue that is handed over stays open and the release waits; `release status` says for which one.
 
-A release ends as `released`, `failed` (build or release run), `stopped` (a person) or `empty` (nothing to release). A release that waits for a person does not expire.
+A release ends as `released`, `failed` (the build failed, or a person gave up a failed release run), `stopped` (a person) or `empty` (nothing to release). A release that waits for a person does not expire.
 
-`partition release stop` works until partition has asked for the merge, and while a person has the merge. It closes the pull request and deletes the branch; candidates and fault issues stay. Closing the release pull request by hand stops the release too. A person who merges a pull request from the base into `main` meanwhile ends the release as `stopped`.
+`partition release stop` works until partition has asked for the merge, and while a person has the merge. It closes the pull request and deletes the branch; candidates and fault issues stay. After the merge it works only while a failed release run waits for a person (see "The release run"). Closing the release pull request by hand stops the release too. A person who merges a pull request from the base into `main` meanwhile ends the release as `stopped`.
 
 ### Approval
 
@@ -184,7 +193,14 @@ An approval is for one commit. When `main` turns out to hold a change of its own
 
 ### The release run
 
-After the merge partition follows the run of `release_workflow` for the merge commit and records version and link, or the failed job with its link. It does not run it again by itself: a person does, and `release status` follows the new attempt. A merge is not taken back.
+After the merge partition follows the run of `release_workflow` for the merge commit and records version and link, or the failed job with its link. A merge is not taken back.
+
+A failed run does not end the release: it asks a person, with the failed job and its link, and stays open. partition does not run it again by itself. The person has two ways:
+
+- **Run it again on GitHub.** partition sees the new attempt, or another run of `release_workflow` for the merge commit, and follows it without a command. When it succeeds, the release ends as `released` with the version and link of that run; when it fails, the release asks again.
+- **`partition release stop`**, when a new attempt cannot help, for example because the workflow needs a fix. The release ends as `failed`, not as `stopped`, since its commit is on `main`. That is final: a later run is not followed. The fix comes with the next release, which takes a newer commit.
+
+Until one of them no other release of the repository starts, since this one is open.
 
 ### Releases that change workflow files
 
@@ -215,8 +231,8 @@ stateDiagram-v2
     building --> testing: candidate published
     building --> preparing: test false
     building --> failed: build failed or timed out
-    testing --> preparing: passed
-    testing --> fixing: faults
+    testing --> preparing: passed, or only faults set aside earlier
+    testing --> fixing: faults in the 1st or 2nd candidate
     testing --> asking: faults in the 3rd candidate, or the test failed twice
     fixing --> choosing: faults merged
     fixing --> preparing: all faults set aside
@@ -225,19 +241,20 @@ stateDiagram-v2
     asking --> choosing: continue after main was brought into the base
     asking --> preparing: approve, or checks green again
     asking --> merging: continue after a refused merge
-    asking --> releasing: merged by a person
+    asking --> releasing: merged by a person, or failed release run started again
+    asking --> failed: stop after a failed release run
     preparing --> approval: checks green
     preparing --> asking: checks red, or main has changes of its own
     approval --> merging: approved
     merging --> releasing: merged, by partition or a person
     merging --> asking: main changed or merge refused
     releasing --> released: release run succeeded, or none
-    releasing --> failed: release run failed
+    releasing --> asking: release run failed
     choosing --> stopped: taken back by a person
     building --> stopped: taken back
     testing --> stopped: taken back
     fixing --> stopped: taken back
-    asking --> stopped: taken back
+    asking --> stopped: taken back before the merge
     preparing --> stopped: taken back
     approval --> stopped: taken back
     merging --> stopped: taken back while a person has the merge
@@ -247,7 +264,7 @@ stateDiagram-v2
     stopped --> [*]
 ```
 
-An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. Where `continue` leads depends on why the release asks. Red checks that a person ran again and that are green now lead on to `approval`.
+An `approve` out of `asking` passes `approval` without a second question, since it names the candidate already. Where `continue` leads depends on why the release asks. The 3rd candidate stands for the last one allowed: after a `continue` for its faults that is the 6th, and so on. Red checks that a person ran again and that are green now lead on to `approval`.
 
 ## What this changes in earlier decisions
 
