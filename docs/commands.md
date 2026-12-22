@@ -24,6 +24,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
 | `partition token revoke-read` | stop the read token of a user | [read token](read.md#read-token) |
+| `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting | [checks](configuration.md#checks) |
 | `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin | [certificate](running.md#2-certificate-on-server) |
 | `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](running.md#certificates-for-browsers) |
