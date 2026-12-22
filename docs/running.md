@@ -200,10 +200,10 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
 2. Ctrl-C in the dispatcher terminal.
-3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and keep using your `partition.yaml`, certificates and token files. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
+3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
 4. `partition db migrate`, then `partition config check partition.yaml`.
 5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
-6. On each worker machine, install the same version and start the [worker](#6-start-the-workers).
+6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
 
 Exceptions:
 
@@ -233,7 +233,7 @@ Commits a session had not pushed stay on the old machine, on [kept branches](wor
 
 ### A closed terminal
 
-- **Of a worker:** the terminal sends SIGHUP, and the worker stops as after Ctrl-C: it takes no new job, gives running sessions their `grace` time and reports what is stopped as `cancelled`. It does this without a terminal to show it.
+- **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. It depends on the shell: with zsh, the default of macOS, the signal arrives twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. With bash it arrived once, and the sessions keep their `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
 - **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 90 s is stopped. Start the dispatcher again.
 
 ### tmux and poimen
