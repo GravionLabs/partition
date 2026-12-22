@@ -37,7 +37,9 @@ type fakeDispatcher struct {
 	bodies     []string
 	// lose answers heartbeats with lease_lost; failBatches refuses that many
 	// event batches with status 500.
-	lose        bool
+	lose bool
+	// onPull, when set, runs before a pull is handled.
+	onPull      func()
 	failBatches int
 	// afterLoss counts the requests that came after a lease_lost answer.
 	lost      bool
@@ -58,6 +60,9 @@ func (d *fakeDispatcher) fingerprint() string {
 
 func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
+	if r.URL.Path == protocol.PathPull && d.onPull != nil {
+		d.onPull()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.bodies = append(d.bodies, string(body))
@@ -95,7 +100,7 @@ func (d *fakeDispatcher) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.pulls = append(d.pulls, req)
 		resp := &protocol.PullResponse{Header: header}
-		if len(d.jobs) > 0 {
+		if len(d.jobs) > 0 && !req.Accounts[0].AtLimit {
 			resp.Job, d.jobs = &d.jobs[0], d.jobs[1:]
 		}
 		reply(resp)
@@ -203,6 +208,11 @@ noresult) ;;
 invalid) echo '{"branch":"b"}' > "$PARTITION_RESULT" ;;
 exit) result; exit 1 ;;
 limit)
+  echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|4102444800"}'
+  exit 1 ;;
+limittogether)
+  echo started > "$TRACE/started-$$"
+  while [ ! -e "$TRACE/go" ]; do sleep 0.02; done
   echo '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|4102444800"}'
   exit 1 ;;
 hang)

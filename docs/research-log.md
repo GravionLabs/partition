@@ -270,3 +270,11 @@ Findings of the second study, [ADR 0003](adr/0003-scope-and-exit-criteria-of-the
 - Observation: 54 items merged by partition and 5 by hand, of 5 handovers one was not merged: #29, whose issue was closed and continued as #91. Median time from accepted to merged 15:02 min. 63 implement, 122 review and 62 fix sessions, 9 conflicts, no lease loss, no double take. `mac` ran 1.9 sessions at a time on average (peak 4), `server` 1.2 (peak 2). No cost is known: every session ran before the workers reported it.
 - Consequence: no figure had to be stored in addition; the report reads the log. The slots are not full on average, so more items or fewer dependencies among them would help more than more slots. The cost is known from the next start of the workers on.
 - Issues: #102, #40
+
+## 2026-12-22 One account limit would have handed over every item its sessions worked on
+
+- Hypothesis: baseline
+- Source: the code of `internal/worker`, read for #116; tests with a harness script that prints the limit message. Not seen in a run
+- Observation: a session stopped by the limit of its account was reported `failed`, which hands its item over; four slots on one account would hand over four items at once. Two gaps let the account look available again: a session that began before the limit and succeeded after it lifted the mark, and a pull already on its way could take the job the result had just freed.
+- Consequence: such a session is `cancelled` and runs again, uncounted from `default` v2 on. The mark holds until the reset time, and the result waits for the pull on its way. The protocol and the flows stay as they are. The third `cancelled` in a row still hands an item over, whatever ended the sessions.
+- Issues: #116
