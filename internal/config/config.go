@@ -85,6 +85,10 @@ const (
 
 var repository = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
+// ValidRepository reports whether repo is owner/name, as a repository of the
+// configuration must be.
+func ValidRepository(repo string) bool { return validRepository(repo) }
+
 // validRepository reports whether repo is owner/name.
 func validRepository(repo string) bool {
 	owner, name, _ := strings.Cut(repo, "/")
