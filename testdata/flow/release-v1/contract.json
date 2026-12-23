@@ -101,6 +101,21 @@
       "state": {
         "commit": 5
       }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "building",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "request": "release-3-1",
+        "run": {
+          "id": 77,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+          "started": "2030-01-02T08:03:00Z"
+        }
+      }
     }
   ],
   "events": [
@@ -212,6 +227,43 @@
       "type": "release.stop_requested",
       "time": "2030-01-02T08:08:00Z",
       "payload": {}
+    },
+    {
+      "position": 9,
+      "source": "dispatcher",
+      "key": "release.run_started/9",
+      "type": "release.run_started",
+      "time": "2030-01-02T08:09:00Z",
+      "payload": {
+        "request": 2,
+        "run": {
+          "id": 77,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+        }
+      }
+    },
+    {
+      "position": 10,
+      "source": "dispatcher",
+      "key": "release.run_read/10",
+      "type": "release.run_read",
+      "time": "2030-01-02T08:21:00Z",
+      "payload": {
+        "request": 4,
+        "status": "completed",
+        "conclusion": "success",
+        "updated": "2030-01-02T08:20:00Z",
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "version": "1.4.0-rc.1",
+          "url": "https://github.com/GravionLabs/sandbox/releases/tag/candidate%2F1.4.0-rc.1",
+          "tag": "candidate/1.4.0-rc.1",
+          "assets": [
+            "shop.tar.gz",
+            "shop.tar.gz.sha256"
+          ]
+        }
+      }
     }
   ]
 }

@@ -346,6 +346,13 @@ type CodeHost struct {
 	// failCommits, when set, fails their read.
 	commits     map[string][]flow.ReleaseCommit
 	failCommits error
+	// runs are the runs of workflows, started holds each call that started
+	// one; candidates holds what a run built, by commit.
+	runs       []*fakeRun
+	started    []Start
+	candidates map[string]*flow.Candidate
+	failStart  error
+	onStart    func()
 	// failMerge, when set, fails the next merge calls; mergeAnyway merges
 	// first.
 	failMerge   error
@@ -354,7 +361,8 @@ type CodeHost struct {
 
 // NewCodeHost returns a code host that appends to the log.
 func NewCodeHost(log events.Log) *CodeHost {
-	return &CodeHost{log: log, pulls: map[string]*pull{}, commits: map[string][]flow.ReleaseCommit{}}
+	return &CodeHost{log: log, pulls: map[string]*pull{}, commits: map[string][]flow.ReleaseCommit{},
+		candidates: map[string]*flow.Candidate{}}
 }
 
 func pullKey(repo string, number int) string { return repo + "#" + strconv.Itoa(number) }
@@ -598,4 +606,110 @@ func (h *CodeHost) ReleaseCommits(_ context.Context, repo, _, since string) ([]f
 		commits = commits[:i]
 	}
 	return slices.Clone(commits), nil
+}
+
+// Start is one call that started a workflow.
+type Start struct {
+	Repo, Workflow, Ref string
+	Inputs              map[string]string
+}
+
+type fakeRun struct {
+	flow.ReleaseRun
+	repo, workflow, title string
+	state                 flow.RunRead
+}
+
+// FailStarts makes StartRun fail with err until it is called with nil.
+func (h *CodeHost) FailStarts(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failStart = err
+}
+
+// OnStart is called after StartRun started a run, before it returns.
+func (h *CodeHost) OnStart(f func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onStart = f
+}
+
+// Starts returns the calls that started a workflow, in order.
+func (h *CodeHost) Starts() []Start {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.started)
+}
+
+// FinishRun completes a run with a conclusion at the time.
+func (h *CodeHost) FinishRun(id int64, conclusion string, at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.runs {
+		if r.ID == id {
+			r.state = flow.RunRead{Status: "completed", Conclusion: conclusion, Updated: at}
+		}
+	}
+}
+
+// SetCandidate sets what was built from a commit.
+func (h *CodeHost) SetCandidate(c flow.Candidate) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.candidates[c.Commit] = &c
+}
+
+// StartRun starts a run named "Candidate <request>".
+func (h *CodeHost) StartRun(_ context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error) {
+	h.mu.Lock()
+	if h.failStart != nil {
+		defer h.mu.Unlock()
+		return nil, h.failStart
+	}
+	h.started = append(h.started, Start{Repo: repo, Workflow: workflow, Ref: ref, Inputs: inputs})
+	id := int64(len(h.runs) + 1)
+	run := &fakeRun{
+		ReleaseRun: flow.ReleaseRun{ID: id, URL: "https://github.example/" + repo + "/actions/runs/" + strconv.FormatInt(id, 10)},
+		repo:       repo, workflow: workflow, title: "Candidate " + inputs["request"],
+		state: flow.RunRead{Status: "in_progress"},
+	}
+	h.runs = append(h.runs, run)
+	hook, out := h.onStart, run.ReleaseRun
+	h.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return &out, nil
+}
+
+// FindRun returns the newest run whose name holds request.
+func (h *CodeHost) FindRun(_ context.Context, repo, workflow, request string, _ time.Time) (*flow.ReleaseRun, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range slices.Backward(h.runs) {
+		if r.repo == repo && r.workflow == workflow && strings.HasSuffix(r.title, " "+request) {
+			out := r.ReleaseRun
+			return &out, nil
+		}
+	}
+	return nil, nil
+}
+
+// ReadRun returns how far a run is.
+func (h *CodeHost) ReadRun(_ context.Context, repo string, id int64) (flow.RunRead, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.runs {
+		if r.repo == repo && r.ID == id {
+			return r.state, nil
+		}
+	}
+	return flow.RunRead{}, fmt.Errorf("fake: no run %d of %s", id, repo)
+}
+
+// FindCandidate returns what SetCandidate set for the commit.
+func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (*flow.Candidate, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.candidates[commit], nil
 }

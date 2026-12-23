@@ -75,9 +75,22 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 		}
 	}
 	put()
-	want := "o/r#release-1\n  step:   building\n  commit: abc\n  items:  #7, #8\n  waits for: the step building is not built yet\n"
+	want := "o/r#release-1\n  step:   building\n  commit: abc\n  items:  #7, #8\n  candidate: none yet\n  waits for: the step building is not built yet\n"
 	if out := cmd(0, "release", "status", "o/r"); out != want {
 		t.Errorf("status %q, want %q", out, want)
+	}
+	// While the run builds, its link; then the candidate and its own.
+	item.State = json.RawMessage(`{"commit":"abc","run":{"id":1,"url":"https://github.com/o/r/actions/runs/1"}}`)
+	put()
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "candidate: none yet\n  link:   https://github.com/o/r/actions/runs/1\n") {
+		t.Errorf("building: %q", out)
+	}
+	item.Step = "testing"
+	item.State = json.RawMessage(`{"commit":"abc","run":{"id":1,"url":"https://github.com/o/r/actions/runs/1"},` +
+		`"candidate":{"commit":"abc","version":"1.4.0","url":"https://github.com/o/r/releases/tag/candidate%2F1.4.0"}}`)
+	put()
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "candidate: version 1.4.0\n  link:   https://github.com/o/r/releases/tag/candidate%2F1.4.0\n") {
+		t.Errorf("candidate: %q", out)
 	}
 	item.Step, item.State = "empty", json.RawMessage(`{"reason":"the base holds nothing new"}`)
 	put()
