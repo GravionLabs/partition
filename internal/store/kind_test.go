@@ -536,7 +536,16 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := &env{t: t, ctx: ctx, pool: pool, store: s, clock: clock}
+	// The registration of this code writes columns of a later migration; they
+	// are there only while the worker is set up.
+	if _, err := pool.Exec(ctx, `ALTER TABLE workers ADD COLUMN version text NOT NULL DEFAULT '',
+		ADD COLUMN version_changes integer NOT NULL DEFAULT 0`); err != nil {
+		t.Fatal(err)
+	}
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
+	if _, err := pool.Exec(ctx, `ALTER TABLE workers DROP COLUMN version, DROP COLUMN version_changes`); err != nil {
+		t.Fatal(err)
+	}
 
 	// What a dispatcher of today has written: an item with a live lease, its
 	// job and events, and a queued job. A job of an issue reads as before.
@@ -561,7 +570,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	}
 
 	applied, err := Migrate(ctx, pool)
-	if err != nil || !slices.Equal(applied, []int{8}) {
+	if err != nil || !slices.Equal(applied, []int{8, 9}) {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
 	issue := ItemRef{Repo: repo, Number: 43}

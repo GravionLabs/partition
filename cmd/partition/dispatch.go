@@ -189,7 +189,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		blocked = source.Blocked
 	}
 	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
+		Store: s, Version: version, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
 		Blocked: blocked, Web: webOptions,
 	})
 	if err != nil {

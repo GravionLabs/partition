@@ -114,10 +114,12 @@ type State struct {
 // WorkerState is a worker that is not revoked.
 type WorkerState struct {
 	User, Name string
-	Tags       []string
-	Slots      int
-	Used       int
-	LastSeen   *time.Time
+	// Version is empty when the worker named none.
+	Version  string
+	Tags     []string
+	Slots    int
+	Used     int
+	LastSeen *time.Time
 	// AtLimit holds the accounts of the last pull whose limit is not over.
 	AtLimit []protocol.Account
 }
@@ -234,7 +236,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		rows, err := tx.Query(ctx, `
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-				w.last_seen, w.accounts_at_limit
+				w.last_seen, w.accounts_at_limit, w.version
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -244,7 +246,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
 			var w WorkerState
 			var raw []byte
-			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw); err != nil {
+			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version); err != nil {
 				return w, err
 			}
 			var err error
