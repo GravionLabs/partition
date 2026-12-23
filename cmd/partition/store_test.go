@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -141,6 +142,33 @@ func TestStoreCommands(t *testing.T) {
 	}
 	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {
 		t.Errorf("report as JSON printed %q", out)
+	}
+	for _, listed := range []bool{false, true} {
+		var option []string
+		if listed {
+			option = []string{"--findings"}
+		}
+		markdown := append([]string{"report", "--since", "2026-12-22"}, option...)
+		if out, _ := cmd(0, markdown...); strings.Contains(out, "### Findings") != listed {
+			t.Errorf("partition %s printed %q", strings.Join(markdown, " "), out)
+		}
+		var one struct {
+			Findings map[string]json.RawMessage `json:"findings"`
+		}
+		out, _ := cmd(0, append(markdown, "--format", "json")...)
+		if err := json.Unmarshal([]byte(out), &one); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := one.Findings["list"]; ok != listed {
+			t.Errorf("findings.list present = %t, want %t: %s", ok, listed, out)
+		}
+		// The period of the last hour is known, for the take of item 8.
+		now := time.Now().UTC()
+		both := append([]string{"report", "--since", now.Add(-time.Hour).Format(time.RFC3339),
+			"--compare", now.Add(-3 * time.Hour).Format(time.RFC3339), "--format", "json"}, option...)
+		if out, _ := cmd(0, both...); strings.Contains(out, `"finding_list"`) != listed {
+			t.Errorf("finding_list present, want %t: %s", listed, out)
+		}
 	}
 	compare := []string{"report", "--since", "2026-12-22", "--until", "2026-12-23", "--repo", "acme/website", "--compare", "2026-12-21"}
 	if out, _ := cmd(0, compare...); !strings.Contains(out, "Before: 2026-12-21 00:00 to 2026-12-22 00:00 UTC") ||
