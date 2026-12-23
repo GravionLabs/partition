@@ -536,6 +536,87 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## The dispatcher in a container
+
+The dispatcher and its Postgres can run with Docker Compose from an image, in place of steps 1 and 5 and the binary on `server`. The image holds the binary with the web app, the root certificates and the time zones, and runs as a user without root rights. It holds no configuration, secret or certificate, no shell, no `git`, `gh`, `pinax` or `pg_dump`.
+
+**A worker runs on its machine, not in the image:** it needs the logins of a person and the tools of each repository. **`partition update` and `partition restart` are for the binary**; a container is updated with a [new image](#update-the-image). So leave `backup.command` out of `partition.yaml`, keep `github.reader` at `rest`, and run `issue ready`, `item revert` and `release withdraw`, which use your `gh` login, with a binary on a machine.
+
+### Build the image
+
+[`scripts/build-image.sh`](../scripts/build-image.sh) puts the binary of a [release](#install-from-a-release) into the image, for the platform of the Docker daemon (`linux/amd64` or `linux/arm64`); it compiles nothing. In the [source of that version](#the-files-of-deploy):
+
+```sh
+version=<version>    # such as 0.3.0
+arch=$(docker version --format '{{.Server.Arch}}')
+gh release download --repo GravionLabs/partition "v$version" --dir dist --pattern "*-linux-$arch.tar.gz*"
+scripts/build-image.sh "$version" dist    # the image partition:<version>
+docker run --rm "partition:$version" version
+```
+
+For a build of your own, build the web app in `web/` (`npm ci && npm run build`), then take the archive from `PARTITION_RELEASE_PLATFORMS=linux/$arch scripts/release-archives.sh "$version" dist`.
+
+### Run it
+
+Put `partition.yaml` ([step 4](#4-configuration)) and the files it names into one directory outside the repository. It is mounted read-only at `/etc/partition`, so name the files by that path, for example `app_key_file: /etc/partition/app.pem`. The certificate of [step 2](#2-certificate-on-server) goes there too:
+
+```sh
+dir=~/.config/partition/container
+mkdir -p "$dir"
+docker run --rm --user "$(id -u):$(id -g)" --volume "$dir:/etc/partition" "partition:$version" \
+  cert init --host <server name> --cert /etc/partition/dispatcher.crt --key /etc/partition/dispatcher.key
+```
+
+Then set in `deploy/.env` (mode 0600):
+
+| Variable | Value |
+| :-- | :-- |
+| `POSTGRES_PASSWORD` | the password of the database; letters and digits only, as it stands in a URL (`openssl rand -hex 24`) |
+| `PARTITION_IMAGE` | `partition:<version>` |
+| `PARTITION_UID`, `PARTITION_GID` | `id -u` and `id -g` of the owner of the files: the key files have mode 0600. Never 0 |
+| `PARTITION_CONFIG_DIR` | the absolute path of the directory |
+| `PARTITION_BIND_ADDRESS` | the LAN address of `server`; without it the ports are bound to loopback only |
+| `PARTITION_PORT`, `PARTITION_WEB_PORT` | optional, by default 8443 and 8444 |
+
+The database is one of its own, in the Compose project `partition-dispatcher`, not the one of [step 1](#1-database-on-server), and it publishes no port. Migrate it, make the user and the tokens as in [step 3](#3-the-user-the-repository-and-the-tokens), check the configuration and start:
+
+```sh
+compose() { docker compose -f deploy/compose.dispatcher.yaml "$@"; }
+compose run --rm dispatcher db migrate
+compose run --rm dispatcher user create alice
+compose run --rm dispatcher user grant alice acme/shop
+(umask 077; compose run --rm -T dispatcher token create alice server > server.token)
+compose run --rm dispatcher config check /etc/partition/partition.yaml
+compose up -d
+compose logs -f dispatcher
+```
+
+The [workers](#6-start-the-workers) connect to `https://<server name>:8443` as to the binary. To [read the state](#read-the-state) from the container, put a read token into the directory:
+
+```sh
+(umask 077; compose run --rm -T dispatcher token create-read alice > "$dir/read.token")
+compose exec dispatcher partition status --dispatcher https://dispatcher:8443 \
+  --token-file /etc/partition/read.token --fingerprint <fingerprint>
+```
+
+For the [web app](#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above, and put `web.crt` and `web.key` ([certificates for browsers](#certificates-for-browsers)) into the directory; `partition.yaml` needs its `web` section. The name of the certificate and the address of the app are those of `server`.
+
+`compose stop` stops both; `docker stop` ends the dispatcher cleanly. There is no restart policy: after a reboot, start it again. `compose down` keeps the database, `down --volumes` deletes it.
+
+### Update the image
+
+Build the image of the new version as above, back up the database, then set `PARTITION_IMAGE` and exchange the container. Update the dispatcher before the workers, as with the binary.
+
+```sh
+(umask 077; compose exec -T postgres pg_dump -U partition --format=custom partition > partition.dump)
+# set PARTITION_IMAGE=partition:<new version> in deploy/.env
+compose stop dispatcher
+compose run --rm dispatcher db migrate
+compose up -d dispatcher
+```
+
+For the way back after a migration see [the way back](#the-way-back).
+
 ## Try a candidate
 
 Before you install a new version, [`scripts/try-candidate.sh`](../scripts/try-candidate.sh) runs it in an instance of its own, beside the one in operation, has it deliver three issues of a test repository and says whether that worked. Run it from the source of the candidate:
