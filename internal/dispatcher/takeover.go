@@ -1,5 +1,5 @@
-// The one write of the web listener (ADR 0007, docs/read.md): a signed-in
-// person takes an item over. It is the take-over of partition item take, with
+// A write of the web listener (ADR 0007, docs/read.md): a signed-in person
+// takes an item over. It is the take-over of partition item take, with
 // the rights of the roles instead of those of the machine.
 
 package dispatcher

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/setting-change-response.schema.json",
+  "title": "setting change response",
+  "type": "object",
+  "required": ["version", "setting"],
+  "properties": {
+    "version": { "const": 1 },
+    "setting": { "$ref": "setting.schema.json" }
+  },
+  "additionalProperties": false
+}

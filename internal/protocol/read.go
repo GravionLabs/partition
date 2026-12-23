@@ -22,7 +22,118 @@ const (
 	PathTotals = "/v1/totals"
 )
 
-// PathTakeOver is the one write of a signed-in person, a POST on the web
+// PathSettings is where a signed-in person reads the settings, with GET, and
+// changes one, with POST, on the web listener only (docs/read.md). The body of
+// a POST is a SettingChange.
+const PathSettings = "/v1/settings"
+
+// MaxSettingBytes is the largest body of a SettingChange.
+const MaxSettingBytes = 16 << 10
+
+// The settings a signed-in person reads and changes.
+const (
+	// SettingCostLimit is the setting of the instance.
+	SettingCostLimit = "daily_cost_limit"
+	// SettingSchedule is that of a worker.
+	SettingSchedule = "schedule"
+)
+
+// Why a request about settings is refused: the value of "error" in the
+// refusal, beside RefusedNoRight.
+const (
+	RefusedInvalid  = "invalid"
+	RefusedTooLarge = "too_large"
+	// RefusedInvalidValue: the check of the command refuses the value.
+	RefusedInvalidValue = "invalid_value"
+	// RefusedNoWorker: there is no such worker.
+	RefusedNoWorker = "no_worker"
+	// RefusedChangedSince: the setting changed since the state the change
+	// names.
+	RefusedChangedSince = "changed_since"
+)
+
+// Setting is a setting with the state it is in. Revision names that state: it
+// grows with every change and is 0 for a setting that was never set.
+type Setting struct {
+	Name     string `json:"name"`
+	User     string `json:"user,omitempty"`
+	Worker   string `json:"worker,omitempty"`
+	Revision int64  `json:"revision"`
+	// Value is null for no limit or no schedule.
+	Value json.RawMessage `json:"value"`
+	By    string          `json:"by,omitempty"`
+	At    *time.Time      `json:"at,omitempty"`
+}
+
+// Settings is the answer of GET /v1/settings.
+type Settings struct {
+	Version  int       `json:"version"`
+	Settings []Setting `json:"settings"`
+}
+
+// SettingChange asks to change a setting from the state Revision names. User
+// and Worker are those of a schedule.
+type SettingChange struct {
+	Name     string          `json:"name"`
+	User     string          `json:"user,omitempty"`
+	Worker   string          `json:"worker,omitempty"`
+	Revision int64           `json:"revision"`
+	Value    json.RawMessage `json:"value"`
+}
+
+// SettingChangeResponse is the answer of a change: the setting as it is.
+type SettingChangeResponse struct {
+	Version int     `json:"version"`
+	Setting Setting `json:"setting"`
+}
+
+// SettingConflict refuses a change of a setting that changed since, with the
+// setting as it is.
+type SettingConflict struct {
+	Error   string  `json:"error"`
+	Version int     `json:"version"`
+	Setting Setting `json:"setting"`
+}
+
+// DecodeSettingChange reads the body of a change. An unknown field is refused.
+func DecodeSettingChange(data []byte) (SettingChange, error) {
+	var change SettingChange
+	_, err := check("setting-change.schema.json", data)
+	if err == nil {
+		err = json.Unmarshal(data, &change)
+	}
+	if err != nil {
+		return SettingChange{}, fmt.Errorf("setting change: %w", err)
+	}
+	return change, nil
+}
+
+// ValidateSettings checks the settings against their schema.
+func ValidateSettings(data []byte) error {
+	if _, err := check("settings.schema.json", data); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}
+
+// ValidateSettingChangeResponse checks the answer of a change against its
+// schema.
+func ValidateSettingChangeResponse(data []byte) error {
+	if _, err := check("setting-change-response.schema.json", data); err != nil {
+		return fmt.Errorf("setting change response: %w", err)
+	}
+	return nil
+}
+
+// ValidateSettingConflict checks a refused change against its schema.
+func ValidateSettingConflict(data []byte) error {
+	if _, err := check("setting-conflict.schema.json", data); err != nil {
+		return fmt.Errorf("setting conflict: %w", err)
+	}
+	return nil
+}
+
+// PathTakeOver is the write of a signed-in person on an item, a POST on the web
 // listener only (docs/read.md). Its body is a TakeOverRequest.
 const PathTakeOver = "/v1/take-over"
 

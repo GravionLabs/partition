@@ -287,6 +287,29 @@ type ChangedSetting struct {
 	Setting
 	By string
 	At time.Time
+	// Revision is the position of the event of that change.
+	Revision int64
+}
+
+// SettingRevisionTx returns the position of the event of the last change of a
+// setting, 0 without one. In a SettingCheck it holds until the change is
+// written.
+func (s *Store) SettingRevisionTx(ctx context.Context, tx Tx, scope SettingScope, name string) (int64, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var revision int64
+	err := tx.QueryRow(ctx, `
+		SELECT coalesce(max(position), 0) FROM events
+		WHERE type = 'setting.changed' AND source = $1
+		  AND lower(coalesce(payload->>'repo', '')) = lower($2)
+		  AND coalesce(payload->>'user', '') = $3
+		  AND coalesce(payload->>'worker', '') = $4
+		  AND payload->>'name' = $5`,
+		SourceDispatcher, scope.Repo, scope.User, scope.Worker, name).Scan(&revision)
+	if err != nil {
+		return 0, fmt.Errorf("store: revision of %s: %w", name, err)
+	}
+	return revision, nil
 }
 
 // ChangedSettings returns Settings, each with who changed it last and when.
@@ -294,10 +317,10 @@ func (s *Store) ChangedSettings(ctx context.Context) ([]ChangedSetting, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.repo, s.user_name, s.worker, s.name, s.value, e.by, e.created_at
+		SELECT s.repo, s.user_name, s.worker, s.name, s.value, e.by, e.created_at, e.position
 		FROM settings s
 		CROSS JOIN LATERAL (
-			SELECT payload->>'by' AS by, created_at FROM events
+			SELECT payload->>'by' AS by, created_at, position FROM events
 			WHERE type = 'setting.changed' AND source = $1
 			  AND lower(coalesce(payload->>'repo', '')) = lower(s.repo)
 			  AND coalesce(payload->>'user', '') = s.user_name
@@ -311,7 +334,7 @@ func (s *Store) ChangedSettings(ctx context.Context) ([]ChangedSetting, error) {
 	settings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ChangedSetting, error) {
 		var set ChangedSetting
 		var value []byte
-		err := row.Scan(&set.Scope.Repo, &set.Scope.User, &set.Scope.Worker, &set.Name, &value, &set.By, &set.At)
+		err := row.Scan(&set.Scope.Repo, &set.Scope.User, &set.Scope.Worker, &set.Name, &value, &set.By, &set.At, &set.Revision)
 		set.Value = value
 		set.At = set.At.UTC()
 		return set, err
