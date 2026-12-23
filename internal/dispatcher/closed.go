@@ -137,7 +137,7 @@ func (r *Reactor) settleClosed(ctx context.Context, tx store.Tx, f flow.Flow, po
 	if err != nil || open || h.outcome {
 		return err
 	}
-	_, merges, holds, _, err := r.pending(ctx, tx, item.Ref)
+	_, merges, holds, _, _, err := r.pending(ctx, tx, item.Ref)
 	if err != nil || len(merges) > 0 || len(holds) > 0 {
 		return err
 	}

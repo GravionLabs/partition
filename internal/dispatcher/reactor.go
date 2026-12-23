@@ -136,6 +136,12 @@ type ReactorOptions struct {
 	// flow.ErrRepoNotConfigured for one that is not configured; nil
 	// configures none. It is asked until the task has one.
 	TaskPolicy func(repo, kind string) (flow.Policy, error)
+	// ReleasePolicy gives the policy of a release of a repository,
+	// flow.ErrRepoNotConfigured for one without a release section; nil
+	// configures none. It is asked until the release has one.
+	ReleasePolicy func(repo string) (flow.Policy, error)
+	// Releases reads the base for a release; nil fails each read.
+	Releases ReleaseHost
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -179,10 +185,13 @@ type Reactor struct {
 	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
-	now     func() time.Time
-	sweep   time.Duration
-	pause   time.Duration
-	log     *slog.Logger
+
+	releases    func(repo string) (flow.Policy, error)
+	releaseHost ReleaseHost
+	now         func() time.Time
+	sweep       time.Duration
+	pause       time.Duration
+	log         *slog.Logger
 
 	closeIssues func(repo string) bool
 	closed      func(repo string)
@@ -223,13 +232,17 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
-		plans:        opts.Plans, planRetries: map[string]retry{},
+		releases:     opts.ReleasePolicy, releaseHost: opts.Releases,
+		plans: opts.Plans, planRetries: map[string]retry{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
 	}
 	if r.tasks == nil {
 		r.tasks = func(string, string) (flow.Policy, error) { return flow.Policy{}, flow.ErrRepoNotConfigured }
+	}
+	if r.releases == nil {
+		r.releases = func(string) (flow.Policy, error) { return flow.Policy{}, flow.ErrRepoNotConfigured }
 	}
 	if r.now == nil {
 		r.now = time.Now
@@ -317,6 +330,10 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	bases, err := r.store.OpenRequests(ctx, EventReleaseReadRequested, keyBaseRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
 	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -327,7 +344,7 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	}
 	closes = append(closes, unmarks...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
-	for _, ref := range slices.Concat(open, held, reads, closes) {
+	for _, ref := range slices.Concat(open, held, reads, bases, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
 		}
@@ -508,8 +525,11 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 		}
 		return policy, nil
 	}
-	if item.Ref.Kind == store.KindTask {
+	switch item.Ref.Kind {
+	case store.KindTask:
 		return r.taskPolicy(item)
+	case store.KindRelease:
+		return r.releasePolicy(item)
 	}
 	name, version, policy, err := r.route(item.Ref.Repo, labels)
 	if err != nil {
@@ -566,13 +586,14 @@ func (r *Reactor) taskPolicy(item *store.Item) (flow.Policy, error) {
 	return policy, nil
 }
 
-// refuseTaskWrites refuses a decision of a task that would merge, hand over or
-// write to a tracker or code host: a task only runs sessions (ADR 0006).
-func refuseTaskWrites(d flow.Decision) error {
+// refuseWrites refuses a decision of a task or release that would merge, hand
+// over or write to a tracker or code host: a task only runs sessions (ADR
+// 0006), and no step of a release built so far writes (ADR 0008).
+func refuseWrites(kind store.Kind, d flow.Decision) error {
 	for _, a := range d.Actions {
 		switch a.Kind {
 		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose:
-			return fmt.Errorf("a task may not %s", a.Kind)
+			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
 	return nil
@@ -597,8 +618,12 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Time: ev.Time, Payload: payload,
 		PausedSeconds: int64(paused / time.Second),
 	}, policy)
-	if flow.IsTask(f) || item.Ref.Kind == store.KindTask {
-		if err := refuseTaskWrites(d); err != nil {
+	kind := item.Ref.Kind
+	if flow.IsTask(f) {
+		kind = store.KindTask
+	}
+	if kind != store.KindIssue {
+		if err := refuseWrites(kind, d); err != nil {
 			return err
 		}
 	}
@@ -677,6 +702,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return merr
 			}
 			err = r.appendTx(ctx, tx, item.Ref, store.EventTimerSet, fmt.Sprintf("timer/%s/%s/%s", item.Ref, a.Name, at), payload)
+		case flow.ActionReadBase:
+			if item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
+			err = r.requestBaseRead(ctx, tx, item.Ref, ev.Position)
 		case flow.ActionDropJob:
 			err = r.store.DropJobTx(ctx, tx, item.Ref)
 		case flow.ActionClaim, flow.ActionRelease:
@@ -844,10 +874,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		var writes []write
 		var merges []pendingMerge
 		var reads []pendingRead
+		var bases []pendingBaseRead
 		err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 			var holds []pendingMerge
 			var err error
-			writes, merges, holds, reads, err = r.pending(ctx, tx, ref)
+			writes, merges, holds, reads, bases, err = r.pending(ctx, tx, ref)
 			if err != nil {
 				return err
 			}
@@ -883,7 +914,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		writes = slices.DeleteFunc(writes, func(w write) bool {
 			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
 		})
-		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0
+		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0
 		// An outcome that ran out of time is recorded all the same, in one
 		// transaction with the writes that follow from it.
 		record := func(typ, key string, payload any, follow ...write) error {
@@ -947,6 +978,18 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				"conflict", answer.Conflict, "error", answer.Error)
 			if err := record(flow.EventPullRead, keyPullRead+q.key, answer); err != nil {
 				return fmt.Errorf("recording the read of #%d: %w", q.Pull, err)
+			}
+		}
+		for _, q := range bases {
+			answer := r.readBase(ctx, held, ref, q.baseReadRequest)
+			if err := ctx.Err(); err != nil {
+				// A stop is no answer: the request is done again after the
+				// restart.
+				return err
+			}
+			r.log.Info("base read", "item", ref.String(), "commits", len(answer.Commits), "error", answer.Error)
+			if err := record(flow.EventBaseRead, keyBaseRead+q.key, answer); err != nil {
+				return fmt.Errorf("recording the read of the base: %w", err)
 			}
 		}
 		unlabeled := false
@@ -1071,15 +1114,16 @@ type timerSet struct {
 // that are not asked for yet and its read
 // requests without an answer, each in order. The caller holds the item's lock; whatever an earlier holder
 // appended is committed.
-func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, []pendingMerge, []pendingRead, error) {
+func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, []pendingMerge, []pendingRead, []pendingBaseRead, error) {
 	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, err
 	}
 	done := map[string]bool{}
 	var requested []write
 	var merges, holds []pendingMerge
 	var reads []pendingRead
+	var bases []pendingBaseRead
 	for _, ev := range all {
 		var w write
 		switch ev.Type {
@@ -1089,7 +1133,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 		case EventTrackerWrite:
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			requested = append(requested, w)
 		case EventMergeHeld:
@@ -1098,7 +1142,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			h := pendingMerge{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &h.mergeRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			holds = append(holds, h)
 		case EventMergeRequested:
@@ -1108,7 +1152,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			done[ev.Key] = true // the held merge it releases
 			m := pendingMerge{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &m.mergeRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			merges = append(merges, m)
 		case EventPullReadRequested:
@@ -1117,10 +1161,19 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			q := pendingRead{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &q.readRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			reads = append(reads, q)
-		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead:
+		case EventReleaseReadRequested:
+			if ev.Source != store.SourceDispatcher {
+				continue
+			}
+			q := pendingBaseRead{key: ev.Key}
+			if err := json.Unmarshal(ev.Payload, &q.baseReadRequest); err != nil {
+				return nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			bases = append(bases, q)
+		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead, flow.EventBaseRead:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -1145,10 +1198,10 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			for _, o := range over {
 				body, err := json.Marshal(map[string]any{"id": o.ID, "kind": o.Action.Kind})
 				if err != nil {
-					return nil, nil, nil, nil, err
+					return nil, nil, nil, nil, nil, err
 				}
 				if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+o.ID, body); err != nil {
-					return nil, nil, nil, nil, err
+					return nil, nil, nil, nil, nil, err
 				}
 			}
 		}
@@ -1162,7 +1215,8 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	}
 	unanswered := slices.DeleteFunc(reads, func(q pendingRead) bool { return done[keyPullRead+q.key] })
 	holds = slices.DeleteFunc(holds, func(h pendingMerge) bool { return done[keyReleased+h.key] })
-	return writes, open, holds, unanswered, nil
+	bases = slices.DeleteFunc(bases, func(q pendingBaseRead) bool { return done[keyBaseRead+q.key] })
+	return writes, open, holds, unanswered, bases, nil
 }
 
 var errNoCodeHost = errors.New("no code host is configured")

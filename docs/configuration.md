@@ -168,6 +168,7 @@ partition user grant alice acme/shop
 | `repos[].red_base_issues` | `true` makes a base that turns red start a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `repos[].plan_issues` | `true` makes the [plan label](github-app.md#the-plan-label) on an open issue start a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `repos[].plan_label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `plan_issues: true` are refused |
+| `repos[].release` | the section of [releases](#releases) of the repository; without it `partition release start` is refused |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
@@ -275,6 +276,29 @@ repos:
     plan_issues: true
     plan_label: agent:plan   # the default
 ```
+
+## Releases
+
+```yaml
+repos:
+  - repo: acme/shop
+    base: release/next
+    user: owner
+    release:
+      candidate_workflow: candidate.yml   # absent: the commit is the candidate
+      release_workflow: release.yml       # absent: the merge ends the release
+      test: true                          # default
+      faults: propose                     # default
+```
+
+| Key | Meaning |
+| :-- | :-- |
+| `release.candidate_workflow` | the name of the workflow file that builds a candidate |
+| `release.release_workflow` | the name of the workflow file that is followed after the merge |
+| `release.test` | `false` when nothing can be tried; default `true` |
+| `release.faults` | who releases the issues of faults; only `propose`. `release` is refused: it is not built yet |
+
+The [steps built so far](flow.md#releases) only take a commit. A change takes effect at the next start of the dispatcher.
 
 ## Web app
 

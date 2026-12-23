@@ -1,0 +1,884 @@
+[
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "a green commit is taken and the release waits to be built",
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "building",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "waiting": "the step building is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "reason": "a person stopped it"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:03:00Z",
+                "from": "building",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.stop_requested/3",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "without a candidate workflow the commit goes to the test",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": true,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "waiting": "the step testing is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "testing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "without a candidate workflow and a test it goes to the preparation",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "it waits for green checks and reads again",
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "green checks of a new commit of the base; at the head cccccccccccc they are not done"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T09:04:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:02:00Z",
+          "payload": {
+            "request": 2,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "green checks of a new commit of the base; at the head cccccccccccc they are not done"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "timer.fired/3",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "name": "base",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "green checks of a new commit of the base; at the head cccccccccccc they failed"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T09:06:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.base_read/4",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "request": 3,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "checks": "failure",
+                "item": 9
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "green checks of a new commit of the base; at the head cccccccccccc they failed"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "timer.fired/5",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "name": "base",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "a read of the base that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T09:08:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.base_read/6",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {
+            "request": 5,
+            "commits": [],
+            "error": "HTTP 502"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "a read of the base that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "timer.fired/7",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:07:00Z",
+          "payload": {
+            "name": "base",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "building",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "waiting": "the step building is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:08:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.base_read/8",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:08:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "a base with nothing new ends it as empty",
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "empty",
+          "state": {
+            "reason": "the base holds nothing new"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:02:00Z",
+                "from": "choosing",
+                "reason": "the base holds nothing new",
+                "to": "empty"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:02:00Z",
+          "payload": {
+            "request": 4,
+            "commits": []
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "empty"
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.stop_requested/3",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "it is stopped while it waits, and nothing follows",
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "green checks of a new commit of the base; at the head cccccccccccc they are not done"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T09:04:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:02:00Z",
+          "payload": {
+            "request": 2,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "reason": "a person stopped it"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:03:00Z",
+                "from": "choosing",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.stop_requested/3",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped"
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "timer.fired/4",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "name": "base",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped"
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.base_read/5",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0
+    },
+    "name": "without a release section it fails",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {}
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "failed",
+          "state": {
+            "reason": "the repository GravionLabs/sandbox has no release section"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "reason": "the repository GravionLabs/sandbox has no release section",
+                "to": "failed"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  }
+]

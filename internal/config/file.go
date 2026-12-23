@@ -135,6 +135,71 @@ type Repo struct {
 	PlanIssues bool `yaml:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
 	PlanLabel *string `yaml:"plan_label"`
+	// Release is the section release (ADR 0008); nil makes no releases.
+	Release *ReleaseSpec `yaml:"release"`
+}
+
+// ReleaseSpec is the section release of a repository.
+type ReleaseSpec struct {
+	// CandidateWorkflow builds a candidate; empty takes the commit as one.
+	CandidateWorkflow string `yaml:"candidate_workflow"`
+	// ReleaseWorkflow is followed after the merge; empty ends there.
+	ReleaseWorkflow string `yaml:"release_workflow"`
+	// Test says that a session tries the candidate; nil is true.
+	Test *bool `yaml:"test"`
+	// Faults says who releases the issues of faults; only propose so far.
+	Faults string `yaml:"faults"`
+}
+
+// FaultsPropose leaves the release of the issue of a fault to a person.
+const FaultsPropose = "propose"
+
+func (r *ReleaseSpec) check(key string) error {
+	for _, w := range []struct{ name, file string }{
+		{"candidate_workflow", r.CandidateWorkflow}, {"release_workflow", r.ReleaseWorkflow},
+	} {
+		if w.file != "" && (strings.ContainsAny(w.file, "/\\ ") ||
+			!(strings.HasSuffix(w.file, ".yml") || strings.HasSuffix(w.file, ".yaml"))) {
+			return fmt.Errorf("%s.%s: %q is not the name of a workflow file, such as release.yml", key, w.name, w.file)
+		}
+	}
+	switch r.Faults {
+	case "", FaultsPropose:
+		return nil
+	case "release":
+		return fmt.Errorf("%s.faults: release is not built yet: partition does not release the issues of faults by itself; set %s",
+			key, FaultsPropose)
+	}
+	return fmt.Errorf("%s.faults: %q is not %s", key, r.Faults, FaultsPropose)
+}
+
+// ReleasePolicy returns the policy of a release of a repository;
+// flow.ErrRepoNotConfigured for one without a release section.
+func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || f.Repos[i].Release == nil {
+		return flow.Policy{}, fmt.Errorf("config %s: %s has no release section: %w", f.path, repo, flow.ErrRepoNotConfigured)
+	}
+	r := f.Repos[i]
+	p := flow.DefaultPolicy(r.User, r.Base)
+	p.Prompts = map[string]string{}
+	p.Release = &flow.ReleaseSettings{
+		CandidateWorkflow: r.Release.CandidateWorkflow, ReleaseWorkflow: r.Release.ReleaseWorkflow,
+		Test: r.Release.Test == nil || *r.Release.Test, Faults: FaultsPropose,
+	}
+	return p, nil
+}
+
+// ReleaseRepositories returns the names of the repositories with a release
+// section.
+func (f *File) ReleaseRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.Release != nil {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
 }
 
 // DefaultPlanLabel is the plan label when a repository names none.
@@ -331,6 +396,11 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
 		}
+		if r.Release != nil {
+			if err := r.Release.check(key + ".release"); err != nil {
+				return nil, err
+			}
+		}
 		listed[strings.ToLower(r.Repo)] = true
 	}
 	return listed, nil
@@ -377,6 +447,9 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	}
 	if flow.IsTask(fl) {
 		return none, fmt.Errorf("%s.flow: %q is the flow of a task, which no route gives to an issue; set it in tasks", key, spec.Flow)
+	}
+	if spec.Flow == flow.NameRelease {
+		return none, fmt.Errorf("%s.flow: %q is the flow of releases, which no route gives to an issue", key, spec.Flow)
 	}
 	// named is the flow as the errors below name it: with the version when the
 	// entry sets one, since its roles and steps are those of that version.

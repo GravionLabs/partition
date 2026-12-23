@@ -64,7 +64,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 		return fail(err)
 	}
 	if item.Kind != store.KindIssue {
-		return fail(fmt.Errorf("%s is a task, not an issue", item))
+		return fail(fmt.Errorf("%s is a %s, not an issue", item, item.Kind))
 	}
 	labels, source, err := labelsOf(*configFile, item.Repo)
 	if err != nil {

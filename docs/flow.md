@@ -276,6 +276,29 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 - **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](running.md#observe-a-period) prints both.
 - **Limits.** One at a time and one in 24 hours per repository. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](running.md#daily-cost-limit) and a [pause](running.md#pause) hold as for every session: no job is given out.
 
+## Releases
+
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built so far is the choice of the commit: no session runs, and nothing is merged or written to GitHub.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `release.requested` | `choosing`, with the action `read_base` |
+| `new` | `release.requested` of a repository without a `release` section | `failed` |
+| `choosing` | `release.base_read` with a commit whose checks are green | `building` with a `candidate_workflow`, else `testing` with `test`, else `preparing` |
+| `choosing` | `release.base_read` with commits, none green, or with an error | stays; a `base` timer of 2 minutes |
+| `choosing` | `release.base_read` without a commit | `empty` |
+| `choosing` | `timer.fired` | stays, with `read_base` |
+| any open step | `release.stop_requested` | `stopped` |
+
+`building`, `testing` and `preparing` are not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
+
+- **The read.** The action gives the request `release.read_requested` (key `base/<repo>#release-<n>/<position>`), answered by `release.base_read` (`baseanswer/` and that key). The dispatcher reads, along the first parents from the head, the commits of the base that the default branch does not have, up to the commit of the last merged release, each with the state of its checks and the item of its pull request. A read that a stop cut off is done again.
+- **The commit** is the newest of them with green checks. The items are those merged with it and with the commits before it in that list.
+- **What it waits for** is in the state of the release, shown by [`partition release status`](running.md#releases).
+- **Rights.** A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
+- **Policy.** User and base come from the entry of `repos`, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
+- **Items** go on being delivered and merged meanwhile.
+
 ## The reaction loop
 
 The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a notification was lost. For each item with an event after its processed position it calls `Decide` for each event in order.
@@ -300,6 +323,8 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
 | `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
 | `item.pull_read` | `answer/` and the key of the request |
+| `release.read_requested` | `base/<repo>#release-<n>/<position>` |
+| `release.base_read` | `baseanswer/` and the key of the request |
 | `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
 | `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
 | `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |

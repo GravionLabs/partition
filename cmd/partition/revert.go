@@ -60,7 +60,7 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 		return fail(err)
 	}
 	if item.Kind != store.KindIssue {
-		return fail(fmt.Errorf("%s is a task; only the merge of an issue is taken back", item))
+		return fail(fmt.Errorf("%s is a %s; only the merge of an issue is taken back", item, item.Kind))
 	}
 	labels, _, err := labelsOf(*configFile, item.Repo)
 	if err != nil {
