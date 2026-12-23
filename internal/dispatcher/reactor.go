@@ -392,6 +392,13 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 				return err
 			}
 		}
+		if ev.Source == store.SourceDispatcher && ev.Type == events.ItemReverted {
+			if err := r.startAnew(ctx, tx, item, ev.Position); err != nil {
+				return err
+			}
+			handled = ev
+			return nil
+		}
 		labels, err := acceptedLabels(ev)
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
@@ -424,6 +431,22 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		return nil
 	})
 	return handled, err
+}
+
+// startAnew takes an item whose merge was taken back to where it was before
+// its first acceptance: no step, no sessions used and no policy. No flow is
+// asked; an item of any version of any flow starts anew alike.
+func (r *Reactor) startAnew(ctx context.Context, tx store.Tx, item store.Item, position int64) error {
+	from := item.Step
+	item.Step, item.SessionsUsed, item.State, item.Policy = flow.StepNew, 0, nil, nil
+	if err := r.store.ForgetPolicyTx(ctx, tx, item.Ref); err != nil {
+		return err
+	}
+	if err := r.store.PutItem(ctx, tx, item); err != nil {
+		return err
+	}
+	r.log.Info("step changed", "item", item.Ref.String(), "from", from, "to", flow.StepNew)
+	return r.store.MarkProcessed(ctx, tx, item.Ref, position)
 }
 
 // acceptedLabels returns the labels of an item.accepted event, nil for any
@@ -661,8 +684,13 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 		return err
 	}
 	refused, since := "", int64(0)
+	// closing says that the close of this merge was asked for already.
+	closing := false
 	for _, e := range all {
 		switch {
+		case e.Source == store.SourceDispatcher && e.Type == events.ItemReverted:
+			// What was done before the merge was taken back is over.
+			refused, closing = "", false
 		case e.Type == EventTrackerWrite:
 			// The merge of the dispatcher brings its close with it. GitHub's
 			// event of that merge can be in the log before it.
@@ -670,9 +698,7 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 			if err := json.Unmarshal(e.Payload, &w); err != nil {
 				return fmt.Errorf("event %d: %w", e.Position, err)
 			}
-			if w.Action.Kind == writeClose {
-				return nil
-			}
+			closing = closing || w.Action.Kind == writeClose
 		case e.Position > ev.Position:
 		case e.Source == events.SourceGitHub && (e.Type == events.ItemAccepted || e.Type == events.ItemWithdrawn):
 			// What was refused before is not what the issue asks for now.
@@ -687,7 +713,7 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 			}
 		}
 	}
-	if refused == "" {
+	if closing || refused == "" {
 		return nil
 	}
 	w := write{ID: fmt.Sprintf("write/%s/%s", refused, writeClose), Action: flow.Action{Kind: writeClose, Pull: merged.Pull}}
