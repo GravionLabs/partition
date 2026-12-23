@@ -118,6 +118,8 @@ const (
 // Run exchanges the processes in their order. A Start is returned when the
 // version before was put back and a process is to be started on it.
 func (r *Rollout) Run(ctx context.Context) (*Start, error) {
+	// Before any is asked: one that migrated can come after the one that fails.
+	r.recall()
 	for _, p := range r.processes {
 		if owner, err := restart.Read(p.pidFile); err == nil && owner.PID == p.pid && owner.Version == r.Target {
 			r.say("%s: process %d has partition %s already.", p.pidFile, p.pid, r.Target)
@@ -156,6 +158,23 @@ func (r *Rollout) Run(ctx context.Context) (*Start, error) {
 	}
 	r.say("All processes have partition %s.", r.Target)
 	return nil, nil
+}
+
+// recall sets migrated from what the processes said before this call, which
+// may follow one that was interrupted. It counts for a process that has the
+// target version or is on its way to it: one that runs keeps the migrations of
+// an earlier update too.
+func (r *Rollout) recall() {
+	for _, p := range r.processes {
+		s, err := restart.ReadState(p.pidFile)
+		if err != nil || s.PID != p.pid || len(s.Migrations) == 0 || s.Phase == restart.PhaseMigrating {
+			continue
+		}
+		owner, err := restart.Read(p.pidFile)
+		if s.Phase == restart.PhaseExchanging || (err == nil && owner.PID == p.pid && owner.Version == r.Target) {
+			r.migrated = &s
+		}
+	}
 }
 
 // wait follows the exchange of one process until it ends one way or another.

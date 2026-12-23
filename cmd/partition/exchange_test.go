@@ -24,7 +24,7 @@ import (
 
 // buildMigrating builds version v with one migration more than this source
 // has.
-func buildMigrating(t *testing.T, path, v, sql string) {
+func buildMigrating(t *testing.T, path, v, sql string, ldflags ...string) {
 	t.Helper()
 	migrations, err := filepath.Abs("../../internal/store/migrations")
 	if err != nil {
@@ -47,7 +47,7 @@ func buildMigrating(t *testing.T, path, v, sql string) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", "-X main.version="+v, "-o", path, ".")
+	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", strings.Join(append([]string{"-X main.version=" + v}, ldflags...), " "), "-o", path, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}

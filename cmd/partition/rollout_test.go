@@ -194,6 +194,51 @@ func TestUpdateAfterAMigrationNamesTheBackup(t *testing.T) {
 	}
 }
 
+// The command is run again after it was interrupted: the dispatcher, which it
+// leaves alone then, migrated in the first run.
+func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
+	url := releases(t, "1.1.0", func(path, url string) {
+		buildMigrating(t, path, "1.1.0", "CREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+	})
+	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
+	d.serves(1)
+	buildUpdating(t, d.binary+".updating", "1.0.0", url)
+	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
+		t.Fatal(err)
+	}
+	workerPID := filepath.Join(d.dir, "worker.pid")
+	_, workerOut := d.startSessionOf(d.binary, "--pid-file", workerPID)
+
+	u := startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u.says("process "+strconv.Itoa(d.cmd.Process.Pid)+" has partition 1.1.0", "waiting for 1 session to end")
+	if err := u.cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	u.end(1)
+
+	// The worker refuses once its session ended.
+	config := filepath.Join(d.dir, "worker.yaml")
+	content, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, append(content, "unknown: 1\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u = startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u.says("waiting for 1 session to end")
+	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u.end(1)
+	u.says("does not take partition 1.1.0", "the database was migrated", "is not put back", "echo dumped > the.dump", d.config)
+	wantVersion(t, d.binary, "1.1.0")
+	if out := u.out.String(); strings.Contains(out, "is back") || strings.Contains(out, "partition restart") {
+		t.Errorf("the version before is put back or recommended:\n%s\n%s", out, workerOut)
+	}
+	d.stop()
+}
+
 // startFakeWorkers starts n built workers of one binary of version 1.0.0 that
 // updates from url, each against a dispatcher of the test. broken is what that
 // does with a register of another version: "" takes it, "ends" refuses it and
