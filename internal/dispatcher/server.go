@@ -106,6 +106,7 @@ type Server struct {
 	people      *people
 	viewerEvery time.Duration
 	keptTotals  totalsCache
+	costLogged  costLogged
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -360,12 +361,14 @@ func (s *Server) leaseContext(ctx context.Context, job int64) *slog.Logger {
 func (s *Server) RunExpiry(ctx context.Context) {
 	ticker := time.NewTicker(s.expireEvery)
 	defer ticker.Stop()
+	s.logCost(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
+			s.logCost(ctx)
 		}
 	}
 }

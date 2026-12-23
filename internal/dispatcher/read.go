@@ -192,6 +192,23 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	for _, p := range st.Pauses {
 		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 	}
+	if d := st.CostDay; d != nil {
+		limit := &protocol.ReadCostLimit{
+			Day: d.Start.Format(time.DateOnly), TimeZone: d.Start.Location().String(),
+			LimitUSD: d.LimitUSD, SpentUSD: d.SpentUSD, State: protocol.CostBelow,
+			SessionsWithoutCost: d.UnknownCount, WithoutCost: []string{},
+		}
+		switch {
+		case d.Reached():
+			limit.State = protocol.CostReached
+		case d.Near():
+			limit.State = protocol.CostNear
+		}
+		for _, u := range d.Unknown {
+			limit.WithoutCost = append(limit.WithoutCost, u.Name())
+		}
+		out.CostLimit = limit
+	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
 			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,

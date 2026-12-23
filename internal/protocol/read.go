@@ -33,6 +33,7 @@ const WorkerSilentAfter = 2 * time.Minute
 // that applies.
 const (
 	WaitPaused           = "paused"
+	WaitCostLimit        = "daily_cost_limit"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -60,9 +61,34 @@ type ReadState struct {
 	// Pauses are those that hold, of the instance and of the reader's
 	// repositories. A dispatcher of an older release sends none.
 	Pauses []ReadPause `json:"pauses,omitzero"`
+	// CostLimit is nil without a limit for the cost of a day.
+	CostLimit *ReadCostLimit `json:"cost_limit,omitempty"`
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`
+}
+
+// The states of a ReadCostLimit.
+const (
+	CostBelow   = "below"
+	CostNear    = "near"
+	CostReached = "reached"
+)
+
+// ReadCostLimit is the cost of the current day against its limit.
+type ReadCostLimit struct {
+	// Day is YYYY-MM-DD in TimeZone.
+	Day      string  `json:"day"`
+	TimeZone string  `json:"time_zone"`
+	LimitUSD float64 `json:"limit_usd"`
+	// SpentUSD is the sum of the known costs, so a lower bound.
+	SpentUSD float64 `json:"spent_usd"`
+	// State is below, near from 80 % of the limit on, or reached.
+	State string `json:"state"`
+	// SessionsWithoutCost counts the ended sessions of the day whose cost is
+	// not known; WithoutCost names those of the reader's repositories.
+	SessionsWithoutCost int      `json:"sessions_without_cost"`
+	WithoutCost         []string `json:"without_cost"`
 }
 
 // ReadPause is a pause: no new work starts in its scope.

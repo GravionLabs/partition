@@ -324,6 +324,27 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	if len(paused) > 0 {
 		section("Paused", paused)
 	}
+	// Only a dispatcher with a limit for the cost of a day sends it.
+	if c := state.CostLimit; c != nil {
+		fmt.Fprintf(&out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
+		switch c.State {
+		case protocol.CostReached:
+			out.WriteString("limit reached: no new job is given out")
+		case protocol.CostNear:
+			out.WriteString("80 % of the limit or more")
+		default:
+			out.WriteString("below the limit")
+		}
+		out.WriteByte('\n')
+		if c.SessionsWithoutCost > 0 {
+			fmt.Fprintf(&out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
+			if len(c.WithoutCost) > 0 {
+				fmt.Fprintf(&out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
+			}
+			out.WriteByte('\n')
+		}
+		out.WriteByte('\n')
+	}
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)

@@ -38,6 +38,29 @@ const (
 	DefectWithdrawn = store.EventDefectWithdrawn
 )
 
+// ItemReverted is the event of a merge a person took back. The dispatcher's
+// command writes it, with the source of the dispatcher; the item starts anew
+// with its next acceptance.
+const ItemReverted = "item.reverted"
+
+// Reverted is the payload of ItemReverted.
+type Reverted struct {
+	// Pull is the merged pull request that is taken back, Commit its merge
+	// commit.
+	Pull   int    `json:"pull"`
+	Commit string `json:"commit"`
+	// Revert is the pull request that takes it back.
+	Revert int    `json:"revert_pull"`
+	Reason string `json:"reason"`
+	// By is the login of the person.
+	By string `json:"by"`
+}
+
+// RevertedKey is the key of ItemReverted: once per item and revert.
+func RevertedKey(item store.ItemRef, revert int) string {
+	return "reverted/" + item.String() + "/" + strconv.Itoa(revert)
+}
+
 // Calls is the payload of store.EventGitHubCalls: the calls of the dispatcher
 // to GitHub from Since to the time of the event.
 type Calls struct {

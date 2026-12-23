@@ -776,6 +776,41 @@ partition item resume <user> <owner/repo#n>
 
 The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
+## Take a merge back
+
+A merge turned out wrong. There are two ways out:
+
+| Repair | Take back |
+| :-- | :-- |
+| the fault is small and the rest of the change is wanted | the change as a whole is wrong, or `release/next` must be good again at once |
+| a new issue (with a [`Caused by:`](#name-the-cause-of-a-bug) line), delivered like any other | `partition item revert`, then later the same issue again |
+
+To take it back, on a machine with your `gh` login and `PARTITION_DATABASE_URL`:
+
+```sh
+partition item revert --reason "<why>" --config partition.yaml <owner/repo#n>
+```
+
+It finds the merged pull request of the item in the event log and shows its title, merge commit and time, and the items merged since whose `Touches:` line names the same files. Then it asks; `--yes` skips the question. On a yes it
+
+1. opens a pull request against the base that reverts the merge, with the reason and links to the pull request and the issue. It has no `Closes` line, and partition neither reviews nor merges it: check it and merge it yourself;
+2. removes the accept label and `ready` from the issue, opens it again and comments with the reason and the link;
+3. records `item.reverted` in the event log.
+
+With a conflict, files changed on the base since the merge, it names them and changes nothing: take the change back by hand then. It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and refuses a login without write access and an item with a session that still runs. A second call finds the pull request that is open and says so; after a call that stopped half way, it finishes what is left.
+
+The issue is built again only after you released it (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you release the issue, else the session starts from the old commits.
+
+The report counts such an item as taken back, not as merged.
+
+## Daily cost limit
+
+[`daily_cost_limit`](configuration.md#daily-cost-limit) stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day, or a higher limit after a restart of the dispatcher, goes on by itself; there is no command for it.
+
+The dispatcher logs one line at 80 % of the limit and one at the limit, per day and again after a restart. [`partition status`](#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
+
+With a subscription the cost is what the harness names, a figure and not a bill.
+
 ## Pause
 
 Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:

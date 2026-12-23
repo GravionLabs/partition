@@ -157,6 +157,12 @@ This writes nothing and says whether the issue would be accepted, and if not eve
 
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
+## Taking a merge back
+
+`partition item revert <owner/repo#n>` ([when and how](running.md#take-a-merge-back)) writes with the login of a person, never with the GitHub App, which therefore needs no new permission. It opens the revert with the GraphQL mutation `revertPullRequest`, whose branch GitHub names `revert-<n>-<branch>`. No such branch and no body of such a pull request delivers an item: the body has no closing keyword, and the references in the reason are broken up. So partition neither reviews nor merges it, and what is merged without a person does not change. When the mutation fails and the base changed files of the pull request since the merge (GitHub compares at most 300), the command names them.
+
+Repair what is small with a new issue; take back a change that is wrong as a whole, or when the base has to be good again at once.
+
 ## The base
 
 The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. Nothing acts on them yet; `partition report` counts them ([running.md](running.md)). Webhooks do not read the base.

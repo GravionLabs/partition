@@ -31,6 +31,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	case "db", "user", "token", "item":
+		if args[0] == "item" && len(args) > 1 && args[1] == "revert" {
+			return revertCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return storeCommand(args, stdout, stderr)
 	case "pause", "unpause":
 		return pauseCommand(args, stdout, stderr)
@@ -86,6 +89,10 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>
+                                 open the pull request that takes the merge of
+                                 an item back and put its issue back to you,
+                                 with your own gh login
   pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
     [--reason <text>]            instance or one repository; running sessions
                                  end

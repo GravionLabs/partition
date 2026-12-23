@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"go.yaml.in/yaml/v3"
@@ -34,6 +36,9 @@ type File struct {
 	Web *Web `yaml:"web"`
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
+	// DailyCostLimit stops new sessions when the known cost of a day has
+	// reached it; nil is no limit.
+	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
 	// Repos are the repositories the dispatcher works on.
 	Repos []Repo `yaml:"repos"`
 	// Flows are the named policies.
@@ -48,6 +53,32 @@ type File struct {
 	policies map[string]resolved
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
+}
+
+// DailyCostLimit is daily_cost_limit of partition.yaml.
+type DailyCostLimit struct {
+	// USD is the cost of a day at which no new session starts.
+	USD float64 `yaml:"usd"`
+	// TimeZone is the IANA name of the zone of the day; empty is UTC.
+	TimeZone string `yaml:"time_zone"`
+	// Location is that of TimeZone; Load sets it.
+	Location *time.Location `yaml:"-"`
+}
+
+func (l *DailyCostLimit) check() error {
+	if !(l.USD > 0) || math.IsInf(l.USD, 1) {
+		return errors.New("daily_cost_limit.usd: is required and a positive amount")
+	}
+	// Local would make the day depend on the machine.
+	if l.TimeZone == "Local" {
+		return errors.New("daily_cost_limit.time_zone: name a time zone such as Europe/Berlin, not Local")
+	}
+	location, err := time.LoadLocation(l.TimeZone)
+	if err != nil {
+		return fmt.Errorf("daily_cost_limit.time_zone: %w", err)
+	}
+	l.Location = location
+	return nil
 }
 
 // TaskSpec is the settings of one kind of task (ADR 0006).
@@ -195,6 +226,11 @@ func (f *File) check(flows *flow.Registry) error {
 	}
 	if !hasDefault {
 		return errors.New("routes: a default, a route without repo or label, is required")
+	}
+	if f.DailyCostLimit != nil {
+		if err := f.DailyCostLimit.check(); err != nil {
+			return err
+		}
 	}
 	if f.Web != nil {
 		if err := f.Web.check(f.path); err != nil {

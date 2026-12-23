@@ -114,7 +114,10 @@ type State struct {
 	Leases      []LiveLease
 	// Pauses are those of the instance and of the reader's repositories.
 	Pauses Pauses
-	Tasks  []TaskState
+	// CostDay is nil without a limit for the cost of a day. Its Unknown are
+	// those of the reader's repositories.
+	CostDay *CostDay
+	Tasks   []TaskState
 }
 
 // TaskState is a task with the session of it that waits or runs.
@@ -345,20 +348,31 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, now); err != nil {
+		day, err := s.costDayTx(ctx, tx, now)
+		if err != nil {
 			return err
 		}
-		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool {
-			if reader.All || p.Repo == "" {
+		costReached := day != nil && day.Reached()
+		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, costReached, now); err != nil {
+			return err
+		}
+		// hidden says that a repository is none of the reader's.
+		hidden := func(name string) bool {
+			if reader.All {
 				return false
 			}
 			for repo, user := range repoUsers {
-				if strings.EqualFold(repo, p.Repo) {
+				if strings.EqualFold(repo, name) {
 					return user != reader.User
 				}
 			}
 			return true
-		})
+		}
+		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool { return p.Repo != "" && hidden(p.Repo) })
+		if day != nil {
+			day.Unknown = slices.DeleteFunc(day.Unknown, func(u UncostedSession) bool { return hidden(u.Repo) })
+		}
+		state.CostDay = day
 
 		rows, err = tx.Query(ctx, `
 			SELECT l.job_id, l.id, l.item_repo, l.item_number, wu.name, w.name,
@@ -384,7 +398,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		state.Tasks, err = readTasksTx(ctx, tx, reader, users, pauses, now)
+		state.Tasks, err = readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
 		return err
 	})
 	if err != nil {
@@ -394,7 +408,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
-func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, now time.Time) ([]TaskState, error) {
+func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, costReached bool, now time.Time) ([]TaskState, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 			coalesce((SELECT e.payload->>'reason' FROM events e
@@ -442,7 +456,7 @@ func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pa
 	if err != nil {
 		return nil, err
 	}
-	if err := waitReasonsTx(ctx, tx, jobs, pauses, now); err != nil {
+	if err := waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
 		return nil, err
 	}
 	for i, job := range jobs {

@@ -181,6 +181,12 @@ Checks may complete before the implement session ends, when the flow does not kn
 
 This is a fix of `default` v1, not a v2: `early_checks` was already part of the stored state, and no stored state changes meaning. An item in flight on v1 finishes on v1; one that lost its early conclusion before the fix still waits for the `checks` timer.
 
+### A merge that is taken back
+
+A merged item is at its end: no flow moves it again. `partition item revert` ([running.md](running.md#take-a-merge-back)) records `item.reverted`, and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
+
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself.
+
 ## The draft flow
 
 `draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).

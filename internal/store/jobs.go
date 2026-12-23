@@ -201,8 +201,8 @@ type ClaimedJob struct {
 	Session   protocol.Session
 }
 
-// ClaimJob gives out no job while the instance is paused, and none of a paused
-// repository.
+// ClaimJob gives out no job while the instance is paused or the cost of the day
+// has reached its limit, and none of a paused repository.
 //
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
@@ -316,6 +316,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, nil
 		}
 		paused = append(paused, strings.ToLower(p.Repo))
+	}
+
+	day, err := s.costDayTx(ctx, tx, now)
+	if err != nil {
+		return nil, err
+	}
+	if day != nil && day.Reached() {
+		return nil, nil
 	}
 
 	// Every job that matches, in the order without the overlap.
