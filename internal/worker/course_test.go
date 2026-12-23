@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/logs/logstest"
@@ -271,9 +272,35 @@ func TestPrintsFiles(t *testing.T) {
 		"echo $((1<<n))\ncat notes.txt\ncat > x <<n\na\nn": true, "echo $((1 +\n1<<n))\ncat notes.txt": true,
 		"let 'x=1<<n'\ncat notes.txt": true, "echo $((1<<n))\ngo test ./...": false,
 		"echo $((1<<n)); cat > x <<EOF\ncat y\nEOF": false,
+		// A here-document that a shell runs.
+		"bash <<'EOF'\ncat notes.txt\nEOF": true, "bash -s <<EOF\ncd x\ngit diff\nEOF": true, "ssh h <<'EOF'\ncat notes.txt\nEOF": true,
+		"cat <<EOF | bash\ncat notes.txt\nEOF": true, "(cat <<EOF\ncat notes.txt\nEOF\n) | sh": true,
+		"sudo bash <<-EOF\n\tbash <<A\n\tcat notes.txt\n\tA\n\tEOF": true, "bash <<'EOF'\ngo test ./...\nEOF": false,
+		// An unquoted delimiter expands substitutions.
+		"cat <<EOF\n$(cat notes.txt)\nEOF": true, "cat <<EOF\n`cat notes.txt`\nEOF": true, "cat <<EOF\n$(<notes.txt)\nEOF": true,
+		"cat > x <<EOF\n$(ca\\\nt notes.txt)\nEOF": true, "cat <<'EOF'\n$(cat notes.txt)\nEOF": false,
+		"cat <<EOF\n$(date)\nEOF": false, "cat <<A <<'B'\n$(date)\nA\n$(cat notes.txt)\nB": false,
 	} {
 		if got := printsFiles(command); got != want {
 			t.Errorf("printsFiles(%q) = %v", command, got)
+		}
+	}
+}
+
+// printsFiles runs in the reader of the harness output, so its time must not
+// grow with the square of a command.
+func TestPrintsFilesBoundsItsWork(t *testing.T) {
+	for _, command := range []string{
+		"echo " + strings.Repeat("`", 20000),
+		"echo " + strings.Repeat("$(", 20000),
+		"echo " + strings.Repeat("$(date) ", 5000),
+		strings.Repeat("echo `date`\n", 5000),
+		strings.Repeat("bash <<a\n", 5000) + strings.Repeat("a\n", 5000),
+	} {
+		start := time.Now()
+		got := printsFiles(command)
+		if took := time.Since(start); !got || took > 5*time.Second {
+			t.Errorf("printsFiles(%.20q...) = %v after %s", command, got, took)
 		}
 	}
 }

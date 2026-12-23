@@ -285,15 +285,23 @@ var arithmetic = regexp.MustCompile("\\(\\([^\"'`]*?\\)\\)")
 // heredocsLeftOut removes the text of the here-documents of a command: it is
 // most often the content of a file.
 func heredocsLeftOut(command string) string {
-	left, _ := cutHeredocs(command)
+	left, _, _ := cutHeredocs(command)
 	return left
 }
 
-// cutHeredocs is heredocsLeftOut and says whether every here-document ends. If
-// not, what was removed may be commands: the << was none of a here-document.
-func cutHeredocs(command string) (left string, ended bool) {
+// heredoc is the text of a here-document. In one with a quoted delimiter the
+// shell expands nothing.
+type heredoc struct {
+	lines  []string
+	quoted bool
+}
+
+// cutHeredocs is heredocsLeftOut, returns what it removed and says whether every
+// here-document ends. If not, what was removed may be commands: the << was none
+// of a here-document.
+func cutHeredocs(command string) (left string, texts []heredoc, ended bool) {
 	if !strings.Contains(command, "<<") {
-		return command, true
+		return command, nil, true
 	}
 	var out []string
 	var open []delimiter // of the here-documents, in order
@@ -304,6 +312,7 @@ func cutHeredocs(command string) (left string, ended bool) {
 			if d.tabs && joined == "" {
 				text = strings.TrimLeft(text, "\t")
 			}
+			stripped := text
 			text = joined + text
 			joined = ""
 			switch {
@@ -314,6 +323,9 @@ func cutHeredocs(command string) (left string, ended bool) {
 				out = append(out, line)
 				continue
 			}
+			// The open ones are the last of texts.
+			t := &texts[len(texts)-len(open)]
+			t.lines = append(t.lines, stripped)
 			if out[len(out)-1] != notSent {
 				out = append(out, notSent)
 			}
@@ -328,10 +340,11 @@ func cutHeredocs(command string) (left string, ended bool) {
 		for _, m := range heredocStart.FindAllStringSubmatchIndex(code, -1) {
 			if word, quoted, ok := delimiterWord(code[m[1]:]); ok {
 				open = append(open, delimiter{word: word, tabs: m[3] > m[2], quoted: quoted})
+				texts = append(texts, heredoc{quoted: quoted})
 			}
 		}
 	}
-	return strings.Join(out, "\n"), len(open) == 0
+	return strings.Join(out, "\n"), texts, len(open) == 0
 }
 
 // closers end a group of commands whose output may be redirected as a whole.
@@ -356,7 +369,7 @@ func writtenLeftOut(command string) string {
 		}
 		// After a substitution stands the rest of the arguments of a command.
 		writer := written && c.closes
-		runs := len(c.words) > 0 && slices.ContainsFunc(c.words, func(w string) bool { return slices.Contains(runners, base(w)) })
+		runs := hasRunner(c)
 		for j, word := range c.words {
 			if writer || (written || group) && slices.Contains(c.hereStrings, j) || runs && len(word) < len(command) && writtenLeftOut(word) != word {
 				left = append(left, c.spans[j])
@@ -465,14 +478,65 @@ func gitPrints(args []string) bool {
 // substitution starts a command within another, also between double quotes.
 var substitution = regexp.MustCompile("\\$\\(|`")
 
+// The guess runs in the reader of the harness output, so its work is bounded: a
+// command beyond these counts as printing files. Every substitution reads the
+// rest of its line, and every script in a here-document is read again.
+const (
+	maxCommand       = 64 << 10
+	maxSubstitutions = 100
+	maxScriptDepth   = 3
+)
+
 // printsFiles guesses whether a shell command prints the content of a file.
 func printsFiles(command string) bool {
-	command, ended := cutHeredocs(command)
-	if !ended || commandPrints(command) {
+	return scriptPrints(command, 0)
+}
+
+// scriptPrints is printsFiles of a script that stands in depth here-documents.
+func scriptPrints(script string, depth int) bool {
+	if len(script) > maxCommand || depth > maxScriptDepth {
 		return true
 	}
-	for _, m := range substitution.FindAllStringIndex(command, -1) {
-		inner, _, _ := strings.Cut(strings.ReplaceAll(command[m[1]:], "\\\n", ""), "\n")
+	left, texts, ended := cutHeredocs(script)
+	if !ended || commandPrints(left) || substitutionPrints(left) {
+		return true
+	}
+	// The text of a here-document may be the script of a shell, also through a
+	// pipe or a group of commands.
+	run := len(texts) > 0 && slices.ContainsFunc(shellCommands(left), hasRunner)
+	for _, t := range texts {
+		text := strings.Join(t.lines, "\n")
+		if run && scriptPrints(text, depth+1) || !t.quoted && substitutionPrints(text) {
+			return true
+		}
+	}
+	return false
+}
+
+// substitutionPrints reports whether a substitution in s prints the content of a
+// file.
+func substitutionPrints(s string) bool {
+	found := substitution.FindAllStringIndex(s, maxSubstitutions+1)
+	if len(found) > maxSubstitutions {
+		return true
+	}
+	for _, m := range found {
+		rest := s[m[1]:]
+		// The line of the substitution, with those that continue it.
+		end := 0
+		for {
+			next := strings.IndexByte(rest[end:], '\n')
+			if next < 0 {
+				end = len(rest)
+				break
+			}
+			end += next
+			if end == 0 || rest[end-1] != '\\' {
+				break
+			}
+			end++
+		}
+		inner := strings.ReplaceAll(rest[:end], "\\\n", "")
 		// $(<file) is the content of the file.
 		if strings.HasPrefix(strings.TrimSpace(inner), "<") || commandPrints(inner) {
 			return true
@@ -498,6 +562,11 @@ func runsPrinter(args []string) bool {
 		_, ok := printers[base(w)]
 		return ok
 	})
+}
+
+// hasRunner reports whether a word of a command names a runner.
+func hasRunner(c shellCommand) bool {
+	return slices.ContainsFunc(c.words, func(w string) bool { return slices.Contains(runners, base(w)) })
 }
 
 // printsPullDiff reports whether the arguments of gh are those of `gh pr diff`.
