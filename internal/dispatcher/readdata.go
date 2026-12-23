@@ -58,6 +58,8 @@ var (
 		"item.step_changed":    named("from to"),
 		"item.merge_requested": mergeFields, "item.merge_done": mergeFields,
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
+		"item.merge_held": mergeFields,
+		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": claimFields, "item.claim_refused": claimFields, "item.claim_released": claimFields,

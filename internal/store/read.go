@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -111,7 +112,9 @@ type State struct {
 	Items       []ItemState
 	WaitingJobs []WaitingJob
 	Leases      []LiveLease
-	Tasks       []TaskState
+	// Pauses are those of the instance and of the reader's repositories.
+	Pauses Pauses
+	Tasks  []TaskState
 }
 
 // TaskState is a task with the session of it that waits or runs.
@@ -330,9 +333,24 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, now); err != nil {
+		pauses, err := pausesTx(ctx, tx)
+		if err != nil {
 			return err
 		}
+		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, now); err != nil {
+			return err
+		}
+		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool {
+			if reader.All || p.Repo == "" {
+				return false
+			}
+			for repo, user := range repoUsers {
+				if strings.EqualFold(repo, p.Repo) {
+					return user != reader.User
+				}
+			}
+			return true
+		})
 
 		rows, err = tx.Query(ctx, `
 			SELECT l.job_id, l.id, l.item_repo, l.item_number, wu.name, w.name,
@@ -358,7 +376,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		state.Tasks, err = readTasksTx(ctx, tx, reader, users, now)
+		state.Tasks, err = readTasksTx(ctx, tx, reader, users, pauses, now)
 		return err
 	})
 	if err != nil {
@@ -368,7 +386,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
-func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, now time.Time) ([]TaskState, error) {
+func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, now time.Time) ([]TaskState, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 			coalesce((SELECT e.payload->>'reason' FROM events e
@@ -400,7 +418,7 @@ func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, no
 
 	// A session is shown to whom an item's session would be shown.
 	rows, err = tx.Query(ctx, `
-		SELECT j.id, (j.args->>'number')::integer, j.args->>'user', j.args->'session'->>'role', j.created_at,
+		SELECT j.id, j.args->>'repo', (j.args->>'number')::integer, j.args->>'user', j.args->'session'->>'role', j.created_at,
 			ARRAY(SELECT jsonb_array_elements_text(j.args->'needs'))
 		FROM river_job j
 		WHERE j.kind = $3 AND j.state = 'available' AND `+jobItemKind+` = 'task' AND ($1 OR j.args->>'user' = $2)
@@ -410,13 +428,13 @@ func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, no
 	}
 	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
 		j := WaitingJob{Item: ItemRef{Kind: KindTask}}
-		err := row.Scan(&j.JobID, &j.Item.Number, &j.User, &j.Role, &j.Since, &j.Needs)
+		err := row.Scan(&j.JobID, &j.Item.Repo, &j.Item.Number, &j.User, &j.Role, &j.Since, &j.Needs)
 		return j, err
 	})
 	if err != nil {
 		return nil, err
 	}
-	if err := waitReasonsTx(ctx, tx, jobs, now); err != nil {
+	if err := waitReasonsTx(ctx, tx, jobs, pauses, now); err != nil {
 		return nil, err
 	}
 	for i, job := range jobs {

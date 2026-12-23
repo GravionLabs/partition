@@ -146,6 +146,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
+	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	return state
 }
@@ -301,6 +302,21 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		out.WriteByte('\n')
 	}
 	fmt.Fprintf(&out, "Dispatcher: %s\n\n", versionText(state.DispatcherVersion))
+	var paused []string
+	for _, p := range state.Pauses {
+		scope := clean(p.Repo)
+		if scope == "" {
+			scope = "the instance"
+		}
+		reason := clean(p.Reason)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
+	}
+	if len(paused) > 0 {
+		section("Paused", paused)
+	}
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)

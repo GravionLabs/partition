@@ -69,6 +69,14 @@ describe('timeline', () => {
     expect(running.durationMs).toBeUndefined();
   });
 
+  it('says that a merge waits for the end of a pause', () => {
+    const [entry] = timeline([
+      { ...recorded[0], position: 1, type: 'item.merge_held', data: { pull: 57 } },
+    ]) as Note[];
+
+    expect(entry.text).toBe('Merge of pull request #57 waits for the end of the pause.');
+  });
+
   it('says the merge and the handover with its reason', () => {
     const event = { ...recorded[0] };
     const entries = timeline([

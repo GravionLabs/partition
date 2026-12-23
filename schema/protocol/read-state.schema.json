@@ -199,7 +199,7 @@
             }
           },
           "reason": {
-            "enum": ["no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
+            "enum": ["paused", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
           }
         },
         "additionalProperties": false
@@ -287,6 +287,28 @@
             }
           },
           "read_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "pauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "since"],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "since": {
             "$ref": "common.schema.json#/$defs/timestamp"
           }
         },

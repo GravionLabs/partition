@@ -167,3 +167,27 @@ func TestATaskWaitsBehindTheItemsButNotForEver(t *testing.T) {
 		t.Errorf("taken %v, want %v", got, want)
 	}
 }
+
+func TestAPauseHoldsATask(t *testing.T) {
+	e := newEnv(t)
+	worker := e.worker("owner", "mac", []string{repo}, claude(1))
+	task := ItemRef{Repo: repo, Number: 1, Kind: KindTask}
+	e.put(Item{Ref: task, FlowName: "answer", FlowVersion: 1, Step: "running"})
+	e.enqueueRef(task)
+	e.pause(repo, "update")
+
+	if job := e.claim(worker, free(1)); job != nil {
+		t.Fatalf("a task of a paused repository was taken: %+v", job)
+	}
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Tasks) != 1 || state.Tasks[0].Waiting == nil || state.Tasks[0].Waiting.Reason != protocol.WaitPaused {
+		t.Errorf("tasks: %+v", state.Tasks)
+	}
+	e.unpause(repo)
+	if job := e.claim(worker, free(1)); job == nil || job.Item != task {
+		t.Errorf("after the pause: %+v", job)
+	}
+}

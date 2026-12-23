@@ -201,6 +201,9 @@ type ClaimedJob struct {
 	Session   protocol.Session
 }
 
+// ClaimJob gives out no job while the instance is paused, and none of a paused
+// repository.
+//
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
@@ -295,6 +298,22 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		}
 	}
 
+	// A pause waits for this claim, and every later claim sees it.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(`+pauseLock+`)`); err != nil {
+		return nil, err
+	}
+	pauses, err := pausesTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	paused := []string{}
+	for _, p := range pauses {
+		if p.Repo == "" {
+			return nil, nil
+		}
+		paused = append(paused, strings.ToLower(p.Repo))
+	}
+
 	// Every job that matches, in the order without the overlap.
 	rows, err := tx.Query(ctx, `
 		SELECT j.id,
@@ -309,6 +328,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		  AND j.args->>'user' = $5
 		  AND `+repoGranted("$2")+`
 		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
+		  AND NOT lower(j.args->>'repo') = ANY($10)
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND `+needsMet("$4::text[]")+`
 		  AND NOT `+jobItemLeased+`
@@ -316,7 +336,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos, taskPriority, agedTaskPriority)
+			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos, taskPriority, agedTaskPriority, paused)
 	if err != nil {
 		return nil, err
 	}
