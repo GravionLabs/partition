@@ -171,10 +171,14 @@ partition cert init --host <server name>
 
 ```sh
 partition user create alice
+partition settings repo add acme/shop --base release/next --user alice --by alice
 partition user grant alice acme/shop
+partition settings repo on acme/shop --by alice
 (umask 077; partition token create alice server > server.token)
 (umask 077; partition token create alice laptop > laptop.token)
 ```
+
+A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels).
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
@@ -196,7 +200,7 @@ github:
   app_key_file: ~/.config/partition/app.pem
 ```
 
-The example names `acme/shop` and the user `alice`; change them to yours. Then check the file:
+The repositories and labels are not in the file but in the store ([step 3](#3-the-user-the-repository-and-the-tokens)). Then check the file:
 
 ```sh
 partition config check partition.yaml
@@ -607,7 +611,9 @@ The database is one of its own, in the Compose project `partition-dispatcher`, n
 compose() { docker compose -f deploy/compose.dispatcher.yaml "$@"; }
 compose run --rm dispatcher db migrate
 compose run --rm dispatcher user create alice
+compose run --rm dispatcher settings repo add acme/shop --base release/next --user alice --by alice
 compose run --rm dispatcher user grant alice acme/shop
+compose run --rm dispatcher settings repo on acme/shop --by alice
 (umask 077; compose run --rm -T dispatcher token create alice server > server.token)
 compose run --rm dispatcher config check /etc/partition/partition.yaml
 compose up -d
@@ -683,10 +689,10 @@ At the end, also after a failure or Ctrl-C, it stops its processes, removes its 
 The dispatcher takes an issue only with the accept label of its repository and a ready mark for its current text ([why and how](github-app.md#the-ready-mark)). On a machine with your `gh` login, read the issue and accept it:
 
 ```sh
-partition issue ready --config partition.yaml <owner/repo#n>
+partition issue ready <owner/repo#n>
 ```
 
-`--config` names the accept label of the repository; without it the label is `ready`. `--check` instead says whether the issue would be accepted and why not. Neither needs the database or the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Neither needs the dispatcher.
 
 ## Name the cause of a bug
 
@@ -1176,7 +1182,7 @@ A merge turned out wrong. There are two ways out:
 To take it back, on a machine with your `gh` login and `PARTITION_DATABASE_URL`:
 
 ```sh
-partition item revert --reason "<why>" --config partition.yaml <owner/repo#n>
+partition item revert --reason "<why>" <owner/repo#n>
 ```
 
 It finds the merged pull request of the item in the event log and shows its title, merge commit and time, and the items merged since whose `Touches:` line names the same files. Then it asks; `--yes` skips the question. On a yes it
@@ -1193,13 +1199,13 @@ The report counts such an item as taken back, not as merged.
 
 ## Take the settings over into the store
 
-A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. This release moves `daily_cost_limit`; a file without that key needs only step 1.
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. This release moves `repos`, `github.accept_label`, `github.skip_labels` and `daily_cost_limit`; a file without these keys needs only step 1. The user of `--by` must exist, and each user of a repository needs its grant (`partition user grant`), since an imported repository is switched on.
 
 1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
 2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. It is refused for a setting the store holds already: then the store's value holds; compare it with `partition settings show`.
-3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the limit when it serves again.
+3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the repositories and the limit when it serves again.
 
-Do not delete a key before its import: the file would be accepted and the dispatcher would run without the limit. An exchange with a file that still has the key is refused and changes nothing.
+Do not delete a key before its import: the file would be accepted and the dispatcher would run without the setting. An exchange with a file that still has the key is refused and changes nothing.
 
 The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
 

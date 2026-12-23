@@ -51,7 +51,7 @@ func writeFile(t *testing.T, content string) string {
 
 func TestLoad(t *testing.T) {
 	path := writeFile(t, validFile)
-	f, err := Load(path, flow.Builtin())
+	f, err := LoadMoved(path, flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestGitHubReader(t *testing.T) {
 		if value != "" {
 			content = strings.Replace(validFile, "  reconcile: 1m\n", "  reconcile: 1m\n  reader: "+value+"\n", 1)
 		}
-		f, err := Load(writeFile(t, content), flow.Builtin())
+		f, err := LoadMoved(writeFile(t, content), flow.Builtin())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestGitHubReader(t *testing.T) {
 func TestStepsOff(t *testing.T) {
 	for value, want := range map[string][]string{"off": {"review"}, "on": nil} {
 		content := strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {review: "+value+"}\n", 1)
-		f, err := Load(writeFile(t, content), flow.Builtin())
+		f, err := LoadMoved(writeFile(t, content), flow.Builtin())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestStepsOff(t *testing.T) {
 // The step and the role repair are set like the others.
 func TestTheRepairIsConfigured(t *testing.T) {
 	file := writeFile(t, strings.Replace(validFile, "    budget: 3\n", "    budget: 3\n    steps: {repair: off}\n", 1))
-	f, err := Load(file, flow.Builtin())
+	f, err := LoadMoved(file, flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTheRepairIsConfigured(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(filepath.Dir(file), "repair.md"), []byte("Look at {findings}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if f, err = Load(file, flow.Builtin()); err != nil {
+	if f, err = LoadMoved(file, flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompts["repair"] != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
@@ -153,7 +153,7 @@ func TestTheRepairIsConfigured(t *testing.T) {
 }
 
 func TestTheFirstRouteWins(t *testing.T) {
-	f, err := Load(writeFile(t, strings.Replace(validFile, "  - {repo: gravionlabs/OTHER", "  - {policy: standard}\n  - {repo: gravionlabs/OTHER", 1)), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, strings.Replace(validFile, "  - {repo: gravionlabs/OTHER", "  - {policy: standard}\n  - {repo: gravionlabs/OTHER", 1)), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestTheFirstRouteWins(t *testing.T) {
 // acceptance, compared without case, and the first matching route wins.
 func TestRouteByLabel(t *testing.T) {
 	content := strings.Replace(validFile, "routes:\n", "routes:\n  - {policy: careful, label: Bug}\n", 1)
-	f, err := Load(writeFile(t, content), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, content), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestRouteByLabel(t *testing.T) {
 
 func TestRouteByLabelNeedsADefault(t *testing.T) {
 	content := strings.Replace(validFile, "  - {policy: standard}\n", "  - {policy: standard, label: bug}\n", 1)
-	if _, err := Load(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), "a default") {
+	if _, err := LoadMoved(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), "a default") {
 		t.Errorf("err = %v, want the default route still required", err)
 	}
 }
@@ -205,7 +205,7 @@ func TestRouteToDraft(t *testing.T) {
 		content := strings.Replace(validFile, "routes:\n", "  sketch:\n    flow: draft\n"+extra+"routes:\n  - {label: draft, policy: sketch}\n", 1)
 		return writeFile(t, content)
 	}
-	f, err := Load(draft("    budget: 2\n    roles:\n      implement: {tier: strong}\n"), flow.Builtin())
+	f, err := LoadMoved(draft("    budget: 2\n    roles:\n      implement: {tier: strong}\n"), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestRouteToDraft(t *testing.T) {
 		{"gate", "    gates: [checks-green]\n", `flows.sketch.gates[0]: flow draft has no gate "checks-green"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := Load(draft(tt.extra), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
+			if _, err := LoadMoved(draft(tt.extra), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
 		})
@@ -258,7 +258,6 @@ func TestLoadRefuses(t *testing.T) {
 		{"repository twice", "GravionLabs/other,", "gravionlabs/Delivery-Sandbox,", "is listed twice"},
 		{"no base", "base: main, ", "", "repos[1].base: is required"},
 		{"no user", ", user: second", "", "repos[1].user: is required"},
-		{"route of an unlisted repository", "gravionlabs/OTHER", "a/b", `routes[0].repo: "a/b" is not listed in repos`},
 		{"unknown policy", "policy: careful", "policy: fast", `routes[0].policy: no entry "fast" in flows`},
 		{"no default", "  - {policy: standard}\n", "", "routes: a default"},
 	}
@@ -268,25 +267,25 @@ func TestLoadRefuses(t *testing.T) {
 				t.Fatalf("the valid file lacks %q", tt.old)
 			}
 			path := writeFile(t, strings.Replace(validFile, tt.old, tt.new, 1))
-			_, err := Load(path, flow.Builtin())
+			_, err := LoadMoved(path, flow.Builtin())
 			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), path) {
 				t.Errorf("err = %v, want the file and %q", err, tt.want)
 			}
 		})
 	}
 	for name, content := range map[string]string{"empty": "", "no flows": "repos: [{repo: a/b, base: main, user: u}]\n"} {
-		if _, err := Load(writeFile(t, content), flow.Builtin()); err == nil {
+		if _, err := LoadMoved(writeFile(t, content), flow.Builtin()); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, err := Load(filepath.Join(t.TempDir(), "none.yaml"), flow.Builtin()); err == nil {
+	if _, err := LoadMoved(filepath.Join(t.TempDir(), "none.yaml"), flow.Builtin()); err == nil {
 		t.Error("a missing file was accepted")
 	}
 }
 
 func TestCheckUsers(t *testing.T) {
 	path := writeFile(t, validFile)
-	f, err := Load(path, flow.Builtin())
+	f, err := LoadMoved(path, flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +309,10 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The repositories are in the store.
+	if f, err = f.WithStored(Stored{Repos: []Repo{{Repo: "acme/shop", Base: "release/next", User: "alice"}}}); err != nil {
+		t.Fatal(err)
+	}
 	name, _, p, err := f.Route("acme/shop", nil)
 	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
@@ -324,19 +327,19 @@ func TestLoadGitHubApp(t *testing.T) {
 	}
 	// The app id may be written as a number.
 	path := writeFile(t, rest+"github: {app_id: 123456, app_key_file: keys/app.pem}\n")
-	f, err := Load(path, flow.Builtin())
+	f, err := LoadMoved(path, flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.GitHub.AppID != "123456" || f.GitHub.AppKeyFile != filepath.Join(filepath.Dir(path), "keys", "app.pem") {
 		t.Errorf("github %+v", f.GitHub)
 	}
-	f, err = Load(writeFile(t, rest+"github: {app_id: \"1\", app_key_file: ~/app.pem}\n"), flow.Builtin())
+	f, err = LoadMoved(writeFile(t, rest+"github: {app_id: \"1\", app_key_file: ~/app.pem}\n"), flow.Builtin())
 	if err != nil || f.GitHub.AppKeyFile != filepath.Join(home, "app.pem") {
 		t.Errorf("home: %+v, %v", f, err)
 	}
 	for _, keys := range []string{"app_id: 1", "app_key_file: k", "app_id: 1, app_key_file: k"} {
-		_, err := Load(writeFile(t, rest+"github: {app_config: app.json, "+keys+"}\n"), flow.Builtin())
+		_, err := LoadMoved(writeFile(t, rest+"github: {app_config: app.json, "+keys+"}\n"), flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), "github.app_config") {
 			t.Errorf("app_config with %s: %v", keys, err)
 		}

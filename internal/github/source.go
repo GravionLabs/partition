@@ -80,8 +80,8 @@ type SourceCount struct{ New, Duplicate int }
 
 // NewSource returns the source of the repositories.
 func NewSource(client *Client, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
-	if client == nil || log == nil || len(repositories) == 0 {
-		return nil, errors.New("github: a source needs a client, a log and repositories")
+	if client == nil || log == nil {
+		return nil, errors.New("github: a source needs a client and a log")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)

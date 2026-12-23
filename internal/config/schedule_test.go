@@ -11,7 +11,7 @@ import (
 
 func loadWorkers(t *testing.T, workers string) (*File, error) {
 	t.Helper()
-	return Load(writeFile(t, validFile+"workers:\n"+workers), flow.Builtin())
+	return LoadMoved(writeFile(t, validFile+"workers:\n"+workers), flow.Builtin())
 }
 
 func schedule(t *testing.T, entries string) *Schedule {

@@ -90,6 +90,47 @@ func (s *Store) SetSetting(ctx context.Context, scope SettingScope, name string,
 	return changed, nil
 }
 
+// UpdateSetting is SetSetting with a value that next works out from the current
+// one, nil without one. next runs under the lock of the settings, in the
+// transaction of the change, so what it reads through tx holds until the change
+// is written; it must only read. Its error is returned and nothing is written.
+func (s *Store) UpdateSetting(ctx context.Context, scope SettingScope, name, by string,
+	next func(ctx context.Context, tx Tx, old json.RawMessage) (json.RawMessage, error)) (changed bool, err error) {
+	if err := scope.valid(); err != nil {
+		return false, err
+	}
+	if by == "" {
+		return false, errors.New("store: a change of a setting needs the user who makes it")
+	}
+	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := lockSettings(ctx, tx, by); err != nil {
+			return err
+		}
+		var old []byte
+		err := tx.QueryRow(ctx, `
+			SELECT value FROM settings
+			WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4`,
+			scope.Repo, scope.User, scope.Worker, name).Scan(&old)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		value, err := next(ctx, tx, old)
+		if err != nil {
+			return err
+		}
+		set := Setting{Scope: scope, Name: name, Value: value}
+		if err := validChange(set, by); err != nil {
+			return err
+		}
+		changed, err = s.setSettingTx(ctx, tx, set, by, nil)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
+}
+
 // HeldError refuses an import of settings the store holds already.
 type HeldError struct{ Names []string }
 
@@ -124,7 +165,7 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 				return err
 			}
 			if exists {
-				held = append(held, set.Name)
+				held = append(held, strings.TrimSpace(set.Scope.Repo+" "+set.Name))
 			}
 		}
 		if len(held) != 0 {

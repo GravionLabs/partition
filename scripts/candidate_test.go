@@ -298,19 +298,11 @@ func TestNamesAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := settings.Repositories(); !slices.Equal(got, []string{testRepo}) {
-		t.Errorf("repositories %v", got)
+	// The repository and its label are written into the store of a run, not
+	// into the file.
+	if got := settings.Repositories(); len(got) != 0 || settings.GitHub == nil {
+		t.Errorf("repositories %v, github %+v", got, settings.GitHub)
 	}
-	if got := settings.Base(testRepo); got != "candidate-test/"+id {
-		t.Errorf("base %q", got)
-	}
-	if got := settings.Labels(testRepo).Accept; got != "agent:debug" {
-		t.Errorf("accept label %q", got)
-	}
-	if !settings.CloseIssues(testRepo) {
-		t.Error("a merge would not close its issue")
-	}
-
 	w, err := worker.LoadConfig(filepath.Join(dir, "worker.yaml"))
 	if err != nil {
 		t.Fatal(err)

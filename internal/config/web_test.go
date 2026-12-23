@@ -26,7 +26,7 @@ web:
   operator_role: hand
 `
 	load := func(section string) (*File, error) {
-		return Load(writeFile(t, string(example)+section), flow.Builtin())
+		return LoadMoved(writeFile(t, string(example)+section), flow.Builtin())
 	}
 
 	f, err := load("")

@@ -51,7 +51,7 @@ func TestAMovedKeyIsRefused(t *testing.T) {
 			t.Errorf("%q: err = %v", section, err)
 		}
 		f, err := LoadMoved(path, flow.Builtin())
-		if err != nil || !slices.Equal(f.MovedKeys(), []string{"daily_cost_limit"}) {
+		if err != nil || !slices.Equal(f.MovedKeys(), []string{"daily_cost_limit", "repos"}) {
 			t.Errorf("%q: moved %v", section, err)
 		}
 	}

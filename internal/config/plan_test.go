@@ -11,7 +11,7 @@ func TestThePlanLabelIsOffUnlessARepositorySetsIt(t *testing.T) {
 	load := func(entry string) (*File, error) {
 		yaml := "repos:\n  - {repo: o/r, base: main, user: owner" + entry + "}\n" +
 			"flows:\n  standard: {flow: default}\nroutes:\n  - {policy: standard}\n"
-		return Load(writeFile(t, yaml), flow.Builtin())
+		return LoadMoved(writeFile(t, yaml), flow.Builtin())
 	}
 	for entry, want := range map[string]string{
 		"":                                       "",

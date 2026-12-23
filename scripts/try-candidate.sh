@@ -107,15 +107,12 @@ write_settings() {
 	local dir=$1 fingerprint=$2 github=''
 	if [[ $local_only -eq 0 ]]; then
 		github="github:
-  reconcile: 30s
-  accept_label: $accept_label"
+  reconcile: 30s"
 	fi
 	cat internal/flow/prompts/review.md scripts/candidate/review-send-back.md >"$dir/review.md"
 	cat >"$dir/partition.yaml" <<YAML
 request_timeout: 30s
 $github
-repos:
-  - {repo: $test_repo, base: $base, user: $user, close_issues: true}
 flows:
   candidate:
     flow: default
@@ -346,6 +343,9 @@ db "$tmp/candidate" user grant "$user" "$test_repo" >/dev/null
 fingerprint=$(umask 077 && certificate "$tmp" "$tmp/candidate")
 write_settings "$tmp" "$fingerprint"
 db "$tmp/candidate" settings cost-limit "$usd" --time-zone UTC --by "$user" >/dev/null
+db "$tmp/candidate" settings repo add "$test_repo" --base "$base" --user "$user" --close-issues --by "$user" >/dev/null
+db "$tmp/candidate" settings repo on "$test_repo" --by "$user" >/dev/null
+[[ $local_only -eq 1 ]] || db "$tmp/candidate" settings labels --accept "$accept_label" --by "$user" >/dev/null
 
 if [[ $local_only -eq 0 ]]; then
 	sha=$(gh api "repos/$test_repo" --jq .default_branch)
@@ -412,7 +412,7 @@ fi
 
 delivering=1
 for number in "${numbers[@]}"; do
-	"$tmp/candidate" issue ready --yes --config "$tmp/partition.yaml" "$test_repo#$number" >"$tmp/ready.log" 2>&1 ||
+	"$tmp/candidate" issue ready --yes --label "$accept_label" "$test_repo#$number" >"$tmp/ready.log" 2>&1 ||
 		fail "cannot mark $test_repo#$number as ready: $(cat "$tmp/ready.log")"
 done
 

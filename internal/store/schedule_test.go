@@ -30,7 +30,7 @@ workers:
 `), 0o600); err != nil {
 		e.t.Fatal(err)
 	}
-	settings, err := config.Load(path, flow.Builtin())
+	settings, err := config.LoadMoved(path, flow.Builtin())
 	if err != nil {
 		e.t.Fatal(err)
 	}

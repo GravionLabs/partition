@@ -94,6 +94,9 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := Repositories(ctx, d.store); err != nil {
+		return err
+	}
 	if d.opts.Account != "" {
 		if err := d.store.LinkAccount(ctx, User, d.opts.Account); err != nil {
 			return err

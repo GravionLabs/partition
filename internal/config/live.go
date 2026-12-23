@@ -46,7 +46,7 @@ func (l *Live) SetRepos(repos []Repo) error {
 	}
 	for _, r := range before.Repos {
 		if !listed[strings.ToLower(r.Repo)] {
-			r.off = true
+			r.Off = true
 			next.Repos = append(next.Repos, r)
 		}
 	}
@@ -54,9 +54,21 @@ func (l *Live) SetRepos(repos []Repo) error {
 	return nil
 }
 
-// clone is a copy that shares nothing with r, switched on.
+// Apply makes stored the repositories and labels of the dispatcher, checked as
+// those of the file are; a refused state changes nothing.
+func (l *Live) Apply(stored Stored) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next, err := l.current.Load().WithStored(stored)
+	if err != nil {
+		return err
+	}
+	l.current.Store(next)
+	return nil
+}
+
+// clone is a copy that shares nothing with r.
 func (r Repo) clone() Repo {
-	r.off = false
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	if r.Release != nil {
@@ -88,14 +100,14 @@ func (f *File) Name(repo string) (string, bool) {
 // Accepting reports whether a repository accepts new items and starts new
 // tasks: it is listed and not switched off.
 func (f *File) Accepting(repo string) bool {
-	return slices.ContainsFunc(f.Repos, func(r Repo) bool { return !r.off && strings.EqualFold(r.Repo, repo) })
+	return slices.ContainsFunc(f.Repos, func(r Repo) bool { return !r.Off && strings.EqualFold(r.Repo, repo) })
 }
 
 // Accepted returns the names of the repositories that accept new items.
 func (f *File) Accepted() []string {
 	var names []string
 	for _, r := range f.Repos {
-		if !r.off {
+		if !r.Off {
 			names = append(names, r.Repo)
 		}
 	}
