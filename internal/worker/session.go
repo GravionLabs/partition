@@ -49,6 +49,8 @@ type harnessRun struct {
 	killAfter  time.Duration
 	// onTool is called for each tool the session uses.
 	onTool func(name string)
+	// course sends the course of the session to the viewer; nil does not.
+	course *course
 }
 
 // harnessEnd is how a run of the harness ended.
@@ -156,6 +158,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 		return
 	}
 	end.usage.read(msg.Type, line)
+	h.course.read(line)
 	switch msg.Type {
 	case "assistant":
 		var content []struct {
