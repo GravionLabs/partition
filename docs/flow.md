@@ -248,6 +248,9 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
 | `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
 | `item.pull_read` | `answer/` and the key of the request |
+| `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
+| `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
+| `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
 | `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
 | `job.dropped` | `dropped/<job>` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
@@ -258,6 +261,16 @@ Events the loop writes, all with the source `dispatcher`:
 | `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>`, 0 for a close tried again without one |
 
 The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, removes the label when the item is given back and closes the issue of a merged item ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
+
+## Pauses
+
+[`partition pause`](running.md#pause) stops new work in the instance or one repository. Flows go on deciding every event: the reaction loop holds back what the decisions ask for. The one thing a flow learns of pauses is `paused_seconds` of an event: how long the repository of the item had been paused up to the time of the event, by itself or with the instance.
+
+- A `merge` action gives `item.merge_held` instead of `item.merge_requested`. After the pause the request is appended with the same payload, and the merge judges the pull request as it is then.
+- A request that was open when the pause began stays open. The pause is asked about once more right before the merge call.
+- No `timer.fired` is appended for an item of a paused repository; the timer stays due.
+- The paused time does not count against a wait. The default flow moves the end of a wait for checks or for a red base by the paused time it has not yet accounted for, and sets the `checks` timer anew. So a timer that fires after a pause does not end its wait early.
+- Sessions are enqueued as usual; the claim gives none out.
 
 ## Configuration
 

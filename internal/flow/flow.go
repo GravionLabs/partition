@@ -97,6 +97,9 @@ type Event struct {
 	Key      string    `json:"key"`
 	Type     string    `json:"type"`
 	Time     time.Time `json:"time"`
+	// PausedSeconds is how long the repository of the item had been paused up
+	// to Time, all its pauses together. No wait of a flow counts that time.
+	PausedSeconds int64 `json:"paused_seconds,omitempty"`
 	// Payload is a JSON object.
 	Payload json.RawMessage `json:"payload"`
 }

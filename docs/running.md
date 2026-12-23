@@ -803,6 +803,29 @@ The issue is built again only after you released it (`partition issue ready`). T
 
 The report counts such an item as taken back, not as merged.
 
+## Pause
+
+Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition pause --reason "update of the machines"
+partition unpause
+```
+
+Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
+
+While paused:
+
+- no job is given out, and no merge is asked for or done: an approved item waits;
+- running sessions end as usual, with their heartbeats and results;
+- events and new issues come in, and their sessions wait in the queue;
+- no timer of a flow fires. A timer that was due fires after the pause;
+- the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
+
+A merge call that was already on its way to GitHub when the pause began still ends.
+
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
 ## Start a task
 
 A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:

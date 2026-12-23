@@ -32,6 +32,7 @@ const WorkerSilentAfter = 2 * time.Minute
 // Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
 // that applies.
 const (
+	WaitPaused           = "paused"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -55,9 +56,21 @@ type ReadState struct {
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
 	UnreadRepos   []string           `json:"unread_repos,omitzero"`
+	// Pauses are those that hold, of the instance and of the reader's
+	// repositories. A dispatcher of an older release sends none.
+	Pauses []ReadPause `json:"pauses,omitzero"`
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`
+}
+
+// ReadPause is a pause: no new work starts in its scope.
+type ReadPause struct {
+	// Repo is the paused repository, empty for the instance.
+	Repo   string    `json:"repo,omitempty"`
+	Reason string    `json:"reason,omitempty"`
+	By     string    `json:"by"`
+	Since  time.Time `json:"since"`
 }
 
 // ReadTask is a task of the state.

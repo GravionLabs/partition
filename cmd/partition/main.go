@@ -35,6 +35,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return revertCommand(args[2:], os.Stdin, stdout, stderr)
 		}
 		return storeCommand(args, stdout, stderr)
+	case "pause", "unpause":
+		return pauseCommand(args, stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
@@ -89,6 +91,10 @@ Commands:
                                  open the pull request that takes the merge of
                                  an item back and put its issue back to you,
                                  with your own gh login
+  pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
+    [--reason <text>]            instance or one repository; running sessions
+                                 end
+  unpause [--repo <owner/repo>]  end that pause
   task start <kind> <owner/repo> [--cause <text>]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task
@@ -126,5 +132,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, task, report and dispatch commands use the database of
+The db, user, token, item, task, pause, unpause, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`
