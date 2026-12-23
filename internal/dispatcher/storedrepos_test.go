@@ -79,6 +79,17 @@ func TestARunningDispatcherFollowsTheRepositoriesOfTheStore(t *testing.T) {
 		t.Errorf("%d events after a refused change, had %d", n, events)
 	}
 
+	// A name that is not ASCII is not looked up: the lookup would take it for
+	// repo, and the store for another repository.
+	_, _, err = ChangeRepository(e.ctx, e.store, strings.Replace(repo, "s", "\u017f", 1), "owner",
+		func(*config.Repo, bool) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "is not a repository") {
+		t.Errorf("err = %v", err)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = 'setting.changed'`); n != events {
+		t.Errorf("%d events after a refused name, had %d", n, events)
+	}
+
 	// The item keeps the user and base of its acceptance.
 	change(func(r *config.Repo) { r.Base, r.User = "main", "guest" })
 	if p := accept(8); p.User != "guest" || p.Base != "main" {

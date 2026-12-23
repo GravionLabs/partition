@@ -143,6 +143,14 @@ func TestAnOperatorChangesTheirOwnRepositories(t *testing.T) {
 			e.refused(operator, repoChange(name, revision, repoValue(t, "owner", nil)), http.StatusForbidden, "no_right")
 		}
 	}
+	// Also with the current state and the unchanged user and base of the
+	// repository, so that only whose it is refuses the change.
+	e.refused(operator, repoChange(otherRepo, other.Revision, repoValue(t, "guest", map[string]any{"close_issues": true})),
+		http.StatusForbidden, "no_right")
+	// A name that only Unicode folding takes for the own repository would be
+	// stored as a second one.
+	e.refused(operator, repoChange(strings.Replace(repo, "s", "\u017f", 1), 0, repoValue(t, "owner", nil)),
+		http.StatusBadRequest, "invalid")
 	e.refused(e.access("owner"), repoChange(repo, set.Revision, repoValue(t, "owner", nil)), http.StatusForbidden, "no_right")
 	if after := e.settingEvents(); after != before {
 		t.Errorf("%d events", after-before)

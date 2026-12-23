@@ -145,6 +145,11 @@ func ChangeRepository(ctx context.Context, s *store.Store, repo, by string,
 // transaction of the change.
 func changeRepository(ctx context.Context, s *store.Store, repo, by string,
 	edit func(ctx context.Context, tx store.Tx, r *config.Repo, exists bool) error) (changed bool, after config.Repo, err error) {
+	// Before the lookup: its Unicode folding takes names for one repository
+	// that the store holds as two.
+	if !config.ValidRepository(repo) {
+		return false, after, refusedValue{fmt.Errorf("repository %q is not a repository (owner/name)", repo)}
+	}
 	changed, err = s.UpdateSetting(ctx, store.SettingScope{Repo: repo}, SettingRepository, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) (json.RawMessage, error) {
 			settings, err := s.SettingsTx(ctx, tx)

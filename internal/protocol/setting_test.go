@@ -39,6 +39,7 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"a limit as schedule":     `{"name":"schedule","user":"a","worker":"b","revision":0,"value":{"usd":1}}`,
 		"repository without name": `{"name":"repository","revision":0,"value":` + repositoryValue + `}`,
 		"not a repository":        repositoryChange("o", repositoryValue),
+		"name beyond ASCII":       repositoryChange("o\u017f/r", repositoryValue),
 		"removed repository":      repositoryChange("o/r", `null`),
 		"part of a repository":    repositoryChange("o/r", `{"on":false}`),
 		"faults":                  repositoryChange("o/r", strings.Replace(repositoryValue, `"test":null`, `"faults":"propose","test":null`, 1)),
