@@ -1,0 +1,347 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import {
+  Dispatcher,
+  event,
+  FakeSession,
+  item,
+  origin,
+  state,
+  totals,
+} from '../../testing/dispatcher';
+import { App } from '../app';
+import { appConfig } from '../app.config';
+import { BROWSER } from '../auth/browser';
+import { Session } from '../auth/session';
+import { FETCH } from '../data/api';
+import type { ReadState } from '../data/read';
+import { Follower, pollEvery } from '../data/follower';
+import { day, readEvery } from './today';
+
+let dispatcher: Dispatcher;
+let element: HTMLElement;
+
+/** Lets the answers and the stream arrive, and the page render. */
+async function settle(ms = 0): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  TestBed.tick();
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+async function render(snapshot: ReadState, path = '/'): Promise<void> {
+  dispatcher.snapshot = snapshot;
+  TestBed.configureTestingModule({
+    providers: [
+      appConfig.providers,
+      { provide: Session, useValue: new FakeSession() },
+      { provide: FETCH, useValue: dispatcher.fetch },
+      {
+        provide: BROWSER,
+        useValue: { href: () => origin + path, assign: () => undefined },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(App);
+  element = fixture.nativeElement as HTMLElement;
+  // Focus needs the element in the page.
+  document.body.append(element);
+  void TestBed.inject(Router).navigateByUrl(path);
+  await settle(1);
+}
+
+// The state is read at this time, and it is that time.
+const at = (seconds: number) =>
+  new Date(Date.parse('2026-12-22T10:00:00Z') - seconds * 1000).toISOString();
+
+const worker = (name: string, seen: number) => ({
+  user: 'alice',
+  name,
+  tags: ['linux'],
+  slots: 2,
+  used: 1,
+  free: 1,
+  last_seen: at(seen),
+  accounts_at_limit: [],
+});
+
+const job = (number: number, reason = 'no_free_slot') => ({
+  job: `job-${number}`,
+  repo: 'acme/shop',
+  number,
+  user: 'alice',
+  role: 'implement',
+  since: at(360),
+  needs: ['linux'],
+  reason,
+});
+
+const lease = (number: number) => ({
+  job: `job-${number}`,
+  lease: `lease-${number}`,
+  repo: 'acme/shop',
+  number,
+  user: 'alice',
+  worker: 'mac',
+  role: 'review',
+  since: at(240),
+  expires_at: at(-600),
+});
+
+const full = () =>
+  state(10, {
+    workers: [worker('mac', 5), worker('server', 180)],
+    items: [
+      {
+        ...item(1, 'handover'),
+        title: 'Needs <img src=x>',
+        handover_reason: '<b>Checks</b> red',
+      },
+      { ...item(2, 'review'), title: 'Runs' },
+      { ...item(3), title: 'Waits' },
+      { ...item(4), repo: 'acme/app', title: 'Other' },
+    ],
+    leases: [lease(2)],
+    waiting_jobs: [job(3), { ...job(4, 'moon_phase'), repo: 'acme/app' }],
+  });
+
+const text = () => element.querySelector('app-control-room')!.textContent!.replace(/\s+/g, ' ');
+const row = (number: number) =>
+  element.querySelector<HTMLAnchorElement>(`a[data-key="acme/shop#${number}"]`)!;
+const section = (name: string) =>
+  element.querySelector(`section[aria-labelledby="${name}"]`)!.textContent!.replace(/\s+/g, ' ');
+
+describe('ControlRoom', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
+    window.matchMedia = (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList;
+    dispatcher = new Dispatcher();
+  });
+
+  afterEach(() => {
+    TestBed.inject(Follower).stop();
+    element.remove();
+    vi.useRealTimers();
+  });
+
+  it('shows needs you, running, waiting and workers, in this order', async () => {
+    await render(full());
+
+    const headings = [...element.querySelectorAll('app-control-room h2')].map((h) =>
+      h.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(headings).toEqual(['Needs you 1', 'Running 1', 'Waiting 2', 'Workers 2', 'Today']);
+    expect(section('needs')).toContain('<b>Checks</b> red');
+    expect(section('running')).toContain('review on mac');
+    expect(section('running')).toContain('4 min ago');
+    expect(section('waiting')).toContain('implement: No suitable worker has a free slot.');
+    expect(section('waiting')).toContain('implement: moon_phase');
+    expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
+  });
+
+  it('shows text of others as text, never as markup', async () => {
+    await render(full());
+
+    expect(text()).toContain('Needs <img src=x>');
+    expect(element.querySelector('app-control-room img')).toBeNull();
+    expect(element.querySelector('app-control-room b')).toBeNull();
+  });
+
+  it('shows the workers and marks a silent one', async () => {
+    const s = full();
+    s.workers[1].accounts_at_limit = [
+      { harness: 'claude', account: 'main', resets_at: at(-7200) } as never,
+    ];
+    await render(s);
+
+    const [mac, server] = [...element.querySelectorAll('app-workers li')].map((li) =>
+      li.textContent!.replace(/\s+/g, ' '),
+    );
+    expect(mac).toContain('1 of 2 slots in use');
+    expect(mac).toContain('Tags: linux');
+    expect(mac).not.toContain('silent');
+    expect(server).toContain('silent');
+    expect(server).toContain('3 min ago');
+    expect(server).toContain('claude account main , resets in 2 h');
+  });
+
+  it('gives the exact time on hover and to screen readers', async () => {
+    await render(full());
+
+    const time = row(2).querySelector('time')!;
+    expect(time.title).toContain('2026');
+    expect(time.querySelector('.read')!.textContent).toContain(time.title);
+    expect(time.querySelector('[aria-hidden]')!.textContent).toBe('4 min ago');
+  });
+
+  it('says in one line that a list is empty', async () => {
+    await render(state(1, { items: [item(1)] }));
+
+    expect(section('needs')).toContain('Nothing needs you.');
+    expect(section('running')).toContain('Nothing is running.');
+    expect(section('waiting')).toContain('Nothing is waiting.');
+    expect(text()).toContain('No worker.');
+  });
+
+  it('filters by repository, and keeps the filter in the address', async () => {
+    await render(full(), '/?repo=acme%2Fapp');
+    const select = element.querySelector('select')!;
+
+    expect(select.value).toBe('acme/app');
+    expect(section('waiting')).toContain('Other');
+    expect(section('waiting')).not.toContain('Waits');
+    expect(section('needs')).toContain('Nothing needs you.');
+
+    select.value = 'acme/shop';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/?repo=acme%2Fshop');
+    expect(section('waiting')).toContain('Waits');
+
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('shows an event at once, and what is no event with the next read', async () => {
+    await render(full());
+
+    dispatcher.stream.send(
+      event(11, 'job.leased', { job: 3, lease: 9, worker: 'mac', expires_at: at(-600) }, 3),
+    );
+    await settle();
+    expect(section('running')).toContain('Waits');
+
+    // A heartbeat and a changed reason are no events.
+    const next = full();
+    next.position = 11;
+    next.workers = [worker('mac', 5), worker('server', 0)];
+    next.waiting_jobs = [job(3, 'no_worker')];
+    dispatcher.snapshot = next;
+    expect(section('waiting')).not.toContain('No worker may work');
+    await settle(pollEvery);
+    expect(section('waiting')).toContain('No worker may work in this repository.');
+    expect(element.querySelector('app-workers')!.textContent).not.toContain('silent');
+  });
+
+  it('keeps the focus on its item among 200 while the lists change', async () => {
+    const numbers = Array.from({ length: 200 }, (_, i) => i + 1);
+    const many = state(10, {
+      workers: [worker('mac', 5)],
+      items: numbers.map((n) => ({ ...item(n), title: `Item ${n}` })),
+      waiting_jobs: numbers.map((n) => job(n)),
+    });
+    await render(many);
+    expect(element.querySelectorAll('app-rows a').length).toBe(200);
+
+    const focused = row(150);
+    focused.focus();
+    // Another row leaves the list: the element stays.
+    dispatcher.stream.send(event(11, 'job.dropped', { job: 1 }, 1));
+    dispatcher.snapshot = {
+      ...many,
+      position: 11,
+      waiting_jobs: many.waiting_jobs.slice(1),
+    };
+    await settle(1);
+    expect(element.querySelectorAll('app-rows a').length).toBe(199);
+    expect(document.activeElement).toBe(focused);
+
+    // The item of the focus moves to another list: the focus goes with it.
+    dispatcher.stream.send(
+      event(12, 'job.leased', { job: 150, lease: 7, worker: 'mac', expires_at: at(-600) }, 150),
+    );
+    await settle();
+    expect(row(150).closest('section')!.getAttribute('aria-labelledby')).toBe('running');
+    expect(document.activeElement).toBe(row(150));
+  });
+
+  it('does not take the focus back after the person left the row', async () => {
+    await render(full());
+    row(3).focus();
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    row(3).blur();
+    dispatcher.stream.send(event(11, 'job.dropped', { job: 2 }, 2));
+    await settle();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('says which repositories were not read yet', async () => {
+    await render(state(1, { items: [item(1)], unread_repos: ['acme/app'] }));
+
+    expect(section('waiting')).toContain('unknown: acme/app.');
+  });
+
+  const today = () => element.querySelector('app-today')!.textContent!.replace(/\s+/g, ' ').trim();
+  /** The lines of the figures, each as "name: value". */
+  const figures = () =>
+    [...element.querySelectorAll('app-today dt')].map(
+      (dt) => `${dt.textContent!.trim()}: ${dt.nextElementSibling!.textContent!.trim()}`,
+    );
+  const asked = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/totals');
+
+  it('shows the figures of the day of the browser', async () => {
+    dispatcher.figures = totals({
+      merged: 12,
+      merged_by_hand: 2,
+      handovers: 1,
+      median_lead_seconds: 1200,
+      cost: { usd: 9.1, sessions: 34, sessions_with_cost: 30 },
+    });
+    await render(full());
+
+    expect(figures()).toEqual([
+      'Merged: 12',
+      'Merged by hand: 2',
+      'Handed over: 1',
+      'Median to merge: 20 min',
+      'Cost, known for 30 of 34 sessions: $9.10',
+    ]);
+    expect(today()).toContain('Figures from now');
+    const query = asked()[0].url.searchParams;
+    expect(query.get('since')).toBe(new Date(2026, 11, 22).toISOString());
+    expect(query.get('until')).toBe(new Date(2026, 11, 23).toISOString());
+    expect(query.has('repo')).toBe(false);
+    expect(day(Date.now())).toEqual({
+      since: query.get('since'),
+      until: query.get('until'),
+    });
+  });
+
+  it('shows a figure without data as missing, not as 0', async () => {
+    dispatcher.figures = totals({
+      cost: { usd: null, sessions: 3, sessions_with_cost: 0 },
+    });
+    await render(full());
+
+    expect(figures()).toEqual([
+      'Merged: 0',
+      'Handed over: 0',
+      'Median to merge: missing',
+      'Cost, known for 0 of 3 sessions: missing',
+    ]);
+  });
+
+  it('reads the figures of the repository of the filter, and anew after a while', async () => {
+    await render(full(), '/?repo=acme%2Fapp');
+    expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/app');
+
+    const select = element.querySelector('select')!;
+    select.value = 'acme/shop';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/shop');
+
+    dispatcher.figures = totals({ merged: 7 });
+    await settle(readEvery);
+    expect(figures()).toContain('Merged: 7');
+  });
+});

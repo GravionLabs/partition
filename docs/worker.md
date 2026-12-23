@@ -39,6 +39,22 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
 
+## Fewer slots for a while
+
+`slots` is the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
+
+For times that repeat, `partition.yaml` on `server` has a [schedule of the slots](configuration.md#schedule-of-the-slots), for example one slot by day and all at night:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
 ## Shares
 
 Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` divides the slots of this worker:
@@ -55,9 +71,10 @@ lend: true
 - With `lend: true`, when none of them has a job, it asks once more for any repository. A lent slot is not taken back: its session ends as usual, then the slot goes to a repository whose share is not used up.
 - With `lend: false` the slots of a share without work stay free.
 - Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
+- A [limit of the slots](running.md#limit-the-slots-of-a-worker) counts all sessions of the worker: shares never lead to more jobs than it allows. The shares are not scaled down, so which share gets the slots follows the order of the pulls.
 - Repositories are compared without case. The shares are read at start; they count the sessions of this worker only.
 
-**Update the dispatcher first, then the workers.** An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
+Shares need a dispatcher that knows them ([order of an update](running.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
 
 Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
 

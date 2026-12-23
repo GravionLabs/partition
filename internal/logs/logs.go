@@ -252,7 +252,7 @@ func (s *Shipper) run() {
 		if len(batch) == 0 {
 			return true
 		}
-		err := s.post(batch)
+		err := s.post(s.ctx, batch)
 		if err != nil {
 			s.dropped.Add(int64(len(batch)))
 			s.mu.Lock()
@@ -300,9 +300,9 @@ func (s *Shipper) run() {
 	}
 }
 
-func (s *Shipper) post(batch [][]byte) error {
+func (s *Shipper) post(ctx context.Context, batch [][]byte) error {
 	body := bytes.Join(batch, []byte("\n"))
-	req, err := http.NewRequestWithContext(s.ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

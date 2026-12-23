@@ -13,7 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const reportUsage = "partition report --since <time> [--until <time>] [--repo <owner/repo>] [--format markdown|json]"
+const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--format markdown|json]"
 
 // parseTime reads an RFC 3339 time, or a day or minute in UTC.
 func parseTime(text string) (time.Time, error) {
@@ -25,18 +25,22 @@ func parseTime(text string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("%q is not a time, want 2026-12-22, 2026-12-22T08:00 (both UTC) or 2026-12-22T08:00:00+01:00", text)
 }
 
-// reportCommand prints the figures of a period from the store.
+// reportCommand prints the figures of a period from the store, or those of two
+// periods beside each other.
 func reportCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	sinceText := flags.String("since", "", "the start of the period (required)")
 	untilText := flags.String("until", "", "the end of the period, excluded (default now)")
+	compareText := flags.String("compare", "", "the start of a second period to compare with, of the same length")
+	compareUntilText := flags.String("compare-until", "", "the end of the second period, excluded")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	format := flags.String("format", "markdown", "markdown or json")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") {
+	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") ||
+		(*compareUntilText != "" && *compareText == "") {
 		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
 		return 2
 	}
@@ -44,6 +48,14 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	since, err := parseTime(*sinceText)
 	if err == nil && *untilText != "" {
 		until, err = parseTime(*untilText)
+	}
+	var compare, compareUntil time.Time
+	if err == nil && *compareText != "" {
+		compare, err = parseTime(*compareText)
+		compareUntil = compare.Add(until.Sub(since))
+		if err == nil && *compareUntilText != "" {
+			compareUntil, err = parseTime(*compareUntilText)
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -68,7 +80,12 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	r, err := report.Read(ctx, s, since, until, *repo)
+	var r interface{ Markdown(io.Writer) error }
+	if *compareText != "" {
+		r, err = report.Compare(ctx, s, since, until, compare, compareUntil, *repo)
+	} else {
+		r, err = report.Read(ctx, s, since, until, *repo)
+	}
 	if err != nil {
 		return fail(err)
 	}

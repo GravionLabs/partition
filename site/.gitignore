@@ -3,6 +3,7 @@ dist/
 .astro/
 # Written by pages.mjs from docs/.
 /src/content/docs/running.md
+/src/content/docs/commands.md
 /src/content/docs/configuration.md
 /src/content/docs/github-app.md
 /src/content/docs/worker.md

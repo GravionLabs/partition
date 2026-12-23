@@ -2,7 +2,7 @@
 
 This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
 
-**Operation in this guide: reader only.** A webhook ingress, through which GitHub could reach the dispatcher, is not built: the dispatcher stays in a home LAN. The dispatcher reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed. When the ingress is built, this section is replaced and the webhook steps are added.
+**Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed.
 
 ## Prerequisites
 
@@ -13,17 +13,29 @@ This guide takes you from nothing to a running dispatcher on `server` with one w
 
 Only with `github.reader: pinax` ([configuration.md](configuration.md)), `server` also needs `pinax` 0.13.0 or newer on the `PATH` of the dispatcher; [pinax](https://github.com/GravionLabs/pinax) keeps a local read copy of GitHub issues ([releases](https://github.com/GravionLabs/pinax/releases); check with `pinax --version`). Without it the reader logs a warning and reads with REST.
 
-Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer):
+Install the binary once on each machine, [from a release](#install-from-a-release) or built from the repository (Go 1.26 or newer; a binary built without the web app says on its start page that the app is missing):
 
 ```sh
 go build -o partition ./cmd/partition
 ```
 
-Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed.
+Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed. The commands of this guide run in the directory that holds `deploy/` and these files. [commands.md](commands.md) lists every command.
+
+## Not built yet
+
+This is the one place that names what partition does not do yet, with the issue where there is one.
+
+| What | Today | Issue |
+| :-- | :-- | :-- |
+| The page of an item and the figures of the day in the web app | a row or card opens the issue on GitHub | [#172](https://github.com/GravionLabs/partition/issues/172), [#174](https://github.com/GravionLabs/partition/issues/174) |
+| Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
+| Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
+| A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
+| Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 
 ## Install from a release
 
-Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`:
+Every push to `main` makes a [release](https://github.com/GravionLabs/partition/releases) with notes, an archive per platform and a SHA-256 file for each. A release changes nothing on a machine by itself. An archive holds the binary, `LICENSE` and `README.md`; the files of `deploy/` come from the [source of the same version](#the-files-of-deploy):
 
 | Machine | Archive ends in |
 | :-- | :-- |
@@ -32,7 +44,26 @@ Every push to `main` makes a [release](https://github.com/GravionLabs/partition/
 | macOS, Apple silicon | `darwin-arm64.tar.gz` |
 | macOS, Intel | `darwin-amd64.tar.gz` |
 
-Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
+### With partition update
+
+On a machine that has `partition` from a release, `update` does it for that machine. It needs no token.
+
+```sh
+partition update --check             # what is installed and what is there
+partition update                     # the latest release
+partition update --version 0.2.0     # that release, also a pre-release
+partition update --back              # the version before
+```
+
+It downloads the archive of this system, checks it against its SHA-256 file, unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
+
+On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
+
+It restarts nothing: running processes keep the old version until you [stop](#stop) them and start them again; [update](#update) has the order and the steps.
+
+### By hand
+
+Use this for the first install, or when the binary has no `update`. Download the latest one into a new, empty directory, check it, and install the binary into a directory of your `PATH`, here `~/.local/bin`. Set `platform` for the machine:
 
 ```sh
 platform=linux-amd64
@@ -46,7 +77,20 @@ partition version
 
 The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
 
-To update, [stop](#stop) the worker on the machine, and on `server` also the dispatcher, then run the same commands. A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. On `server` run `partition db migrate` afterwards, then start what you stopped.
+A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. To update a running setup, see [update](#update).
+
+### The files of deploy
+
+The compose files and the example configurations are not in the archive. Take them from the source of the version you installed, on `server` and on each worker machine:
+
+```sh
+version=$(partition version | awk '{print $2}')
+mkdir -p ~/partition-"$version" && cd ~/partition-"$version"
+gh release download --repo GravionLabs/partition "v$version" --archive=tar.gz
+tar -xzf ./*.tar.gz --strip-components=1
+```
+
+The source archive has no SHA-256 file. Stay in this directory for the commands of this guide. A binary built from the repository has these files beside it already.
 
 ## 1. Database on server
 
@@ -63,7 +107,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every update of `partition`; it applies only what is missing. Whether the dispatcher or the workers go first does not matter for their results; for the change to `default` v6 the workers first is better ([flow.md](flow.md#evidence-of-a-review)).
+Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing.
 
 ## 2. Certificate on server
 
@@ -88,7 +132,13 @@ The subshell with `umask 077` creates each token file at mode 0600 from the star
 
 ## 4. Configuration
 
-First [create your GitHub App](github-app.md#create-your-app) and, after copying the example below, set its id and key file in `partition.yaml`; the key file must have mode 0600:
+First [create your GitHub App](github-app.md#create-your-app). Then, on `server`, copy the example:
+
+```sh
+cp deploy/partition.example.yaml partition.yaml
+```
+
+In `partition.yaml`, set the id of your app and the file with its private key, which must have mode 0600:
 
 ```yaml
 github:
@@ -96,14 +146,13 @@ github:
   app_key_file: ~/.config/partition/app.pem
 ```
 
-On `server`:
+The example names `acme/shop` and the user `alice`; change them to yours. Then check the file:
 
 ```sh
-cp deploy/partition.example.yaml partition.yaml
 partition config check partition.yaml
 ```
 
-`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. The example names `acme/shop` and the user `alice`. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
+`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
@@ -112,7 +161,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
 
-To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); update the dispatcher before the workers:
+To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](#update)):
 
 ```yaml
 slots: 4
@@ -160,6 +209,70 @@ If the worker logs `register failed, tried again` with `connect: no route to hos
 2. If it stays blocked, start the worker from Apple's Terminal.app, which needs no such permission.
 
 The permission can be on and the connection still be blocked; then step 2 helps.
+
+## Operate
+
+### Update
+
+**Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
+
+1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
+2. Ctrl-C in the dispatcher terminal.
+3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
+4. `partition db migrate`, then `partition config check partition.yaml`.
+5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
+6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
+
+Exceptions:
+
+- **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
+
+  ```sh
+  (umask 077 && docker compose --file deploy/compose.yaml exec -T postgres \
+    pg_dump -U partition --format=custom partition > partition.dump)
+  ```
+
+- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
+- **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Move a worker
+
+To another terminal or pane of the same machine: Ctrl-C, wait for `Stopped.`, start the same command there.
+
+To another machine: stop the worker, install the same version there with its files of `deploy/`, copy `worker.yaml` and adjust `name`, `tags`, `repositories` and `accounts`, then make a token for it on `server` and stop the old one:
+
+```sh
+(umask 077; partition token create alice desktop > desktop.token)
+partition token revoke alice laptop
+```
+
+Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
+
+`token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
+
+### A machine that slept or was restarted
+
+- **A laptop slept** for more than two minutes: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
+- **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](#6-start-the-workers)); it cleans up the worktrees left over.
+- **`server` was restarted:** start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart.
+
+### A closed terminal
+
+- **Of a worker:** the worker gets SIGHUP and takes no new job, but closing the terminal can end the running sessions at once. With any shell, the signal can arrive twice, and the worker takes the second one like a second Ctrl-C, without the `grace` time. What is stopped is reported as `cancelled`. To let running sessions finish, press Ctrl-C and wait for `Stopped.` before you close the terminal.
+- **Of the dispatcher:** it ends at once, without finishing open requests. Workers keep trying; a session whose heartbeat is not answered for 90 s is stopped. Start the dispatcher again.
+
+### tmux and poimen
+
+To keep a worker or the dispatcher running after its window closes, run it in [tmux](https://github.com/tmux/tmux/wiki), which you start by hand; it is no service and does not survive a reboot:
+
+```sh
+tmux new-session -s partition
+partition worker --dispatcher https://<server name>:8443 --token-file laptop.token --config worker.yaml
+```
+
+Detach with Ctrl-b d, return with `tmux attach -t partition`. Closing the pane itself, or `tmux kill-session`, is a [closed terminal](#a-closed-terminal).
+
+A pane of [poimen](https://github.com/GravionLabs/poimen) works like a terminal: start the same command in it, and closing the pane closes the terminal. On macOS a worker in a tmux or poimen pane needs the Local Network permission like any other; if it is blocked, see [`no route to host`](#no-route-to-host-on-laptop).
 
 ## Logs: Seq on server
 
@@ -265,6 +378,12 @@ Only the certificate with that fingerprint is trusted, so `seq.crt` need not be 
 
 The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line. A worker with these flags also sends the [course of its sessions](worker.md#the-course-of-a-session), filtered, unless `worker.yaml` says `session_logs: off`.
 
+### The events of the log
+
+With the flags, the dispatcher also sends every event of the log, after it is stored, so that the events of an item stand between its log lines. Each has `position`, `source`, `type`, `key`, `item` where it has one, the time of the event and a readable line such as `step changed: review → fix`. Of the payload only fields named per type are sent, under `data`: for example the reason of a handover, the findings of a review and the outcome, duration and cost of a session. An event of a type that is not named is sent without its payload. Findings and reasons can quote code of a private repository, so keep the viewer as private as the repository.
+
+The dispatcher remembers the last event the viewer took and goes on after it, also after a restart, but with events of the last 24 hours only. An event may be there twice; `position` tells the copies apart. While the viewer is down, the dispatcher asks again after a growing wait of at most a minute, and nothing else waits for it. The viewer is a copy for reading and may have gaps; the log in Postgres stays the authority ([store.md](store.md)). Run `partition db migrate` after the update that brought this.
+
 ### Search for one item
 
 Every line has `service` (`dispatcher` or `worker`) and, where it applies, `worker`, `repo`, `item`, `job`, `lease` and `role`, with the same names in both. `item` is always `<owner/repo>#<n>`. In the search field of the UI:
@@ -273,7 +392,20 @@ Every line has `service` (`dispatcher` or `worker`) and, where it applies, `work
 item = 'acme/shop#147'
 ```
 
-shows the lines of the dispatcher and of every worker about that item. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
+shows the lines of the dispatcher and of every worker about that item, and its events. Add `and service = 'worker'` for one side, or search `job = 'job-17'` for one session.
+
+### Saved searches
+
+Run each in the search field and keep it as a [signal](https://datalust.co/docs/signals): press **add to signal** in the filter bar and give it the title here. They search the [events of the log](#the-events-of-the-log).
+
+| Title | Search |
+| :-- | :-- |
+| One item | `item = 'acme/shop#147'` |
+| Handovers of today | `type = 'tracker.write' and data.kind = 'handover' and @Timestamp >= DatePart(now(), 'date', 0h)` |
+| Failed sessions | `(type = 'job.result' and data.outcome = 'failed') or type = 'job.lease_lost'` |
+| Red base | `type = 'base.red' or type = 'base.green'` |
+
+"Today" starts at 00:00 UTC. A red base that was followed by `base.green` for the same `repo` is over.
 
 ### Stop and removal
 
@@ -295,6 +427,16 @@ partition issue ready --config partition.yaml <owner/repo#n>
 
 `--config` names the accept label of the repository; without it the label is `ready`. `--check` instead says whether the issue would be accepted and why not. Neither needs the database or the dispatcher.
 
+## Name the cause of a bug
+
+In an issue with the label `bug`, write on a line of its own which delivered issue brought the fault in:
+
+```
+Caused by: #<n>
+```
+
+`<n>` is the number of the issue that was delivered, not of its pull request. The line is not read in a code fence or an HTML comment. The dispatcher reads it with the next interval of its reader, and [the report](#report) counts it. The issue needs no accept label and no ready mark. Remove the line or the label, or close the issue as not planned, and it no longer counts ([what is recorded](github-app.md#bug-issues)).
+
 ## Read the state
 
 `partition status` answers on either machine whether the workers live, what runs, what waits and what needs a person. It needs a read token, not the database. Make one on `server`, with `PARTITION_DATABASE_URL` set:
@@ -303,35 +445,114 @@ partition issue ready --config partition.yaml <owner/repo#n>
 (umask 077; partition token create-read alice > alice.read-token)
 ```
 
-The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode. Run `partition db migrate` after an update, before the dispatcher.
+The token is shown once; a new one replaces the older one, and `partition token revoke-read alice` stops it. With `--all` after the user it reads what belongs to every user ([read.md](read.md#read-token)). Give the file to `laptop` over a channel you trust and keep it at mode 0600 there; `status` refuses another mode.
 
 ```sh
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
+The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then, in this order:
 
 - **Handed over:** the items that need a person, with the reason.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
-- **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
+- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items and sessions to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+
+## Notifications
+
+With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
+
+```sh
+mkdir -p ~/.config/partition
+(umask 077; cat > ~/.config/partition/notify.url)   # paste the https address, then Ctrl-D
+partition notify test --config partition.yaml
+```
+
+The message leaves the machine: it names the repository and the number of the item, a reason code and the link to the issue, or for `many` only a count. What each code means is in [configuration.md](configuration.md#notifications).
+
+- A handover is told once; a second handover of the same item is a new message. Handovers older than an hour, for example from before the section was added, are not told.
+- A worker is silent when it was not seen for 10 minutes while it holds a lease or a job waits for it. It is told once, and once when it is back. A worker you stopped is told too, as soon as a job waits for it. In the first 10 minutes after a start of the dispatcher no worker counts as silent.
+- At most 10 messages go out in 10 minutes. What is beyond that becomes one `many` message with the number of cases; further cases then wait until the 10 minutes are over. `partition status` shows them all.
+- A message that fails is tried again, after 10 s and then after growing waits of at most 5 minutes. After an hour it is dropped, with a `message dropped after an hour` line in the log of the dispatcher.
+- A restart repeats no message. Only a stop between a delivery and its record can send that one twice.
+
+The notifier runs beside the reaction loop: a receiver that is slow or down holds up no item. A delivery is given 10 seconds.
 
 ## Web app
 
-The dispatcher serves the web app on a listener of its own, beside the one of the workers, which keeps its certificate. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
 
 ```sh
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
-  --web-listen <server LAN address>:8444 --web-cert server.crt --web-key server.key
+  --web-listen <server LAN address>:8446 --web-cert server.crt --web-key server.key
 ```
 
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token.
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. Port 8444 is taken by the [log viewer](#logs-seq-on-server), 8445 by [Keycloak](#sign-in-keycloak-on-server).
+
+For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
+
+```yaml
+web:
+  issuer: https://<server name>:8445/realms/partition
+  audience: partition-dispatcher
+  client_id: partition-web
+  keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
+  ca_file: ca.crt
+  roles_claim: realm_access.roles
+  admin_role: partition-admin
+  operator_role: partition-operator
+```
+
+A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
+
+### Open the app
+
+On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8444/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
+
+### The control room
+
+The start page shows, in this order: what needs you (items in `handover`, with the reason), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the median time from accepted to merged and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
+
+The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
+
+### The page of an item
+
+`https://<server name>:8444/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
+
+The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. Below it are the steps with the current one marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. For an item in `handover` the reason stands there instead.
+
+The timeline has one entry per session, the newest first, with role, worker, duration, result, cost where the harness names one, the summary, the tool calls and the findings of a review with path and line. A session that was cancelled or lost its lease says so. Merge, handover and what else happened to the item have entries of their own; an event of a type the app does not know is shown by its name. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
+
+The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with `scripts/verify.sh` when Docker, Node.js and Chrome are there, and is skipped otherwise.
+
+The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
+
+### The board
+
+**Board** in the navigation shows the open items by step: one column per step that has an item, with the number of its items, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the issue on GitHub in a new tab. Merged items get no card, only their count. The repository filter narrows cards and count. Many columns scroll sideways inside the board.
+
+### The workers
+
+**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
+
+### What the views mean
+
+| View | Means | What helps |
+| :-- | :-- | :-- |
+| Sign in | you are not signed in | **Sign in** |
+| Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
+| Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
+| Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
+| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
+
+**Connection lost** in the top bar means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the words disappear by themselves.
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
+A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the [web app](#web-app) and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
 
 **Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
 
@@ -553,7 +774,111 @@ An item with the label `agent:handover` waits for a person; [`partition status`]
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+
+## Take a merge back
+
+A merge turned out wrong. There are two ways out:
+
+| Repair | Take back |
+| :-- | :-- |
+| the fault is small and the rest of the change is wanted | the change as a whole is wrong, or `release/next` must be good again at once |
+| a new issue (with a [`Caused by:`](#name-the-cause-of-a-bug) line), delivered like any other | `partition item revert`, then later the same issue again |
+
+To take it back, on a machine with your `gh` login and `PARTITION_DATABASE_URL`:
+
+```sh
+partition item revert --reason "<why>" --config partition.yaml <owner/repo#n>
+```
+
+It finds the merged pull request of the item in the event log and shows its title, merge commit and time, and the items merged since whose `Touches:` line names the same files. Then it asks; `--yes` skips the question. On a yes it
+
+1. opens a pull request against the base that reverts the merge, with the reason and links to the pull request and the issue. It has no `Closes` line, and partition neither reviews nor merges it: check it and merge it yourself;
+2. removes the accept label and `ready` from the issue, opens it again and comments with the reason and the link;
+3. records `item.reverted` in the event log.
+
+With a conflict, files changed on the base since the merge, it names them and changes nothing: take the change back by hand then. It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and refuses a login without write access and an item with a session that still runs. A second call finds the pull request that is open and says so; after a call that stopped half way, it finishes what is left.
+
+The issue is built again only after you released it (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you release the issue, else the session starts from the old commits.
+
+The report counts such an item as taken back, not as merged.
+
+## Daily cost limit
+
+[`daily_cost_limit`](configuration.md#daily-cost-limit) stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day, or a higher limit after a restart of the dispatcher, goes on by itself; there is no command for it.
+
+The dispatcher logs one line at 80 % of the limit and one at the limit, per day and again after a restart. [`partition status`](#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
+
+With a subscription the cost is what the harness names, a figure and not a bill.
+
+## Pause
+
+Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition pause --reason "update of the machines"
+partition unpause
+```
+
+Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
+
+While paused:
+
+- no job is given out, and no merge is asked for or done: an approved item waits;
+- running sessions end as usual, with their heartbeats and results;
+- events and new issues come in, and their sessions wait in the queue;
+- no timer of a flow fires. A timer that was due fires after the pause;
+- the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
+
+A merge call that was already on its way to GitHub when the pause began still ends.
+
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
+## Limit the slots of a worker
+
+To have a running worker do less, for example while someone works on its machine, lower how many of its slots it uses. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition slots alice laptop 1
+partition slots alice laptop 0 --until 2026-12-23T18:00:00+01:00
+partition slots alice laptop             # maximum, limit and use
+partition slots alice laptop --clear
+```
+
+The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worker.md#configuration) as the worker registered it: whoever owns the machine says what it can bear. More than the maximum and a worker that is unknown or revoked are refused.
+
+- It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
+- Running sessions go on. No new job is given out until fewer run than allowed.
+- With 0 the worker gets none. It stays registered and goes on pulling, so it is not silent.
+- `--until <time>`, a later time in the forms [`report`](#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
+- A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
+
+For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) in `partition.yaml` instead, for example one slot by day and all at night:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
+A number set by hand comes before the schedule until it ends or is cleared; then the schedule counts again. `partition slots` knows only the number set by hand.
+
+[`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, what holds now, why (maximum, schedule or by hand), until when, and the maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
+
+## Start a task
+
+A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition task start answer acme/website
+partition task start answer acme/website --cause 4f2a9c1
+```
+
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that is not in `repos` ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
 
 ## Report
 
@@ -567,6 +892,8 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Flaky checks.** A table names each check that failed and later passed on the same commit in the period, with its repository, the number of commits and the fix sessions of the period that started for the item while such a head was red: work for a head that later passed unchanged. In JSON it is `flaky_checks`. No table means none was seen, not that no check is flaky: only a check that somebody ran again shows it ([github-app.md](github-app.md#flaky-checks)).
+- **Faults that got through.** Of the items merged in the period, by partition or by hand: the faults per merged item, the share of items with a fault and the median time from merge to the creation of the bug issue. A fault is one bug issue that [names](#name-the-cause-of-a-bug) one such item; it counts whenever the bug issue was created, also after the period, so **later periods can still get faults and a young period looks better than it is**. Bug issues created in the period without a cause, or with a number that is no merged item of the repository (*unknown*), are listed apart. Only what somebody wrote down is found. In JSON it is `defects`.
+- **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
@@ -574,6 +901,25 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### Compare two periods
+
+`--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.
+
+Before and after an update: you updated `server` and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
+
+```sh
+partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 2026-12-08T08:00
+```
+
+The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
+
+- **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged is of the items partition merged.
+- **Handovers** are listed by their reason, with the number in each period.
+- **Cost** says for how many of the ended sessions it is known; the sum is a lower bound.
+- **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
+- With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
+- Faults can still be added to a period later, so the *After* period looks better than it is.
 
 ### Counted figures
 
@@ -618,7 +964,3 @@ Then, on each machine:
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
 Revoking a token stops it at once; the worker holding it cannot pull jobs again.
-
-## After a reboot
-
-Nothing runs. Repeat steps 1, 5 and 6 to start it again; the event log lets the dispatcher resume where it stopped.

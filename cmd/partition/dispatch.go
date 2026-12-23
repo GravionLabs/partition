@@ -127,6 +127,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 	}
+	sender, address, err := loadNotify(settings)
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: config %s: %v\n", *configPath, err)
+		return 1
+	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
 		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
@@ -138,6 +143,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		if gh != nil {
 			shipper.Redact(string(gh.secret))
 		}
+		if address != "" {
+			shipper.Redact(address)
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -148,7 +156,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
-	s, err := store.New(pool, store.Options{})
+	options := store.Options{}
+	if l := settings.DailyCostLimit; l != nil {
+		options.CostLimit = &store.CostLimit{USD: l.USD, Location: l.Location}
+	}
+	options.Schedules = schedules(settings)
+	s, err := store.New(pool, options)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
@@ -157,16 +170,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	if err := settings.CheckWorkers(ctx, s.WorkerExists); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
 	repoUsers := map[string]string{}
 	for _, r := range settings.Repos {
 		repoUsers[r.Repo] = r.User
-	}
-	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers, Web: webOptions,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
 	}
 	var source *github.Source
 	if gh != nil {
@@ -182,9 +192,21 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		if gh.secret != nil {
-			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
-		}
+	}
+	var blocked func() ([]store.BlockedIssue, []string)
+	if source != nil {
+		blocked = source.Blocked
+	}
+	server, err := dispatcher.New(dispatcher.Options{
+		Store: s, Version: version, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
+		Blocked: blocked, Web: webOptions,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	if gh != nil && gh.secret != nil {
+		server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
 	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
@@ -194,13 +216,20 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		tracker, host, closed, issues = gh.client, gh.client, source.Wake, gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: s, Route: settings.Route, Tracker: tracker, CodeHost: host, Logger: logger,
+		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
 		Issues: issues, FlakyIssues: settings.FlakyIssues,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	var notifier *dispatcher.Notifier
+	if sender != nil {
+		if notifier, err = dispatcher.NewNotifier(dispatcher.NotifierOptions{Store: s, Sender: sender, Logger: logger}); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -242,6 +271,23 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}()
 	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 		strings.Join(settings.Repositories(), ", "), *configPath)
+	printStarts(stdout, settings)
+	viewerCtx, stopViewer := context.WithCancel(ctx)
+	viewed := make(chan struct{})
+	go func() {
+		defer close(viewed)
+		if shipper != nil {
+			server.RunViewer(viewerCtx, shipper)
+		}
+	}()
+	notifyCtx, stopNotifying := context.WithCancel(ctx)
+	notified := make(chan struct{})
+	go func() {
+		defer close(notified)
+		if notifier != nil {
+			notifier.Run(notifyCtx)
+		}
+	}()
 	// A listener that fails stops the other one.
 	serveCtx, stopServing := context.WithCancel(ctx)
 	defer stopServing()
@@ -260,12 +306,25 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	stopReacting()
 	<-reacted
 	stopReader()
+	stopViewer()
+	<-viewed
+	stopNotifying()
+	<-notified
 	if err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// schedules are those of workers of partition.yaml.
+func schedules(settings *config.File) map[store.WorkerName]store.Schedule {
+	out := map[store.WorkerName]store.Schedule{}
+	for _, w := range settings.Workers {
+		out[store.WorkerName{User: w.User, Worker: w.Worker}] = w.Schedule
+	}
+	return out
 }
 
 // loadWeb makes the sign-in of the web section.
@@ -358,13 +417,19 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	path := args[2]
 	settings, _, err := loadSettings(path, slog.New(slog.DiscardHandler))
+	if err == nil {
+		if _, _, notifyErr := loadNotify(settings); notifyErr != nil {
+			err = fmt.Errorf("config %s: %w", path, notifyErr)
+		}
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
-		fmt.Fprintf(stdout, "Skipped the user check: %s is not set.\n", envDatabaseURL)
+		printStarts(stdout, settings)
+		fmt.Fprintf(stdout, "Skipped the checks of users and workers: %s is not set.\n", envDatabaseURL)
 		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
 		return 0
 	}
@@ -379,10 +444,31 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	if err == nil {
 		err = settings.CheckUsers(ctx, s.UserExists)
 	}
+	if err == nil {
+		err = settings.CheckWorkers(ctx, s.WorkerExists)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	printStarts(stdout, settings)
 	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
 	return 0
+}
+
+// printStarts names, per repository and route, the flow and version new items
+// start on. A version the file sets is pointed out, so that it is not
+// forgotten.
+func printStarts(w io.Writer, settings *config.File) {
+	for _, s := range settings.Starts() {
+		of := s.Repo
+		if s.Label != "" {
+			of += ", label " + s.Label
+		}
+		pinned := ""
+		if s.Pinned {
+			pinned = fmt.Sprintf(", version set there; the latest is v%d", s.Latest)
+		}
+		fmt.Fprintf(w, "New items of %s: flow %s v%d (flows.%s%s).\n", of, s.Flow, s.Version, s.Policy, pinned)
+	}
 }

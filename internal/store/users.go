@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/jackc/pgx/v5"
@@ -48,6 +49,17 @@ func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
 	defer cancel()
 	var exists bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, name).Scan(&exists)
+	return exists, err
+}
+
+// WorkerExists reports whether a user has a worker of that name, revoked or
+// not.
+func (s *Store) WorkerExists(ctx context.Context, user, worker string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var exists bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM workers w JOIN users u ON u.id = w.user_id WHERE u.name = $1 AND w.name = $2)`, user, worker).Scan(&exists)
 	return exists, err
 }
 
@@ -165,13 +177,20 @@ type Registration struct {
 	Tags      []string
 	Harnesses []protocol.Harness
 	Slots     int
+	// Version is empty when the worker names none.
+	Version string
 }
 
-// RegisterWorker stores the tags, harnesses and slots of a worker and marks
-// it seen. A revoked worker is ErrRevokedToken.
+// RegisterWorker stores the tags, harnesses, slots and version of a worker and
+// marks it seen. A version that is not the one stored is recorded once as
+// EventWorkerVersion, also the change to none. A revoked worker is
+// ErrRevokedToken.
 func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registration) error {
 	if reg.Slots < 0 {
 		return errors.New("store: slots must not be negative")
+	}
+	if reg.Version != "" && !protocol.ValidVersion(reg.Version) {
+		return errors.New("store: a version is a short text without control characters")
 	}
 	tags := reg.Tags
 	if tags == nil {
@@ -185,14 +204,36 @@ func (s *Store) RegisterWorker(ctx context.Context, workerID int64, reg Registra
 	if err != nil {
 		return err
 	}
-	ctx, cancel := s.bound(ctx)
-	defer cancel()
-	var revoked bool
-	err = s.pool.QueryRow(ctx, `
-		UPDATE workers SET tags = $2, harnesses = $3, slots = $4, last_seen = $5
-		WHERE id = $1 AND revoked_at IS NULL
-		RETURNING false`, workerID, tags, raw, reg.Slots, utc(s.now())).Scan(&revoked)
+	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		var before, user, name string
+		var change int
+		// The lock makes two registrations at once record a change once.
+		err := tx.QueryRow(ctx, `
+			UPDATE workers w SET tags = $2, harnesses = $3, slots = $4, last_seen = $5, version = $6,
+				version_changes = w.version_changes + (old.version <> $6)::integer
+			FROM (SELECT id, version FROM workers WHERE id = $1 FOR UPDATE) old, users u
+			WHERE w.id = old.id AND u.id = w.user_id AND w.revoked_at IS NULL
+			RETURNING old.version, w.version_changes, u.name, w.name`,
+			workerID, tags, raw, reg.Slots, utc(s.now()), reg.Version).Scan(&before, &change, &user, &name)
+		if err != nil || before == reg.Version {
+			return err
+		}
+		payload, err := json.Marshal(map[string]any{
+			"user": user, "worker": name, "worker_id": strconv.FormatInt(workerID, 10), "version": reg.Version,
+		})
+		if err != nil {
+			return err
+		}
+		_, _, err = s.AppendEventTx(ctx, tx, NewEvent{
+			Source: SourceDispatcher, Key: fmt.Sprintf("worker_version/%d/%d", workerID, change),
+			Type: EventWorkerVersion, Payload: payload,
+		})
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		ctx, cancel := s.bound(ctx)
+		defer cancel()
+		var revoked bool
 		if err := s.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM workers WHERE id = $1`, workerID).Scan(&revoked); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return fmt.Errorf("worker %d: %w", workerID, ErrNotFound)

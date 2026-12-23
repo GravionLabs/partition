@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -41,9 +42,15 @@ type issue struct {
 	State         string     `json:"state"`
 	StateReason   string     `json:"state_reason"`
 	ClosedAt      *time.Time `json:"closed_at"`
+	UpdatedAt     *time.Time `json:"updated_at"`
+	CreatedAt     time.Time  `json:"created_at"`
 	Labels        []label    `json:"labels"`
 	RepositoryURL string     `json:"repository_url"`
 	PullRequest   *struct{}  `json:"pull_request"`
+	// ParentURL and SubIssues tell whether the issue has a parent, see
+	// namesNoParent.
+	ParentURL string    `json:"parent_issue_url"`
+	SubIssues *struct{} `json:"sub_issues_summary"`
 	// Dependencies is nil when GitHub names none, as for a pull request.
 	Dependencies *struct {
 		Blocking int `json:"blocking"`
@@ -174,14 +181,14 @@ func (c *Client) issue(ctx context.Context, repo string, number int) (issue, err
 	return i, err
 }
 
-// hasOpenBlocker reports whether the item has an open blocked-by link.
-func (c *Client) hasOpenBlocker(ctx context.Context, repo string, number int) (bool, error) {
+// openBlockers returns the open issues of the blocked-by links of the item.
+func (c *Client) openBlockers(ctx context.Context, repo string, number int) ([]issue, error) {
 	blockers, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocked_by",
 		"/issues/"+strconv.Itoa(number)+"/dependencies/blocked_by?per_page=100")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return slices.ContainsFunc(blockers, func(b issue) bool { return b.State == "open" }), nil
+	return slices.DeleteFunc(blockers, func(b issue) bool { return b.State != "open" }), nil
 }
 
 // maxWaitingReads bounds the reads that count what waits for one item.
@@ -263,11 +270,53 @@ func parseTouches(body string) []string {
 	return out
 }
 
+// The Caused by: line of a bug issue names the issue that brought the fault in.
+// It is read like Requires:, outside code fences and HTML comments.
+var (
+	causedLine = regexp.MustCompile(`(?m)^[ \t]*(?:[-*][ \t]+)?Caused by:(.*)$`)
+	causeR     = regexp.MustCompile(`^#([1-9]\d*)$`)
+)
+
+// parseCausedBy returns the numbers of the Caused by: lines, each once. A line
+// that names anything but one #<n> is dropped.
+func parseCausedBy(body string) []int {
+	var out []int
+	for _, line := range causedLine.FindAllStringSubmatch(examples.ReplaceAllString(body, ""), -1) {
+		m := causeR.FindStringSubmatch(strings.TrimSpace(strings.ReplaceAll(line[1], "`", "")))
+		if m == nil {
+			continue
+		}
+		if n, err := strconv.Atoi(m[1]); err == nil && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // requirement names a closed milestone or a released Feature of a repository.
 type requirement struct {
 	repo      string
 	milestone string
 	feature   int
+	// by is the issue whose line names it, see requirementsOf.
+	by string
+}
+
+// named is a requirement with the hash of the body that names it.
+type named struct {
+	requirement
+	body string
+}
+
+// requirementsOf are the requirements the body of an issue names.
+func requirementsOf(repo string, i issue) []named {
+	by, body := strings.ToLower(repo)+"#"+strconv.Itoa(i.Number), bodyHash(i.Body)
+	var out []named
+	for _, r := range parseRequires(i.Body) {
+		r.by = by
+		out = append(out, named{requirement: r, body: body})
+	}
+	return out
 }
 
 // parseRequires drops a line that is neither form or names no repository.
@@ -306,9 +355,17 @@ func milestoneKey(title string) string {
 	return strings.Join(parts, ".")
 }
 
+// namesNoParent reports whether GitHub says that the issue has no parent: it
+// sends the sub-issue figures and no parent_issue_url.
+func (i issue) namesNoParent() bool { return i.SubIssues != nil && i.ParentURL == "" }
+
 // requiresMet checks the Requires: lines of the item and of its Feature.
 func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, error) {
-	requirements := parseRequires(i.Body)
+	return c.requires(ctx, repo, i, c.askMet)
+}
+
+func (c *Client) requires(ctx context.Context, repo string, i issue, met requirementCheck) (bool, error) {
+	requirements := requirementsOf(repo, i)
 	var parent issue
 	err := c.get(ctx, repo, "/issues/{n}/parent", "/issues/"+strconv.Itoa(i.Number)+"/parent", &parent)
 	switch {
@@ -316,10 +373,35 @@ func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, e
 	case err != nil:
 		return false, err
 	case parent.isKind("feature"):
-		requirements = append(requirements, parseRequires(parent.Body)...)
+		of := parent.repo()
+		if of == "" {
+			of = repo
+		}
+		requirements = append(requirements, requirementsOf(of, parent)...)
 	}
+	return allMet(ctx, requirements, met)
+}
+
+// requiresMetBlocked is requiresMet for an issue that a blocker holds back.
+// It is asked at every read, so it does not ask for a parent GitHub does not
+// name: that answer is a 404, which has no ETag and counts against the quota
+// each time. For the same reason it remembers what a requirement names in vain
+// and whether a completed Feature is released, see rememberedMet and
+// rememberedRelease. Acceptance still asks.
+func (c *Client) requiresMetBlocked(ctx context.Context, repo string, i issue) (bool, error) {
+	if i.namesNoParent() {
+		return allMet(ctx, requirementsOf(repo, i), c.rememberedMet)
+	}
+	return c.requires(ctx, repo, i, c.rememberedMet)
+}
+
+// requirementCheck reports whether a requirement is met.
+type requirementCheck func(context.Context, named) (bool, error)
+
+// allMet: what a requirement names and GitHub does not find is not met.
+func allMet(ctx context.Context, requirements []named, check requirementCheck) (bool, error) {
 	for _, r := range requirements {
-		met, err := c.met(ctx, r)
+		met, err := check(ctx, r)
 		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}
@@ -330,7 +412,84 @@ func (c *Client) requiresMet(ctx context.Context, repo string, i issue) (bool, e
 	return true, nil
 }
 
-func (c *Client) met(ctx context.Context, r requirement) (bool, error) {
+func (c *Client) askMet(ctx context.Context, r named) (bool, error) {
+	return c.met(ctx, r.requirement, c.askRelease)
+}
+
+// rememberedMet is askMet for a blocked issue. A 404 has no ETag, so what was
+// not found is asked again only when the body that names it changed, or after
+// a restart.
+func (c *Client) rememberedMet(ctx context.Context, r named) (bool, error) {
+	c.mu.Lock()
+	body, missing := c.missing[r.requirement]
+	c.mu.Unlock()
+	if missing && body == r.body {
+		return false, nil
+	}
+	met, err := c.met(ctx, r.requirement, c.rememberedRelease)
+	if errors.Is(err, ErrNotFound) {
+		c.mu.Lock()
+		c.missing[r.requirement] = r.body
+		c.mu.Unlock()
+	}
+	return met, err
+}
+
+// completedFeature is a closed Feature a requirement names, as far as its
+// release depends on it: its last PBI or Bug and the repository of that one.
+type completedFeature struct {
+	ref     string
+	feature issue
+	below   []issue
+	repo    string
+	last    issue
+}
+
+// releaseCheck reports whether a release holds the completed Feature.
+type releaseCheck func(context.Context, completedFeature) (bool, error)
+
+func (c *Client) askRelease(ctx context.Context, f completedFeature) (bool, error) {
+	return c.shipped(ctx, f.repo, f.last)
+}
+
+// release is what the last check of a completed Feature found, from the reads
+// that hash to of.
+type release struct {
+	of      [sha256.Size]byte
+	shipped bool
+}
+
+// rememberedRelease is askRelease, but asks again only when the Feature, its
+// sub-issues or the tags changed: all three are read conditionally, while
+// shipped sends a GraphQL query and tag lookups that answer 404, which count
+// against the quota each time.
+func (c *Client) rememberedRelease(ctx context.Context, f completedFeature) (bool, error) {
+	tags, err := c.tags(ctx, f.repo)
+	if err != nil {
+		return false, err
+	}
+	data, err := json.Marshal([]any{f.feature, f.below, tags})
+	if err != nil {
+		return false, err
+	}
+	of := sha256.Sum256(data)
+	c.mu.Lock()
+	held, have := c.releases[f.ref]
+	c.mu.Unlock()
+	if have && held.of == of {
+		return held.shipped, nil
+	}
+	shipped, err := c.shipped(ctx, f.repo, f.last)
+	if err != nil {
+		return false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.releases[f.ref] = release{of: of, shipped: shipped}
+	return shipped, nil
+}
+
+func (c *Client) met(ctx context.Context, r requirement, released releaseCheck) (bool, error) {
 	if r.feature == 0 {
 		type milestone struct {
 			Title string `json:"title"`
@@ -374,7 +533,9 @@ func (c *Client) met(ctx context.Context, r requirement) (bool, error) {
 	if repo == "" {
 		repo = r.repo
 	}
-	return c.shipped(ctx, repo, *last)
+	return released(ctx, completedFeature{
+		ref: r.repo + "#" + strconv.Itoa(r.feature), feature: feature, below: below, repo: repo, last: *last,
+	})
 }
 
 // shipped: the version of its milestone is tagged, or the newest release tag
@@ -480,12 +641,20 @@ func (c *Client) mergeCommits(ctx context.Context, repo string, number int) ([]s
 	return commits, nil
 }
 
+type tag struct {
+	Name   string `json:"name"`
+	Commit struct {
+		SHA string `json:"sha"`
+	} `json:"commit"`
+}
+
+func (c *Client) tags(ctx context.Context, repo string) ([]tag, error) {
+	return list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+}
+
 // newestRelease is the highest v<x.y.z> tag; a pre-release is none.
 func (c *Client) newestRelease(ctx context.Context, repo string) (string, error) {
-	type tag struct {
-		Name string `json:"name"`
-	}
-	tags, err := list[tag](ctx, c, repo, "/tags", "/tags?per_page=100")
+	tags, err := c.tags(ctx, repo)
 	if err != nil {
 		return "", err
 	}

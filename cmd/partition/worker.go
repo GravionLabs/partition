@@ -52,7 +52,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		defer shipper.Close()
 	}
 	w, err := worker.New(worker.Options{
-		Dispatcher: *dispatcher, Token: token, Config: config,
+		Dispatcher: *dispatcher, Token: token, Config: config, Version: version,
 		Logger: logger,
 	})
 	if err != nil {

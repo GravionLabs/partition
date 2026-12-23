@@ -28,7 +28,7 @@ const (
 
 // Reconcile reads every repository once: the open issues with its accept label
 // and the standing acceptances, the open pull requests with those the log
-// still holds as open, and the checks of its base. A failure of one item does not stop the others; a rate
+// still holds as open, the checks of its base and its bug issues. A failure of one item does not stop the others; a rate
 // limit stops the whole read.
 func (s *Source) Reconcile(ctx context.Context) error {
 	var failures []error
@@ -50,7 +50,7 @@ func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 	delete(s.due, repo)
 	s.mu.Unlock()
 	var failures []error
-	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase} {
+	for _, read := range []func(context.Context, string) error{s.reconcileItems, s.reconcilePulls, s.reconcileBase, s.reconcileDefects} {
 		err := read(ctx, repo)
 		var limit *RateLimitError
 		if errors.As(err, &limit) {
@@ -117,8 +117,9 @@ func each(numbers []int, fn func(int) error) error {
 
 // reconcileItems observes the candidates of a repository and every standing
 // acceptance. With pinax the candidates come from its copy, and from REST when
-// pinax fails.
+// pinax fails. It keeps the list of Blocked: a failed read leaves what it held.
 func (s *Source) reconcileItems(ctx context.Context, repo string) error {
+	mark := s.blockedMark()
 	var numbers map[int]bool
 	if s.pinax != nil {
 		var err error
@@ -149,9 +150,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 			numbers[n] = true
 		}
 	}
-	return each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
+	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		return s.ObserveItem(ctx, ViaReader, repo, n)
 	})
+	var limit *RateLimitError
+	if ctx.Err() == nil && !errors.As(err, &limit) {
+		s.dropBlocked(repo, numbers, mark, err == nil)
+	}
+	return err
 }
 
 // listCandidates reads the open issues with the accept label of the repository

@@ -1,7 +1,13 @@
 import { Routes } from '@angular/router';
-import { Start } from './start';
+import { ItemPage } from './item/item';
+import { Board } from './room/board';
+import { ControlRoom } from './room/control-room';
+import { WorkersPage } from './room/workers-page';
 
 export const routes: Routes = [
-  { path: '', component: Start, title: 'Control room' },
+  { path: '', component: ControlRoom, title: 'Control room' },
+  { path: 'board', component: Board, title: 'Board' },
+  { path: 'workers', component: WorkersPage, title: 'Workers' },
+  { path: 'items/:owner/:name/:number', component: ItemPage, title: 'Item' },
   { path: '**', redirectTo: '' },
 ];

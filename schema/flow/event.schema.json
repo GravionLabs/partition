@@ -10,6 +10,7 @@
     "key": { "$ref": "common.schema.json#/$defs/name" },
     "type": { "$ref": "common.schema.json#/$defs/name" },
     "time": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "paused_seconds": { "type": "integer", "minimum": 0 },
     "payload": { "$ref": "common.schema.json#/$defs/object" }
   }
 }

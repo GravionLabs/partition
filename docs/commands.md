@@ -1,0 +1,53 @@
+# Commands
+
+Every command of the `partition` binary. `partition help` prints them with their arguments.
+
+`db`, `user`, `token`, `item`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL`, and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+
+## The programs that run
+
+| Command | Purpose | Details |
+| :-- | :-- | :-- |
+| `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
+| `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+
+## Set up
+
+| Command | Purpose | Details |
+| :-- | :-- | :-- |
+| `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
+| `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
+| `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
+| `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
+| `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](running.md#move-a-worker) |
+| `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
+| `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
+| `partition token revoke-read` | stop the read token of a user | [read token](read.md#read-token) |
+| `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
+| `partition config check` | check a `partition.yaml` as `dispatch` does, without starting | [checks](configuration.md#checks) |
+| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin | [certificate](running.md#2-certificate-on-server) |
+| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](running.md#certificates-for-browsers) |
+| `partition cert server` | make or renew a certificate signed by that CA | [renew](running.md#renew) |
+
+## Work with items
+
+| Command | Purpose | Details |
+| :-- | :-- | :-- |
+| `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
+| `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
+| `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
+| `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
+| `partition unpause` | end that pause | [pause](running.md#pause) |
+| `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
+| `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
+| `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
+| `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
+
+## The binary
+
+| Command | Purpose | Details |
+| :-- | :-- | :-- |
+| `partition version` | print the version | [install](running.md#install-from-a-release) |
+| `partition help` | print the usage | [running](running.md) |
+| `partition update` | install a release in the place of the binary, compare with `--check`, or with `--back` return to the one before | [partition update](running.md#with-partition-update) |

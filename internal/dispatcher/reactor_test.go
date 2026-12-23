@@ -74,8 +74,8 @@ func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 }
 
 // fixedRoute routes every repository to one flow and policy.
-func fixedRoute(name string, policy flow.Policy) func(string, []string) (string, flow.Policy, error) {
-	return func(string, []string) (string, flow.Policy, error) { return name, policy, nil }
+func fixedRoute(name string, policy flow.Policy) func(string, []string) (string, int, flow.Policy, error) {
+	return func(string, []string) (string, int, flow.Policy, error) { return name, 0, policy, nil }
 }
 
 // repairOff routes to the default flow without its step repair.
@@ -672,11 +672,11 @@ func TestNewReactorNeedsAStoreAndARoute(t *testing.T) {
 }
 
 func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
-	for name, route := range map[string]func(string, []string) (string, flow.Policy, error){
+	for name, route := range map[string]func(string, []string) (string, int, flow.Policy, error){
 		"unknown flow":   fixedRoute("waterfall", flow.DefaultPolicy("owner", "main")),
 		"invalid policy": fixedRoute("default", flow.Policy{}),
-		"no route": func(string, []string) (string, flow.Policy, error) {
-			return "", flow.Policy{}, errors.New("not listed")
+		"no route": func(string, []string) (string, int, flow.Policy, error) {
+			return "", 0, flow.Policy{}, errors.New("not listed")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -697,12 +697,12 @@ func TestAnUnknownFlowOrAnInvalidPolicyDecidesNothing(t *testing.T) {
 // A route by label applies to the item whose acceptance carries the label; the
 // others get the default route.
 func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
-	route := func(_ string, labels []string) (string, flow.Policy, error) {
+	route := func(_ string, labels []string) (string, int, flow.Policy, error) {
 		p := flow.DefaultPolicy("owner", "main")
 		if slices.Contains(labels, "bug") {
 			p.Base = "release/next"
 		}
-		return "default", p, nil
+		return "default", 0, p, nil
 	}
 	for name, tc := range map[string]struct {
 		labels []string
@@ -727,12 +727,12 @@ func TestARouteByLabelAppliesAtAcceptance(t *testing.T) {
 // Two items of one repository run on two flows, chosen by label; the worker
 // delivers both with the same calls and does not know the flow.
 func TestTwoFlowsOfOneRepositoryAreDeliveredByTheSameWorkerCalls(t *testing.T) {
-	e := newReactEnv(t, ReactorOptions{Route: func(_ string, labels []string) (string, flow.Policy, error) {
+	e := newReactEnv(t, ReactorOptions{Route: func(_ string, labels []string) (string, int, flow.Policy, error) {
 		name := "default"
 		if slices.Contains(labels, "draft") {
 			name = "draft"
 		}
-		return name, flow.DefaultPolicy("owner", "main"), nil
+		return name, 0, flow.DefaultPolicy("owner", "main"), nil
 	}})
 	if err := e.tracker.AcceptLabeled(e.ctx, ref(7), []string{"ready"}); err != nil {
 		t.Fatal(err)

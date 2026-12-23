@@ -1,0 +1,124 @@
+// Package notify sends the short messages of the dispatcher to the address the
+// owner set (docs/configuration.md#notifications): an HTTPS POST of a little
+// JSON, which ntfy, Gotify and own receivers take.
+//
+// The address can hold a secret. No error of this package repeats it, nor the
+// errors of net/http, which name it.
+package notify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+)
+
+// The reason codes of a message.
+const (
+	ReasonHandover     = "handover"
+	ReasonWorkerSilent = "worker_silent"
+	ReasonWorkerBack   = "worker_back"
+	// ReasonMany stands for the cases there were too many of to send one by one.
+	ReasonMany = "many"
+	ReasonTest = "test"
+)
+
+// Timeout bounds one delivery.
+const Timeout = 10 * time.Second
+
+// Message is all that leaves the machine: no title, no finding and no text of
+// a session.
+type Message struct {
+	// Text is the message in one line, made of the other fields.
+	Text   string `json:"message"`
+	Reason string `json:"reason"`
+	Repo   string `json:"repo,omitempty"`
+	Number int    `json:"number,omitempty"`
+	URL    string `json:"url,omitempty"`
+	// Count is the number of cases of a ReasonMany message.
+	Count int `json:"count,omitempty"`
+}
+
+// Item is the message about an item of a repository (owner/name).
+func Item(reason, repo string, number int) Message {
+	link := "https://github.com/" + repo + "/issues/" + strconv.Itoa(number)
+	return Message{
+		Text:   fmt.Sprintf("partition: %s %s#%d %s", reason, repo, number, link),
+		Reason: reason, Repo: repo, Number: number, URL: link,
+	}
+}
+
+// Many is the message that stands for count cases.
+func Many(count int) Message {
+	return Message{Text: fmt.Sprintf("partition: %s %d", ReasonMany, count), Reason: ReasonMany, Count: count}
+}
+
+// Test is the message of partition notify test.
+func Test() Message {
+	return Message{Text: "partition: " + ReasonTest, Reason: ReasonTest}
+}
+
+// Client sends messages to one address.
+type Client struct {
+	address string
+	http    http.Client
+}
+
+// CheckAddress refuses what is not an https address. The error does not
+// repeat it.
+func CheckAddress(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("notify: the address is not an https address")
+	}
+	return nil
+}
+
+// New returns a client for an https address; transport is nil for the default
+// one.
+func New(address string, transport http.RoundTripper) (*Client, error) {
+	if err := CheckAddress(address); err != nil {
+		return nil, err
+	}
+	return &Client{address: address, http: http.Client{
+		Transport: transport,
+		Timeout:   Timeout,
+		// A redirect is not followed: the message goes to the address only.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}, nil
+}
+
+// Send posts one message. Any answer but a 2xx is an error.
+func (c *Client) Send(ctx context.Context, m Message) error {
+	body, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.address, bytes.NewReader(body))
+	if err != nil {
+		return errors.New("notify: the request cannot be made")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "partition")
+	res, err := c.http.Do(req)
+	if err != nil {
+		var timeout net.Error
+		if errors.As(err, &timeout) && timeout.Timeout() {
+			return errors.New("notify: the receiver did not answer in time")
+		}
+		return errors.New("notify: the receiver cannot be reached over HTTPS")
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return fmt.Errorf("notify: the receiver answered %d", res.StatusCode)
+	}
+	return nil
+}

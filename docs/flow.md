@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6 and `draft` v1. A new item starts on the latest version of the flow its route names. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flow](#tasks) `answer` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -122,7 +122,7 @@ An approval alone does not say what was looked at, so a criterion the review ove
 - **Only reviews.** The verdict of a repair session has the same shape and needs no evidence, since it approves no code.
 - **What it does not check.** The flow does not know the criteria of the issue, so it does not see that one is missing in the list, and it does not check that a named test exists or was run. The evidence is what a session says, for a person to check. It is in the log, in `result.evidence` of `job.result`.
 
-**Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. Best are the workers first, then the dispatcher:
+**Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. The rule is [the dispatcher first](running.md#update); v6 is the exception to it, and the workers go first:
 
 | Dispatcher | Worker | What happens |
 | :-- | :-- | :-- |
@@ -181,6 +181,12 @@ Checks may complete before the implement session ends, when the flow does not kn
 
 This is a fix of `default` v1, not a v2: `early_checks` was already part of the stored state, and no stored state changes meaning. An item in flight on v1 finishes on v1; one that lost its early conclusion before the fix still waits for the `checks` timer.
 
+### A merge that is taken back
+
+A merged item is at its end: no flow moves it again. `partition item revert` ([running.md](running.md#take-a-merge-back)) records `item.reverted`, and the reaction loop, not the flow, takes the item back to `new`: no sessions used, no state and no policy. The next acceptance then starts it anew, with new budgets and on the flow version of its route. Items of every flow and version are treated alike.
+
+Repair or take back: a repair is a new change on top, for a fault that is small; a revert removes the whole change, when it is wrong as a whole or the base has to be good again at once. partition takes nothing back by itself.
+
 ## The draft flow
 
 `draft` v1 opens a pull request and leaves the rest to a person: one role, `implement`, no optional step, no review, no fix, no merge and no gates. It reacts to `item.accepted`, `job.result` and `job.lease_lost`. A route by repository or label chooses it ([configuration.md](configuration.md)).
@@ -196,6 +202,27 @@ This is a fix of `default` v1, not a v2: `early_checks` was already part of the 
 | `implement` | an unreadable result or one without a pull request | `handover` |
 
 The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
+
+## Tasks
+
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). The only kind so far is `answer`: it asks the session for one line about the repository and writes nothing.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, priority 4 |
+| `new` | `task.requested` of a repository that is not configured | `failed` |
+| `running` | a verdict, `approve` or `changes` | `done` |
+| `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
+| `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
+| `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
+| `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
+
+`done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no issue is labeled.
+
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Policy.** User and base come from the entry of `repos`, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
+- **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
+- **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
 
 ## The reaction loop
 
@@ -221,6 +248,9 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
 | `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
 | `item.pull_read` | `answer/` and the key of the request |
+| `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
+| `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
+| `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
 | `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
 | `job.dropped` | `dropped/<job>` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
@@ -231,6 +261,16 @@ Events the loop writes, all with the source `dispatcher`:
 | `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>`, 0 for a close tried again without one |
 
 The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, removes the label when the item is given back and closes the issue of a merged item ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
+
+## Pauses
+
+[`partition pause`](running.md#pause) stops new work in the instance or one repository. Flows go on deciding every event: the reaction loop holds back what the decisions ask for. The one thing a flow learns of pauses is `paused_seconds` of an event: how long the repository of the item had been paused up to the time of the event, by itself or with the instance.
+
+- A `merge` action gives `item.merge_held` instead of `item.merge_requested`. After the pause the request is appended with the same payload, and the merge judges the pull request as it is then.
+- A request that was open when the pause began stays open. The pause is asked about once more right before the merge call.
+- No `timer.fired` is appended for an item of a paused repository; the timer stays due.
+- The paused time does not count against a wait. The default flow moves the end of a wait for checks or for a red base by the paused time it has not yet accounted for, and sets the `checks` timer anew. So a timer that fires after a pause does not end its wait early.
+- Sessions are enqueued as usual; the claim gives none out.
 
 ## Configuration
 
