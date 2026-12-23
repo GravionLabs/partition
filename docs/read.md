@@ -19,7 +19,7 @@ A user sees their own workers and items. The user of an item is its stored owner
 - the workers of its user;
 - the items of its user, and their waiting jobs and leases;
 - the events of those items, except one that names a worker of another user;
-- no event without an item.
+- no event without an item, except the [changes of settings](#settings) of its repositories and workers.
 
 The [releases](#releases) and their events are those of the repositories of its user, by the rule of the items.
 
@@ -186,6 +186,10 @@ With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost
 ## Slot limits
 
 A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself and a change of the schedule append no event. A dispatcher of an older release sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
+
+## Settings
+
+A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as `partition.yaml` names it, that of a worker's setting the user of the worker, and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings.
 
 ## How to follow
 

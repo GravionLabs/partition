@@ -6,6 +6,10 @@
 // (ADR 0008), and the items, the waiting jobs and the leases are those of issues
 // only. No task is in the stream; the events of releases are.
 //
+// A change of a setting is in the stream for whom its scope is: that of a
+// repository for its user, that of a worker for the worker's user, that of the
+// instance only for a reader of all users.
+//
 // A user sees their own workers and items. The user of an item is the stored
 // owner and, before it has one, the user of its repository, which the caller
 // passes as repoUsers with repository names in lower case.
@@ -702,7 +706,8 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 	}
 	// A reader without All sees no event without an item, none of an item of
 	// another user and none that names a worker of another user: the worker of
-	// a session event, of a lease taken, lost or refused.
+	// a session event, of a lease taken, lost or refused. Of the events without
+	// an item it sees the changes of settings of its repositories and workers.
 	rows, err := s.pool.Query(ctx, `
 		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at,
 			coalesce(wu.name, ''), coalesce(w.name, ''), coalesce(l.id, 0), coalesce(l.job_id, 0),
@@ -718,7 +723,10 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number AND i.kind = e.item_kind
 		LEFT JOIN users iu ON iu.id = i.owner_user_id
 		WHERE s.position > $1 AND s.position <= $2
-			AND (e.item_kind = $12 OR ($10::text IS NULL AND e.item_kind = $13)) AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
+			AND (e.item_kind = $12 OR ($10::text IS NULL AND e.item_kind = $13)) AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3
+			OR (e.source = $7 AND e.type = $14 AND $10::text IS NULL
+				AND coalesce($6::jsonb ->> lower(e.payload->>'repo'), e.payload->>'user') = $4)
+			OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
 			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
@@ -728,7 +736,7 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
 		ORDER BY s.position
 		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit,
-		EventJobLeased, itemRepo, itemNumber, kind, KindRelease)
+		EventJobLeased, itemRepo, itemNumber, kind, KindRelease, EventSettingChanged)
 	if err != nil {
 		return nil, after, fmt.Errorf("store: read stream: %w", err)
 	}
