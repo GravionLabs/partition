@@ -109,6 +109,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `no_worker_with_tags` | none of those has every tag the job needs |
 | `no_free_slot` | none of those has a free slot |
 | `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
+| `slot_limit` | only a [limit of the slots](#slot-limits) keeps the job from one of them |
 | `queued` | none of the above: the job was just queued, or waits for another job of its item |
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
@@ -116,6 +117,10 @@ The reason is judged by the rules of the claim on what each worker last reported
 ## Pauses
 
 `pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older release sends no `pauses`.
+
+## Slot limits
+
+A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. While a [limit](running.md#limit-the-slots-of-a-worker) holds it also has `limit`, and `limit_until` when that ends by itself; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself appends no event. A dispatcher of an older release sends neither field.
 
 ## How to follow
 

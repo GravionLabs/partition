@@ -15,7 +15,7 @@ import (
 // that may serve it gets through the rules of the claim.
 var waitReasons = []string{
 	protocol.WaitNoWorkerSeen, protocol.WaitNoWorkerWithTags, protocol.WaitNoFreeSlot,
-	protocol.WaitAccountsAtLimit, protocol.WaitQueued,
+	protocol.WaitAccountsAtLimit, protocol.WaitSlotLimit, protocol.WaitQueued,
 }
 
 // waitReasonsTx sets the reason of each waiting job: why no worker takes it,
@@ -32,10 +32,14 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 		ids[i], byID[jobs[i].JobID] = jobs[i].JobID, &jobs[i]
 		jobs[i].Reason = protocol.WaitNoWorker
 	}
+	limits, err := slotLimitsTx(ctx, tx, now)
+	if err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
 			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-			w.harnesses, w.accounts_at_limit
+			w.harnesses, w.accounts_at_limit, w.id
 		FROM river_job j
 		JOIN users ju ON ju.name = j.args->>'user'
 		JOIN workers w ON w.user_id = ju.id AND w.revoked_at IS NULL
@@ -45,6 +49,7 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 	}
 	furthest := map[int64]int{}
 	var (
+		workerID              int64
 		id                    int64
 		harness               string
 		lastSeen              *time.Time
@@ -52,7 +57,7 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 		slots, live           int
 		harnesses, rawAtLimit []byte
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID}, func() error {
 		atLimit, err := stillAtLimit(rawAtLimit, now)
 		if err != nil {
 			return err
@@ -70,8 +75,10 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 			stage = 2
 		case !slices.Contains(usable, harness):
 			stage = 3
-		default:
+		case !hasFreeSlot(live, allowedSlots(slots, limits[workerID])):
 			stage = 4
+		default:
+			stage = 5
 		}
 		furthest[id] = max(furthest[id], stage)
 		byID[id].Reason = waitReasons[furthest[id]]

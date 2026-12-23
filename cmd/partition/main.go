@@ -34,6 +34,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return storeCommand(args, stdout, stderr)
 	case "pause", "unpause":
 		return pauseCommand(args, stdout, stderr)
+	case "slots":
+		return slotsCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
@@ -88,6 +90,9 @@ Commands:
     [--reason <text>]            instance or one repository; running sessions
                                  end
   unpause [--repo <owner/repo>]  end that pause
+  slots <user> <worker> [<n>]    let a running worker use n of its slots, or
+    [--until <time>] [--clear]   end that with --clear; without n show maximum,
+                                 limit and use
   task start <kind> <owner/repo> [--cause <text>]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task
@@ -125,5 +130,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, task, pause, unpause, report and dispatch commands use the database of
+The db, user, token, item, task, pause, unpause, slots, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

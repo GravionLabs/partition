@@ -457,7 +457,7 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
-- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum and a [limit](#limit-the-slots-of-a-worker) with its end, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
@@ -798,6 +798,27 @@ While paused:
 A merge call that was already on its way to GitHub when the pause began still ends.
 
 A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
+## Limit the slots of a worker
+
+To have a running worker do less, for example while someone works on its machine, lower how many of its slots it uses. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition slots alice laptop 1
+partition slots alice laptop 0 --until 2026-12-23T18:00:00+01:00
+partition slots alice laptop             # maximum, limit and use
+partition slots alice laptop --clear
+```
+
+The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worker.md#configuration) as the worker registered it: whoever owns the machine says what it can bear. More than the maximum and a worker that is unknown or revoked are refused.
+
+- It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
+- Running sessions go on. No new job is given out until fewer run than allowed.
+- With 0 the worker gets none. It stays registered and goes on pulling, so it is not silent.
+- `--until <time>`, a later time in the forms [`report`](#report-a-period) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
+- A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
+
+[`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, limit and maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
 
 ## Start a task
 

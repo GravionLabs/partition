@@ -265,8 +265,15 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		if worker.VersionDiffers {
 			version += "  DIFFERS"
 		}
-		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\tslots %d used, %d free\t%s",
-			clean(worker.User), clean(worker.Name), version, tags, worker.Used, worker.Free, seen))
+		slots := fmt.Sprintf("slots %d used, %d free, maximum %d", worker.Used, worker.Free, worker.Slots)
+		if worker.Limit != nil {
+			slots = fmt.Sprintf("slots %d used, %d free, limit %d, maximum %d", worker.Used, worker.Free, *worker.Limit, worker.Slots)
+			if worker.LimitUntil != nil {
+				slots += ", limit until " + worker.LimitUntil.UTC().Format("2006-01-02 15:04Z")
+			}
+		}
+		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\t%s\t%s",
+			clean(worker.User), clean(worker.Name), version, tags, slots, seen))
 	}
 
 	// A task is apart from the items; a done or dropped one is only counted.

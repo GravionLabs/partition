@@ -197,6 +197,14 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
+		if l := w.Limit; l != nil {
+			worker.Limit = &l.Slots
+			worker.Free = max(min(l.Slots, w.Slots)-w.Used, 0)
+			if !l.Until.IsZero() {
+				until := l.Until.UTC()
+				worker.LimitUntil = &until
+			}
+		}
 		if worker.Tags == nil {
 			worker.Tags = []string{}
 		}

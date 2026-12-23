@@ -67,6 +67,12 @@
           "free": {
             "$ref": "common.schema.json#/$defs/count"
           },
+          "limit": {
+            "$ref": "common.schema.json#/$defs/count"
+          },
+          "limit_until": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
           "last_seen": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },
@@ -199,7 +205,7 @@
             }
           },
           "reason": {
-            "enum": ["paused", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
+            "enum": ["paused", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           }
         },
         "additionalProperties": false
@@ -421,6 +427,7 @@
                   "no_worker_with_tags",
                   "no_free_slot",
                   "accounts_at_limit",
+                  "slot_limit",
                   "queued"
                 ]
               }

@@ -31,6 +31,7 @@ partition db migrate
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
 | `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
 | `partition unpause [--repo <owner/repo>]` | ends that pause |
+| `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([running.md](running.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
@@ -64,6 +65,10 @@ Two branches built side by side can take the same number, and git sees no confli
 A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` and `by`, the account that ran the command. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
 
 A change takes an advisory lock alone and a claim shares it: once `partition pause` returns, no job of its scope is leased. Migration `0010` indexes these events and the held merges.
+
+## Slot limits
+
+A limit of the slots of a worker is, like a pause, two events of the dispatcher of no item: `worker.slots_limited` with `user`, `worker`, `worker_id`, `limit`, `until` (when it ends by itself) and `by`, and `worker.slots_unlimited`. Of the events of one worker the last one counts. The key is `slots/<worker id>/<position of its limit event before>`. A change locks the row of the worker, as a claim does: once `partition slots` returns, every claim of that worker sees it. Migration `0011` indexes these events.
 
 ## Issues and tasks
 

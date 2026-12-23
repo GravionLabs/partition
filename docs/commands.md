@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary. `partition help` prints them with their arguments.
 
-`db`, `user`, `token`, `item`, `pause`, `unpause`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL`, and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL`, and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 ## The programs that run
 
@@ -38,6 +38,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
 | `partition unpause` | end that pause | [pause](running.md#pause) |
+| `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
 | `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
