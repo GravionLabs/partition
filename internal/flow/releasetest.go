@@ -28,13 +28,18 @@ type GivenItem struct {
 }
 
 // FaultIssue is an issue about a fault of a release. SetAside says that a
-// person closed it without a merge.
+// person closed it without a merge; opening it again ends that.
 type FaultIssue struct {
 	Issue     int    `json:"issue"`
 	Title     string `json:"title,omitempty"`
 	Item      int    `json:"item,omitempty"`
 	Criterion int    `json:"criterion,omitempty"`
 	SetAside  bool   `json:"set_aside,omitempty"`
+	Open      bool   `json:"open,omitempty"`
+	// Candidate is the number of the last candidate that had the fault, Merges
+	// the merges of the issue that stood then.
+	Candidate int `json:"candidate,omitempty"`
+	Merges    int `json:"merges,omitempty"`
 }
 
 // TestStarted is the answer to ActionStartTest.
@@ -116,9 +121,9 @@ func (r Release) testing(item Item, ev Event, policy Policy, st ReleaseState) De
 		report := complete(ended)
 		st.Report, st.Summary = &report, summarize(report)
 		if len(report.Faults) > 0 {
-			return r.unbuilt(item, ev, st, StepFixing)
+			return r.writeFaults(item, ev, st)
 		}
-		return r.unbuilt(item, ev, st, StepPreparing)
+		return r.passed(item, ev, st)
 	}
 	return stay
 }

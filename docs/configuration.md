@@ -299,9 +299,9 @@ repos:
 | `release.release_workflow` | the name of the workflow file that is followed after the merge |
 | `release.test` | `false` when nothing can be tried; default `true` |
 | `release.test_needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
-| `release.faults` | who releases the issues of faults; only `propose`. `release` is refused: it is not built yet |
+| `release.faults` | who releases the issues of faults; only `propose`: a person releases each. `release` is refused: it is not built yet |
 
-The [steps built so far](flow.md#releases) take a commit, have its candidate built and have a session [try it](flow.md#the-test-of-a-candidate). The session of that test is set by [`tasks.candidate`](#tasks). A change takes effect at the next start of the dispatcher.
+The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate) and turn its faults into [issues](flow.md#faults-and-the-loop). The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change takes effect at the next start of the dispatcher.
 
 ### The candidate workflow
 

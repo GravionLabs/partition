@@ -298,7 +298,7 @@ The dispatcher reads the proposals of the repository before it writes, and finds
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built so far are the choice of the commit, the build of its candidate and its test: the release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate, and nothing is merged. The start of the candidate workflow is the only write to GitHub.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built so far are the choice of the commit, the build of its candidate, its test and the [loop over its faults](#faults-and-the-loop): the release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate, and nothing is merged. Its only writes to GitHub are the start of the candidate workflow and the issues and comments of faults.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -317,12 +317,20 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | `testing` | `release.test_started` with a task | stays |
 | `testing` | `release.test_started` with an error | stays; a `test` timer of 2 minutes, then `start_test` again |
 | `testing` | `release.test_ended` with a report without a fault | `preparing` |
-| `testing` | `release.test_ended` with faults | `fixing` |
+| `testing` | `release.test_ended` with faults | stays, with `write_faults` |
+| `testing` | `release.faults_written` with an error | stays; a `faults` timer of 2 minutes, then `write_faults` again |
+| `testing` | `release.faults_written`, only faults set aside earlier | `preparing` |
+| `testing` | `release.faults_written`, a candidate that counts, below the limit | `fixing`, with `read_faults` |
+| `testing` | `release.faults_written`, a candidate that counts, at the limit | `asking` |
+| `fixing` | `release.faults_read` with a fault issue of the candidate open, or with an error | stays; a `faults` timer of 2 minutes, then `read_faults` again |
+| `fixing` | `release.faults_read`, all merged or closed, one of them merged | `choosing`, with `read_base` |
+| `fixing` | `release.faults_read`, all set aside | `preparing` |
 | `testing` | `release.test_ended` of a task that is not `done`, or with a refused report | stays, with `start_test`; the second time in a row `asking` |
-| `asking` | `release.continue_requested` | `testing`, with `start_test` |
+| `asking` after a failed test | `release.continue_requested` | `testing`, with `start_test` |
+| `asking` for faults | `release.continue_requested` | `fixing`, with `read_faults`; the limit grows by 3 |
 | any open step | `release.stop_requested` | `stopped`; in `testing` with `drop_test` |
 
-`fixing` and `preparing` are not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
+`preparing` is not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
 
 - **The read.** The action gives the request `release.read_requested` (key `base/<repo>#release-<n>/<position>`), answered by `release.base_read` (`baseanswer/` and that key). The dispatcher reads, along the first parents from the head, the commits of the base that the default branch does not have, up to the commit of the last merged release, each with the state of its checks and the item of its pull request. A read that a stop cut off is done again.
 - **The commit** is the newest of them with green checks. The items are those merged with it and with the commits before it in that list.
@@ -344,6 +352,17 @@ With `test: true` a candidate is tried by a [task](#tasks) of the kind `candidat
 - **The end** of the task reaches the release as `release.test_ended` (`testended/<repo>#task-<n>`), in one transaction with the end of the task.
 - **The report** ([`candidate_report`](protocol.md#result)) is refused when it is of another commit, names an item or criterion the session was not given or names one twice, or says that a criterion fails and has no fault. An item or criterion it leaves out counts as `untried`, never as working. The summary of the release names what was not tried.
 - **A test that failed** — a task that ended `failed` or `dropped`, or a refused report — is started once more. The second failure asks a person: the release waits in `asking` with the reason until [`partition release continue`](running.md#releases) tests again, or `stop` ends it.
+
+### Faults and the loop
+
+Only `faults: propose` is built: the dispatcher releases no fault issue, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
+
+- **One issue per fault.** `write_faults` gives `release.faults_write_requested` (key `faults-write/<repo>#release-<n>/<position>`), answered by `release.faults_written` (`faultswriteanswer/` and that key). Each new issue has the label `bug` and nothing else, the steps, what was expected and observed, `Caused by: #<item>` when the report names the item, and a mark of the release. A fault whose report names an open issue gets a comment there. The text of the session is cut to a fixed length (title 150, steps 2000, expected and observed 1000 characters each), freed of control characters and set in code blocks, so it sets no label and no `Touches:` or `Requires:` line.
+- **No second issue.** Each fault is recorded as `release.fault_recorded` with its issue. A failed write is tried again every 2 minutes; an issue or comment whose record is missing, after a lost answer or a restart, is found by its mark.
+- **Waiting.** `read_faults` gives `release.faults_read_requested` (`faults-read/…`), answered by `release.faults_read`. The release waits until every fault issue of the candidate is merged or closed, and [`partition release status`](running.md#releases) names those it waits for, also handed-over ones. Merged is an item with a merged pull request in the log, or on the base.
+- **The next candidate** takes the newest commit of the base with green checks that holds those merges.
+- **Set aside.** A fault issue closed without a merge is set aside for the rest of the release, until it is opened again: a later report that names it writes nothing, and a fault without an issue but with the same item and criterion is proposed with a link to it. A candidate whose only faults were set aside earlier has passed. When all faults of a candidate are set aside and none was fixed, it goes on to `preparing`, and the summary names them.
+- **The limit.** A candidate counts when it has faults that were not set aside before. The dispatcher asks a person after the 3rd that counts (`asking`), with what is open. [`release continue`](running.md#releases) allows 3 more, `release stop` ends the release; the issues stay. A continue after a failed test does not raise the limit, and a candidate that is built for another reason than faults starts where the count stands. `release approve` is not built yet.
 
 ## The reaction loop
 
