@@ -9,10 +9,12 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
+import { refusals, takeOverWithin } from './hand-over';
 import { retryAfter } from './item-events';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
+let session: FakeSession;
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -24,7 +26,7 @@ async function render(path = '/items/acme/shop/42'): Promise<void> {
   TestBed.configureTestingModule({
     providers: [
       appConfig.providers,
-      { provide: Session, useValue: new FakeSession() },
+      { provide: Session, useValue: session },
       { provide: FETCH, useValue: dispatcher.fetch },
       { provide: BROWSER, useValue: { href: () => origin + path, assign: () => undefined } },
     ],
@@ -61,6 +63,7 @@ describe('ItemPage', () => {
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList;
     dispatcher = new Dispatcher();
+    session = new FakeSession();
     dispatcher.snapshot = state(16, { items: [merged()] });
     dispatcher.itemParts = { 0: part(recorded.slice(0, 7), 7, true), 7: part(recorded.slice(7), 16) };
     dispatcher.findings = findings;
@@ -219,5 +222,243 @@ describe('ItemPage', () => {
     expect(page()).toContain('step ' + shown.step);
     expect(poimen()).toBeNull();
     expect(page()).not.toContain('poimen');
+  });
+
+  describe('hand over to poimen', () => {
+    const working = () => ({ ...merged(), can_take_over: true, can_give_back: true });
+    const takeOvers = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/take-over');
+    const button = (text: string, within: ParentNode = element) =>
+      [...within.querySelectorAll('button')].find((b) => b.textContent!.trim() === text);
+    const offer = () => button('Hand over to poimen');
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    const answer = () => element.querySelector('app-hand-over [role="status"]')!;
+
+    async function ask(): Promise<void> {
+      offer()!.focus();
+      offer()!.click();
+      await settle(1);
+    }
+
+    async function confirm(): Promise<void> {
+      await ask();
+      button('Hand over', dialog()!)!.click();
+      await settle(1);
+    }
+
+    beforeEach(() => {
+      dispatcher.snapshot = state(16, { items: [working()] });
+      // jsdom has no layout, so the focus trap of the dialog would find nothing to focus.
+      vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as never);
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      ['an operator, own item', ['operator'], 'alice', true],
+      ['an operator and admin, the item of another', ['admin', 'operator'], 'bob', true],
+      ['an operator, the item of another', ['operator'], 'bob', false],
+      ['an admin alone', ['admin'], 'alice', false],
+      ['no role', [], 'alice', false],
+    ])('offers the button to %s: %s', async (_, roles, user, offered) => {
+      dispatcher.me = { user: 'alice', roles };
+      dispatcher.snapshot = state(16, { items: [{ ...working(), user }] });
+      await render();
+
+      expect(!!offer()).toBe(offered);
+    });
+
+    it.each([
+      { ...working(), step: 'new' },
+      { ...working(), step: 'handover' },
+      { ...working(), step: 'merged' },
+      { ...working(), step: 'closed' },
+      { ...working(), inactive: 'withdrawn' },
+      { ...working(), can_take_over: false },
+      merged(),
+    ])('has no button for an item that cannot be taken over', async (shown) => {
+      dispatcher.snapshot = state(16, { items: [shown] });
+      await render();
+
+      expect(offer()).toBeUndefined();
+    });
+
+    it('asks first, with the focus on Cancel', async () => {
+      await render();
+      await ask();
+
+      const text = dialog()!.textContent!.replace(/\s+/g, ' ');
+      expect(dialog()!.getAttribute('aria-modal')).toBe('true');
+      const title = document.getElementById(dialog()!.getAttribute('aria-labelledby')!)!;
+      expect(title.textContent).toContain('Hand over acme/shop #42 to poimen?');
+      expect(text).toContain('Add a <basket>');
+      expect(text).toContain('The running session is stopped.');
+      expect(text).toContain('Changes it had not committed are lost.');
+      expect(text).toContain('only when the item is given back');
+      expect(text).not.toContain('final');
+      expect(document.activeElement!.textContent!.trim()).toBe('Cancel');
+      expect(takeOvers()).toHaveLength(0);
+    });
+
+    it('says that the handover of a flow without give-back is final', async () => {
+      dispatcher.snapshot = state(16, { items: [{ ...working(), can_give_back: false }] });
+      await render();
+      await ask();
+
+      expect(dialog()!.textContent!.replace(/\s+/g, ' ')).toContain('is final');
+      expect(dialog()!.textContent).not.toContain('only when');
+    });
+
+    it.each(['Cancel', 'Escape'])('sends nothing on %s', async (way) => {
+      await render();
+      await ask();
+      if (way === 'Cancel') {
+        button('Cancel', dialog()!)!.click();
+      } else {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+        );
+      }
+      await settle(1);
+
+      expect(dialog()).toBeNull();
+      expect(takeOvers()).toHaveLength(0);
+      expect(document.activeElement).toBe(offer());
+    });
+
+    it('locks the button until the answer, then shows the handover with its link', async () => {
+      let done!: (response: Response) => void;
+      dispatcher.takeOvers.push(new Promise<Response>((resolve) => (done = resolve)));
+      await render();
+      await confirm();
+
+      expect(offer()!.getAttribute('aria-busy')).toBe('true');
+      offer()!.click();
+      await settle(1);
+      expect(dialog()).toBeNull();
+      expect(takeOvers()).toHaveLength(1);
+      const { init, authorization } = takeOvers()[0];
+      expect(init.method).toBe('POST');
+      expect(authorization).toBe('Bearer access-1');
+      expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
+      expect(JSON.parse(String(init.body))).toEqual({ repo: 'acme/shop', number: 42 });
+      expect(poimen()).toBeNull();
+
+      const before = dispatcher.stateReads;
+      // The state has not followed yet.
+      done(Dispatcher.answer({ version: 1, repo: 'acme/shop', number: 42, step: 'handover' }));
+      await settle(1);
+
+      expect(offer()).toBeUndefined();
+      expect(page()).toContain('Needs you. You took it over.');
+      expect(poimen()!.getAttribute('href')).toBe('poimen://task?repo=acme/shop&issue=42&pr=57');
+      expect(answer().textContent).toContain('Wait 30 seconds');
+      expect(document.activeElement).toBe(answer());
+      expect(dispatcher.stateReads).toBeGreaterThan(before);
+
+      // The state follows, and a given-back item is in work again.
+      dispatcher.snapshot = state(17, {
+        items: [{ ...working(), step: 'handover', handover_reason: 'taken over by alice' }],
+      });
+      await settle(15_000);
+      expect(page()).toContain('taken over by alice');
+      dispatcher.snapshot = state(18, { items: [working()] });
+      await settle(15_000);
+      expect(page()).toContain('step review');
+      expect(offer()).toBeDefined();
+    });
+
+    const refused: [number, string, string][] = [
+      [403, 'no_right', 'You may not take this item over.'],
+      [403, 'account_not_linked', 'not linked'],
+      [409, 'merge_asked', 'A merge of this item has begun'],
+      [409, 'taken_over_already', 'taken over already'],
+      [409, 'handed_over_or_ended', 'handed over, merged or closed'],
+      [409, 'not_in_work', 'No session of this item was started'],
+      [409, 'not_decided_yet', 'Try again in a moment.'],
+      [409, 'flow_without_take_over', 'does not know a take-over'],
+      [404, 'no such item', 'There is no such item'],
+      [400, 'constructor', 'refused the take-over (status 400)'],
+      [500, 'internal', 'it is not known whether'],
+    ];
+
+    it.each(refused)('says why for %i %s and shows the state', async (status, error, text) => {
+      dispatcher.takeOvers.push(Dispatcher.answer({ error }, status));
+      await render();
+      const before = dispatcher.stateReads;
+      dispatcher.snapshot = state(17, { items: [{ ...working(), step: 'merge' }] });
+      await confirm();
+
+      expect(answer().textContent).toContain(text);
+      expect(dispatcher.stateReads).toBeGreaterThan(before);
+      expect(page()).toContain('step merge');
+      expect(poimen()).toBeNull();
+      expect(takeOvers()).toHaveLength(1);
+    });
+
+    it('renews an ended token and sends once more', async () => {
+      dispatcher.takeOvers.push(Dispatcher.answer({}, 401));
+      await render();
+      await confirm();
+
+      expect(takeOvers().map((r) => r.authorization)).toEqual([
+        'Bearer access-1',
+        'Bearer access-2',
+      ]);
+      expect(poimen()).not.toBeNull();
+    });
+
+    it('says that nothing was done when the token cannot be renewed', async () => {
+      dispatcher.takeOvers.push(Dispatcher.answer({}, 401));
+      await render();
+      session.renewal = 'unavailable';
+      await confirm();
+
+      expect(takeOvers()).toHaveLength(1);
+      expect(answer().textContent).toContain('Nothing was taken over');
+    });
+
+    it.each([
+      ['a broken connection', new TypeError('reset')],
+      ['no answer at all', new Promise<Response>(() => undefined)],
+    ])('sends nothing again after %s, and reads the state', async (name, lost) => {
+      // The fake does not watch the signal of a take-over; as fetch does, this one fails with it.
+      const fetch = dispatcher.fetch;
+      Object.assign(dispatcher, {
+        fetch: (input: string, init: RequestInit) => {
+          const sent = fetch(input, init);
+          return Promise.race([
+            sent,
+            new Promise<never>((_, reject) =>
+              init.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+            ),
+          ]);
+        },
+      });
+      dispatcher.takeOvers.push(lost);
+      await render();
+      const before = dispatcher.stateReads;
+      await confirm();
+      await settle(takeOverWithin);
+
+      expect(takeOvers()).toHaveLength(1);
+      expect(answer().textContent).toContain('No answer came');
+      expect(dispatcher.stateReads).toBeGreaterThan(before);
+      expect(offer()!.getAttribute('aria-busy')).not.toBe('true');
+    });
+  });
+});
+
+describe('the refusals of a take-over', () => {
+  it('have a sentence for every code of the read side', () => {
+    expect(Object.keys(refusals)).toEqual([
+      'no_right',
+      'account_not_linked',
+      'merge_asked',
+      'taken_over_already',
+      'handed_over_or_ended',
+      'not_in_work',
+      'not_decided_yet',
+      'flow_without_take_over',
+    ]);
   });
 });

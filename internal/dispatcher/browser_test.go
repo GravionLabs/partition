@@ -236,6 +236,49 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			&& location.pathname === '/items/`+repo+`/1';
 	})()`)
 	b.screenshot("item-handover.png")
+
+	// An item in work is taken over from its page, narrow and dark.
+	put(store.ItemRef{Repo: repo, Number: 201}, "implement", "Take me", "")
+	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		return e.store.PutItem(ctx, tx, store.Item{
+			Ref: store.ItemRef{Repo: repo, Number: 201}, Owner: "owner", FlowName: "default", FlowVersion: 7, Step: "implement",
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/201"})
+	button := `document.querySelector('app-hand-over button')`
+	b.until("the button", button+` !== null`, 30*time.Second)
+	key := func(name string, code int) {
+		for _, kind := range []string{"keyDown", "keyUp"} {
+			b.call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": name, "windowsVirtualKeyCode": code})
+		}
+	}
+	ask := func() {
+		b.eval(button + `.focus()`)
+		b.eval(button + `.click()`)
+		b.until("the focus on Cancel", `document.activeElement.textContent.trim() === 'Cancel'`, 5*time.Second)
+	}
+	ask()
+	b.expect("the dialog fits 400 px", `(() => {
+		const box = document.querySelector('[role="dialog"]').getBoundingClientRect();
+		return box.width > 200 && box.left >= 0 && box.right <= 400 && box.top >= 0 && box.bottom <= 800;
+	})()`)
+	b.screenshot("hand-over.png")
+	key("Escape", 27)
+	b.until("closed by Escape", `document.querySelector('[role="dialog"]') === null`, 5*time.Second)
+	b.expect("the focus is back", `document.activeElement === `+button)
+	b.eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	ask()
+	b.screenshot("hand-over-other-theme.png")
+	tab()
+	b.expect("the keyboard reaches Hand over", `document.activeElement.textContent.trim() === 'Hand over'`)
+	b.eval(`document.activeElement.click()`)
+	b.until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
+	b.screenshot("hand-over-done.png")
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its
@@ -265,7 +308,7 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, now 
 			id := signer.Claims(sub, time.Now())
 			id["iss"], id["aud"], id["nonce"], id["name"] = ts.URL, "app", nonce, "Alice Doe"
 			writeJSON(w, http.StatusOK, map[string]any{
-				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL}),
+				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL, "roles": []string{"hand"}}),
 				"id_token":      signer.Sign(jose.RS256, signer.Key, signer.KeyID, id),
 				"refresh_token": "refresh", "token_type": "Bearer", "expires_in": 300,
 			})
