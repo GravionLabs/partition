@@ -137,3 +137,15 @@ func overlapOf(a, b []string) int {
 func segments(path string) []string {
 	return slices.DeleteFunc(strings.Split(path, "/"), func(s string) bool { return s == "" || s == "." })
 }
+
+// SharedPaths returns the paths of a that equal a path of b, are a folder
+// above one or lie below one, in the order of a.
+func SharedPaths(a, b []string) []string {
+	var out []string
+	for _, path := range a {
+		if overlapOf([]string{path}, b) > 0 {
+			out = append(out, path)
+		}
+	}
+	return out
+}

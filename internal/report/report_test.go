@@ -513,3 +513,41 @@ func TestTheTotalsAreOfTheVisibleItems(t *testing.T) {
 		t.Errorf("another user: %+v", got)
 	}
 }
+
+func TestAMergeThatWasTakenBackCountsApart(t *testing.T) {
+	w := newWorld(t)
+	for n := 1; n <= 3; n++ {
+		w.accept(n, ref(n))
+		w.step(n+1, ref(n), flow.StepImplement)
+		w.at(10, ref(n), store.SourceDispatcher, flow.EventMergeDone, `{}`)
+		w.step(10, ref(n), flow.StepMerged)
+	}
+	reverted := `{"pull":1,"revert_pull":2}`
+	w.at(20, ref(1), store.SourceDispatcher, events.ItemReverted, reverted)
+	w.at(20, ref(2), store.SourceDispatcher, events.ItemReverted, reverted)
+	w.accept(30, ref(2))
+	w.step(31, ref(2), flow.StepImplement)
+
+	r := w.report(0, 60, repo)
+	if r.Totals.Merged != 1 || r.Totals.Reverted != 2 || r.Totals.Open != 1 {
+		t.Errorf("totals %+v, want 1 merged, 2 taken back and 1 open", r.Totals)
+	}
+	if i := r.item(t, 1); i.Outcome != Reverted || i.Lead != nil {
+		t.Errorf("item 1 %+v", i)
+	}
+	if i := r.item(t, 2); i.Outcome != Open || i.MergedAt != nil || !i.AcceptedAt.Equal(minute(30)) {
+		t.Errorf("item 2 %+v, want it open since it was accepted again", i)
+	}
+	if r.Defects.MergedItems != 2 {
+		t.Errorf("merged items of the faults %d, want the merged one and the one taken back", r.Defects.MergedItems)
+	}
+	var b bytes.Buffer
+	w.must(r.Markdown(&b))
+	if !strings.Contains(b.String(), "| Taken back in the period | 2 |") {
+		t.Errorf("markdown:\n%s", b.String())
+	}
+	// Before the revert it was merged.
+	if before := w.report(0, 15, repo); before.Totals.Merged != 3 || before.Totals.Reverted != 0 {
+		t.Errorf("totals %+v", before.Totals)
+	}
+}
