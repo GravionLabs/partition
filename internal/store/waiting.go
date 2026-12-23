@@ -19,13 +19,14 @@ var waitReasons = []string{
 }
 
 // waitReasonsTx sets the reason of each waiting job: why no worker takes it,
-// the first of the protocol.Wait codes that applies. A pause comes before all.
+// the first of the protocol.Wait codes that applies. A pause comes before all,
+// then the limit for the cost of the day, when costReached.
 // Otherwise it judges the workers of
 // the job's user that are not revoked, by what the claim asks of them and what
 // they last reported. A repository not granted to the user leaves no worker; a
 // harness no worker left runs counts as its accounts at their limit. What only
 // a pull says, the repositories it is restricted to, is not known here.
-func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, now time.Time) error {
+func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
 	ids := make([]int64, len(jobs))
 	byID := map[int64]*WaitingJob{}
 	for i := range jobs {
@@ -80,6 +81,8 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 	for i := range jobs {
 		if _, paused := pauses.Covering(jobs[i].Item.Repo); paused {
 			jobs[i].Reason = protocol.WaitPaused
+		} else if costReached {
+			jobs[i].Reason = protocol.WaitCostLimit
 		}
 	}
 	return err

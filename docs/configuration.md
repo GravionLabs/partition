@@ -139,6 +139,7 @@ partition user grant alice acme/shop
 | Key | Meaning |
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
+| `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
 | `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -187,6 +188,16 @@ The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Daily cost limit
+
+```yaml
+daily_cost_limit:
+  usd: 40
+  time_zone: Europe/Berlin
+```
+
+Once the known cost of the day has reached `usd`, no new session starts; see [running.md](running.md#daily-cost-limit). `usd` is required and positive. `time_zone` is the IANA name of the zone whose midnight begins the day, `UTC` by default; `Local` is refused. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. A change takes a restart of the dispatcher. Without the section there is no limit.
 
 ## Tasks
 

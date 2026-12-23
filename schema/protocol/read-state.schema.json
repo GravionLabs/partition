@@ -23,6 +23,20 @@
     "read_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
+    "cost_limit": {
+      "type": "object",
+      "required": ["day", "time_zone", "limit_usd", "spent_usd", "state", "sessions_without_cost", "without_cost"],
+      "properties": {
+        "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "time_zone": { "type": "string" },
+        "limit_usd": { "type": "number", "exclusiveMinimum": 0 },
+        "spent_usd": { "type": "number", "minimum": 0 },
+        "state": { "enum": ["below", "near", "reached"] },
+        "sessions_without_cost": { "type": "integer", "minimum": 0 },
+        "without_cost": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
     "dispatcher_version": {
       "$ref": "common.schema.json#/$defs/version"
     },
@@ -199,7 +213,7 @@
             }
           },
           "reason": {
-            "enum": ["paused", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
+            "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "queued"]
           }
         },
         "additionalProperties": false
@@ -416,6 +430,8 @@
               },
               "reason": {
                 "enum": [
+                  "paused",
+                  "daily_cost_limit",
                   "no_worker",
                   "no_worker_seen",
                   "no_worker_with_tags",

@@ -4,6 +4,13 @@
 
 request_timeout: 30s
 
+# No new session starts once the known cost of the day has reached usd; the day
+# is one of time_zone, UTC by default. With a subscription the cost is a figure
+# and not a bill. Without this section there is no limit.
+# daily_cost_limit:
+#   usd: 40
+#   time_zone: Europe/Berlin
+
 github:
   # Your own GitHub App and the file with its private key, mode 0600; see
   # docs/github-app.md. PARTITION_GITHUB_APP_ID and

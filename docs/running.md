@@ -803,6 +803,14 @@ The issue is built again only after you released it (`partition issue ready`). T
 
 The report counts such an item as taken back, not as merged.
 
+## Daily cost limit
+
+[`daily_cost_limit`](configuration.md#daily-cost-limit) stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day, or a higher limit after a restart of the dispatcher, goes on by itself; there is no command for it.
+
+The dispatcher logs one line at 80 % of the limit and one at the limit, per day and again after a restart. [`partition status`](#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
+
+With a subscription the cost is what the harness names, a figure and not a bill.
+
 ## Pause
 
 Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:

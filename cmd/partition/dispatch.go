@@ -156,7 +156,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
-	s, err := store.New(pool, store.Options{})
+	options := store.Options{}
+	if l := settings.DailyCostLimit; l != nil {
+		options.CostLimit = &store.CostLimit{USD: l.USD, Location: l.Location}
+	}
+	s, err := store.New(pool, options)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
