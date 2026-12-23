@@ -38,6 +38,11 @@ type Options struct {
 	QueryTimeout time.Duration
 	// LeaseDuration is the time a lease holds after a claim or heartbeat.
 	LeaseDuration time.Duration
+	// CostLimit, when set, stops claims for the rest of a day whose cost has
+	// reached it.
+	CostLimit *CostLimit
+	// Schedules lower the slots of workers at times.
+	Schedules map[WorkerName]Schedule
 }
 
 // Errors the caller maps to a state of its own.
@@ -57,6 +62,8 @@ type Store struct {
 	now           func() time.Time
 	timeout       time.Duration
 	leaseDuration time.Duration
+	costLimit     *CostLimit
+	schedules     map[WorkerName]Schedule
 
 	// claimFault, when set, runs inside a claim after the lease is written
 	// and before the commit. Tests use it to cut the connection.
@@ -77,6 +84,8 @@ func New(pool *pgxpool.Pool, opts Options) (*Store, error) {
 		now:           opts.Now,
 		timeout:       opts.QueryTimeout,
 		leaseDuration: opts.LeaseDuration,
+		costLimit:     opts.CostLimit,
+		schedules:     opts.Schedules,
 	}
 	if s.now == nil {
 		s.now = time.Now

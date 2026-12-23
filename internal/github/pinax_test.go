@@ -112,22 +112,6 @@ func pinaxSource(t *testing.T, f *fake, p Pinax) (*Source, *memory, *syncBuffer)
 
 const readyList = "GET /repos/" + repo + "/issues?state=open&labels=ready"
 
-func TestACandidateWithAnOpenBlockerCostsNoCall(t *testing.T) {
-	f := newFake(t)
-	f.ready(body7)
-	f.pulls()
-	p := newFakePinax(t)
-	p.list(listed(7, []string{"Ready"}, "closed", "open"), listed(8, []string{"bug"}))
-	s, log, _ := pinaxSource(t, f, Pinax{})
-
-	reconcile(t, s)
-
-	equal(t, log.keys())
-	if n := f.count(readyList) + f.count("GET /repos/"+repo+"/issues/"); n != 0 {
-		t.Errorf("%d reads of issues: %q", n, f.calls)
-	}
-}
-
 func TestCandidatesOfTheCopyAreReadLive(t *testing.T) {
 	for name, c := range map[string]struct {
 		blockers []string

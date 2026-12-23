@@ -4,6 +4,23 @@
 
 request_timeout: 30s
 
+# No new session starts once the known cost of the day has reached usd; the day
+# is one of time_zone, UTC by default. With a subscription the cost is a figure
+# and not a bill. Without this section there is no limit.
+# daily_cost_limit:
+#   usd: 40
+#   time_zone: Europe/Berlin
+
+# Fewer slots for a worker at times; outside every entry the maximum of its
+# worker.yaml counts. See docs/configuration.md#schedule-of-the-slots.
+# workers:
+#   - user: alice
+#     worker: laptop
+#     time_zone: Europe/Berlin
+#     schedule:
+#       # One slot by day, all at night and on the weekend.
+#       - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+
 github:
   # Your own GitHub App and the file with its private key, mode 0600; see
   # docs/github-app.md. PARTITION_GITHUB_APP_ID and
@@ -29,15 +46,23 @@ github:
 # Who signs in to the web app; needed by --web-listen. The values are those of
 # your identity provider; see docs/configuration.md.
 # web:
-#   issuer: https://server:8443/realms/partition
-#   audience: partition
+#   issuer: https://server:8445/realms/partition
+#   audience: partition-dispatcher
 #   client_id: partition-web
-#   keys_url: https://server:8443/realms/partition/protocol/openid-connect/certs
+#   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
 #   # Without it the roots of the system verify keys_url.
 #   ca_file: ~/.config/partition/ca.pem
 #   roles_claim: realm_access.roles
 #   admin_role: partition-admin
 #   operator_role: partition-operator
+
+# A short message when an item is handed over or a worker falls silent; off
+# without this section. The file, mode 0600, holds one https address, which may
+# hold a secret. What leaves the machine: repository, number, a reason code and
+# the link to the issue, or a count; see docs/configuration.md#notifications.
+# Try it with `partition notify test --config partition.yaml`.
+# notify:
+#   url_file: ~/.config/partition/notify.url
 
 repos:
   - repo: acme/shop
@@ -57,6 +82,8 @@ repos:
 flows:
   standard:
     flow: default
+    # The version new items start on; default the latest.
+    # version: 5
     budget: 5
     conflict_budget: 5
     merge_method: squash
@@ -66,6 +93,11 @@ flows:
       review:
         tier: strong
         harness: claude
+  # To try the latest version on one repository: set version above to the one
+  # before, add this policy and its route below. To go back, remove the route
+  # and restart; items already started finish on their version.
+  # trial:
+  #   flow: default
   # A second flow: it opens a pull request and hands it over to a person.
   # sketch:
   #   flow: draft
@@ -73,5 +105,6 @@ flows:
 routes:
   # Issues with the label draft at acceptance; the first match wins.
   # - {label: draft, policy: sketch}
+  # - {repo: acme/shop, policy: trial}
   # The default: a route without repo. It is required.
   - policy: standard

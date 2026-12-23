@@ -2,10 +2,9 @@ package dispatcher
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
-	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/web"
 	"github.com/GravionLabs/partition/internal/webauth"
 )
@@ -31,7 +30,8 @@ type WebOptions struct {
 }
 
 // webHandler is the handler of the web listener. Only the access token of a
-// person signs in here: no exchange of workers and no read token exists.
+// person signs in here: no exchange of workers exists, and a read token or a
+// worker token is refused.
 func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	var connect []string
 	mux := http.NewServeMux()
@@ -41,6 +41,27 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 			writeJSON(w, http.StatusOK, map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID})
 		})
 		mux.HandleFunc("GET "+pathMe, s.me(opts.Verifier))
+		// The read side, for the person of an access token.
+		mux.HandleFunc("GET "+protocol.PathState, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeState(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathFindings, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeFindings(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathItemEvents, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeItemEvents(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathTotals, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeTotals(w, r, reader)
+			}
+		})
 	}
 	// Nothing else under /v1/ is a page of the app.
 	mux.Handle("/v1/", http.NotFoundHandler())
@@ -54,6 +75,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		h.Set("Content-Security-Policy", web.Policy("none", connect...))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
+		// As on the worker listener, the stream goes around the timeout.
+		if opts != nil && r.Method == http.MethodGet && r.URL.Path == protocol.PathStream {
+			s.personEvents(w, r, opts.Verifier)
+			return
+		}
 		bounded.ServeHTTP(w, r)
 	}))
 }
@@ -62,45 +88,15 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 // user its account is linked to, and the roles. Nothing is made by a sign-in.
 func (s *Server) me(verifier *webauth.Verifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		rec := recordOf(r.Context())
-		w.Header().Set("Cache-Control", "no-store")
-		unauthorized := func(reason string) {
-			rec.set(func(r *record) { r.outcome = "refused:" + reason })
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			httpError(w, http.StatusUnauthorized, "a valid access token is required")
-		}
-		token, ok := bearer(r)
+		reader, account, ok := s.person(w, r, verifier)
 		if !ok {
-			unauthorized("no_token")
 			return
 		}
-		account, err := verifier.Verify(token)
-		var refused *webauth.Refusal
-		switch {
-		case errors.As(err, &refused):
-			unauthorized(refused.Reason)
-			return
-		case err != nil:
-			rec.set(func(r *record) { r.outcome = "keys_unavailable" })
-			s.log.Error("sign-in not possible", "error", err)
-			httpError(w, http.StatusServiceUnavailable, "sign-in is not possible at the moment")
-			return
-		}
-		user, err := s.store.AccountUser(r.Context(), account.Sub)
-		if errors.Is(err, store.ErrNotFound) {
-			rec.set(func(r *record) { r.outcome = codeNotLinked })
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": codeNotLinked, "sub": account.Sub})
-			return
-		}
-		if err != nil {
-			s.internal(w, r, err)
-			return
-		}
-		rec.set(func(r *record) { r.user, r.outcome = user, "ok" })
+		recordOf(r.Context()).set(func(r *record) { r.outcome = "ok" })
 		writeJSON(w, http.StatusOK, struct {
 			User  string   `json:"user"`
 			Roles []string `json:"roles"`
-		}{user, account.Roles})
+		}{reader.User, account.Roles})
 	}
 }
 

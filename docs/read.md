@@ -30,14 +30,72 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" -N 'https://<server name>:8443/v1/events?after=128'
 ```
 
-- **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction.
+- **`GET /v1/state`** answers with the workers, items, waiting jobs and leases, and the `position` of the stream they were read at, all from one read-only transaction. It also names the [issues that wait for a blocker](#issues-that-wait-for-a-blocker), which come from the memory of the dispatcher.
 - **`GET /v1/events?after=<position>`** answers with a `text/event-stream` of the events after the position. The header `Last-Event-ID` wins over `after`. `after=0` is the whole log. A request without a position is 400; a position beyond the last one, as after a restored database, is 409: read the state again.
 
 - **`GET /v1/findings?repo=<owner/repo>&number=<n>`** answers with the findings of the reviews of one item: every succeeded `review` session with its verdict and reviewed commit, the oldest first, each finding with its text and, when it names them, path and line. The verdicts of other roles are no reviews. A reader sees the findings of the items it sees in the state; for any other item the answer is 404, the same as for one that does not exist. Findings can quote code, so only this exchange carries them: the stream leaves them out.
 
+- **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
+- **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
+
+## Versions
+
+The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older release, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
+
+The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` once per start of a dispatcher, and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
+
+## The past of an item
+
+The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
+
+The answer names a `position`. While `more` is true, ask again with `after=<position>`. After the last part, `position` is where the stream goes on: every event of the item up to it was in a part, and every later one comes from the stream after it, so none is missed and none comes twice. A display that already follows the stream keeps the events of the item by their position and drops what it has. A position beyond the last one, as after a restored database, is 409: start again from 0.
+
+## Figures of a period
+
+The figures are those of [`partition report`](running.md#report), worked out by the same code, of the items the reader sees in the state only:
+
+- `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
+- `handovers` counts every handover in the period, also of an item that went on since.
+- `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
+- `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
+
+A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+
+## A signed-in person
+
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events` and `GET /v1/totals` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+
+A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
+
+A stream of a person ends, at the latest with the next comment,
+
+- when its token expires, that is, when the dispatcher no longer accepts it (30 s of leeway for the clocks);
+- when the link of the account ends;
+- when a newer token of the account has other roles. A token made before that opens no stream any more (401).
+
+The reader then opens a new stream with a new token after the last `id` it handled, and loses no event. A change of roles or of the link can change what a person sees: read the state again after it, since events before the position are not sent again.
+
+A person may have 8 streams open at once, over all their accounts; another one is refused with 429.
+
 ## What an item is
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
+
+`budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.
+
+## Issues that wait for a blocker
+
+An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.
+
+The list is what the last read found, by the reader or a webhook of the issue. An issue leaves it when a read finds it accepted, closed, without the label or held back by something else. A blocker that closes shows at the next read. A read that fails leaves the list as it is. Whether a `Requires:` line that names a completed Feature is met is checked again only when that Feature, its sub-issues or the tags changed, or after a restart. What a `Requires:` line names and GitHub does not find (an issue, a milestone list or a repository the app cannot read) is not met, and is asked again only when the body of the issue or Feature with that line changes, or after a restart: one that is created or made readable later shows then. Acceptance always checks.
+
+`unread_repos` names the repositories whose issues the dispatcher has not read completely since it started: what waits there is unknown, not nothing. A dispatcher without a `github` section reads none.
+
+No event says that the list changed: read the state again.
+
+## Tasks
+
+`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older release does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
 
 ## Why a job waits
 
@@ -45,14 +103,29 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 
 | `reason` | Means |
 | :-- | :-- |
+| `paused` | the instance or its repository is [paused](#pauses) |
+| `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
 | `no_free_slot` | none of those has a free slot |
 | `accounts_at_limit` | none of those has an account of the job's harness that is not at its limit, also when none runs that harness |
+| `slot_limit` | only a [limit of the slots](#slot-limits) keeps the job from one of them |
 | `queued` | none of the above: the job was just queued, or waits for another job of its item |
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
+
+## Cost of the day
+
+With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older release, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
+
+## Pauses
+
+`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older release sends no `pauses`.
+
+## Slot limits
+
+A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself and a change of the schedule append no event. A dispatcher of an older release sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
 
 ## How to follow
 
@@ -60,13 +133,13 @@ The reason is judged by the rules of the claim on what each worker last reported
 2. Open the stream after its `position`. It holds every event the state does not contain, and none it does.
 3. Remember the `id` of the last message handled. After a disconnect, ask for the events after it: every event comes once.
 
-Positions have gaps, also because of events the reader may not see; a gap is no loss. A heartbeat, a registration, an account limit and a new waiting job append no event, so read the state again for them.
+Positions have gaps, also because of events the reader may not see; a gap is no loss. A heartbeat, a registration, an account limit, a new waiting job and a change of the blocked issues append no event, so read the state again for them.
 
 An account at its limit is what the last `pull` of the worker reported; a worker that has not pulled since it reached a limit does not show it yet.
 
 ## Data of an event
 
-Payloads are not carried whole, since those of a session can name paths and commands. `data` holds only the fields the amendment names per type, those present in the event, and is empty for any other type. A field that is named but holds an object where a value is expected is left out. The ids `job` and `lease` in `data` are those of the event, numbers for the events of the dispatcher, while the state writes them as `job-17` and `lease-31`.
+Payloads are not carried whole, since those of a session can name paths and commands. `data` holds only the fields the amendment names per type, those present in the event, and is empty for any other type. A field that is named but holds an object where a value is expected is left out. Two things are added that the payload does not say: a `job.leased` has the `role` of its session, and a session event has the `job` and `lease` it was sent under. The ids `job` and `lease` in `data` are those of the event, numbers for the events of the dispatcher, while the state writes them as `job-17` and `lease-31`.
 
 ## The stream stays open
 

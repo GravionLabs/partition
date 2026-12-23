@@ -94,7 +94,10 @@ func mergeTimes(evs []store.Event, until time.Time) (map[store.ItemRef]time.Time
 func buildDefects(records store.Records, period span, items []Item) (Defects, error) {
 	out := Defects{List: []Fault{}, Unknown: []Fault{}, WithoutCause: []Fault{}}
 	for _, i := range items {
-		if (i.Outcome == Merged || i.Outcome == MergedByHand) && i.inPeriod {
+		// A merge that was taken back was still a merge: its faults count, so
+		// it counts among those they are of.
+		reverted := i.Outcome == Reverted && i.MergedAt != nil && !i.MergedAt.Before(period.from)
+		if (i.Outcome == Merged || i.Outcome == MergedByHand) && i.inPeriod || reverted {
 			out.MergedItems++
 		}
 	}

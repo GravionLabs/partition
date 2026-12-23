@@ -23,6 +23,8 @@ const (
 	MergedByHand = "merged by hand"
 	HandedOver   = "handed over"
 	Open         = "open"
+	// Reverted is a merge a person took back.
+	Reverted = "reverted"
 )
 
 // trackerWrite is the type of the event that carries the reason of a
@@ -32,8 +34,11 @@ const trackerWrite = "tracker.write"
 // eventTypes are the events a report reads.
 var eventTypes = []string{
 	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused,
-	flow.EventPullRead, trackerWrite,
+	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
+
+// taskTypes are the events of a task a report reads.
+var taskTypes = []string{flow.EventTaskRequested, flow.EventStepChanged}
 
 // Seconds is a duration, in JSON as whole seconds.
 type Seconds time.Duration
@@ -50,6 +55,8 @@ type Cost struct {
 	// USD is the sum of the known costs, nil when none is known.
 	USD     *float64 `json:"usd"`
 	Unknown int      `json:"sessions_without_cost"`
+	// known counts the sessions the sum is of.
+	known int
 }
 
 func (c *Cost) add(s store.SessionRecord) {
@@ -58,6 +65,24 @@ func (c *Cost) add(s store.SessionRecord) {
 		return
 	}
 	sum := *s.Usage.CostUSD
+	if c.USD != nil {
+		sum += *c.USD
+	}
+	c.USD = &sum
+	c.known++
+}
+
+// Known counts the sessions whose cost is known: those USD is the sum of.
+func (c Cost) Known() int { return c.known }
+
+// merge adds the cost of other sessions.
+func (c *Cost) merge(o Cost) {
+	c.Unknown += o.Unknown
+	c.known += o.known
+	if o.USD == nil {
+		return
+	}
+	sum := *o.USD
 	if c.USD != nil {
 		sum += *c.USD
 	}
@@ -90,8 +115,12 @@ type Item struct {
 	Cost         Cost `json:"cost"`
 
 	handovers int
-	gaveBack  int
-	inPeriod  bool
+	// reasons are those of the handovers in the period.
+	reasons  []string
+	gaveBack int
+	inPeriod bool
+	// takenBack says that a merge of the item was taken back in the period.
+	takenBack bool
 }
 
 // Worker is one worker that had a session in the period.
@@ -113,6 +142,9 @@ type Worker struct {
 type Totals struct {
 	Merged       int `json:"merged"`
 	MergedByHand int `json:"merged_by_hand"`
+	// Reverted are the items whose merge was taken back in the period. One
+	// that was not merged again since counts neither as merged nor as open.
+	Reverted int `json:"reverted"`
 	// Handovers counts every handover in the period, also of an item that
 	// went on or was merged since.
 	Handovers  int `json:"handovers"`
@@ -180,6 +212,9 @@ type Report struct {
 	Bases   []Base    `json:"bases"`
 	Flaky   []Flaky   `json:"flaky_checks"`
 	Defects Defects   `json:"defects"`
+	// Tasks are apart from the items: no figure of Totals and Items counts
+	// them.
+	Tasks []TaskKind `json:"tasks"`
 	Measured
 }
 
@@ -190,11 +225,30 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky})
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
 	if err != nil {
 		return Report{}, err
 	}
 	return build(records, since, until, repo)
+}
+
+// ReadTotals reads the totals of a period as Read does, of the items the reader
+// may see only; an empty repo means every repository.
+func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
+	since, until time.Time, repo string) (Totals, error) {
+	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	if err != nil {
+		return Totals{}, err
+	}
+	records, err := s.Records(ctx, since, until, repo, eventTypes,
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
+	if err != nil {
+		return Totals{}, err
+	}
+	records.Sessions = slices.DeleteFunc(records.Sessions, func(r store.SessionRecord) bool { return !visible[r.Item] })
+	records.Events = slices.DeleteFunc(records.Events, func(e store.Event) bool { return !visible[*e.Item] })
+	r, err := build(records, since, until, repo)
+	return r.Totals, err
 }
 
 // span is a time from, to; to is excluded.
@@ -263,6 +317,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		}
 		itemSessions[s.Item] = append(itemSessions[s.Item], s)
 		workerSessions[s.Worker] = append(workerSessions[s.Worker], s)
+		// The totals are those of the items; a task counts for its worker only.
+		if s.Item.Kind != store.KindIssue {
+			continue
+		}
 		if s.Expired {
 			out.Totals.LeaseLosses++
 		}
@@ -299,10 +357,14 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Totals.Conflicts += item.Conflicts
 		out.Totals.Handovers += item.handovers
 		out.Totals.Repairs.GaveBack += item.gaveBack
+		if item.takenBack {
+			out.Totals.Reverted++
+		}
 		if (item.Outcome == Merged || item.Outcome == MergedByHand) && item.inPeriod {
 			mergedConflicts += item.Conflicts
 		}
 		switch {
+		case item.Outcome == Reverted:
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
 		case item.Outcome == Open:
@@ -322,6 +384,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
 	if out.Defects, err = buildDefects(records, period, out.Items); err != nil {
+		return Report{}, err
+	}
+	if out.Tasks, err = buildTasks(records.TaskEvents, itemSessions, period); err != nil {
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)
@@ -436,7 +501,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			since = nil
 		}
 	}
-	mergeDone := false
+	mergeDone, reverted := false, false
 	for _, ev := range evs {
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
@@ -455,7 +520,15 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.Step, item.MergedAt, item.inPeriod = flow.StepMerged, &at, in
 		}
 		switch ev.Type {
+		case events.ItemReverted:
+			// The item starts anew; MergedAt stays for the faults of the merge.
+			stop(at)
+			item.Step, item.inPeriod, mergeDone, reverted = flow.StepNew, false, false, true
+			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
+			if reverted {
+				item.AcceptedAt, item.MergedAt, reverted = nil, nil, false
+			}
 			if item.AcceptedAt == nil {
 				item.AcceptedAt, since = &at, &at
 			}
@@ -501,6 +574,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case trackerWrite:
 			if p.Action.Kind == flow.ActionHandover {
 				item.Reason = p.Action.Reason
+				if in {
+					item.reasons = append(item.reasons, p.Action.Reason)
+				}
 			}
 		}
 	}
@@ -517,6 +593,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
+	}
+	if reverted {
+		item.Outcome = Reverted
 	}
 
 	var working []span

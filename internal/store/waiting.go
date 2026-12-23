@@ -15,26 +15,32 @@ import (
 // that may serve it gets through the rules of the claim.
 var waitReasons = []string{
 	protocol.WaitNoWorkerSeen, protocol.WaitNoWorkerWithTags, protocol.WaitNoFreeSlot,
-	protocol.WaitAccountsAtLimit, protocol.WaitQueued,
+	protocol.WaitAccountsAtLimit, protocol.WaitSlotLimit, protocol.WaitQueued,
 }
 
 // waitReasonsTx sets the reason of each waiting job: why no worker takes it,
-// the first of the protocol.Wait codes that applies. It judges the workers of
+// the first of the protocol.Wait codes that applies. A pause comes before all,
+// then the limit for the cost of the day, when costReached.
+// Otherwise it judges the workers of
 // the job's user that are not revoked, by what the claim asks of them and what
 // they last reported. A repository not granted to the user leaves no worker; a
 // harness no worker left runs counts as its accounts at their limit. What only
 // a pull says, the repositories it is restricted to, is not known here.
-func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, now time.Time) error {
+func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
 	ids := make([]int64, len(jobs))
 	byID := map[int64]*WaitingJob{}
 	for i := range jobs {
 		ids[i], byID[jobs[i].JobID] = jobs[i].JobID, &jobs[i]
 		jobs[i].Reason = protocol.WaitNoWorker
 	}
+	limits, err := slotLimitsTx(ctx, tx, now)
+	if err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
 			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-			w.harnesses, w.accounts_at_limit
+			w.harnesses, w.accounts_at_limit, w.id, ju.name, w.name
 		FROM river_job j
 		JOIN users ju ON ju.name = j.args->>'user'
 		JOIN workers w ON w.user_id = ju.id AND w.revoked_at IS NULL
@@ -44,14 +50,16 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, now time.T
 	}
 	furthest := map[int64]int{}
 	var (
+		workerID              int64
 		id                    int64
 		harness               string
 		lastSeen              *time.Time
 		tagged                bool
 		slots, live           int
+		user, worker          string
 		harnesses, rawAtLimit []byte
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID, &user, &worker}, func() error {
 		atLimit, err := stillAtLimit(rawAtLimit, now)
 		if err != nil {
 			return err
@@ -69,13 +77,22 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, now time.T
 			stage = 2
 		case !slices.Contains(usable, harness):
 			stage = 3
-		default:
+		case !hasFreeSlot(live, allowedSlots(slots, s.holding(user, worker, limits[workerID], now))):
 			stage = 4
+		default:
+			stage = 5
 		}
 		furthest[id] = max(furthest[id], stage)
 		byID[id].Reason = waitReasons[furthest[id]]
 		return nil
 	})
+	for i := range jobs {
+		if _, paused := pauses.Covering(jobs[i].Item.Repo); paused {
+			jobs[i].Reason = protocol.WaitPaused
+		} else if costReached {
+			jobs[i].Reason = protocol.WaitCostLimit
+		}
+	}
 	return err
 }
 

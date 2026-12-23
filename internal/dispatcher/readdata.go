@@ -58,6 +58,9 @@ var (
 		"item.step_changed":    named("from to"),
 		"item.merge_requested": mergeFields, "item.merge_done": mergeFields,
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
+		"item.merge_held": mergeFields,
+		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
+		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": claimFields, "item.claim_refused": claimFields, "item.claim_released": claimFields,
@@ -99,7 +102,16 @@ func eventData(ev store.StreamEvent) json.RawMessage {
 	if ev.Source == store.SourceDispatcher && ev.Type == EventTrackerWrite {
 		payload, _ = payload["action"].(map[string]any)
 	}
-	data, err := json.Marshal(keep(payload, fieldsOf(ev.Source, ev.Type)))
+	kept := keep(payload, fieldsOf(ev.Source, ev.Type))
+	// What the payload does not say: the session of a worker's event, and the
+	// role of a leased job.
+	if ev.Lease != 0 {
+		kept["lease"], kept["job"] = ev.Lease, ev.Job
+	}
+	if ev.Role != "" {
+		kept["role"] = ev.Role
+	}
+	data, err := json.Marshal(kept)
 	if err != nil {
 		return json.RawMessage(`{}`)
 	}

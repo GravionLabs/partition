@@ -26,6 +26,7 @@ func (r Report) Markdown(w io.Writer) error {
 	for _, row := range [][2]string{
 		{"Merged by partition", fmt.Sprint(t.Merged)},
 		{"Merged by hand", fmt.Sprint(t.MergedByHand)},
+		{"Taken back in the period", fmt.Sprint(t.Reverted)},
 		{"Handed over in the period", fmt.Sprint(t.Handovers)},
 		{"With a person at the end", fmt.Sprint(t.HandedOver)},
 		{"Open at the end", fmt.Sprint(t.Open)},
@@ -90,6 +91,14 @@ func (r Report) Markdown(w io.Writer) error {
 			first = false
 		}
 		fmt.Fprintf(&b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
+	}
+	if len(r.Tasks) > 0 {
+		b.WriteString("\n| Tasks of kind | Sessions | Cost | Lease losses | Stopped sessions | Done | Failed | Dropped | Open |\n" +
+			"| :-- | --: | --: | --: | --: | --: | --: | --: | --: |\n")
+		for _, k := range r.Tasks {
+			fmt.Fprintf(&b, "| %s | %d | %s | %d | %d | %d | %d | %d | %d |\n",
+				cell(k.Kind), k.Sessions, k.Cost, k.LeaseLosses, k.Stopped, k.Done, k.Failed, k.Dropped, k.Open)
+		}
 	}
 	r.Defects.markdown(&b)
 	r.Measured.markdown(&b)

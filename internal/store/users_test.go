@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -122,5 +123,29 @@ func TestRevokeAndRenewAToken(t *testing.T) {
 	}
 	if again.WorkerID != id.WorkerID {
 		t.Errorf("renewed token names worker %d, want the same worker %d", again.WorkerID, id.WorkerID)
+	}
+}
+
+// Registrations at the same time record a change of the version once.
+func TestRegisterWorkerRecordsAVersionChangeOnce(t *testing.T) {
+	e := newEnv(t)
+	id := e.worker("owner", "mac", nil, claude(1))
+	reg := claude(1)
+	reg.Version = "0.3.0"
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			if err := e.store.RegisterWorker(e.ctx, id.WorkerID, reg); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventWorkerVersion); n != 1 {
+		t.Errorf("events = %d, want 1", n)
+	}
+	reg.Version = "1\n"
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, reg); err == nil {
+		t.Error("a version with a control character was stored")
 	}
 }

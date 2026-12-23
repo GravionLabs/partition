@@ -16,7 +16,14 @@ const (
 	PathStream = "/v1/events"
 	// PathFindings takes the query parameters repo and number.
 	PathFindings = "/v1/findings"
+	// PathItemEvents takes repo and number, and optionally after and limit.
+	PathItemEvents = "/v1/item-events"
+	// PathTotals takes the query parameters since, until and repo.
+	PathTotals = "/v1/totals"
 )
+
+// MaxTotalsPeriod is the longest period of a ReadTotals.
+const MaxTotalsPeriod = 31 * 24 * time.Hour
 
 // WorkerSilentAfter is how long after it was last seen a worker counts as
 // silent.
@@ -25,33 +32,134 @@ const WorkerSilentAfter = 2 * time.Minute
 // Why no worker takes a waiting job: the reason of a ReadWaitingJob, the first
 // that applies.
 const (
+	WaitPaused           = "paused"
+	WaitCostLimit        = "daily_cost_limit"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
 	WaitNoFreeSlot       = "no_free_slot"
 	WaitAccountsAtLimit  = "accounts_at_limit"
+	WaitSlotLimit        = "slot_limit"
 	WaitQueued           = "queued"
 )
 
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
-	Version     int              `json:"version"`
-	Position    int64            `json:"position"`
-	ReadAt      time.Time        `json:"read_at"`
-	Workers     []ReadWorker     `json:"workers"`
-	Items       []ReadItem       `json:"items"`
-	WaitingJobs []ReadWaitingJob `json:"waiting_jobs"`
-	Leases      []ReadLease      `json:"leases"`
+	Version  int       `json:"version"`
+	Position int64     `json:"position"`
+	ReadAt   time.Time `json:"read_at"`
+	// DispatcherVersion is empty when the dispatcher names none.
+	DispatcherVersion string           `json:"dispatcher_version,omitempty"`
+	Workers           []ReadWorker     `json:"workers"`
+	Items             []ReadItem       `json:"items"`
+	WaitingJobs       []ReadWaitingJob `json:"waiting_jobs"`
+	Leases            []ReadLease      `json:"leases"`
+	// BlockedIssues are no items. UnreadRepos were not read yet, so what
+	// waits in them is unknown. A dispatcher of an older release sends neither.
+	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
+	UnreadRepos   []string           `json:"unread_repos,omitzero"`
+	// Pauses are those that hold, of the instance and of the reader's
+	// repositories. A dispatcher of an older release sends none.
+	Pauses []ReadPause `json:"pauses,omitzero"`
+	// CostLimit is nil without a limit for the cost of a day.
+	CostLimit *ReadCostLimit `json:"cost_limit,omitempty"`
+	// Tasks are no items, and their sessions are not in WaitingJobs and
+	// Leases (ADR 0006). A dispatcher of an older release sends none.
+	Tasks []ReadTask `json:"tasks,omitzero"`
 }
+
+// The states of a ReadCostLimit.
+const (
+	CostBelow   = "below"
+	CostNear    = "near"
+	CostReached = "reached"
+)
+
+// ReadCostLimit is the cost of the current day against its limit.
+type ReadCostLimit struct {
+	// Day is YYYY-MM-DD in TimeZone.
+	Day      string  `json:"day"`
+	TimeZone string  `json:"time_zone"`
+	LimitUSD float64 `json:"limit_usd"`
+	// SpentUSD is the sum of the known costs, so a lower bound.
+	SpentUSD float64 `json:"spent_usd"`
+	// State is below, near from 80 % of the limit on, or reached.
+	State string `json:"state"`
+	// SessionsWithoutCost counts the ended sessions of the day whose cost is
+	// not known; WithoutCost names those of the reader's repositories.
+	SessionsWithoutCost int      `json:"sessions_without_cost"`
+	WithoutCost         []string `json:"without_cost"`
+}
+
+// ReadPause is a pause: no new work starts in its scope.
+type ReadPause struct {
+	// Repo is the paused repository, empty for the instance.
+	Repo   string    `json:"repo,omitempty"`
+	Reason string    `json:"reason,omitempty"`
+	By     string    `json:"by"`
+	Since  time.Time `json:"since"`
+}
+
+// ReadTask is a task of the state.
+type ReadTask struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Kind is the kind of the task, the name of its flow.
+	Kind string `json:"kind"`
+	User string `json:"user"`
+	Step string `json:"step"`
+	// Reason says why the task failed.
+	Reason       string   `json:"reason,omitempty"`
+	SessionsUsed int      `json:"sessions_used"`
+	Budget       int      `json:"budget,omitempty"`
+	Flow         ReadFlow `json:"flow"`
+	// Waiting and Lease are its session that waits or runs.
+	Waiting *ReadWaitingJob `json:"waiting,omitempty"`
+	Lease   *ReadLease      `json:"lease,omitempty"`
+}
+
+// ReadBlockedIssue is an issue with the accept label that only open blockers
+// hold back, as the last read of GitHub found it.
+type ReadBlockedIssue struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	User   string `json:"user"`
+	// Blockers are the open ones, each as owner/repo#n.
+	Blockers []string  `json:"blockers"`
+	ReadAt   time.Time `json:"read_at"`
+}
+
+// Why a number of slots holds.
+const (
+	SlotsByMaximum  = "maximum"
+	SlotsBySchedule = "schedule"
+	SlotsByHand     = "by_hand"
+)
 
 // ReadWorker is a worker of the state.
 type ReadWorker struct {
-	User            string         `json:"user"`
-	Name            string         `json:"name"`
-	Tags            []string       `json:"tags"`
-	Slots           int            `json:"slots"`
-	Used            int            `json:"used"`
-	Free            int            `json:"free"`
+	User string `json:"user"`
+	Name string `json:"name"`
+	// Version is empty when the worker named none: it is unknown.
+	Version string `json:"version,omitempty"`
+	// VersionDiffers is set when the versions of the worker and of the
+	// dispatcher are both known and are not the same.
+	VersionDiffers bool     `json:"version_differs,omitempty"`
+	Tags           []string `json:"tags"`
+	Slots          int      `json:"slots"`
+	Used           int      `json:"used"`
+	// Free is what the worker may still take, under its limit if it has one.
+	Free int `json:"free"`
+	// Limit is the number of its slots it may use, absent where its maximum
+	// counts; LimitUntil is when that ends by itself.
+	Limit      *int       `json:"limit,omitempty"`
+	LimitUntil *time.Time `json:"limit_until,omitempty"`
+	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
+	// when it changes by itself. A dispatcher of an older release sends
+	// neither.
+	SlotsBy         string         `json:"slots_by,omitempty"`
+	SlotsUntil      *time.Time     `json:"slots_until,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }
@@ -65,15 +173,18 @@ type LimitAccount struct {
 
 // ReadItem is an item of the state.
 type ReadItem struct {
-	Repo           string   `json:"repo"`
-	Number         int      `json:"number"`
-	Title          string   `json:"title,omitempty"`
-	User           string   `json:"user"`
-	Step           string   `json:"step"`
-	HandoverReason string   `json:"handover_reason,omitempty"`
-	SessionsUsed   int      `json:"sessions_used"`
-	Pull           int      `json:"pull,omitempty"`
-	Flow           ReadFlow `json:"flow"`
+	Repo           string `json:"repo"`
+	Number         int    `json:"number"`
+	Title          string `json:"title,omitempty"`
+	User           string `json:"user"`
+	Step           string `json:"step"`
+	HandoverReason string `json:"handover_reason,omitempty"`
+	SessionsUsed   int    `json:"sessions_used"`
+	// Budget is the number of sessions the item may use; absent before it has
+	// a policy.
+	Budget int      `json:"budget,omitempty"`
+	Pull   int      `json:"pull,omitempty"`
+	Flow   ReadFlow `json:"flow"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -128,6 +239,53 @@ type ReadReview struct {
 	Findings []Finding `json:"findings"`
 }
 
+// ReadItemEvents is the answer of GET /v1/item-events: a part of the events
+// of one item, the oldest first.
+type ReadItemEvents struct {
+	Version int         `json:"version"`
+	Repo    string      `json:"repo"`
+	Number  int         `json:"number"`
+	Events  []ReadEvent `json:"events"`
+	// Position is where the next part, and then the stream, goes on; More says
+	// that there is a next part.
+	Position int64 `json:"position"`
+	More     bool  `json:"more"`
+}
+
+// ValidateReadItemEvents checks a part of the events of an item against its
+// schema.
+func ValidateReadItemEvents(data []byte) error {
+	if _, err := check("read-item-events.schema.json", data); err != nil {
+		return fmt.Errorf("read item events: %w", err)
+	}
+	return nil
+}
+
+// ReadTotals is the answer of GET /v1/totals: the figures of the period since
+// until, without until, of the items the reader may see.
+type ReadTotals struct {
+	Version int       `json:"version"`
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	Repo    string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt       time.Time `json:"read_at"`
+	Merged       int       `json:"merged"`
+	MergedByHand int       `json:"merged_by_hand"`
+	Handovers    int       `json:"handovers"`
+	// MedianLeadSeconds is null when partition merged no item in the period.
+	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
+	Cost              ReadCost `json:"cost"`
+}
+
+// ReadCost is the cost of the sessions of a period that ended.
+type ReadCost struct {
+	// USD is the sum of the known costs, null when none is known.
+	USD              *float64 `json:"usd"`
+	Sessions         int      `json:"sessions"`
+	SessionsWithCost int      `json:"sessions_with_cost"`
+}
+
 // ReadEvent is one message of the stream.
 type ReadEvent struct {
 	Version  int       `json:"version"`
@@ -165,6 +323,14 @@ func ValidateReadState(data []byte) error {
 func ValidateReadFindings(data []byte) error {
 	if _, err := check("read-findings.schema.json", data); err != nil {
 		return fmt.Errorf("read findings: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadTotals checks the totals of a period against their schema.
+func ValidateReadTotals(data []byte) error {
+	if _, err := check("read-totals.schema.json", data); err != nil {
+		return fmt.Errorf("read totals: %w", err)
 	}
 	return nil
 }

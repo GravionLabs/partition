@@ -81,6 +81,11 @@ type Client struct {
 	cache   map[string]cached
 	blocked map[string]time.Time
 	counts  map[routeToken]*CallCount
+	// releases holds the release checks of blocked issues, by Feature.
+	releases map[string]release
+	// missing holds what the requirements of blocked issues name in vain, with
+	// the hash of the body that names it.
+	missing map[requirement]string
 }
 
 type cached struct {
@@ -128,6 +133,7 @@ func newClient(opts ClientOptions) *Client {
 		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
+		releases: map[string]release{}, missing: map[requirement]string{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL
@@ -422,6 +428,18 @@ func nextPage(link string) string {
 	return ""
 }
 
+// graphqlError is an error GitHub answered in the result of a query.
+type graphqlError struct{ name, kind, message string }
+
+func (e *graphqlError) Error() string {
+	return fmt.Sprintf("github: graphql %s: %s", e.name, e.message)
+}
+
+// refused reports that the login or its token may not do what was asked.
+func (e *graphqlError) refused() bool {
+	return e.kind == "FORBIDDEN" || e.kind == "INSUFFICIENT_SCOPES"
+}
+
 // graphql runs one query with the token of the repository.
 func (c *Client) graphql(ctx context.Context, repo, name, query string, variables map[string]any, data any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
@@ -452,7 +470,7 @@ func (c *Client) graphql(ctx context.Context, repo, name, query string, variable
 		if result.Errors[0].Type == "NOT_FOUND" {
 			return fmt.Errorf("github: graphql %s: %w", name, ErrNotFound)
 		}
-		return fmt.Errorf("github: graphql %s: %s", name, result.Errors[0].Message)
+		return &graphqlError{name: name, kind: result.Errors[0].Type, message: result.Errors[0].Message}
 	}
 	return json.Unmarshal(result.Data, data)
 }

@@ -117,8 +117,9 @@ func each(numbers []int, fn func(int) error) error {
 
 // reconcileItems observes the candidates of a repository and every standing
 // acceptance. With pinax the candidates come from its copy, and from REST when
-// pinax fails.
+// pinax fails. It keeps the list of Blocked: a failed read leaves what it held.
 func (s *Source) reconcileItems(ctx context.Context, repo string) error {
+	mark := s.blockedMark()
 	var numbers map[int]bool
 	if s.pinax != nil {
 		var err error
@@ -149,9 +150,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 			numbers[n] = true
 		}
 	}
-	return each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
+	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		return s.ObserveItem(ctx, ViaReader, repo, n)
 	})
+	var limit *RateLimitError
+	if ctx.Err() == nil && !errors.As(err, &limit) {
+		s.dropBlocked(repo, numbers, mark, err == nil)
+	}
+	return err
 }
 
 // listCandidates reads the open issues with the accept label of the repository

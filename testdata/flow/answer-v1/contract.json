@@ -1,0 +1,23 @@
+{
+  "items": [
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "new", "sessions_used": 0},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "running", "sessions_used": 1, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "running", "sessions_used": 3, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "running", "sessions_used": 2, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}, "cancelled": 2}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "running", "sessions_used": 1, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}, "dropping": true}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "running", "sessions_used": 1, "state": {"job": "not an object"}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "done", "sessions_used": 1, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "failed", "sessions_used": 3, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}}},
+    {"repo": "GravionLabs/sandbox", "number": 7, "step": "dropped", "sessions_used": 1, "state": {"job": {"role": "answer", "prompt": "Answer about GravionLabs/sandbox as task-7 on main. In one line.", "ref": "agent/task-7", "base": "main", "tier": "standard", "harness": "claude", "result_schema": "verdict", "required_tags": ["gpu"], "user": "owner", "counted": true, "priority": 4}}}
+  ],
+  "events": [
+    {"position": 1, "source": "dispatcher", "key": "task.requested/1", "type": "task.requested", "time": "2030-01-02T08:01:00Z", "payload": {"kind": "answer", "cause": "7", "input": "In one line.", "needs": ["gpu"]}},
+    {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "summary": "A dispatcher.", "result": {"verdict": "approve", "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "findings": []}}},
+    {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "failed", "summary": "it broke"}},
+    {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
+    {"position": 5, "source": "dispatcher", "key": "job.result/5", "type": "job.result", "time": "2030-01-02T08:05:00Z", "payload": {"job": 5, "lease": 5, "outcome": "succeeded", "summary": "", "result": "not an object"}},
+    {"position": 6, "source": "dispatcher", "key": "job.lease_lost/6", "type": "job.lease_lost", "time": "2030-01-02T08:06:00Z", "payload": {"job": 6, "lease": 6, "fencing_token": 6, "worker_id": 1}},
+    {"position": 7, "source": "dispatcher", "key": "task.dropped/7", "type": "task.dropped", "time": "2030-01-02T08:07:00Z", "payload": {}},
+    {"position": 8, "source": "dispatcher", "key": "job.dropped/8", "type": "job.dropped", "time": "2030-01-02T08:08:00Z", "payload": {"job": 8}}
+  ]
+}

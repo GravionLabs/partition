@@ -122,10 +122,11 @@ func TestPrintStatus(t *testing.T) {
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	at := func(age time.Duration) *time.Time { v := now.Add(-age); return &v }
 	state := protocol.ReadState{
-		ReadAt: now,
+		ReadAt:            now,
+		DispatcherVersion: "0.3.0",
 		Workers: []protocol.ReadWorker{
-			{User: "owner", Name: "server", Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute)},
-			{User: "owner", Name: "mac", Slots: 1, Free: 1, LastSeen: at(2*time.Minute + time.Second),
+			{User: "owner", Name: "server", Version: "0.2.0\x1b[2J", VersionDiffers: true, Tags: []string{"linux"}, Slots: 2, Used: 1, Free: 1, LastSeen: at(2 * time.Minute)},
+			{User: "owner", Name: "mac", Version: "0.3.0", Slots: 1, Free: 1, LastSeen: at(2*time.Minute + time.Second),
 				AccountsAtLimit: []protocol.LimitAccount{{Harness: "claude", Account: "personal", ResetsAt: at(-time.Hour)}}},
 			{User: "owner", Name: "new"},
 		},
@@ -145,14 +146,15 @@ func TestPrintStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	inOrder(t, out.String(),
+		"Dispatcher: version 0.3.0",
 		"Handed over (1)", "o/r#1", "the budget is used up", "Fix[2J it",
 		"Running (1)", "o/r#2", "implement", "owner/server", "since 2026-12-22 11:55Z (5m0s ago)", "Add the thing",
 		"Waiting (2)", "o/r#3", "review", "review session waits for a worker", ": no_free_slot", "Name the other", "o/r#4", "checks",
-		"Workers (3)", "owner/server", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
-		"owner/mac", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
-		"owner/new", "never seen  SILENT",
+		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
+		"owner/mac", "version 0.3.0", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
+		"owner/new", "version unknown", "never seen  SILENT",
 		"Merged items: 1")
-	if strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {
+	if strings.Count(out.String(), "DIFFERS") != 1 || strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {
 		t.Errorf("output:\n%s", out.String())
 	}
 }
@@ -301,5 +303,37 @@ func TestStatusAgainstTheDispatcher(t *testing.T) {
 	code, _, stderr := runStatus(t, ts.URL, tokenFileWith(t, workerToken), pin)
 	if code != 1 || !strings.Contains(stderr, "refused the token") || strings.Contains(stderr, workerToken) {
 		t.Errorf("worker token: %d %q", code, stderr)
+	}
+}
+
+func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	state := protocol.ReadState{
+		ReadAt: now,
+		BlockedIssues: []protocol.ReadBlockedIssue{
+			{Repo: "o/r", Number: 6, Title: "Wait\x1b[2J here", Blockers: []string{"o/r#3", "o/lib#2"}, ReadAt: now.Add(-time.Minute)},
+			{Repo: "o/other", Number: 1, Title: "Elsewhere", Blockers: []string{"o/other#2"}, ReadAt: now},
+		},
+		UnreadRepos: []string{"o/new"},
+	}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, out.String(), "Waiting for a blocker (2)", "o/r#6", "blocked by o/r#3, o/lib#2", "(1m0s ago)",
+		"Wait[2J here", "o/other#1", "Blockers unknown, repository not read yet (1)", "o/new")
+
+	one := onlyRepo(state, "O/R")
+	if len(one.BlockedIssues) != 1 || one.BlockedIssues[0].Number != 6 || len(one.UnreadRepos) != 0 {
+		t.Errorf("only o/r: %+v, unread %v", one.BlockedIssues, one.UnreadRepos)
+	}
+
+	// An older dispatcher sends neither.
+	out.Reset()
+	if err := printStatus(&out, protocol.ReadState{ReadAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "blocker") || strings.Contains(out.String(), "not read yet") {
+		t.Errorf("status:\n%s", out.String())
 	}
 }
