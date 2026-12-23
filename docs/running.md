@@ -28,7 +28,6 @@ This is the one place that names what partition does not do yet, with the issue 
 | What | Today | Issue |
 | :-- | :-- | :-- |
 | The page of an item and the figures of the day in the web app | a row or card opens the issue on GitHub | [#172](https://github.com/GravionLabs/partition/issues/172), [#174](https://github.com/GravionLabs/partition/issues/174) |
-| Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
 | Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
@@ -797,6 +796,87 @@ End the session of `kcadm.sh` when you are done:
 docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak/.keycloak/kcadm.config
 ```
 
+### Further identity providers
+
+People can sign in with the account of their organization: with Microsoft Entra ID, with another OpenID Connect provider, or with both beside the accounts of Keycloak. The provider is an identity provider of the realm: Keycloak goes on issuing the token, so dispatcher and app stay as they are. Without the settings below the realm is as before and the sign-in page has no further button.
+
+**Register partition at the provider** as a confidential web application with the authorization code flow and this redirect address, `<alias>` being `entra` or `oidc`:
+
+```text
+https://<server name>:8445/realms/partition/broker/<alias>/endpoint
+```
+
+In Entra ID this is an app registration for accounts of your organization only, with a client secret, and under **Token configuration** the groups claim for the ID token. Choose "Groups assigned to the application": above 200 groups Entra ID leaves them out.
+
+**Put the settings in `deploy/.env`** (mode 0600, outside the repository). Leave the set of a provider you do not use empty.
+
+| Entra ID | Another provider | Value |
+| :-- | :-- | :-- |
+| `ENTRA_TENANT_ID` | `OIDC_ISSUER` | the id of your tenant (a GUID; `common` is refused), or the issuer address, `https` only, exactly as its discovery document names it |
+| `ENTRA_CLIENT_ID` | `OIDC_CLIENT_ID` | the client id of the registration |
+| `ENTRA_CLIENT_SECRET` | `OIDC_CLIENT_SECRET` | its secret; in single quotes if it has a `$` |
+| `ENTRA_ADMIN_GROUP` | `OIDC_ADMIN_GROUP` | optional: the group that gives `partition-admin`, in Entra ID its object id |
+| `ENTRA_OPERATOR_GROUP` | `OIDC_OPERATOR_GROUP` | optional: the group that gives `partition-operator` |
+| | `OIDC_CLIENT_AUTH_METHOD` | optional: how the secret is sent to the token address, `client_secret_basic` (the default) or `client_secret_post` if the provider or the registration accepts only that; Entra ID always gets `client_secret_post` |
+| | `OIDC_GROUPS_CLAIM` | optional: the claim that lists the groups (`groups`) |
+| | `OIDC_SCOPES` | optional: what is asked for (`openid profile email`), with a scope for groups if the provider needs one |
+| | `OIDC_NAME` | optional: the name on the button (`Organization`) |
+
+**Apply them**, with Keycloak running, as an [administrator](#first-administrator). This works for a new realm and for one in use:
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml run --rm provider <admin name>
+```
+
+It asks for the password of the administrator. It refuses incomplete settings, adds or updates the providers, and reads each discovery document, so Keycloak must reach the provider. Running it again changes nothing; accounts, links and sessions stay. Run it again after a change of a setting, for example a renewed secret. Besides the providers it puts into the realm:
+
+- the flow `partition first broker login`: the first sign-in through a provider makes a new account. If an account with the same email or user name exists, the sign-in is refused; accounts are never joined by email. To let such a person in, change or remove one of the two accounts, or [link them by hand](#link-an-account-of-a-provider).
+- the role `partition-provider-account` and the flow `partition browser`: an account that signs in through a provider has the role and cannot sign in with a password of Keycloak, even if one is set. So nobody keeps a way in after they left the organization. This also holds for a local account whose owner links it to a provider on the account page.
+
+#### Groups and roles
+
+A named group gives its role at each sign-in through the provider, and who is no longer in it loses the role at the next one. A role of such a group given by hand to an account of the provider is taken away the same way. Without a named group nobody gets a role by signing in, and you give roles with `kc add-roles` as for [any account](#first-account). If you empty a group setting and run the step again, the role goes at each person's next sign-in.
+
+Keycloak asks the provider only at a sign-in. A session lasts up to 10 hours, so a change at the provider can take that long. To end it at once, end the sessions of the account: `kc create users/<id>/logout -r partition`.
+
+#### Link an account of a provider
+
+A sign-in makes an account of the realm, and no user of partition and no link: until a person on `server` [links it](configuration.md#web-app), it sees nothing. **After the first sign-in**, the app shows the id to link.
+
+**Before the first sign-in** works if you know the `sub` the provider will send. Make the account, join it with the provider and link its id:
+
+```sh
+kc create users -r partition -s username=<name> -s enabled=true \
+  -s email=<email> -s firstName=<first> -s lastName=<last>
+kc get users -r partition -q username=<name> -q exact=true --fields id
+kc create users/<id>/federated-identity/<alias> -r partition -s userId=<sub> -s userName=<name>
+kc add-roles -r partition --uusername <name> --rolename partition-provider-account
+partition user link <user> <id>
+```
+
+The `sub` of Entra ID differs for every application and the portal does not show it, so link those people after their first sign-in.
+
+#### Switch a provider off
+
+Empty its settings in `deploy/.env`, so the step does not switch it on again, then disable it and end all sessions:
+
+```sh
+kc update identity-provider/instances/<alias> -r partition -s enabled=false
+kc create logout-all -r partition
+```
+
+The button is gone and its accounts cannot sign in. The accounts and their links stay; `enabled=true` brings them back. `kc delete identity-provider/instances/<alias> -r partition` removes the provider for good; delete its accounts too with `kc delete users/<id>`.
+
+#### What only a real tenant can show
+
+The sign-in is tested against a stand-in, the realm `entra-stub` of `deploy/standin/`, which is Keycloak itself. It starts a Keycloak of its own on `127.0.0.1:18480`, is no part of `scripts/verify.sh`, and is never started with the setup for operation:
+
+```sh
+PARTITION_STANDIN=1 go test -count=1 -v -run StandIn ./deploy
+```
+
+Check these once with your tenant: the redirect address and the consent screen; that the groups claim arrives with object ids; what happens without an `email` claim (Keycloak asks the person for the missing details); conditional access and multi-factor sign-in; and that someone removed from a group loses the role.
+
 ### Backup and restore
 
 The database holds the accounts, their password hashes and the signing keys of the realm. Keep a backup at mode 0600, outside the repository:
@@ -829,7 +909,7 @@ docker compose -f deploy/compose.keycloak.yaml restart proxy
 
 ### Change the realm later
 
-The realm file is imported only while the realm does not exist. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
+The realm file is imported only while the realm does not exist. [Further identity providers](#further-identity-providers) have a step of their own. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
 
 ```sh
 kc get clients -r partition -q clientId=partition-web --fields id
