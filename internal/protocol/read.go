@@ -66,6 +66,39 @@ type ReadState struct {
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`
+	// Releases are, of each repository, the open release and the last ended
+	// one (ADR 0008). A dispatcher of an older release sends none.
+	Releases []ReadRelease `json:"releases,omitzero"`
+}
+
+// ReadRelease is a release of the state.
+type ReadRelease struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	User   string `json:"user"`
+	Step   string `json:"step"`
+	// Open says that the release has not ended.
+	Open bool `json:"open"`
+	// Commit is the one the release took, Items are the issues it holds.
+	Commit string `json:"commit,omitempty"`
+	Items  []int  `json:"items"`
+	// Candidate is absent before there is one.
+	Candidate *ReadCandidate `json:"candidate,omitempty"`
+	// RunURL links the run that builds or built the candidate.
+	RunURL string `json:"run_url,omitempty"`
+	// Waiting says what an open release waits for; NeedsPerson that only a
+	// person brings it on.
+	Waiting     string `json:"waiting,omitempty"`
+	NeedsPerson bool   `json:"needs_person,omitempty"`
+	// Reason says why an ended release ended.
+	Reason string `json:"reason,omitempty"`
+}
+
+// ReadCandidate is what a release tries and releases.
+type ReadCandidate struct {
+	Commit  string `json:"commit"`
+	Version string `json:"version,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // The states of a ReadCostLimit.
@@ -306,6 +339,8 @@ type ReadEvent struct {
 	Type     string    `json:"type"`
 	// Item is null for an event of no item.
 	Item *ReadItemRef `json:"item"`
+	// Release names the release of an event of one; its Item is null.
+	Release *ReadItemRef `json:"release,omitempty"`
 	// Worker is present for a session event only.
 	Worker *ReadWorkerRef  `json:"worker,omitempty"`
 	Data   json.RawMessage `json:"data"`

@@ -187,7 +187,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
 		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Pauses: []protocol.ReadPause{},
-		Tasks: []protocol.ReadTask{},
+		Tasks: []protocol.ReadTask{}, Releases: readReleases(st.Releases),
 	}
 	for _, p := range st.Pauses {
 		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
@@ -273,6 +273,49 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		out.Tasks = append(out.Tasks, task)
 	}
 	return out
+}
+
+// readReleases keeps of each repository its open release and the last ended
+// one. The rows are the two newest of each, the newest first, so the second of a
+// repository counts only behind an open one.
+func readReleases(rows []store.ReleaseRow) []protocol.ReadRelease {
+	out := []protocol.ReadRelease{}
+	for _, row := range rows {
+		if n := len(out); n > 0 && strings.EqualFold(out[n-1].Repo, row.Ref.Repo) && !out[n-1].Open {
+			continue
+		}
+		out = append(out, readRelease(row))
+	}
+	return out
+}
+
+func readRelease(row store.ReleaseRow) protocol.ReadRelease {
+	release := protocol.ReadRelease{
+		Repo: row.Ref.Repo, Number: row.Ref.Number, User: row.User, Step: row.Step,
+		Open: !slices.Contains(flow.ReleaseEndSteps(), row.Step), Items: []int{},
+	}
+	var st flow.ReleaseState
+	// A state that cannot be read ends the release at its next event.
+	if len(row.State) > 0 && json.Unmarshal(row.State, &st) != nil {
+		st = flow.ReleaseState{}
+	}
+	release.Commit = st.Commit
+	release.Items = append(release.Items, st.Items...)
+	if c := st.Candidate; c != nil {
+		release.Candidate = &protocol.ReadCandidate{Commit: c.Commit, Version: c.Version, URL: c.URL}
+	}
+	if st.Run != nil {
+		release.RunURL = st.Run.URL
+	}
+	switch {
+	case !release.Open:
+		release.Reason = st.Reason
+	case row.Step == flow.StepNew:
+		release.Waiting = "the dispatcher"
+	default:
+		release.Waiting, release.NeedsPerson = st.Waiting, flow.ReleaseNeedsPerson(row.Step)
+	}
+	return release
 }
 
 func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
@@ -666,7 +709,14 @@ func readEvent(ev store.StreamEvent) protocol.ReadEvent {
 		Data: eventData(ev),
 	}
 	if ev.Item != nil {
-		msg.Item = &protocol.ReadItemRef{Repo: ev.Item.Repo, Number: ev.Item.Number}
+		ref := &protocol.ReadItemRef{Repo: ev.Item.Repo, Number: ev.Item.Number}
+		// A release has numbers of its own, so it is not named as an item: a
+		// reader would take it for the issue of that number.
+		if ev.Item.Kind == store.KindRelease {
+			msg.Release = ref
+		} else {
+			msg.Item = ref
+		}
 	}
 	if ev.Worker != "" {
 		msg.Worker = &protocol.ReadWorkerRef{User: ev.WorkerUser, Name: ev.Worker}

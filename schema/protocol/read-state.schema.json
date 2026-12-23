@@ -507,6 +507,37 @@
         },
         "additionalProperties": false
       }
+    },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "number", "user", "step", "open", "items"],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "number": { "type": "integer", "minimum": 1 },
+          "user": { "type": "string" },
+          "step": { "$ref": "common.schema.json#/$defs/name" },
+          "open": { "type": "boolean" },
+          "commit": { "type": "string" },
+          "items": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+          "candidate": {
+            "type": "object",
+            "required": ["commit"],
+            "properties": {
+              "commit": { "type": "string" },
+              "version": { "type": "string" },
+              "url": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "run_url": { "type": "string" },
+          "waiting": { "type": "string" },
+          "needs_person": { "type": "boolean" },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false
