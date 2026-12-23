@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
 import { exact, span } from '../room/time';
+import { poimenLink } from '../room/view';
 import { ItemEvents } from './item-events';
 import { steps, timeline, type Session } from './timeline';
 
@@ -125,6 +126,17 @@ const outcomes: Record<Session['outcome'], string> = {
         <p class="needs">
           <strong>Needs you.</strong> {{ item()?.handover_reason || 'No reason was recorded.' }}
         </p>
+        @if (poimen(); as link) {
+          <p>
+            <a [href]="link" [attr.aria-label]="'Open in poimen: ' + ref().repo + ' #' + ref().number"
+              >Open in poimen</a
+            >
+            <span class="more">
+              poimen has to be installed on this computer: a browser does not say when nothing
+              opens.
+            </span>
+          </p>
+        }
       } @else if (bar().length) {
         <ol class="steps" aria-label="Steps">
           @for (step of bar(); track step.name) {
@@ -202,6 +214,10 @@ export class ItemPage {
   protected readonly item = computed(() => {
     const { repo, number } = this.ref();
     return this.store.state()?.items.find((i) => i.repo === repo && i.number === number);
+  });
+  protected readonly poimen = computed(() => {
+    const item = this.item();
+    return item && poimenLink(item);
   });
   protected readonly entries = computed(() =>
     timeline(this.history.events(), this.history.findings()),

@@ -1,6 +1,6 @@
 import { item, state } from '../../testing/dispatcher';
 import { relative } from './time';
-import { repositories, room, silent, waitReason } from './view';
+import { poimenLink, repositories, room, silent, waitReason } from './view';
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
@@ -100,5 +100,25 @@ describe('room', () => {
     expect(relative(now - 5 * 60_000, now)).toBe('5 min ago');
     expect(relative(now - 3 * 3_600_000, now)).toBe('3 h ago');
     expect(relative(now + 2 * 86_400_000, now)).toBe('in 2 d');
+  });
+});
+
+describe('poimenLink', () => {
+  it.each([
+    'group/project/repo',
+    'shop',
+    'acme/',
+    'acme/shop&pr=1',
+    'acme/my shop',
+    '../shop',
+    'acme/..',
+  ])('is none for %s, which is not owner/name on GitHub', (repo) => {
+    expect(poimenLink({ ...item(1, 'handover'), repo })).toBeUndefined();
+  });
+
+  it('takes every character of a GitHub name', () => {
+    expect(poimenLink({ ...item(1, 'handover'), repo: 'a-1/.github_x.y' })).toBe(
+      'poimen://task?repo=a-1/.github_x.y&issue=1',
+    );
   });
 });

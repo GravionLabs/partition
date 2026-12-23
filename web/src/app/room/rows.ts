@@ -34,6 +34,15 @@ import type { Row } from './view';
     a:hover strong {
       text-decoration: underline;
     }
+    a.poimen {
+      display: inline-block;
+      margin-left: 4.75rem;
+      padding: 0 0 0.75rem;
+      border: 0;
+      color: var(--h-primary-color);
+      font-size: 0.875rem;
+      text-decoration: underline;
+    }
     a:focus-visible {
       outline: 2px solid var(--h-primary-color);
       outline-offset: 2px;
@@ -63,6 +72,9 @@ import type { Row } from './view';
       }
       app-ago {
         grid-column: 2;
+      }
+      a.poimen {
+        margin-left: 4rem;
       }
     }
   `,
@@ -99,6 +111,15 @@ import type { Row } from './view';
               >
                 <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
               </a>
+            }
+            @if (row.poimen) {
+              <a
+                class="poimen"
+                [href]="row.poimen"
+                [attr.aria-label]="'Open in poimen: ' + row.repo + ' #' + row.number"
+                [attr.data-key]="row.key + ' poimen'"
+                >Open in poimen</a
+              >
             }
           </li>
         }
