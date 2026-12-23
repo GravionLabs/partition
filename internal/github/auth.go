@@ -74,14 +74,21 @@ const (
 	// scopeMerge writes contents and pull requests and nothing else: the
 	// merge of a pull request.
 	scopeMerge
+	// scopeActions writes Actions and nothing else: the start of a candidate
+	// workflow.
+	scopeActions
 )
 
 // writes are the write permissions of a scope; a token of the scope asks for
 // them alone.
 var writes = map[scope][]string{
-	scopeIssues: {"issues"},
-	scopeMerge:  {"contents", "pull_requests"},
+	scopeIssues:  {"issues"},
+	scopeMerge:   {"contents", "pull_requests"},
+	scopeActions: {"actions"},
 }
+
+// errNoActionsWrite names the right a start of a workflow needs.
+var errNoActionsWrite = errors.New("the app needs the permission Actions: write; add it to the app and accept it on the installation")
 
 // tokenKey names the token of a repository and scope.
 func tokenKey(repo string, s scope) string {
@@ -128,6 +135,9 @@ func (c *Client) token(ctx context.Context, repo string, s scope) (string, error
 		permissions = map[string]string{}
 		for _, p := range writes[s] {
 			if installation.Permissions[p] != "write" {
+				if p == "actions" {
+					return "", fmt.Errorf("github: %w on %s", errNoActionsWrite, repo)
+				}
 				return "", fmt.Errorf("github: the app may not write the %s of %s", strings.ReplaceAll(p, "_", " "), repo)
 			}
 			permissions[p] = "write"

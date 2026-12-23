@@ -1,12 +1,17 @@
 package dispatcher
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -117,7 +122,7 @@ func TestAReleaseTakesTheNewestGreenCommitAndCanBeStopped(t *testing.T) {
 	e.react()
 	item, st := e.release()
 	if !started || item.Step != flow.StepBuilding || st.Commit != commitB || !slices.Equal(st.Items, []int{7, 8}) ||
-		!strings.Contains(st.Waiting, "not built yet") || item.Owner != "owner" {
+		st.Run == nil || item.Owner != "owner" {
 		t.Fatalf("started %v, release %+v, state %+v", started, item, st)
 	}
 	if again, started := e.start(); started || again != first {
@@ -255,5 +260,139 @@ func TestItemsGoOnBeingDeliveredWhileAReleaseRuns(t *testing.T) {
 	}
 	if release, _ := e.release(); release.Step != flow.StepBuilding {
 		t.Errorf("release in %s", release.Step)
+	}
+}
+
+// building starts a release of commitA, which has green checks.
+func building(t *testing.T) *releaseEnv {
+	t.Helper()
+	e := newReleaseEnv(t)
+	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA, Checks: "success", Item: 7})
+	e.start()
+	return e
+}
+
+// later moves the clock on and reacts, which reads the run.
+func (e *releaseEnv) later(d time.Duration) (store.Item, flow.ReleaseState) {
+	e.t.Helper()
+	e.clock.Advance(d)
+	e.react()
+	return e.release()
+}
+
+func TestAReleaseHasItsCandidateBuilt(t *testing.T) {
+	e := building(t)
+	e.react()
+	item, st := e.release()
+	starts := e.host.Starts()
+	want := fake.Start{Repo: repo, Workflow: "candidate.yml", Ref: "release/next",
+		Inputs: map[string]string{"commit": commitA, "request": "release-" + strconv.Itoa(item.Ref.Number) + "-1"}}
+	if len(starts) != 1 || !reflect.DeepEqual(starts[0], want) {
+		t.Fatalf("starts %+v, want %+v", starts, want)
+	}
+	if item.Step != flow.StepBuilding || st.Run == nil || st.Run.ID != 1 {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->'run'->>'id' = '1'`, flow.EventRunStarted); n != 1 {
+		t.Errorf("%d records of the run", n)
+	}
+	// Still running: read again, nothing started.
+	if item, _ = e.later(flow.ReleaseRunWait); item.Step != flow.StepBuilding {
+		t.Fatalf("running: %s", item.Step)
+	}
+	e.host.SetCandidate(flow.Candidate{Commit: commitA, Version: "1.4.0", URL: "https://github.example/candidate", Tag: "candidate/1.4.0"})
+	e.host.FinishRun(1, "success", e.clock.Now())
+	item, st = e.later(flow.ReleaseRunWait)
+	if item.Step != flow.StepTesting || st.Candidate == nil || st.Candidate.Version != "1.4.0" {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+	if len(e.host.Starts()) != 1 || len(e.tracker.Writes()) != 0 || len(e.host.Merges()) != 0 {
+		t.Errorf("writes: %+v %+v %+v", e.host.Starts(), e.tracker.Writes(), e.host.Merges())
+	}
+}
+
+func TestARestartBetweenTheStartOfARunAndItsRecordStartsNoSecondOne(t *testing.T) {
+	e := building(t)
+	ctx, cancel := context.WithCancel(e.ctx)
+	defer cancel()
+	// The dispatcher stops while GitHub answers.
+	e.host.OnStart(cancel)
+	_ = e.reactor.ProcessAll(ctx)
+	if len(e.host.Starts()) != 1 || e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventRunStarted) != 0 {
+		t.Fatalf("starts %d, the record must be missing", len(e.host.Starts()))
+	}
+	e.host.OnStart(nil)
+	e.restart()
+	e.react()
+	e.react()
+	if _, st := e.release(); len(e.host.Starts()) != 1 || st.Run == nil || st.Run.ID != 1 {
+		t.Errorf("%d starts, run %+v", len(e.host.Starts()), st.Run)
+	}
+}
+
+func TestAStartThatFailsSaysWhyAndIsTriedAgain(t *testing.T) {
+	e := building(t)
+	e.host.FailStarts(errors.New("the app needs the permission Actions: write"))
+	e.react()
+	item, st := e.release()
+	if item.Step != flow.StepBuilding || !strings.Contains(st.Waiting, "Actions: write") {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+	e.host.FailStarts(nil)
+	if _, st = e.later(flow.ReleaseStartWait); st.Run == nil || len(e.host.Starts()) != 1 {
+		t.Errorf("%+v after %d starts", st, len(e.host.Starts()))
+	}
+}
+
+func TestAFailedOrSlowRunEndsTheReleaseWithItsLink(t *testing.T) {
+	for name, tc := range map[string]struct {
+		finish string
+		after  time.Duration
+		reason string
+	}{
+		"failed":            {finish: "failure", after: flow.ReleaseRunWait, reason: "ended with failure"},
+		"no candidate":      {finish: "success", after: flow.ReleaseRunWait, reason: "without a candidate"},
+		"longer than 60min": {after: flow.ReleaseRunTimeout + time.Minute, reason: "longer than 60 minutes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := building(t)
+			e.react()
+			if tc.finish != "" {
+				e.host.FinishRun(1, tc.finish, e.clock.Now())
+			}
+			item, st := e.later(tc.after)
+			if item.Step != flow.StepFailed || !strings.Contains(st.Reason, tc.reason) || !strings.Contains(st.Reason, "/actions/runs/1") {
+				t.Errorf("%s %+v", item.Step, st)
+			}
+		})
+	}
+}
+
+func TestAReleaseIsStoppedWhileItBuilds(t *testing.T) {
+	e := building(t)
+	e.react()
+	e.stop()
+	if item, _ := e.later(flow.ReleaseRunWait); item.Step != flow.StepStopped || len(e.host.Starts()) != 1 {
+		t.Errorf("%s after %d starts", item.Step, len(e.host.Starts()))
+	}
+}
+
+func TestNoRunIsStartedDuringAPauseNorForAStoppedRelease(t *testing.T) {
+	e := building(t)
+	if _, _, err := e.store.Pause(e.ctx, repo, "update", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	if item, _ := e.release(); item.Step != flow.StepBuilding || len(e.host.Starts()) != 0 {
+		t.Fatalf("%s with %d starts during a pause", item.Step, len(e.host.Starts()))
+	}
+	e.stop()
+	if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	e.react()
+	e.react()
+	if item, _ := e.release(); item.Step != flow.StepStopped || len(e.host.Starts()) != 0 {
+		t.Errorf("%s with %d starts", item.Step, len(e.host.Starts()))
 	}
 }

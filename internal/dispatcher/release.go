@@ -1,6 +1,7 @@
 // Releases (ADR 0008). The reaction loop runs them like items; here they are
-// started and stopped, and the base is read for them. A release writes nothing
-// to the tracker or code host.
+// started and stopped, the base is read for them and the run that builds their
+// candidate is started and read. The start of that run is the only write of a
+// release to the code host.
 
 package dispatcher
 
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
@@ -20,8 +22,24 @@ import (
 // outcome is flow.EventBaseRead.
 const EventReleaseReadRequested = "release.read_requested"
 
-// keyBaseRead is the prefix of the key of the answer to such a request.
-const keyBaseRead = "baseanswer/"
+// EventReleaseStartRequested and EventReleaseRunRequested record the start and
+// a read of the run of a candidate; their outcomes are flow.EventRunStarted and
+// flow.EventRunRead.
+const (
+	EventReleaseStartRequested = "release.start_requested"
+	EventReleaseRunRequested   = "release.run_requested"
+)
+
+// Prefixes of the keys of the answers to such requests.
+const (
+	keyBaseRead   = "baseanswer/"
+	keyRunStarted = "startanswer/"
+	keyRunRead    = "runanswer/"
+)
+
+// runSearchMargin is how far before the start of a release its runs are looked
+// for, for a clock of GitHub that differs from that of the database.
+const runSearchMargin = 10 * time.Minute
 
 // ReleaseHost is what a release reads of the code host.
 type ReleaseHost interface {
@@ -29,6 +47,17 @@ type ReleaseHost interface {
 	// default branch, along the first parents from the head, the newest first.
 	// It stops before since, a commit; empty names none.
 	ReleaseCommits(ctx context.Context, repo, base, since string) ([]flow.ReleaseCommit, error)
+	// FindRun returns the run of the workflow, not before since, whose name
+	// holds request; nil when there is none.
+	FindRun(ctx context.Context, repo, workflow, request string, since time.Time) (*flow.ReleaseRun, error)
+	// StartRun starts the workflow on the branch ref with the inputs; nil
+	// without an error when the started run is not named.
+	StartRun(ctx context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error)
+	// ReadRun returns how far a run is.
+	ReadRun(ctx context.Context, repo string, id int64) (flow.RunRead, error)
+	// FindCandidate returns what a succeeded run built from the commit, nil
+	// for nothing.
+	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
 }
 
 // ErrNoReleaseSection says that a repository has no release section.
@@ -155,5 +184,139 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 		return answer
 	}
 	answer.Commits = append(answer.Commits, commits...)
+	return answer
+}
+
+// runRequest is the payload of EventReleaseStartRequested and
+// EventReleaseRunRequested: Name is that of the run to start, Run the one to
+// read.
+type runRequest struct {
+	Request int64  `json:"request"`
+	Name    string `json:"name,omitempty"`
+	Run     int64  `json:"run,omitempty"`
+	Commit  string `json:"commit"`
+}
+
+// pendingRun is a request without an answer, the type and key of its event.
+type pendingRun struct {
+	runRequest
+	typ, key string
+}
+
+// requestRun records the start or the read of a run that a decision asks for.
+func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef, position int64, a flow.Action) error {
+	payload, err := json.Marshal(runRequest{Request: position, Name: a.Name, Run: a.Run, Commit: a.Head})
+	if err != nil {
+		return err
+	}
+	typ, prefix := EventReleaseStartRequested, "start/"
+	if a.Kind == flow.ActionReadRun {
+		typ, prefix = EventReleaseRunRequested, "run/"
+	}
+	return r.appendTx(ctx, tx, ref, typ, prefix+ref.String()+"/"+strconv.FormatInt(position, 10), payload)
+}
+
+// releaseRun is what the start and the reads of a run need of a release: its
+// policy, when it began and whether it still builds.
+type releaseRun struct {
+	base, workflow string
+	since          time.Time
+	building       bool
+}
+
+func (r *Reactor) releaseRun(ctx context.Context, held store.Held, ref store.ItemRef) (releaseRun, error) {
+	var out releaseRun
+	if r.releaseHost == nil {
+		return out, errNoCodeHost
+	}
+	err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		item, err := r.store.GetItemTx(ctx, tx, ref)
+		if err != nil {
+			return err
+		}
+		var policy flow.Policy
+		if err := json.Unmarshal(item.Policy, &policy); err != nil {
+			return err
+		}
+		if policy.Release == nil {
+			return errors.New("the policy of the release has no release section")
+		}
+		out.base, out.workflow = policy.Base, policy.Release.CandidateWorkflow
+		all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
+		if err != nil {
+			return err
+		}
+		if len(all) > 0 {
+			out.since = all[0].Time.Add(-runSearchMargin)
+		}
+		// A stop that no flow has decided yet counts as well.
+		out.building = item.Step == flow.StepBuilding && !slices.ContainsFunc(all, func(e store.Event) bool {
+			return e.Source == store.SourceDispatcher && e.Type == flow.EventReleaseStop
+		})
+		return nil
+	})
+	return out, err
+}
+
+// startRun starts the run of a candidate, unless one of its name is there: a
+// start whose record a stop cut off, or whose call failed after GitHub took it,
+// is found and not repeated. No run is started for a release that was stopped.
+func (r *Reactor) startRun(ctx context.Context, held store.Held, ref store.ItemRef, q runRequest) flow.RunStarted {
+	answer := flow.RunStarted{Request: q.Request}
+	run, err := func() (*flow.ReleaseRun, error) {
+		release, err := r.releaseRun(ctx, held, ref)
+		if err != nil {
+			return nil, err
+		}
+		if !release.building {
+			return nil, errors.New("the release does not build any more")
+		}
+		find := func() (*flow.ReleaseRun, error) {
+			return r.releaseHost.FindRun(ctx, ref.Repo, release.workflow, q.Name, release.since)
+		}
+		if run, err := find(); err != nil || run != nil {
+			return run, err
+		}
+		run, err := r.releaseHost.StartRun(ctx, ref.Repo, release.workflow, release.base,
+			map[string]string{"commit": q.Commit, "request": q.Name})
+		if err != nil || run != nil {
+			return run, err
+		}
+		run, err = find()
+		if err == nil && run == nil {
+			err = errors.New("GitHub started a run and does not list it yet")
+		}
+		return run, err
+	}()
+	if err != nil {
+		answer.Error = err.Error()
+		return answer
+	}
+	answer.Run = run
+	return answer
+}
+
+// readRun reads a run and, once it succeeded, looks for its candidate.
+func (r *Reactor) readRun(ctx context.Context, held store.Held, ref store.ItemRef, q runRequest) flow.RunRead {
+	var answer flow.RunRead
+	err := func() error {
+		if _, err := r.releaseRun(ctx, held, ref); err != nil {
+			return err
+		}
+		read, err := r.releaseHost.ReadRun(ctx, ref.Repo, q.Run)
+		if err != nil {
+			return err
+		}
+		answer = read
+		if read.Status != "completed" || read.Conclusion != "success" {
+			return nil
+		}
+		answer.Candidate, err = r.releaseHost.FindCandidate(ctx, ref.Repo, q.Commit, q.Run)
+		return err
+	}()
+	answer.Request = q.Request
+	if err != nil {
+		answer.Error = err.Error()
+	}
 	return answer
 }

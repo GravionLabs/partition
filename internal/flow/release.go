@@ -8,14 +8,15 @@ import (
 )
 
 // A release is a run of the flow KindRelease for one repository (ADR 0008). It
-// runs no session and writes nothing to GitHub in the steps built so far: it
-// takes a commit of the base and waits there.
+// runs no session. In the steps built so far it takes a commit of the base, has
+// the candidate workflow of the repository build it and waits there; the start
+// of that workflow is its only write to GitHub.
 
 // NameRelease is the name of the flow of a release.
 const NameRelease = "release"
 
-// Steps of a release besides StepNew. StepBuilding, StepTesting and
-// StepPreparing are reached and not built yet.
+// Steps of a release besides StepNew. StepTesting and StepPreparing are reached
+// and not built yet.
 const (
 	StepChoosing  = "choosing"
 	StepBuilding  = "building"
@@ -38,6 +39,29 @@ const (
 	// default branch; its payload is a ReleaseMerged. No step built so far
 	// writes it.
 	EventReleaseMerged = "release.merged"
+	// EventRunStarted is the answer to ActionStartRun; its payload is a
+	// RunStarted.
+	EventRunStarted = "release.run_started"
+	// EventRunRead is the answer to ActionReadRun; its payload is a RunRead.
+	EventRunRead = "release.run_read"
+)
+
+// Timers of a release besides TimerBase.
+const (
+	// TimerStart is the wait before a start of a workflow is tried again.
+	TimerStart = "start"
+	// TimerRun is the wait before a run is read again.
+	TimerRun = "run"
+)
+
+// Waits of the building of a candidate.
+const (
+	// ReleaseStartWait is the time until a start that failed is tried again.
+	ReleaseStartWait = 2 * time.Minute
+	// ReleaseRunWait is the time between two reads of a run.
+	ReleaseRunWait = time.Minute
+	// ReleaseRunTimeout is how long the run of a candidate may take.
+	ReleaseRunTimeout = 60 * time.Minute
 )
 
 // ReleaseBaseWait is the time until a release that waits reads the base again.
@@ -85,11 +109,62 @@ type ReleaseMerged struct {
 	Commit string `json:"commit"`
 }
 
+// ReleaseRun is a run of a workflow for a release.
+type ReleaseRun struct {
+	ID  int64  `json:"id"`
+	URL string `json:"url,omitempty"`
+	// Started is when GitHub created the run; zero when the start did not say.
+	Started time.Time `json:"started,omitzero"`
+}
+
+// Candidate is what a release tries and releases: a commit and, when a
+// workflow built it, its files.
+type Candidate struct {
+	Commit  string `json:"commit"`
+	Version string `json:"version,omitempty"`
+	// URL is that of the pre-release, or of the run that holds the artifact.
+	URL string `json:"url,omitempty"`
+	// Tag and Assets are those of the pre-release, Artifact is the name of the
+	// artifact of a commit that changes workflow files; one of Tag and
+	// Artifact is set.
+	Tag      string   `json:"tag,omitempty"`
+	Assets   []string `json:"assets,omitempty"`
+	Artifact string   `json:"artifact,omitempty"`
+}
+
+// RunStarted is the answer to ActionStartRun.
+type RunStarted struct {
+	Request int64       `json:"request"`
+	Run     *ReleaseRun `json:"run,omitempty"`
+	// Error says why no run is known.
+	Error string `json:"error,omitempty"`
+}
+
+// RunRead is the answer to ActionReadRun.
+type RunRead struct {
+	Request int64 `json:"request"`
+	// Status and Conclusion are those of GitHub; empty when the read failed.
+	Status     string `json:"status,omitempty"`
+	Conclusion string `json:"conclusion,omitempty"`
+	// Updated is when GitHub changed the run last: for a completed one, when
+	// it ended.
+	Updated time.Time `json:"updated,omitzero"`
+	// Candidate is what a succeeded run gave, nil for none.
+	Candidate *Candidate `json:"candidate,omitempty"`
+	// Error says what could not be read.
+	Error string `json:"error,omitempty"`
+}
+
 // ReleaseState is the state of a release.
 type ReleaseState struct {
 	// Commit is the one the release took, Items are the items of the release.
 	Commit string `json:"commit,omitempty"`
 	Items  []int  `json:"items,omitempty"`
+	// Request names the release and candidate to the workflow, Run is the run
+	// that builds it, Candidate what came of it.
+	Request   string      `json:"request,omitempty"`
+	Run       *ReleaseRun `json:"run,omitempty"`
+	Candidate *Candidate  `json:"candidate,omitempty"`
 	// Waiting says what the release waits for.
 	Waiting string `json:"waiting,omitempty"`
 	// Reason says why it ended.
@@ -111,7 +186,7 @@ func (Release) Roles() []string { return nil }
 
 // Subscribes implements Flow.
 func (Release) Subscribes() []string {
-	return []string{EventReleaseRequested, EventReleaseStop, EventBaseRead, EventTimerFired}
+	return []string{EventReleaseRequested, EventReleaseStop, EventBaseRead, EventRunStarted, EventRunRead, EventTimerFired}
 }
 
 // Decide implements Flow.
@@ -144,8 +219,98 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 			return stay
 		}
 		return r.to(item, ev, st, StepChoosing, "", Action{Kind: ActionReadBase})
+	case item.Step == StepBuilding:
+		return r.build(item, ev, policy, st)
 	}
 	return stay
+}
+
+// build follows the run of the candidate workflow: it is started, read until it
+// ends and gives the candidate, or the release fails with its link.
+func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Decision {
+	stay := Decision{Step: item.Step}
+	if policy.Release == nil || st.Commit == "" {
+		return stay
+	}
+	workflow := policy.Release.CandidateWorkflow
+	wait := func(waiting, timer string, after time.Duration) Decision {
+		st.Waiting = waiting
+		return r.to(item, ev, st, StepBuilding, "", Action{Kind: ActionTimer, Name: timer, At: ev.Time.Add(after).UTC()})
+	}
+	switch ev.Type {
+	case EventTimerFired:
+		var timer Timer
+		if err := json.Unmarshal(ev.Payload, &timer); err != nil {
+			return stay
+		}
+		switch {
+		case timer.Name == TimerStart && st.Run == nil:
+			return r.to(item, ev, st, StepBuilding, "", Action{Kind: ActionStartRun, Name: st.Request, Head: st.Commit})
+		case timer.Name == TimerRun && st.Run != nil:
+			return r.to(item, ev, st, StepBuilding, "", Action{Kind: ActionReadRun, Run: st.Run.ID, Head: st.Commit})
+		}
+	case EventRunStarted:
+		if st.Run != nil {
+			return stay
+		}
+		var started RunStarted
+		if err := json.Unmarshal(ev.Payload, &started); err != nil {
+			return r.end(item, ev, st, StepFailed, "the start of "+workflow+" cannot be read")
+		}
+		if started.Run == nil {
+			return wait("a start of "+workflow+" that works; the last one failed: "+started.Error, TimerStart, ReleaseStartWait)
+		}
+		st.Run = started.Run
+		if st.Run.Started.IsZero() {
+			st.Run.Started = ev.Time.UTC()
+		}
+		return wait("the run of "+workflow+" "+st.Run.URL, TimerRun, ReleaseRunWait)
+	case EventRunRead:
+		if st.Run == nil {
+			return stay
+		}
+		var read RunRead
+		if err := json.Unmarshal(ev.Payload, &read); err != nil {
+			return r.end(item, ev, st, StepFailed, "the read of the run cannot be read: "+st.Run.URL)
+		}
+		fail := func(why string) Decision {
+			return r.end(item, ev, st, StepFailed, "the run of "+workflow+" "+why+": "+st.Run.URL)
+		}
+		tooLong := fmt.Sprintf("took longer than %d minutes", int(ReleaseRunTimeout/time.Minute))
+		again := "the run of " + workflow + " " + st.Run.URL
+		if read.Error != "" {
+			again += "; the last read failed: " + read.Error
+		}
+		switch {
+		case read.Status == "completed" && read.Updated.Sub(st.Run.Started) > ReleaseRunTimeout:
+			return fail(tooLong)
+		case read.Status == "completed" && read.Conclusion != "success":
+			return fail("ended with " + read.Conclusion)
+		case read.Status == "completed" && read.Error == "" && read.Candidate == nil:
+			return fail("succeeded without a candidate")
+		case read.Status == "completed" && read.Error == "":
+			st.Candidate = read.Candidate
+			if st.Candidate.URL == "" {
+				st.Candidate.URL = st.Run.URL
+			}
+			return r.built(item, ev, policy, st)
+		case read.Status != "" && read.Status != "completed" && ev.Time.Sub(st.Run.Started) > ReleaseRunTimeout:
+			return fail(tooLong)
+		}
+		return wait(again, TimerRun, ReleaseRunWait)
+	}
+	return stay
+}
+
+// built leaves a release with a candidate in the step that follows, which is
+// not built yet.
+func (r Release) built(item Item, ev Event, policy Policy, st ReleaseState) Decision {
+	step := StepPreparing
+	if policy.Release.Test {
+		step = StepTesting
+	}
+	st.Waiting = "the step " + step + " is not built yet; end the release with partition release stop"
+	return r.to(item, ev, st, step, "")
 }
 
 // choose takes the newest commit of the base with green checks. Without one
@@ -186,15 +351,14 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 	if policy.Release == nil {
 		return r.end(item, ev, st, StepFailed, "the policy of the release has no release section")
 	}
-	step := StepPreparing
-	switch {
-	case policy.Release.CandidateWorkflow != "":
-		step = StepBuilding
-	case policy.Release.Test:
-		step = StepTesting
+	if policy.Release.CandidateWorkflow == "" {
+		// Without candidates the commit is the candidate.
+		st.Candidate = &Candidate{Commit: st.Commit}
+		return r.built(item, ev, policy, st)
 	}
-	st.Waiting = "the step " + step + " is not built yet; end the release with partition release stop"
-	return r.to(item, ev, st, step, "")
+	st.Request = fmt.Sprintf("release-%d-1", item.Number)
+	st.Waiting = "the start of " + policy.Release.CandidateWorkflow
+	return r.to(item, ev, st, StepBuilding, "", Action{Kind: ActionStartRun, Name: st.Request, Head: st.Commit})
 }
 
 // to is a decision that leaves the release in a step with the actions.
