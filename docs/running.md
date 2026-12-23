@@ -776,6 +776,28 @@ partition item resume <user> <owner/repo#n>
 
 The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
+## Pause
+
+Before an update, or while something is wrong, stop new work without ending what runs. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition pause --reason "update of the machines"
+partition unpause
+```
+
+Both take `--repo <owner/repo>` for one repository. A pause of a repository that is granted to no user is refused, so a mistyped name does not look like a pause.
+
+While paused:
+
+- no job is given out, and no merge is asked for or done: an approved item waits;
+- running sessions end as usual, with their heartbeats and results;
+- events and new issues come in, and their sessions wait in the queue;
+- no timer of a flow fires, so none ends in a handover. A timer that was due fires after the pause.
+
+A merge call that was already on its way to GitHub when the pause began still ends.
+
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:

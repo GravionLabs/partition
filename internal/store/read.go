@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,6 +110,8 @@ type State struct {
 	Items       []ItemState
 	WaitingJobs []WaitingJob
 	Leases      []LiveLease
+	// Pauses are those of the instance and of the reader's repositories.
+	Pauses Pauses
 }
 
 // WorkerState is a worker that is not revoked.
@@ -310,9 +313,24 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, now); err != nil {
+		pauses, err := pausesTx(ctx, tx)
+		if err != nil {
 			return err
 		}
+		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, now); err != nil {
+			return err
+		}
+		state.Pauses = slices.DeleteFunc(pauses, func(p Pause) bool {
+			if reader.All || p.Repo == "" {
+				return false
+			}
+			for repo, user := range repoUsers {
+				if strings.EqualFold(repo, p.Repo) {
+					return user != reader.User
+				}
+			}
+			return true
+		})
 
 		rows, err = tx.Query(ctx, `
 			SELECT l.job_id, l.id, l.item_repo, l.item_number, wu.name, w.name,

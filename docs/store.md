@@ -29,6 +29,8 @@ partition db migrate
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
 | `partition token revoke-read <user>` | revokes the user's read token |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
+| `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
+| `partition unpause [--repo <owner/repo>]` | ends that pause |
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
@@ -56,6 +58,12 @@ Two branches built side by side can take the same number, and git sees no confli
 | `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
+
+## Pauses
+
+A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` and `by`, the account that ran the command. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
+
+A change takes an advisory lock alone and a claim shares it: once `partition pause` returns, no job of its scope is leased. Migration `0010` indexes these events and the held merges.
 
 ## Issues and tasks
 

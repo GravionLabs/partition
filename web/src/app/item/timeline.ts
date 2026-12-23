@@ -67,6 +67,8 @@ function describe(event: ReadEvent): string | null {
       return `Step ${text(data['from'])} to ${text(data['to'])}.`;
     case 'item.merge_requested':
       return `Merge of ${request} asked for.`;
+    case 'item.merge_held':
+      return `Merge of ${request} waits for the end of the pause.`;
     case 'item.merge_done':
       return `Merged ${request}.`;
     case 'item.merge_refused':

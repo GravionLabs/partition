@@ -29,6 +29,8 @@ export interface Room {
 export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): string {
   const tags = job.needs?.length ? job.needs.join(', ') : '';
   switch (job.reason) {
+    case 'paused':
+      return 'New work is paused.';
     case 'no_worker':
       return 'No worker may work in this repository.';
     case 'no_worker_seen':

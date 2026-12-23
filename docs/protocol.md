@@ -352,6 +352,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
+- `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 
 
 ```js
@@ -382,7 +383,8 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
     "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
   }],
-  "unread_repos": ["acme/site"]
+  "unread_repos": ["acme/site"],
+  "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }]
 }
 ```
 

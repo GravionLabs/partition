@@ -99,6 +99,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 
 | `reason` | Means |
 | :-- | :-- |
+| `paused` | the instance or its repository is [paused](#pauses) |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -107,6 +108,10 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `queued` | none of the above: the job was just queued, or waits for another job of its item |
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
+
+## Pauses
+
+`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older release sends no `pauses`.
 
 ## How to follow
 

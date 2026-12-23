@@ -186,7 +186,10 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	out := protocol.ReadState{
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
-		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{},
+		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Pauses: []protocol.ReadPause{},
+	}
+	for _, p := range st.Pauses {
+		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
