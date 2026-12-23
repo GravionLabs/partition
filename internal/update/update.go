@@ -74,7 +74,11 @@ type Updater struct {
 // Release is a release on the server.
 type Release struct {
 	Version string
-	assets  map[string]string // name to download URL
+	// Withdrawn says that the release is marked as faulty, Reason why; see
+	// Withdrawal.
+	Withdrawn bool
+	Reason    string
+	assets    map[string]string // name to download URL
 }
 
 // ParseVersion returns a version without the "v" of its tag.
@@ -106,6 +110,7 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 	}
 	var answer struct {
 		Tag    string `json:"tag_name"`
+		Body   string `json:"body"`
 		Assets []struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`
@@ -119,6 +124,7 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 		return Release{}, fmt.Errorf("asking for %s: the answer names the tag %q", what, answer.Tag)
 	}
 	release := Release{Version: found, assets: map[string]string{}}
+	release.Reason, release.Withdrawn = Withdrawal(answer.Body)
 	for _, a := range answer.Assets {
 		release.assets[a.Name] = a.URL
 	}
@@ -127,8 +133,12 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 
 // Install puts the binary of a release in the place of the one of u.Path and
 // keeps that one beside it. It returns the path it replaced. On an error
-// nothing is changed. force replaces a build of its own.
+// nothing is changed. force replaces a build of its own; nothing installs a
+// withdrawn release.
 func (u *Updater) Install(ctx context.Context, release Release, force bool) (string, error) {
+	if release.Withdrawn {
+		return "", fmt.Errorf("release v%s is withdrawn", release.Version)
+	}
 	path, err := resolve(u.Path)
 	if err != nil {
 		return "", err

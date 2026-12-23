@@ -58,6 +58,8 @@ partition update --back              # the version before
 
 It downloads the archive of this system, checks it against its SHA-256 file, unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
 
+`update` reads the mark of a [withdrawn release](#withdraw-a-release): it installs none, also with `--version` and `--force`, and says so, with the reason, when the installed version is withdrawn. Without `--version` it installs no version older than the installed one; `--back` or `--version` do that.
+
 On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
 
 Without `--restart` it restarts nothing: running processes keep the old version. [Update with one command](#update-with-one-command) installs and exchanges them; [update](#update) has the order and the steps by hand.
@@ -1113,6 +1115,34 @@ partition release stop acme/website
 - **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without a `candidate_workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
 - **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
+
+### Withdraw a release
+
+A published release cannot be taken back: who has it keeps it, and a merge is not taken back either, the correction comes with the next release. Withdraw a release when nobody should install it any more: it loses or damages data, does not start, opens a security hole or breaks something its users need. A small fault that can wait for the next release is an ordinary `bug` issue.
+
+With your `gh` login, on any machine; no database is needed, and the release may be one made by hand:
+
+```sh
+partition release withdraw --reason "<what is wrong>" acme/website 1.4.0
+```
+
+It shows the release, the version that becomes the latest and what it will write, then asks; `--yes` skips the question. On a yes it
+
+1. makes the version before the latest release again: the highest one below that is no draft, pre-release or withdrawn. A withdrawn version that was not the latest leaves the latest as it is. When there is none before, the withdrawn release becomes a pre-release, so that it is not the latest;
+2. opens an issue with the label `bug` that names the version, the link and the reason, or comments on the open issue that `--issue <n>` names. It sets no ready mark and no accept label: you release it;
+3. puts the mark `<!-- partition: withdrawn -->` at the start of the text of the release, with a note below it: reason, advice and link to the issue.
+
+It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and writes nothing without write access or for a draft, a pre-release or a version that does not exist. A second call after one that stopped half way does what is missing and nothing twice; when it names an issue to pass with `--issue`, do that.
+
+It does not remove the release, its files or its tag, does not change installed copies and does not withdraw what the release workflow published elsewhere, such as packages, images and a site: take these back where they are. The event log and the report know nothing of it.
+
+**On a machine that has the version** (partition itself): `partition update --check` says that it is withdrawn and why. Take the release with the correction with `partition update` once there is one. Until then go back with `partition update --back`, or install the version before with `partition update --version <version>`; add `--restart <pid file>...` to the latter to [exchange the running processes](#update-with-one-command). `partition update` alone changes nothing then, as the latest release is older than the installed one. Where the withdrawn version has migrated the database, read [the way back](#the-way-back) first. A version of partition from before this command does not read the mark: it installs what it is asked for.
+
+**To take a withdrawal back**, by hand on GitHub:
+
+1. edit the release and delete everything from `<!-- partition: withdrawn -->` to `<!-- partition: end of the withdrawal -->`, both lines included;
+2. if it was made a pre-release, clear "Set as a pre-release"; if it is to be the latest again, select "Set as the latest release";
+3. close the issue.
 
 ## Report
 

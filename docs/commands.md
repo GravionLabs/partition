@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary. `partition help` prints them with their arguments.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL`, and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 ## The programs that run
 
@@ -47,6 +47,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
+| `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
