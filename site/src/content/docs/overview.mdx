@@ -43,25 +43,38 @@ The way of an issue is one part of a loop: what goes wrong or costs too much bec
 
 | Step | Who does it today | Planned, not built |
 | :-- | :-- | :-- |
-| Observe | a person, with [`partition status`](/running#read-the-state), the [report](/running#report) and the logs | a session that watches and proposes issues ([#237](https://github.com/GravionLabs/partition/issues/237)) |
-| Issue | a person writes it and [releases it](/running#mark-an-issue-as-ready), also the faults of a candidate | proposals of that session ([#237](https://github.com/GravionLabs/partition/issues/237)) |
-| Delivery | partition, as in [the way of an issue](#the-way-of-an-issue) | |
-| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/running#a-release-candidate) and a session tries it; its faults become issues | |
+| Observe | a person starts a session with [`partition task start observe`](/running#observe-a-period); a person also has [`partition status`](/running#read-the-state), the [report](/running#report) and the logs | |
+| Issue | partition writes the report of that session as [proposals](/flow#proposals-from-a-report), in a repository with `proposals: true`, or a person writes the issue; a person [releases it](/running#mark-an-issue-as-ready) | partition releases some itself, within limits ([#226](https://github.com/GravionLabs/partition/issues/226)) |
+| Delivery | partition, as in [the way of an issue](#the-way-of-an-issue) | lessons a person accepted reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)) |
+| Candidate and test | the workflows of a repository with a [`release` section](/configuration#releases) [build a candidate](/running#a-release-candidate) and a session [tries it](/flow#the-test-of-a-candidate); its [faults become issues](/flow#faults-and-the-loop), which a person releases | partition releases such faults within limits ([#297](https://github.com/GravionLabs/partition/issues/297)) |
 | Release | a person [approves with one step](/running#releases) and partition does the merge; the workflows of the repository publish and partition [follows that run](/flow#the-release-run) | |
 | Installation | a person runs [`partition update --restart`](/running#update-with-one-command) on each machine, which exchanges the running processes and puts a bad version back | |
 | Compare the figures | a person runs the report on [two periods](/running#compare-two-periods) and judges | |
 
-The loop is not for partition alone. Candidates and releases are for every repository partition delivers; watching and comparing as steps of the loop are planned for the repository of partition itself.
+The loop is not for partition alone: observing, candidates and releases are for every repository partition delivers.
+
+### Learning from findings
+
+Learning is planned and not built ([#104](https://github.com/GravionLabs/partition/issues/104)). Findings that come back are to become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons are to reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule. Today a person reads the findings and changes the rules.
+
+### The steps to more freedom
+
+partition gets more freedom in steps, and a person switches each one on after the one before has been shown to work:
+
+1. **Propose.** partition proposes issues, and a person releases every issue. **This step holds today.**
+2. **Faults.** partition releases proven faults itself, such as a failed check, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226)).
+3. **Improvements.** partition also releases improvements, within limits. Planned ([#226](https://github.com/GravionLabs/partition/issues/226)).
 
 ### What stays with a person
+
+In every step these stay with a person:
 
 - the goals,
 - the rules of the merge,
 - rights and limits,
+- the choice of the step,
 - the approval of a release,
 - the installation.
-
-The aim is that partition works on the faults it finds without a release by a person, within limits ([#226](https://github.com/GravionLabs/partition/issues/226)). That is planned and not decided: today a person releases every issue.
 
 ## Who gets a job
 
