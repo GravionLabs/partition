@@ -214,7 +214,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV8{}).Roles() {
+	for _, role := range (DefaultV9{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -690,6 +690,9 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
 		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
 	).Replace(text)
+	if d.version >= 9 && role == RoleImplement {
+		prompt += checkScope()
+	}
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
