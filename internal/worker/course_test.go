@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"bytes"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -188,6 +189,28 @@ func TestCourseDoesNotChangeTheSession(t *testing.T) {
 	t.Run("down", func(t *testing.T) { down = outcome(t, true, nil) })
 	if on.outcome != "succeeded" || !reflect.DeepEqual(on, off) || !reflect.DeepEqual(on, down) {
 		t.Errorf("on = %+v\noff = %+v\ndown = %+v", on, off, down)
+	}
+}
+
+// The output of a command in the background comes with the result of another
+// tool, which must not send what the command itself would not.
+func TestCourseLeavesOutTheOutputOfBackgroundCommands(t *testing.T) {
+	for _, tool := range []string{"TaskOutput", "BashOutput", "AgentOutputTool"} {
+		t.Run(tool, func(t *testing.T) {
+			var sent bytes.Buffer
+			c := &course{log: slog.New(slog.NewJSONHandler(&sent, nil)), filter: logs.NewFilter(), calls: map[string]toolCall{}}
+			for _, line := range []string{
+				`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"cat .env","run_in_background":true}}]}}`,
+				`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"Command running in background with ID: x1"}]}}`,
+				`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b2","name":"` + tool + `","input":{"task_id":"x1"}}]}}`,
+				`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b2","content":"DB_PASS=FILE-CONTENT"}]}}`,
+			} {
+				c.read([]byte(line))
+			}
+			if out := sent.String(); strings.Contains(out, "FILE-CONTENT") || strings.Count(out, notSent) != 2 || !strings.Contains(out, `"task_id`) {
+				t.Errorf("sent:\n%s", out)
+			}
+		})
 	}
 }
 

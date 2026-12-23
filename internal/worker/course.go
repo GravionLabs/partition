@@ -161,12 +161,16 @@ func resultText(content json.RawMessage) string {
 // fileTools read or write one file: of their input only the path is sent.
 var fileTools = []string{"Read", "Write", "Edit", "MultiEdit", "NotebookRead", "NotebookEdit"}
 
+// taskOutputTools fetch what a command in the background or a subagent wrote.
+// Their call does not say which command that was, so nothing of it is sent.
+var taskOutputTools = []string{"TaskOutput", "BashOutput", "AgentOutputTool"}
+
 var pathKeys = []string{"file_path", "notebook_path", "path"}
 
 // showsFiles reports whether the output of a call may be the content of a file.
 func showsFiles(tool string, input map[string]any) bool {
 	switch {
-	case slices.Contains(fileTools, tool), tool == "ReadMcpResourceTool":
+	case slices.Contains(fileTools, tool), slices.Contains(taskOutputTools, tool), tool == "ReadMcpResourceTool":
 		return true
 	case tool == "Grep":
 		return input["output_mode"] == "content"
