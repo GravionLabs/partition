@@ -22,6 +22,68 @@ const (
 	PathTotals = "/v1/totals"
 )
 
+// PathTakeOver is the one write of a signed-in person, a POST on the web
+// listener only (docs/read.md). Its body is a TakeOverRequest.
+const PathTakeOver = "/v1/take-over"
+
+// MaxTakeOverBytes is the largest body of a TakeOverRequest.
+const MaxTakeOverBytes = 4 << 10
+
+// Why a take-over is refused: the value of "error" in the refusal.
+const (
+	// RefusedNoRight: the role or the grant of the repository is missing.
+	RefusedNoRight = "no_right"
+	// RefusedMergeAsked: a merge was asked for, and it is not stopped.
+	RefusedMergeAsked = "merge_asked"
+	// RefusedTakenOver: the item is taken over already.
+	RefusedTakenOver = "taken_over_already"
+	// RefusedEnded: the item is handed over, merged or closed.
+	RefusedEnded = "handed_over_or_ended"
+	// RefusedNotInWork: no session of the item was started yet.
+	RefusedNotInWork = "not_in_work"
+	// RefusedNotDecided: the item goes on again, and the dispatcher has not
+	// taken that yet; ask again.
+	RefusedNotDecided = "not_decided_yet"
+	// RefusedFlow: the flow of the item does not know the take-over.
+	RefusedFlow = "flow_without_take_over"
+)
+
+// TakeOverRequest asks to take an item over.
+type TakeOverRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// TakeOverResponse is the answer of a take-over: the step the item goes to.
+type TakeOverResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Step    string `json:"step"`
+}
+
+// DecodeTakeOver reads the body of a take-over. An unknown field is refused,
+// unlike in the messages of workers.
+func DecodeTakeOver(data []byte) (TakeOverRequest, error) {
+	var request TakeOverRequest
+	_, err := check("take-over.schema.json", data)
+	if err == nil {
+		err = json.Unmarshal(data, &request)
+	}
+	if err != nil {
+		return TakeOverRequest{}, fmt.Errorf("take-over: %w", err)
+	}
+	return request, nil
+}
+
+// ValidateTakeOverResponse checks the answer of a take-over against its schema.
+func ValidateTakeOverResponse(data []byte) error {
+	if _, err := check("take-over-response.schema.json", data); err != nil {
+		return fmt.Errorf("take-over response: %w", err)
+	}
+	return nil
+}
+
 // MaxTotalsPeriod is the longest period of a ReadTotals.
 const MaxTotalsPeriod = 31 * 24 * time.Hour
 
@@ -231,6 +293,12 @@ type ReadItem struct {
 	Budget int      `json:"budget,omitempty"`
 	Pull   int      `json:"pull,omitempty"`
 	Flow   ReadFlow `json:"flow"`
+	// CanTakeOver says that the flow of the item knows the take-over, and
+	// CanGiveBack that it goes on when a handed-over item is given back. Both
+	// say nothing about the step of the item or the rights of the reader. A
+	// dispatcher of an older release sends neither.
+	CanTakeOver bool `json:"can_take_over"`
+	CanGiveBack bool `json:"can_give_back"`
 }
 
 // ReadFlow is the flow an item runs on.

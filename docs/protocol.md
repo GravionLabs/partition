@@ -385,6 +385,8 @@ The field is additive: a result without it stays valid, and the protocol version
 
 What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
+The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
+
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
 | Exchange | Request | Answer |

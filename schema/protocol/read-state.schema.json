@@ -168,6 +168,12 @@
             "type": "integer",
             "minimum": 1
           },
+          "can_take_over": {
+            "type": "boolean"
+          },
+          "can_give_back": {
+            "type": "boolean"
+          },
           "flow": {
             "type": "object",
             "required": [

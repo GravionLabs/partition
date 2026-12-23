@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
@@ -113,6 +114,7 @@ type Server struct {
 	wakeup       wakeup
 	people       *people
 	viewerEvery  time.Duration
+	flows        *flow.Registry
 	keptTotals   totalsCache
 	costLogged   costLogged
 	// stopping ends when the server stops: the open streams end.
@@ -143,6 +145,7 @@ func New(opts Options) (*Server, error) {
 		keepAlive:    opts.KeepAlive,
 		streamWrite:  opts.StreamWriteTimeout,
 		viewerEvery:  opts.ViewerEvery,
+		flows:        flow.Builtin(),
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {

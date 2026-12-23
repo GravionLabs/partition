@@ -54,10 +54,18 @@ const (
 	EventItemTakenOver = "item.taken_over"
 )
 
+// ViaWeb is the Via of a TakenOver from the web app.
+const ViaWeb = "web"
+
 // TakenOver is the payload of EventItemTakenOver.
 type TakenOver struct {
 	// By is the user who took the item over.
 	By string `json:"by"`
+	// Owner is the user of the item, when it is not the one who took it over.
+	Owner string `json:"owner,omitempty"`
+	// Via says where the take-over came from, ViaWeb for the web app; empty
+	// for the command line.
+	Via string `json:"via,omitempty"`
 }
 
 // TakenOverReason starts the reason of the handover of a taken-over item; the
