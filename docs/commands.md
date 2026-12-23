@@ -37,6 +37,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
 | `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
+| `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
 | `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |

@@ -201,7 +201,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 6 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 7 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -304,7 +304,7 @@ func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 // and the item is handed over once the wait for the base and one for checks
 // that run again have passed.
 func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); waitEnds(t, f) })
 	}
 }
@@ -469,7 +469,7 @@ func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
 // with the sessions and merges they ask for in flight: while the issue is taken
 // back nothing is started, and never are two sessions in flight.
 func TestAWithdrawnItemStartsNothing(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
+	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); withdrawnStartsNothing(t, f) })
 	}
 }
@@ -742,7 +742,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

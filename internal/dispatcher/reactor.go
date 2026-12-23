@@ -689,6 +689,15 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
+	if flow.Subscribed(f, flow.EventItemTakenOver) && ev.Type != flow.EventItemTakenOver {
+		taken, err := r.takenOverAfter(ctx, tx, item.Ref, ev.Position)
+		if err != nil {
+			return err
+		}
+		if taken {
+			startsNothing(&d)
+		}
+	}
 	out := flow.Apply(in, d)
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
 

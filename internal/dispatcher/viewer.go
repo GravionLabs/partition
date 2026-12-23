@@ -114,6 +114,7 @@ var (
 		store.EventJobLeased: jobFields, store.EventJobLeaseLost: jobFields, store.EventJobDropped: jobFields,
 		store.EventJobResult: viewerResultFields, store.EventJobResultRefused: viewerResultFields,
 		"item.step_changed": named("from to"), "item.resumed": named("by"),
+		"item.taken_over":      named("by"),
 		"item.merge_requested": mergeFields, "item.merge_done": named("pull head commit reason base_checks error"),
 		"item.merge_refused":       named("pull head commit reason base_checks error"),
 		"item.merge_failed":        named("pull head commit reason base_checks error"),
