@@ -317,12 +317,8 @@ func ContinueRelease(ctx context.Context, s *store.Store, repo string) (store.It
 	if err != nil {
 		return store.ItemRef{}, err
 	}
-	var st flow.ReleaseState
-	if err := json.Unmarshal(item.State, &st); err != nil {
-		return store.ItemRef{}, fmt.Errorf("the state of %s: %w", item.Ref, err)
-	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: fmt.Sprintf("release-continue/%s/%d", item.Ref, st.Attempt),
+		Source: store.SourceDispatcher, Key: fmt.Sprintf("release-continue/%s/%d", item.Ref, item.ProcessedPosition),
 		Type: flow.EventReleaseContinue, Item: &item.Ref,
 	})
 	return item.Ref, err

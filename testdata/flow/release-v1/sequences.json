@@ -322,9 +322,17 @@
             "candidate": {
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
+            "branch": "partition/release-3-1",
             "summary": "Nothing was tried: the release section sets test: false.",
-            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+            "waiting": "the pull request into the default branch"
           },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -2788,9 +2796,17 @@
               ],
               "faults": []
             },
+            "branch": "partition/release-3-1",
             "summary": "Criteria: 1 work, 0 fail, 2 untried. Faults: 0. Not tried: #7 (2), #8 (1).",
-            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+            "waiting": "the pull request into the default branch"
           },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -2958,9 +2974,9 @@
                 }
               ]
             },
+            "writing": true,
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the issues of the faults",
-            "writing": true
+            "waiting": "the issues of the faults"
           },
           "actions": [
             {
@@ -3952,18 +3968,6 @@
     "name": "a fault is written, waited for, and its merge leads to the next candidate",
     "steps": [
       {
-        "event": {
-          "position": 103,
-          "source": "dispatcher",
-          "key": "release.test_started/103",
-          "type": "release.test_started",
-          "time": "2030-01-02T09:03:00Z",
-          "payload": {
-            "request": 1,
-            "attempt": 1,
-            "task": 4
-          }
-        },
         "decision": {
           "step": "testing",
           "state": {
@@ -3981,9 +3985,84 @@
             "task": 4,
             "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
           }
+        },
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
         }
       },
       {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        },
         "event": {
           "position": 104,
           "source": "dispatcher",
@@ -4050,7 +4129,9 @@
               ]
             }
           }
-        },
+        }
+      },
+      {
         "decision": {
           "step": "testing",
           "state": {
@@ -4072,13 +4153,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4087,35 +4168,35 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "writing": true,
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the issues of the faults"
+            "waiting": "a write of the issues of the faults that works; the last one failed: HTTP 502"
           },
           "actions": [
             {
-              "kind": "write_faults"
+              "kind": "timer",
+              "name": "faults",
+              "at": "2030-01-02T09:07:00Z"
             }
           ]
-        }
-      },
-      {
+        },
         "event": {
           "position": 105,
           "source": "dispatcher",
@@ -4127,85 +4208,9 @@
             "faults": [],
             "error": "HTTP 502"
           }
-        },
-        "decision": {
-          "step": "testing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "writing": true,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "a write of the issues of the faults that works; the last one failed: HTTP 502"
-          },
-          "actions": [
-            {
-              "name": "faults",
-              "kind": "timer",
-              "at": "2030-01-02T09:07:00Z"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 106,
-          "source": "dispatcher",
-          "key": "timer.fired/106",
-          "type": "timer.fired",
-          "time": "2030-01-02T09:07:00Z",
-          "payload": {
-            "name": "faults",
-            "at": "2030-01-02T09:00:00Z"
-          }
-        },
         "decision": {
           "step": "testing",
           "state": {
@@ -4227,13 +4232,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4242,20 +4247,20 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
@@ -4268,9 +4273,104 @@
               "kind": "write_faults"
             }
           ]
+        },
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "timer.fired/106",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:07:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
         }
       },
       {
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "faults": [
+              {
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "open": true,
+                "candidate": 1
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the read of the fault issues"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:08:00Z",
+                "from": "testing",
+                "to": "fixing"
+              }
+            }
+          ]
+        },
         "event": {
           "position": 107,
           "source": "dispatcher",
@@ -4289,7 +4389,9 @@
               }
             ]
           }
-        },
+        }
+      },
+      {
         "decision": {
           "step": "fixing",
           "state": {
@@ -4311,13 +4413,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4326,56 +4428,45 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 1
               }
             ],
             "counted": 1,
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the read of the fault issues"
+            "waiting": "the fault issues to be merged or closed: #700 (handed over)"
           },
           "actions": [
             {
-              "kind": "read_faults"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "type": "item.step_changed",
-              "payload": {
-                "from": "testing",
-                "to": "fixing",
-                "at": "2030-01-02T09:08:00Z"
-              }
+              "kind": "timer",
+              "name": "faults",
+              "at": "2030-01-02T09:11:00Z"
             }
           ]
-        }
-      },
-      {
+        },
         "event": {
           "position": 108,
           "source": "dispatcher",
@@ -4392,95 +4483,9 @@
               }
             ]
           }
-        },
-        "decision": {
-          "step": "fixing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "faults": [
-              {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
-                "issue": 700,
-                "open": true,
-                "title": "does not stop"
-              }
-            ],
-            "counted": 1,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the fault issues to be merged or closed: #700 (handed over)"
-          },
-          "actions": [
-            {
-              "name": "faults",
-              "kind": "timer",
-              "at": "2030-01-02T09:11:00Z"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 109,
-          "source": "dispatcher",
-          "key": "timer.fired/109",
-          "type": "timer.fired",
-          "time": "2030-01-02T09:11:00Z",
-          "payload": {
-            "name": "faults",
-            "at": "2030-01-02T09:00:00Z"
-          }
-        },
         "decision": {
           "step": "fixing",
           "state": {
@@ -4502,13 +4507,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4517,31 +4522,31 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 1
               }
             ],
             "counted": 1,
@@ -4553,9 +4558,95 @@
               "kind": "read_faults"
             }
           ]
+        },
+        "event": {
+          "position": 109,
+          "source": "dispatcher",
+          "key": "timer.fired/109",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:11:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
         }
       },
       {
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "faults": [
+              {
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "open": true,
+                "candidate": 1
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "a read of the fault issues that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "faults",
+              "at": "2030-01-02T09:14:00Z"
+            }
+          ]
+        },
         "event": {
           "position": 110,
           "source": "dispatcher",
@@ -4567,95 +4658,9 @@
             "issues": [],
             "error": "HTTP 502"
           }
-        },
-        "decision": {
-          "step": "fixing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "faults": [
-              {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
-                "issue": 700,
-                "open": true,
-                "title": "does not stop"
-              }
-            ],
-            "counted": 1,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "a read of the fault issues that works; the last one failed: HTTP 502"
-          },
-          "actions": [
-            {
-              "name": "faults",
-              "kind": "timer",
-              "at": "2030-01-02T09:14:00Z"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 111,
-          "source": "dispatcher",
-          "key": "timer.fired/111",
-          "type": "timer.fired",
-          "time": "2030-01-02T09:14:00Z",
-          "payload": {
-            "name": "faults",
-            "at": "2030-01-02T09:00:00Z"
-          }
-        },
         "decision": {
           "step": "fixing",
           "state": {
@@ -4677,13 +4682,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4692,31 +4697,31 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 1
               }
             ],
             "counted": 1,
@@ -4728,25 +4733,20 @@
               "kind": "read_faults"
             }
           ]
+        },
+        "event": {
+          "position": 111,
+          "source": "dispatcher",
+          "key": "timer.fired/111",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:14:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
         }
       },
       {
-        "event": {
-          "position": 112,
-          "source": "dispatcher",
-          "key": "release.faults_read/112",
-          "type": "release.faults_read",
-          "time": "2030-01-02T09:15:00Z",
-          "payload": {
-            "request": 2,
-            "issues": [
-              {
-                "issue": 700,
-                "merges": 1
-              }
-            ]
-          }
-        },
         "decision": {
           "step": "choosing",
           "state": {
@@ -4768,13 +4768,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -4783,30 +4783,30 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
-                "title": "does not stop"
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "candidate": 1
               }
             ],
             "counted": 1,
@@ -4823,18 +4823,111 @@
           ],
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
+                "at": "2030-01-02T09:15:00Z",
                 "from": "fixing",
-                "to": "choosing",
-                "at": "2030-01-02T09:15:00Z"
+                "to": "choosing"
               }
             }
           ]
+        },
+        "event": {
+          "position": 112,
+          "source": "dispatcher",
+          "key": "release.faults_read/112",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:15:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700,
+                "merges": 1
+              }
+            ]
+          }
         }
       },
       {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "faults": [
+              {
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "candidate": 1
+              }
+            ],
+            "counted": 1,
+            "fixed": [
+              700
+            ],
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "green checks of a commit of the base that holds the merges of #700"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T09:18:00Z"
+            }
+          ]
+        },
         "event": {
           "position": 113,
           "source": "dispatcher",
@@ -4856,108 +4949,9 @@
               }
             ]
           }
-        },
-        "decision": {
-          "step": "choosing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "faults": [
-              {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
-                "issue": 700,
-                "title": "does not stop"
-              }
-            ],
-            "counted": 1,
-            "fixed": [
-              700
-            ],
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "green checks of a commit of the base that holds the merges of #700"
-          },
-          "actions": [
-            {
-              "name": "base",
-              "kind": "timer",
-              "at": "2030-01-02T09:18:00Z"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 114,
-          "source": "dispatcher",
-          "key": "release.base_read/114",
-          "type": "release.base_read",
-          "time": "2030-01-02T09:17:00Z",
-          "payload": {
-            "request": 4,
-            "commits": [
-              {
-                "commit": "dddddddddddddddddddddddddddddddddddddddd",
-                "checks": "success",
-                "item": 700
-              },
-              {
-                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                "checks": "success",
-                "item": 8
-              }
-            ]
-          }
-        },
         "decision": {
           "step": "building",
           "state": {
@@ -4979,11 +4973,11 @@
             "attempt": 1,
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
-                "title": "does not stop"
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "candidate": 1
               }
             ],
             "counted": 1,
@@ -4991,22 +4985,44 @@
           },
           "actions": [
             {
-              "name": "release-3-2",
               "kind": "start_run",
-              "head": "dddddddddddddddddddddddddddddddddddddddd"
+              "head": "dddddddddddddddddddddddddddddddddddddddd",
+              "name": "release-3-2"
             }
           ],
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
+                "at": "2030-01-02T09:17:00Z",
                 "from": "choosing",
-                "to": "building",
-                "at": "2030-01-02T09:17:00Z"
+                "to": "building"
               }
             }
           ]
+        },
+        "event": {
+          "position": 114,
+          "source": "dispatcher",
+          "key": "release.base_read/114",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:17:00Z",
+          "payload": {
+            "request": 4,
+            "commits": [
+              {
+                "commit": "dddddddddddddddddddddddddddddddddddddddd",
+                "checks": "success",
+                "item": 700
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              }
+            ]
+          }
         }
       }
     ]
@@ -5035,18 +5051,6 @@
     "name": "a candidate whose faults are all set aside goes to the preparation",
     "steps": [
       {
-        "event": {
-          "position": 103,
-          "source": "dispatcher",
-          "key": "release.test_started/103",
-          "type": "release.test_started",
-          "time": "2030-01-02T09:03:00Z",
-          "payload": {
-            "request": 1,
-            "attempt": 1,
-            "task": 4
-          }
-        },
         "decision": {
           "step": "testing",
           "state": {
@@ -5064,9 +5068,84 @@
             "task": 4,
             "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
           }
+        },
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
         }
       },
       {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        },
         "event": {
           "position": 104,
           "source": "dispatcher",
@@ -5133,91 +5212,9 @@
               ]
             }
           }
-        },
-        "decision": {
-          "step": "testing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "writing": true,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the issues of the faults"
-          },
-          "actions": [
-            {
-              "kind": "write_faults"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 105,
-          "source": "dispatcher",
-          "key": "release.faults_written/105",
-          "type": "release.faults_written",
-          "time": "2030-01-02T09:05:00Z",
-          "payload": {
-            "request": 1,
-            "faults": [
-              {
-                "result": "created",
-                "issue": 700,
-                "title": "does not stop",
-                "item": 7,
-                "criterion": 2
-              }
-            ]
-          }
-        },
         "decision": {
           "step": "fixing",
           "state": {
@@ -5239,13 +5236,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -5254,31 +5251,31 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 1
               }
             ],
             "counted": 1,
@@ -5292,33 +5289,37 @@
           ],
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
+                "at": "2030-01-02T09:05:00Z",
                 "from": "testing",
-                "to": "fixing",
-                "at": "2030-01-02T09:05:00Z"
+                "to": "fixing"
               }
             }
           ]
-        }
-      },
-      {
+        },
         "event": {
-          "position": 106,
+          "position": 105,
           "source": "dispatcher",
-          "key": "release.faults_read/106",
-          "type": "release.faults_read",
-          "time": "2030-01-02T09:06:00Z",
+          "key": "release.faults_written/105",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:05:00Z",
           "payload": {
-            "request": 2,
-            "issues": [
+            "request": 1,
+            "faults": [
               {
-                "issue": 700
+                "result": "created",
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2
               }
             ]
           }
-        },
+        }
+      },
+      {
         "decision": {
           "step": "preparing",
           "state": {
@@ -5340,13 +5341,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -5355,48 +5356,71 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 1,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "set_aside": true,
-                "title": "does not stop"
+                "candidate": 1
               }
             ],
             "counted": 1,
+            "branch": "partition/release-3-1",
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2). Set aside: #700 does not stop.",
-            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+            "waiting": "the pull request into the default branch"
           },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
+                "at": "2030-01-02T09:06:00Z",
                 "from": "fixing",
-                "to": "preparing",
-                "at": "2030-01-02T09:06:00Z"
+                "to": "preparing"
               }
             }
           ]
+        },
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "release.faults_read/106",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700
+              }
+            ]
+          }
         }
       }
     ]
@@ -5427,18 +5451,6 @@
     "name": "faults in the 3rd candidate ask a person, who allows 3 more",
     "steps": [
       {
-        "event": {
-          "position": 103,
-          "source": "dispatcher",
-          "key": "release.test_started/103",
-          "type": "release.test_started",
-          "time": "2030-01-02T09:03:00Z",
-          "payload": {
-            "request": 1,
-            "attempt": 1,
-            "task": 4
-          }
-        },
         "decision": {
           "step": "testing",
           "state": {
@@ -5458,9 +5470,86 @@
             "counted": 2,
             "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
           }
+        },
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
         }
       },
       {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "counted": 2,
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        },
         "event": {
           "position": 104,
           "source": "dispatcher",
@@ -5527,93 +5616,9 @@
               ]
             }
           }
-        },
-        "decision": {
-          "step": "testing",
-          "state": {
-            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "items": [
-              7,
-              8
-            ],
-            "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
-            },
-            "earlier": 2,
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "counted": 2,
-            "writing": true,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the issues of the faults"
-          },
-          "actions": [
-            {
-              "kind": "write_faults"
-            }
-          ]
         }
       },
       {
-        "event": {
-          "position": 105,
-          "source": "dispatcher",
-          "key": "release.faults_written/105",
-          "type": "release.faults_written",
-          "time": "2030-01-02T09:05:00Z",
-          "payload": {
-            "request": 1,
-            "faults": [
-              {
-                "result": "created",
-                "issue": 700,
-                "title": "does not stop",
-                "item": 7,
-                "criterion": 2
-              }
-            ]
-          }
-        },
         "decision": {
           "step": "asking",
           "state": {
@@ -5636,13 +5641,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -5651,31 +5656,31 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 3,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 3
               }
             ],
             "counted": 3,
@@ -5685,27 +5690,38 @@
           },
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
-                "from": "testing",
-                "to": "asking",
                 "at": "2030-01-02T09:05:00Z",
-                "reason": "the limit of candidates is reached"
+                "from": "testing",
+                "reason": "the limit of candidates is reached",
+                "to": "asking"
               }
             }
           ]
+        },
+        "event": {
+          "position": 105,
+          "source": "dispatcher",
+          "key": "release.faults_written/105",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "request": 1,
+            "faults": [
+              {
+                "result": "created",
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2
+              }
+            ]
+          }
         }
       },
       {
-        "event": {
-          "position": 106,
-          "source": "dispatcher",
-          "key": "release.continue_requested/106",
-          "type": "release.continue_requested",
-          "time": "2030-01-02T09:06:00Z",
-          "payload": {}
-        },
         "decision": {
           "step": "fixing",
           "state": {
@@ -5728,13 +5744,13 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     },
                     {
                       "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
+                      "result": "fails",
+                      "done": "stopped it"
                     }
                   ]
                 },
@@ -5743,31 +5759,31 @@
                   "criteria": [
                     {
                       "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
+                      "result": "works",
+                      "done": "used it"
                     }
                   ]
                 }
               ],
               "faults": [
                 {
-                  "item": 7,
-                  "criterion": 2,
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
                   "expected": "it stops",
                   "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
+                  "item": 7,
+                  "criterion": 2
                 }
               ]
             },
             "faults": [
               {
-                "item": 7,
-                "candidate": 3,
-                "criterion": 2,
                 "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
                 "open": true,
-                "title": "does not stop"
+                "candidate": 3
               }
             ],
             "counted": 3,
@@ -5782,18 +5798,103 @@
           ],
           "events": [
             {
-              "key": "step_changed",
               "type": "item.step_changed",
+              "key": "step_changed",
               "payload": {
+                "at": "2030-01-02T09:06:00Z",
                 "from": "asking",
-                "to": "fixing",
-                "at": "2030-01-02T09:06:00Z"
+                "to": "fixing"
               }
             }
           ]
+        },
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "release.continue_requested/106",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {}
         }
       },
       {
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "faults": [
+              {
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2,
+                "open": true,
+                "candidate": 3
+              }
+            ],
+            "counted": 3,
+            "limit": 6,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the fault issues to be merged or closed: #700"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "faults",
+              "at": "2030-01-02T09:09:00Z"
+            }
+          ]
+        },
         "event": {
           "position": 107,
           "source": "dispatcher",
@@ -5809,9 +5910,69 @@
               }
             ]
           }
-        },
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "the checks are waited for, then a person approves and the release merges the commit",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
         "decision": {
-          "step": "fixing",
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -5819,73 +5980,3855 @@
               8
             ],
             "candidate": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0"
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
             },
-            "earlier": 2,
-            "attempt": 1,
-            "report": {
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "items": [
-                {
-                  "item": 7,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    },
-                    {
-                      "criterion": 2,
-                      "done": "stopped it",
-                      "result": "fails"
-                    }
-                  ]
-                },
-                {
-                  "item": 8,
-                  "criteria": [
-                    {
-                      "criterion": 1,
-                      "done": "used it",
-                      "result": "works"
-                    }
-                  ]
-                }
-              ],
-              "faults": [
-                {
-                  "item": 7,
-                  "criterion": 2,
-                  "expected": "it stops",
-                  "observed": "it runs on",
-                  "steps": "run it, then stop it",
-                  "title": "does not stop"
-                }
-              ]
-            },
-            "faults": [
-              {
-                "item": 7,
-                "candidate": 3,
-                "criterion": 2,
-                "issue": 700,
-                "open": true,
-                "title": "does not stop"
-              }
-            ],
-            "counted": 3,
-            "limit": 6,
-            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the fault issues to be merged or closed: #700"
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
           },
           "actions": [
             {
-              "name": "faults",
-              "kind": "timer",
-              "at": "2030-01-02T09:09:00Z"
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
             }
           ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:05:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:05:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:05:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "timer.fired/5",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:08:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.pull_read/6",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval"
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "release.approve_requested/7",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:07:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:08:00Z",
+                "from": "approval",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.approve_requested/8",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:08:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging"
+        },
+        "event": {
+          "position": 9,
+          "source": "dispatcher",
+          "key": "release.stop_requested/9",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T08:09:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "released",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "merged into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is merged",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:10:00Z",
+                "from": "merging",
+                "reason": "merged into the default branch",
+                "to": "released"
+              }
+            },
+            {
+              "type": "release.merged",
+              "key": "merged",
+              "payload": {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 10,
+          "source": "dispatcher",
+          "key": "release.merge_answered/10",
+          "type": "release.merge_answered",
+          "time": "2030-01-02T08:10:00Z",
+          "payload": {
+            "request": 9,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "merged": true,
+            "checks": "success"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "changes of the default branch lapse the approval and continue takes a newer commit",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.approve_requested/5",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "main",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: the default branch holds changes that the candidate has not; bring it into release/next, then partition release continue GravionLabs/sandbox takes a newer commit, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:08:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "merging",
+                "reason": "the default branch has changes of its own",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.merge_answered/6",
+          "type": "release.merge_answered",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "changed": true
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "main",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: the default branch holds changes that the candidate has not; bring it into release/next, then partition release continue GravionLabs/sandbox takes a newer commit, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "timer.fired/7",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:08:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:08:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "main",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: the default branch holds changes that the candidate has not; bring it into release/next, then partition release continue GravionLabs/sandbox takes a newer commit, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:11:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.pull_read/8",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:09:00Z",
+          "payload": {
+            "request": 7,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "after": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "a newer commit of the base replaces this candidate: the default branch holds changes that the candidate has not",
+              "name": "partition/release-3-1"
+            },
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:10:00Z",
+                "from": "asking",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 9,
+          "source": "dispatcher",
+          "key": "release.continue_requested/9",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T08:10:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "after": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a commit of the base that is newer than bbbbbbbbbbbb"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "base",
+              "at": "2030-01-02T08:13:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 10,
+          "source": "dispatcher",
+          "key": "release.base_read/10",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:11:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "after": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a commit of the base that is newer than bbbbbbbbbbbb"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ]
+        },
+        "event": {
+          "position": 11,
+          "source": "dispatcher",
+          "key": "timer.fired/11",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:13:00Z",
+          "payload": {
+            "name": "base",
+            "at": "2030-01-02T08:13:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd",
+            "items": [
+              8,
+              9
+            ],
+            "candidate": {
+              "commit": "dddddddddddddddddddddddddddddddddddddddd"
+            },
+            "earlier": 1,
+            "previous": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "previous_items": [
+              7,
+              8
+            ],
+            "branch": "partition/release-3-2",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "dddddddddddddddddddddddddddddddddddddddd",
+              "name": "partition/release-3-2"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:14:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 12,
+          "source": "dispatcher",
+          "key": "release.base_read/12",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:14:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "dddddddddddddddddddddddddddddddddddddddd",
+                "checks": "success",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a refused merge keeps the approval and continue merges; a release workflow is followed",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.approve_requested/5",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:08:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "merging",
+                "reason": "GitHub refused the merge",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.merge_answered/6",
+          "type": "release.merge_answered",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "refused": "HTTP 405: rule violations"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:08:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "timer.fired/7",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:08:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:08:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "refused",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:11:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refused the merge of https://github.com/GravionLabs/sandbox/pull/500: HTTP 405: rule violations; merge it on GitHub, or remove what refuses and say partition release continue GravionLabs/sandbox, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:11:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.pull_read/8",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:09:00Z",
+          "payload": {
+            "request": 7,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:10:00Z",
+                "from": "asking",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 9,
+          "source": "dispatcher",
+          "key": "release.continue_requested/9",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T08:10:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml, which is not followed yet; end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is merged",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:11:00Z",
+                "from": "merging",
+                "to": "releasing"
+              }
+            },
+            {
+              "type": "release.merged",
+              "key": "merged",
+              "payload": {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 10,
+          "source": "dispatcher",
+          "key": "release.merge_answered/10",
+          "type": "release.merge_answered",
+          "time": "2030-01-02T08:11:00Z",
+          "payload": {
+            "request": 9,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "merged": true,
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "failed",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "a person gave up the release run; the commit is on the default branch"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:12:00Z",
+                "from": "releasing",
+                "reason": "a person gave up the release run; the commit is on the default branch",
+                "to": "failed"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 11,
+          "source": "dispatcher",
+          "key": "release.stop_requested/11",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T08:12:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a release that changes workflow files is merged by a person",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "person",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: https://github.com/GravionLabs/sandbox/pull/500 changes workflow files, which partition never merges; merge it with a merge commit, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "reason": "the release changes workflow files",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "workflows": true
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking"
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.approve_requested/5",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "person",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: https://github.com/GravionLabs/sandbox/pull/500 changes workflow files, which partition never merges; merge it with a merge commit, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "timer.fired/6",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:06:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "releasing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the run of release.yml, which is not followed yet; end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is merged",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:07:00Z",
+                "from": "asking",
+                "to": "releasing"
+              }
+            },
+            {
+              "type": "release.merged",
+              "key": "merged",
+              "payload": {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "release.pull_read/7",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:07:00Z",
+          "payload": {
+            "request": 6,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "merged": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "red checks ask a person, green ones lead on to the approval, and a closed pull request stops",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "checks",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: the checks of https://github.com/GravionLabs/sandbox/pull/500 failed; run them again on GitHub or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "reason": "the checks failed",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "failure"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "checks",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: the checks of https://github.com/GravionLabs/sandbox/pull/500 failed; run them again on GitHub or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "timer.fired/5",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:06:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:09:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:09:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:07:00Z",
+                "from": "asking",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.pull_read/6",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:07:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:09:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "timer.fired/7",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:09:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:09:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:09:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "a person closed the release pull request"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "a person closed the release pull request",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:10:00Z",
+                "from": "approval",
+                "reason": "a person closed the release pull request",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.pull_read/8",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:10:00Z",
+          "payload": {
+            "request": 7,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "closed": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a refused branch asks a person and the pull request is opened afterwards",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "branch",
+            "branch": "partition/release-3-1",
+            "next": "2030-01-02T08:05:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refuses the branch partition/release-3-1 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: HTTP 403: workflows; create it with git fetch origin \u0026\u0026 git push origin bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:refs/heads/partition/release-3-1 and partition opens the pull request, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:05:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:03:00Z",
+                "from": "preparing",
+                "reason": "GitHub refuses the branch",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "refused": "HTTP 403: workflows"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "branch",
+            "branch": "partition/release-3-1",
+            "next": "2030-01-02T08:05:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refuses the branch partition/release-3-1 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: HTTP 403: workflows; create it with git fetch origin \u0026\u0026 git push origin bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:refs/heads/partition/release-3-1 and partition opens the pull request, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "timer.fired/4",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:05:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "branch",
+            "branch": "partition/release-3-1",
+            "next": "2030-01-02T08:07:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refuses the branch partition/release-3-1 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: HTTP 403: workflows; create it with git fetch origin \u0026\u0026 git push origin bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:refs/heads/partition/release-3-1 and partition opens the pull request, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:07:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.opened/5",
+          "type": "release.opened",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "request": 4,
+            "branch": "partition/release-3-1",
+            "error": "HTTP 502"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "branch",
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: GitHub refuses the branch partition/release-3-1 at bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb: HTTP 403: workflows; create it with git fetch origin \u0026\u0026 git push origin bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:refs/heads/partition/release-3-1 and partition opens the pull request, or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.continue_requested/6",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T08:07:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:08:00Z",
+                "from": "asking",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "release.opened/7",
+          "type": "release.opened",
+          "time": "2030-01-02T08:08:00Z",
+          "payload": {
+            "request": 6,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "a person stopped it"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is stopped",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:09:00Z",
+                "from": "preparing",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.stop_requested/8",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T08:09:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "another head asks a person, and stop closes the pull request",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "head",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:07:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: https://github.com/GravionLabs/sandbox/pull/500 has another head than the candidate; replace it with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:07:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "reason": "the head of the pull request is not the candidate",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.pull_read/5",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "request": 4,
+            "pull": 500,
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "asks": "head",
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:07:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "a person stopped it"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the release is stopped",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "asking",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.stop_requested/6",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {}
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a commit that reached the default branch otherwise stops the release",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "the commit of the candidate reached the default branch without the release pull request"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "the commit of the candidate reached the default branch without the release pull request",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "reason": "the commit of the candidate reached the default branch without the release pull request",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.pull_read/5",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "request": 4,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success",
+            "contained": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a merge of another head by a person stops the release",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "reason": "a person merged the release pull request with another head than the candidate"
+          },
+          "actions": [
+            {
+              "kind": "close_release",
+              "reason": "a person merged the release pull request with another head than the candidate",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "reason": "a person merged the release pull request with another head than the candidate",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.pull_read/5",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "request": 4,
+            "pull": 500,
+            "head": "cccccccccccccccccccccccccccccccccccccccc",
+            "merged": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "new",
+      "sessions_used": 0,
+      "owner": "jerome"
+    },
+    "name": "a merge whose read failed is prepared again and keeps the approval",
+    "policy": {
+      "user": "owner",
+      "base": "release/next",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "strong_from": 3,
+      "prompts": {},
+      "release": {
+        "release_workflow": "release.yml",
+        "test": false,
+        "faults": "propose"
+      }
+    },
+    "steps": [
+      {
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:01:00Z",
+                "from": "new",
+                "to": "choosing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 1,
+          "source": "dispatcher",
+          "key": "release.requested/1",
+          "type": "release.requested",
+          "time": "2030-01-02T08:01:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the pull request into the default branch"
+          },
+          "actions": [
+            {
+              "kind": "open_release",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "partition/release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 2,
+          "source": "dispatcher",
+          "key": "release.base_read/2",
+          "type": "release.base_read",
+          "time": "2030-01-02T08:02:00Z",
+          "payload": {
+            "request": 1,
+            "commits": [
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              },
+              {
+                "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "checks": "success",
+                "item": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the checks of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 3,
+          "source": "dispatcher",
+          "key": "release.opened/3",
+          "type": "release.opened",
+          "time": "2030-01-02T08:03:00Z",
+          "payload": {
+            "request": 2,
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "url": "https://github.com/GravionLabs/sandbox/pull/500"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "approval",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "next": "2030-01-02T08:06:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a person: approve with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or merge https://github.com/GravionLabs/sandbox/pull/500. Items: #7, #8. Nothing was tried: the release section sets test: false."
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:04:00Z",
+                "from": "preparing",
+                "to": "approval"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 4,
+          "source": "dispatcher",
+          "key": "release.pull_read/4",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:04:00Z",
+          "payload": {
+            "request": 3,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:05:00Z",
+                "from": "approval",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 5,
+          "source": "dispatcher",
+          "key": "release.approve_requested/5",
+          "type": "release.approve_requested",
+          "time": "2030-01-02T08:05:00Z",
+          "payload": {
+            "user": "jerome",
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:07:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a read of the pull request that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "pull",
+              "at": "2030-01-02T08:07:00Z"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:06:00Z",
+                "from": "merging",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 6,
+          "source": "dispatcher",
+          "key": "release.merge_answered/6",
+          "type": "release.merge_answered",
+          "time": "2030-01-02T08:06:00Z",
+          "payload": {
+            "request": 5,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "error": "HTTP 502"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "next": "2030-01-02T08:07:00Z",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "a read of the pull request that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "read_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        },
+        "event": {
+          "position": 7,
+          "source": "dispatcher",
+          "key": "timer.fired/7",
+          "type": "timer.fired",
+          "time": "2030-01-02T08:07:00Z",
+          "payload": {
+            "name": "pull",
+            "at": "2030-01-02T08:07:00Z"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          },
+          "actions": [
+            {
+              "kind": "merge_release",
+              "pull": 500,
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "method": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:08:00Z",
+                "from": "preparing",
+                "to": "merging"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 8,
+          "source": "dispatcher",
+          "key": "release.pull_read/8",
+          "type": "release.pull_read",
+          "time": "2030-01-02T08:08:00Z",
+          "payload": {
+            "request": 7,
+            "pull": 500,
+            "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "checks": "success"
+          }
         }
       }
     ]

@@ -67,6 +67,22 @@ const (
 	// ActionReadFaults reads the fault issues of a release; its outcome is
 	// EventFaultsRead.
 	ActionReadFaults = "read_faults"
+	// ActionOpenRelease creates the branch Name at the commit Head, unless it
+	// is there, and the pull request from it into the default branch; its
+	// outcome is EventReleaseOpened.
+	ActionOpenRelease = "open_release"
+	// ActionReadRelease reads the release pull request Pull of the commit Head
+	// and how the default branch differs from it; its outcome is
+	// EventReleaseRead.
+	ActionReadRelease = "read_release"
+	// ActionMergeRelease reads the same once more and merges the pull request
+	// with a merge commit when a person approved Head and nothing stands
+	// against it; its outcome is EventReleaseMergeAnswered.
+	ActionMergeRelease = "merge_release"
+	// ActionCloseRelease closes the open pull request of the branch Name with
+	// the Reason and deletes the branch. It has no answer and is tried until
+	// it is done.
+	ActionCloseRelease = "close_release"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -338,11 +354,18 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a start of a test needs a cause and a commit")
 		case a.Kind == ActionDropTest && a.Task <= 0:
 			return errors.New("flow: a drop of a test needs a task")
+		case a.Kind == ActionOpenRelease && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a release pull request needs a branch and a commit")
+		case (a.Kind == ActionReadRelease || a.Kind == ActionMergeRelease) && (a.Pull <= 0 || a.Head == ""):
+			return errors.New("flow: a read or merge of a release needs a pull request and a commit")
+		case a.Kind == ActionCloseRelease && (a.Name == "" || a.Reason == ""):
+			return errors.New("flow: a close of a release needs a branch and a reason")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

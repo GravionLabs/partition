@@ -150,9 +150,17 @@ func TestEveryFlowKeepsTheContract(t *testing.T) {
 					t.Run("the step "+step+" is final", func(t *testing.T) { final(t, f, s, step) })
 				}
 			} else if f.Name() == flow.NameRelease {
-				// Nothing built so far leads to released.
-				for _, step := range []string{flow.StepFailed, flow.StepStopped, flow.StepEmpty} {
-					t.Run("the step "+step+" is final", func(t *testing.T) { final(t, f, s, step) })
+				for _, step := range flow.ReleaseEndSteps() {
+					t.Run("the step "+step+" is final", func(t *testing.T) {
+						s := s
+						if step == flow.StepReleased {
+							// With a release workflow the merge leads on to releasing.
+							release := *s.policy.Release
+							release.ReleaseWorkflow = ""
+							s.policy.Release = &release
+						}
+						final(t, f, s, step)
+					})
 				}
 			} else {
 				t.Run("a handover is final", func(t *testing.T) { final(t, f, s, "handover") })

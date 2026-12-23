@@ -1,8 +1,8 @@
 // Releases (ADR 0008). The reaction loop runs them like items; here they are
 // started and stopped, the base is read for them and the run that builds their
-// candidate is started and read. The start of that run and the issues and
-// comments of faults (releasefaults.go) are the only writes of a release to
-// GitHub.
+// candidate is started and read. The writes of a release to GitHub are the
+// start of that run, the issues and comments of faults (releasefaults.go) and
+// the branch, pull request and merge of a candidate (releasemerge.go).
 
 package dispatcher
 
@@ -80,6 +80,15 @@ type ReleaseHost interface {
 	CreateFault(ctx context.Context, repo string, issue events.NewProposal) (int, error)
 	// CommentFault comments on an issue, once per mark.
 	CommentFault(ctx context.Context, repo string, number int, mark events.FaultMark, body string) error
+	// OpenRelease creates the branch at the commit, unless it is there, and
+	// the pull request from it into the default branch, unless it is there.
+	OpenRelease(ctx context.Context, repo, branch, commit, title, body string) (flow.ReleaseOpened, error)
+	// ReadRelease reads the pull request of a candidate and how the default
+	// branch differs from its commit.
+	ReadRelease(ctx context.Context, repo string, pull int, commit string) (flow.ReleaseRead, error)
+	// CloseRelease closes the open pull request of the branch with a comment
+	// of the reason and deletes the branch; what is gone already is no error.
+	CloseRelease(ctx context.Context, repo, branch, reason string) error
 }
 
 // ErrNoReleaseSection says that a repository has no release section.
@@ -117,6 +126,9 @@ func StopRelease(ctx context.Context, s *store.Store, repo string) (store.ItemRe
 	}
 	if err != nil {
 		return store.ItemRef{}, err
+	}
+	if item.Step == flow.StepMerging {
+		return store.ItemRef{}, fmt.Errorf("%s is merging: a merge that was asked for cannot be taken back", item.Ref)
 	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
 		Source: store.SourceDispatcher, Key: "release-stop/" + item.Ref.String(), Type: flow.EventReleaseStop, Item: &item.Ref,
@@ -221,11 +233,13 @@ type runRequest struct {
 	Request int64  `json:"request"`
 	Name    string `json:"name,omitempty"`
 	Run     int64  `json:"run,omitempty"`
+	Pull    int    `json:"pull,omitempty"`
 	Commit  string `json:"commit"`
 }
 
 // pendingRun is a request without an answer, the type and key of its event.
-// The requests about faults are done with those of runs.
+// The requests about faults and release pull requests are done with those of
+// runs.
 type pendingRun struct {
 	runRequest
 	typ, key string
@@ -233,7 +247,7 @@ type pendingRun struct {
 
 // requestRun records the start or the read of a run that a decision asks for.
 func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef, position int64, a flow.Action) error {
-	payload, err := json.Marshal(runRequest{Request: position, Name: a.Name, Run: a.Run, Commit: a.Head})
+	payload, err := json.Marshal(runRequest{Request: position, Name: a.Name, Run: a.Run, Pull: a.Pull, Commit: a.Head})
 	if err != nil {
 		return err
 	}
@@ -245,6 +259,12 @@ func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef
 		typ, prefix = EventReleaseFaultsWriteRequested, "faults-write/"
 	case flow.ActionReadFaults:
 		typ, prefix = EventReleaseFaultsReadRequested, "faults-read/"
+	case flow.ActionOpenRelease:
+		typ, prefix = EventReleaseOpenRequested, "release-open/"
+	case flow.ActionReadRelease:
+		typ, prefix = EventReleasePullRequested, "release-pull/"
+	case flow.ActionMergeRelease:
+		typ, prefix = EventReleaseMergeRequested, "release-merge/"
 	}
 	return r.appendTx(ctx, tx, ref, typ, prefix+ref.String()+"/"+strconv.FormatInt(position, 10), payload)
 }

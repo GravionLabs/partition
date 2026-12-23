@@ -363,6 +363,8 @@ type CodeHost struct {
 	faults     []*FaultIssue
 	failFaults error
 	lose       bool
+	// releases holds the branches and pull requests of release candidates.
+	releases releaseBranches
 }
 
 // NewCodeHost returns a code host that appends to the log.
@@ -560,9 +562,12 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	fail := h.failMerge
 	item, branch := p.item, p.branch
 	h.mu.Unlock()
-	if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
-		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
-		return "", err
+	// The pull request of a release belongs to no item.
+	if item != (store.ItemRef{}) {
+		if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
+			events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
+			return "", err
+		}
 	}
 	if fail != nil {
 		return "", fail

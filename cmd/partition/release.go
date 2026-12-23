@@ -16,12 +16,20 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const releaseUsage = "partition release start|status|continue|stop <owner/repo>"
+const releaseUsage = "partition release start|status|continue|stop <owner/repo> | approve <user> <owner/repo> <candidate>"
 
-// releaseCommand runs partition release: start, continue and stop write to the database,
-// and the running dispatcher goes on with it; status reads it.
+// releaseCommand runs partition release: start, approve, continue and stop write
+// to the database, and the running dispatcher goes on with it; status reads it.
 func releaseCommand(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 2 || !slices.Contains([]string{"start", "status", "continue", "stop"}, args[0]) || !repoForm.MatchString(args[1]) {
+	var user, candidate string
+	if len(args) == 4 && args[0] == "approve" {
+		user, candidate, args = args[1], args[3], []string{args[0], args[2]}
+	}
+	known := []string{"start", "status", "continue", "stop"}
+	if user != "" {
+		known = []string{"approve"}
+	}
+	if len(args) != 2 || !slices.Contains(known, args[0]) || !repoForm.MatchString(args[1]) {
 		fmt.Fprintln(stderr, "partition: usage: "+releaseUsage)
 		return 2
 	}
@@ -56,6 +64,12 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		fmt.Fprintf(stdout, "Started %s. The running dispatcher goes on with it.\n", ref)
+	case "approve":
+		ref, err := dispatcher.ApproveRelease(ctx, s, user, repo, candidate)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "Approved %s of %s. The running dispatcher goes on with it.\n", clean(candidate), ref)
 	case "continue":
 		ref, err := dispatcher.ContinueRelease(ctx, s, repo)
 		if err != nil {
@@ -121,6 +135,12 @@ func printRelease(w io.Writer, item store.Item) error {
 	fmt.Fprintf(w, "  candidate: %s\n", clean(candidate))
 	if link != "" {
 		fmt.Fprintf(w, "  link:   %s\n", clean(link))
+	}
+	if st.PullURL != "" {
+		fmt.Fprintf(w, "  pull request: %s\n", clean(st.PullURL))
+	}
+	if st.ApprovedBy != "" {
+		fmt.Fprintf(w, "  approved by: %s\n", clean(st.ApprovedBy))
 	}
 	if st.Summary != "" {
 		fmt.Fprintf(w, "  summary: %s\n", clean(st.Summary))

@@ -113,6 +113,10 @@ Commands:
                                  section; one that runs is returned
   release status <owner/repo>    show step, commit, items and what the release
                                  waits for
+  release approve <user> <owner/repo> <candidate>
+                                 approve the candidate that waits, its version
+                                 or commit: partition merges it into the
+                                 default branch
   release continue <owner/repo>  let a release that asks a person go on
   release stop <owner/repo>      end the running release as stopped
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]

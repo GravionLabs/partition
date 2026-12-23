@@ -241,19 +241,25 @@ func (r Release) pass(item Item, ev Event, st ReleaseState) Decision {
 }
 
 // passed takes the candidate on to the preparation; the summary names the
-// faults that are set aside.
+// faults that are set aside, and those a person approved it with.
 func (r Release) passed(item Item, ev Event, st ReleaseState) Decision {
 	if st.Report != nil {
 		st.Summary = summarize(*st.Report)
 	}
-	var aside []string
+	var aside, open []string
 	for _, f := range st.Faults {
-		if f.SetAside {
+		switch {
+		case f.SetAside:
 			aside = append(aside, fmt.Sprintf("#%d %s", f.Issue, f.Title))
+		case f.Open && st.Approved != "":
+			open = append(open, fmt.Sprintf("#%d %s", f.Issue, f.Title))
 		}
+	}
+	if len(open) > 0 {
+		st.Summary = cut(st.Summary+" Approved with open faults: "+strings.Join(open, "; ")+".", maxSummary)
 	}
 	if len(aside) > 0 {
 		st.Summary = cut(st.Summary+" Set aside: "+strings.Join(aside, "; ")+".", maxSummary)
 	}
-	return r.unbuilt(item, ev, st, StepPreparing)
+	return r.prepare(item, ev, st)
 }

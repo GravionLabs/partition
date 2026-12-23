@@ -366,6 +366,21 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	var pulls []store.ItemRef
+	for typ, prefix := range map[string]string{
+		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
+		EventReleaseMergeRequested: keyReleaseMerged,
+	} {
+		refs, err := r.store.OpenRequests(ctx, typ, prefix)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		pulls = append(pulls, refs...)
+	}
+	drops, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionCloseRelease, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
 	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -375,8 +390,9 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 		return errors.Join(failed, err)
 	}
 	closes = append(closes, unmarks...)
+	closes = append(closes, drops...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
-	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, closes) {
+	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
 		}
@@ -740,7 +756,8 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return fmt.Errorf("only a release may %s", a.Kind)
 			}
 			err = r.requestBaseRead(ctx, tx, item.Ref, ev.Position)
-		case flow.ActionStartRun, flow.ActionReadRun, flow.ActionWriteFaults, flow.ActionReadFaults:
+		case flow.ActionStartRun, flow.ActionReadRun, flow.ActionWriteFaults, flow.ActionReadFaults,
+			flow.ActionOpenRelease, flow.ActionReadRelease, flow.ActionMergeRelease:
 			if item.Ref.Kind != store.KindRelease {
 				return fmt.Errorf("only a release may %s", a.Kind)
 			}
@@ -759,6 +776,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		case flow.ActionClaim, flow.ActionRelease:
 			err = r.claim(ctx, tx, item.Ref, ev, a, i)
 		default:
+			if a.Kind == flow.ActionCloseRelease && item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
 			id := fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i)
 			body, merr := json.Marshal(map[string]any{"id": id, "action": json.RawMessage(action)})
 			if merr != nil {
@@ -944,8 +964,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}
 			if _, paused := pauses.Covering(ref.Repo); paused {
 				merges = nil
-				// Nor is a workflow started.
-				runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return q.typ == EventReleaseStartRequested })
+				// Nor is a workflow started, or a release merged or opened.
+				runs = slices.DeleteFunc(runs, func(q pendingRun) bool {
+					return q.typ == EventReleaseStartRequested || q.typ == EventReleaseOpenRequested ||
+						q.typ == EventReleaseMergeRequested
+				})
 				return nil
 			}
 			for _, h := range holds {
@@ -1052,6 +1075,25 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			var typ, key string
 			var answer any
 			switch q.typ {
+			case EventReleaseOpenRequested:
+				opened := r.openRelease(ctx, held, ref, q.runRequest)
+				r.log.Info("release pull request", "item", ref.String(), "pull", opened.Pull,
+					"refused", opened.Refused, "error", opened.Error)
+				typ, key, answer = flow.EventReleaseOpened, keyReleaseOpened+q.key, opened
+			case EventReleasePullRequested:
+				read := r.readRelease(ctx, ref, q.runRequest)
+				r.log.Info("release pull request read", "item", ref.String(), "pull", q.Pull, "merged", read.Merged,
+					"checks", read.Checks, "changed", read.Changed, "error", read.Error)
+				typ, key, answer = flow.EventReleaseRead, keyReleaseRead+q.key, read
+			case EventReleaseMergeRequested:
+				read, paused := r.mergeRelease(ctx, held, ref, q.runRequest)
+				if paused {
+					// The request stays open.
+					continue
+				}
+				r.log.Info("release merge", "item", ref.String(), "pull", q.Pull, "head", q.Commit, "merged", read.Merged,
+					"refused", read.Refused, "error", read.Error)
+				typ, key, answer = flow.EventReleaseMergeAnswered, keyReleaseMerged+q.key, read
 			case EventReleaseStartRequested:
 				started := r.startRun(ctx, held, ref, q.runRequest)
 				r.log.Info("run started", "item", ref.String(), "name", q.Name, "found", started.Run != nil, "error", started.Error)
@@ -1275,7 +1317,8 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			bases = append(bases, q)
 		case EventReleaseStartRequested, EventReleaseRunRequested,
-			EventReleaseFaultsWriteRequested, EventReleaseFaultsReadRequested:
+			EventReleaseFaultsWriteRequested, EventReleaseFaultsReadRequested,
+			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested:
 			if ev.Source != store.SourceDispatcher {
 				continue
 			}
@@ -1294,7 +1337,8 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			tests = append(tests, q)
 		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead, flow.EventBaseRead,
-			flow.EventRunStarted, flow.EventRunRead, flow.EventTestStarted, flow.EventFaultsWritten, flow.EventFaultsRead:
+			flow.EventRunStarted, flow.EventRunRead, flow.EventTestStarted, flow.EventFaultsWritten, flow.EventFaultsRead,
+			flow.EventReleaseOpened, flow.EventReleaseRead, flow.EventReleaseMergeAnswered:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -1340,6 +1384,8 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	answers := map[string]string{
 		EventReleaseStartRequested: keyRunStarted, EventReleaseRunRequested: keyRunRead,
 		EventReleaseFaultsWriteRequested: keyFaultsWritten, EventReleaseFaultsReadRequested: keyFaultsRead,
+		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
+		EventReleaseMergeRequested: keyReleaseMerged,
 	}
 	runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return done[answers[q.typ]+q.key] })
 	tests = slices.DeleteFunc(tests, func(q pendingTest) bool { return done[keyTestStarted+q.key] })
@@ -1558,6 +1604,12 @@ func (r *Reactor) fireTimers(ctx context.Context) error {
 var errNoTracker = errors.New("no tracker is configured")
 
 func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) error {
+	if a.Kind == flow.ActionCloseRelease {
+		if r.releaseHost == nil {
+			return errNoCodeHost
+		}
+		return r.releaseHost.CloseRelease(ctx, ref.Repo, a.Name, a.Reason)
+	}
 	if r.tracker == nil {
 		return errNoTracker
 	}

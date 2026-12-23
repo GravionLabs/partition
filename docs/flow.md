@@ -298,7 +298,7 @@ The dispatcher reads the proposals of the repository before it writes, and finds
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built so far are the choice of the commit, the build of its candidate, its test and the [loop over its faults](#faults-and-the-loop): the release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate, and nothing is merged. Its only writes to GitHub are the start of the candidate workflow and the issues and comments of faults.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built are the choice of the commit, the build of its candidate, its test, the [loop over its faults](#faults-and-the-loop) and the [pull request, approval and merge](#the-release-pull-request-and-the-approval); following the run of the release workflow is not. The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -325,12 +325,29 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | `fixing` | `release.faults_read` with a fault issue of the candidate or one opened again open, or with an error | stays; a `faults` timer of 2 minutes, then `read_faults` again |
 | `fixing` | `release.faults_read`, all merged or closed, one of them merged | `choosing`, with `read_base` |
 | `fixing` | `release.faults_read`, all set aside | `preparing` |
+| `preparing` | `release.opened` with a pull request | stays, with `read_release` |
+| `preparing` | `release.opened` with an error, or `release.pull_read` with checks not done | stays; a `pull` timer of 1 minute, then `open_release` or `read_release` |
+| `preparing` | `release.opened` with a refused branch | `asking` |
+| `preparing` | `release.pull_read` with green checks | `approval`; `merging` with an approval, `asking` for workflow files |
+| `preparing`, `approval`, `asking` | `release.pull_read` of a merged pull request | `released`, with a `release_workflow` `releasing`; with `close_release` |
+| `preparing`, `approval`, `asking` | `release.pull_read` of a closed one, or of a commit that reached the default branch otherwise | `stopped`, with `close_release` |
+| `preparing`, `approval`, `asking` | `release.pull_read` with red checks, another head or changes of the default branch | `asking` |
+| `approval` | `release.approve_requested` of the candidate | `merging`, with `merge_release` |
+| `asking` for faults | `release.approve_requested` of the candidate | `preparing`, with `open_release` |
+| `merging` | `release.merge_answered`, merged | `released` or `releasing` |
+| `merging` | `release.merge_answered`, refused by GitHub | `asking`; the approval holds |
+| `merging` | `release.merge_answered`, not merged for another reason | as `release.pull_read`; with an error `preparing` |
 | `testing` | `release.test_ended` of a task that is not `done`, or with a refused report | stays, with `start_test`; the second time in a row `asking` |
 | `asking` after a failed test | `release.continue_requested` | `testing`, with `start_test` |
 | `asking` for faults | `release.continue_requested` | `fixing`, with `read_faults`; the limit grows by 3 |
-| any open step | `release.stop_requested` | `stopped`; in `testing` with `drop_test` |
+| `asking` after a refused merge | `release.continue_requested` | `merging`, with `merge_release` |
+| `asking` for changes of the default branch or another head | `release.continue_requested` | `choosing`, with `close_release` and `read_base` |
+| `asking` for red checks, a refused branch or workflow files | `release.continue_requested` | stays, with `read_release` or `open_release` |
+| `releasing` | `release.stop_requested` | `failed` |
+| `merging` | `release.stop_requested` | stays: the merge is asked for |
+| any other open step | `release.stop_requested` | `stopped`; in `testing` with `drop_test`, with a branch `close_release` |
 
-`preparing` is not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
+`releasing` is not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
 
 - **The read.** The action gives the request `release.read_requested` (key `base/<repo>#release-<n>/<position>`), answered by `release.base_read` (`baseanswer/` and that key). The dispatcher reads, along the first parents from the head, the commits of the base that the default branch does not have, up to the commit of the last merged release, each with the state of its checks and the item of its pull request. A read that a stop cut off is done again.
 - **The commit** is the newest of them with green checks. The items are those merged with it and with the commits before it in that list.
@@ -339,7 +356,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 - **The run** is read every minute: `read_run` gives `release.run_requested` (`run/…`), answered by `release.run_read` (`runanswer/` and that key). The 60 minutes are those of the run, from its creation to its end.
 - **What a succeeded run gave** is the pre-release with assets whose tag `candidate/<version>` points at the commit. For a commit that adds or changes a file below `.github/workflows/` against the default branch it is the artifact `candidate-<version>` of the run. A candidate that cannot be read for the moment is read again.
 - **What it waits for** is in the state of the release, shown by [`partition release status`](running.md#releases).
-- **Rights.** A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
+- **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
 - **Policy.** User and base come from the entry of `repos`, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
 
@@ -362,7 +379,21 @@ Only `faults: propose` is built: the dispatcher releases no fault issue, a perso
 - **Waiting.** `read_faults` gives `release.faults_read_requested` (`faults-read/…`), answered by `release.faults_read`. The release waits until every fault issue of the candidate is merged or closed, and [`partition release status`](running.md#releases) names those it waits for, also handed-over ones. Merged is an item with a merged pull request in the log, or on the base.
 - **The next candidate** takes the newest commit of the base with green checks that holds those merges.
 - **Set aside.** A fault issue closed without a merge is set aside for the rest of the release, until it is opened again: a later report that names it writes nothing, and a fault without an issue but with the same item and criterion is proposed with a link to it. Before a candidate passes, and before such a link is written, the issues set aside are read again: one that is open again is waited for like a fault of this candidate, and the next candidate holds its merge. A candidate whose only faults were set aside earlier has passed. When all faults of a candidate are set aside and none was fixed, it goes on to `preparing`, and the summary names them.
-- **The limit.** A candidate counts when it has faults that were not set aside before. The dispatcher asks a person after the 3rd that counts (`asking`), with what is open. [`release continue`](running.md#releases) allows 3 more, `release stop` ends the release; the issues stay. A continue after a failed test does not raise the limit, and a candidate that is built for another reason than faults starts where the count stands. `release approve` is not built yet.
+- **The limit.** A candidate counts when it has faults that were not set aside before. The dispatcher asks a person after the 3rd that counts (`asking`), with what is open. [`release continue`](running.md#releases) allows 3 more, `release stop` ends the release; the issues stay. A continue after a failed test does not raise the limit, and a candidate that is built for another reason than faults starts where the count stands. A person may also [approve](#the-release-pull-request-and-the-approval) that candidate with its faults; their issues stay.
+
+### The release pull request and the approval
+
+A candidate that passed, or that a person approved with its faults, gets a pull request of its own ([ADR 0008](adr/0008-releases-through-tested-candidates.md#approval)).
+
+- **The branch** `partition/release-<n>-<k>` is made at the commit of candidate `<k>`, and the pull request goes from it into the default branch. Nothing is pushed to it. `open_release` gives `release.open_requested` (key `release-open/<repo>#release-<n>/<position>`), answered by `release.opened` (`openanswer/` and that key). A branch or pull request that is there is taken. When GitHub refuses the branch, the release asks a person with the commit and the command that creates it, and opens the pull request afterwards.
+- **What is read.** `read_release` gives `release.pull_requested` (`release-pull/…`), answered by `release.pull_read` (`pullanswer/`): head, state and checks of the pull request, the comparison `<candidate>...<default branch>` and whether the candidate changes files below `.github/workflows/`. A release that waits reads every 2 minutes, one that waits for checks every minute.
+- **The approval** is asked for once the checks are green, with the items and the summary. `partition release approve <user> <owner/repo> <candidate>` writes `release.approve_requested`; only the CLI writes it, so no result of a session can approve. It names the commit of the candidate and holds for that commit only. Red checks ask a person, who runs them again or stops.
+- **The merge.** `merge_release` gives `release.merge_requested` (`release-merge/…`), answered by `release.merge_answered` (`mergeanswer/`). Right before the call the dispatcher looks for the approval of that commit in the log and reads again: the comparison must list no file, the head must be the candidate and the checks green. It merges with a merge commit and passes the commit as `sha`. No merge is made during a [pause](#pauses).
+- **Changes of the default branch** lapse the approval: the release asks a person, and `release continue` closes the pull request with the reason, deletes the branch and takes a newer commit, whose candidate needs its own approval.
+- **A refused merge**, as by a ruleset, keeps the approval: the person merges on GitHub, or removes what refuses and says `release continue`, which checks again and merges.
+- **Workflow files.** A candidate that changes them against the default branch is never merged by partition: the release asks a person with the link and sees their merge.
+- **A person** who merges the pull request has approved; closing it stops the release. So does a commit of the candidate that reaches the default branch otherwise.
+- **The end.** The merge is recorded as `release.merged`, and `close_release`, a tracker write that is tried until it is done, closes a pull request that is still open and deletes the branch. Without a `release_workflow` the release ends as `released`, with one it goes on to `releasing`.
 
 ## The reaction loop
 
@@ -397,7 +428,11 @@ Events the loop writes, all with the source `dispatcher`:
 | `release.test_requested` | `test/<repo>#release-<n>/<position>` |
 | `release.test_started` | `testanswer/` and the key of the request |
 | `release.test_ended` | `testended/<repo>#task-<n>` |
-| `release.continue_requested`, written by `partition release continue` | `release-continue/<repo>#release-<n>/<attempt>` |
+| `release.continue_requested`, written by `partition release continue` | `release-continue/<repo>#release-<n>/<position>` |
+| `release.approve_requested`, written by `partition release approve` | `release-approve/<repo>#release-<n>/<position>` |
+| `release.open_requested`, `release.opened` | `release-open/<repo>#release-<n>/<position>`; `openanswer/` and that key |
+| `release.pull_requested`, `release.pull_read` | `release-pull/<repo>#release-<n>/<position>`; `pullanswer/` and that key |
+| `release.merge_requested`, `release.merge_answered` | `release-merge/<repo>#release-<n>/<position>`; `mergeanswer/` and that key |
 | `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
 | `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
 | `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
