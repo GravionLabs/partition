@@ -128,7 +128,7 @@ The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for t
 
 An account without a link to a user reads and changes nothing (403 `account_not_linked`). Settings of repositories are not part of this exchange.
 
-The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit` or `schedule`), for a schedule `user` and `worker`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#what-is-visible).
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit` or `schedule`), for a schedule `user` and `worker`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
