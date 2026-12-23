@@ -165,7 +165,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ## The base
 
-The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. Nothing acts on them yet; `partition report` counts them ([running.md](running.md)). Webhooks do not read the base.
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `red_base_issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
 
 `base.red` has:
 

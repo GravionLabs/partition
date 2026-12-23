@@ -120,3 +120,34 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 	}
 	return ref, started, nil
 }
+
+// OpenTask is a task that has not ended.
+type OpenTask struct {
+	Ref ItemRef
+	// Cause is that of its request.
+	Cause string
+}
+
+// OpenTasks returns the tasks of a flow in a repository that are in none of
+// the ended steps, the oldest first. requested is the type of the event that
+// started them.
+func (s *Store) OpenTasks(ctx context.Context, repo, flowName, requested string, ended []string) ([]OpenTask, error) {
+	var tasks []OpenTask
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT i.repo, i.number, coalesce(e.payload->>'cause', '') FROM items i
+			JOIN events e ON e.item_repo = i.repo AND e.item_kind = i.kind AND e.item_number = i.number AND e.type = $4
+			WHERE lower(i.repo) = lower($1) AND i.kind = $2 AND i.flow_name = $3 AND i.step <> ALL($5)
+			ORDER BY i.number`, repo, KindTask, flowName, requested, ended)
+		if err != nil {
+			return err
+		}
+		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (OpenTask, error) {
+			t := OpenTask{Ref: ItemRef{Kind: KindTask}}
+			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Cause)
+			return t, err
+		})
+		return err
+	})
+	return tasks, err
+}

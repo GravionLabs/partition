@@ -152,6 +152,9 @@ type ReactorOptions struct {
 	// which Issues writes; nil, of either, creates none.
 	FlakyIssues func(repo string) bool
 	Issues      IssueTracker
+	// RedBaseRepos are the repositories whose base, when it turns red, gets
+	// a task of the kind flow.KindRedBase.
+	RedBaseRepos []string
 	// Now is the clock of the timers; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
@@ -189,6 +192,7 @@ type Reactor struct {
 	flakyRetries map[flakyCheck]retry
 	flakyIssues  func(repo string) bool
 	issues       IssueTracker
+	redBaseRepos []string
 
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
@@ -211,6 +215,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
+		redBaseRepos: opts.RedBaseRepos,
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -278,12 +283,13 @@ func (r *Reactor) Run(ctx context.Context) {
 	}
 }
 
-// ProcessAll fires the timers that are due and reports the flaky checks, then
+// ProcessAll fires the timers that are due, reports the flaky checks and
+// starts or drops the tasks of red bases, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

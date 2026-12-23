@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer red-base]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -50,5 +50,22 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", entry, err, want)
 		}
+	}
+}
+
+func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
+	f, err := Load(writeFile(t, validFile), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.RedBaseRepositories(); len(got) != 0 {
+		t.Errorf("by default %v", got)
+	}
+	set := strings.Replace(validFile, "user: owner}", "user: owner, red_base_issues: true}", 1)
+	if f, err = Load(writeFile(t, set), flow.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.RedBaseRepositories(); len(got) != 1 || got[0] != f.Repos[0].Repo {
+		t.Errorf("set: %v", got)
 	}
 }
