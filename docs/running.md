@@ -27,12 +27,11 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| The page of an item and the figures of the day in the web app | a row or card opens the issue on GitHub | [#172](https://github.com/GravionLabs/partition/issues/172), [#174](https://github.com/GravionLabs/partition/issues/174) |
 | Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
-| A session that watches partition and proposes improvements | a person reads the state, the report and the logs and writes the issue | [#237](https://github.com/GravionLabs/partition/issues/237) |
-| Work on found faults without a release by a person, within limits | a person releases every issue | [#226](https://github.com/GravionLabs/partition/issues/226) |
+| Work on found faults, and later improvements, without a release by a person, within limits | a person releases every issue, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
+| Learning from findings: findings that come back become a proposed rule, test or lesson, and accepted lessons reach later sessions | a person reads the findings and changes the rules of the repository or the prompts by hand | [#104](https://github.com/GravionLabs/partition/issues/104), [#152](https://github.com/GravionLabs/partition/issues/152), [#153](https://github.com/GravionLabs/partition/issues/153) |
 
 ## Install from a release
 

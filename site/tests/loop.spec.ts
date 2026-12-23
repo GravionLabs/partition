@@ -30,6 +30,15 @@ describe('the loop of self-development', () => {
     for (const issue of planned) expect(notBuilt).toContain(`/issues/${issue})`);
   });
 
+  it('draws as planned only what "Not built yet" names with its issue', () => {
+    const notBuilt = running.split('## Not built yet')[1]?.split('\n## ')[0] ?? '';
+    const boxes = [...component.matchAll(/by: 'planned: ([^']+)'/g)];
+    expect(boxes).toHaveLength(2);
+    for (const [, issues = ''] of boxes) {
+      for (const issue of issues.split(', ')) expect(notBuilt).toContain(`/issues/${issue.slice(1)})`);
+    }
+  });
+
   it('is in the README before the section about the project', () => {
     const before = readme.split('## About this project')[0] ?? '';
     expect(before).toMatch(/## How partition develops itself\n[\s\S]*```mermaid\nflowchart TD/);
