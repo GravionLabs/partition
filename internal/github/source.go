@@ -43,6 +43,8 @@ type Source struct {
 	// base gives the base branch of a repository, see UseBases; nil lets a
 	// pull request into any branch deliver an item.
 	base func(repo string) string
+	// planLabel gives the plan label of a repository, see UsePlanLabels.
+	planLabel func(repo string) string
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
@@ -85,7 +87,8 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
 		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
-		labels: func(string) config.Labels { return config.DefaultLabels() },
+		labels:    func(string) config.Labels { return config.DefaultLabels() },
+		planLabel: func(string) string { return "" },
 	}
 	for _, repo := range repositories {
 		s.repos[strings.ToLower(repo)] = repo
@@ -104,6 +107,13 @@ func (s *Source) UseLabels(of func(repo string) config.Labels) {
 // repository deliver an item. It is called before the first observation.
 func (s *Source) UseBases(of func(repo string) string) {
 	s.base = of
+}
+
+// UsePlanLabels makes an open issue with the label of returns for its
+// repository ask for a plan; an empty label asks for none. It is called before
+// the first observation.
+func (s *Source) UsePlanLabels(of func(repo string) string) {
+	s.planLabel = of
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -218,6 +228,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	gone = gone || (i.repo() != "" && !strings.EqualFold(i.repo(), repo))
 	if !gone && i.PullRequest != nil {
 		return nil
+	}
+	if !gone {
+		if err := s.observePlan(ctx, via, repo, number, i); err != nil {
+			return err
+		}
 	}
 	all, err := s.acceptances(ctx, repo)
 	if err != nil {

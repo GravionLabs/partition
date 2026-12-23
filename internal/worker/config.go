@@ -56,6 +56,12 @@ type Config struct {
 	TimeLimit Duration `yaml:"time_limit"`
 	// Grace is how long running sessions may finish after SIGINT.
 	Grace Duration `yaml:"grace"`
+	// SessionLogs is on or off: whether the course of a session goes to the
+	// log viewer, when the worker has one. Empty is on.
+	SessionLogs string `yaml:"session_logs"`
+	// SessionLogsExcept are repositories, owner/repo, whose sessions are not
+	// sent.
+	SessionLogsExcept []string `yaml:"session_logs_except"`
 }
 
 // Share is how many slots are kept for one repository.
@@ -144,6 +150,17 @@ func (c *Config) complete() error {
 	}
 	if err := c.checkShares(); err != nil {
 		return err
+	}
+	switch c.SessionLogs {
+	case "", "on", "off":
+	default:
+		return fmt.Errorf("session_logs is %q, it must be on or off", c.SessionLogs)
+	}
+	for _, repo := range c.SessionLogsExcept {
+		// A misspelled name would send what was to be left out.
+		if !repoPattern.MatchString(repo) {
+			return fmt.Errorf("session_logs_except: %q is not owner/repo", repo)
+		}
 	}
 	if !filepath.IsLocal(c.WorktreeDir) {
 		return errors.New("worktree_dir must be a path inside the clone")

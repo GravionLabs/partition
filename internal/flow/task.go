@@ -20,6 +20,9 @@ const (
 	// KindRedBase looks for the cause of a base that turned red and writes
 	// a bug issue about it.
 	KindRedBase = "red-base"
+	// KindPlan compares the text of an issue with the code of the base and
+	// proposes a better one in a comment (#154).
+	KindPlan = "plan"
 	// KindAcceptance tries out the merged result at the head of the base and
 	// reports the faults as bug issues. Only a person starts it.
 	KindAcceptance = "acceptance"
@@ -265,8 +268,9 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
 		p.Prompts[kind] = string(data)
 	}
-	// Judging a cause takes the strong tier, as a repair does.
-	if kind == KindRedBase {
+	// Judging a cause takes the strong tier, as a repair does, and a plan
+	// replaces planning by hand.
+	if kind == KindRedBase || kind == KindPlan {
 		p.Tier = p.StrongTier
 	}
 	return p

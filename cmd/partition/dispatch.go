@@ -186,6 +186,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseLabels(settings.Labels)
 		source.UseBases(settings.Base)
+		source.UsePlanLabels(settings.PlanLabel)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -212,13 +213,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var host dispatcher.CodeHost
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
+	var plans dispatcher.PlanTracker
 	if gh != nil {
-		tracker, host, closed, issues = gh.client, gh.client, source.Wake, gh.client
+		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
-		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(),
+		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

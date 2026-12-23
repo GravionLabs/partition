@@ -19,6 +19,11 @@ slots: 2
 repositories: ~/Source/{owner}/{repo}
 # The fingerprint `partition cert init` printed.
 dispatcher_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+# With a log viewer (--logs-url) the texts and tool calls of sessions go to it,
+# filtered and shortened; see docs/worker.md. off stops that, except names
+# repositories to leave out.
+# session_logs: off
+# session_logs_except: [acme/private]
 # A session running longer is stopped and reported failed.
 time_limit: 1h
 # How long running sessions may finish after Ctrl-C.
