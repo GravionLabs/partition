@@ -165,6 +165,9 @@ type ReactorOptions struct {
 	// session is written as issues, which Proposals does; nil writes none.
 	ProposalRepos []string
 	Proposals     ProposalTracker
+	// LearnRepos are the repositories whose proposals of learn tasks are
+	// written as issues with Proposals, whatever ProposalRepos says.
+	LearnRepos []string
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -211,6 +214,7 @@ type Reactor struct {
 	redBaseRepos  []string
 	plans         PlanTracker
 	proposalRepos []string
+	learnRepos    []string
 	proposer      ProposalTracker
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
@@ -244,7 +248,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		redBaseRepos: opts.RedBaseRepos,
 		releases:     opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
-		proposalRepos: opts.ProposalRepos, proposer: opts.Proposals,
+		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 	}
 	if r.route == nil {
@@ -686,6 +690,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	}
 	if f.Name() == flow.KindObserve && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
 		if err := r.checkReport(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
+	if f.Name() == flow.KindLearn && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
+		if err := r.checkRules(ctx, tx, item.Ref, ev); err != nil {
 			return err
 		}
 	}

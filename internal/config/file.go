@@ -404,9 +404,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
 		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
-		case r.Proposals && strings.EqualFold(labels.Accept, ProposalLabel):
+		case strings.EqualFold(labels.Accept, ProposalLabel):
 			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
-		case r.Proposals && r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
+		case r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
 		if r.Release != nil {

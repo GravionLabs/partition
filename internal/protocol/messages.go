@@ -58,6 +58,8 @@ const (
 	// ResultCandidateReport is what the test of a release candidate reports
 	// (ADR 0008).
 	ResultCandidateReport = "candidate_report"
+	// ResultProposals is the result of a learn task.
+	ResultProposals = "proposals"
 )
 
 // Message is a request or response of the protocol.
@@ -333,6 +335,32 @@ type ReportEntry struct {
 // ReportResult is the result shape report. Its schema refuses unknown fields.
 type ReportResult struct {
 	Entries []ReportEntry `json:"entries"`
+}
+
+// RuleProposal is one rule a learn session proposes.
+type RuleProposal struct {
+	// Cause names what the findings have in common.
+	Cause string `json:"cause"`
+	// Findings are the ids of the findings it rests on.
+	Findings []string `json:"findings"`
+	// Measure is gate, agents, lesson or issue-text.
+	Measure string `json:"measure"`
+	Wording string `json:"wording"`
+	Helped  string `json:"helped"`
+}
+
+// Measures of a RuleProposal, the preferred first.
+const (
+	MeasureGate      = "gate"
+	MeasureAgents    = "agents"
+	MeasureLesson    = "lesson"
+	MeasureIssueText = "issue-text"
+)
+
+// ProposalsResult is the result shape proposals. Its schema refuses unknown
+// fields.
+type ProposalsResult struct {
+	Proposals []RuleProposal `json:"proposals"`
 }
 
 // Results of a criterion in a candidate report.

@@ -166,7 +166,7 @@ partition user grant alice acme/shop
 | `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
 | `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
 | `repos[].red_base_issues` | `true` makes a base that turns red start a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
-| `repos[].proposals` | `true` makes the dispatcher write an issue with the label `agent:proposal` for each entry of the report of an observation, without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label and the plan label may not be `agent:proposal` |
+| `repos[].proposals` | `true` makes the dispatcher write an issue with the label `agent:proposal` for each entry of the report of an observation, without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether `proposals` is set or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `repos[].plan_issues` | `true` makes the [plan label](github-app.md#the-plan-label) on an open issue start a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `repos[].plan_label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `plan_issues: true` are refused |
 | `repos[].release` | the section of [releases](#releases) of the repository; without it `partition release start` is refused |
@@ -174,7 +174,7 @@ partition user grant alice acme/shop
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan` and `observe` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe` and `learn` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -252,7 +252,9 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base`, `plan` and `observe` have the strong tier by default.
+The kinds `red-base`, `plan`, `observe` and `learn` have the strong tier by default.
+
+The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository of `repos`, with or without `proposals`, when the `github` section is there.
 
 The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
 

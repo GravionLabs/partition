@@ -1258,6 +1258,16 @@ An [`observe`](flow.md#observing-a-period) task looks at the time from `--since`
 
 One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
 
+### Learn from findings
+
+```sh
+partition task start learn acme/website
+partition task start learn acme/website --since 2026-12-01
+partition task show 'acme/website#task-13'
+```
+
+A [`learn`](flow.md#learning-from-findings) task reads the review findings since `--since` and proposes rules for those that come back. Without `--since` the period starts where the last `learn` task of the repository that ended `done` started, else 7 days ago. The session changes nothing. The dispatcher writes at most 5 proposals as [issues that are not released](flow.md#learning-from-findings): read each, then mark it ready or close it (as not planned to decline it). Putting an accepted one into effect is an ordinary issue. A worker of an earlier version ends the session as `failed`, so [update the workers](#with-partition-update) first.
+
 ### Try out the merged result
 
 Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:

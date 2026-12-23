@@ -247,3 +247,25 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 	cmd(2, "task", "show", "nonsense")
 	cmd(2, "task", "show")
 }
+
+func TestTaskStartLearn(t *testing.T) {
+	database := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, database)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	cmd(0, "db", "migrate")
+	cmd(2, "task", "start", "learn", "o/r", "--since", "4f2a9c1")
+	cmd(2, "task", "start", "learn", "o/r", "--allow-cost")
+	if out := cmd(0, "task", "start", "learn", "o/r"); !strings.Contains(out, "Started o/r#task-1 of kind learn") {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(0, "task", "start", "learn", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "is that task already") {
+		t.Errorf("second: %q", out)
+	}
+}

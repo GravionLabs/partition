@@ -33,6 +33,9 @@ var shapes = map[string]string{
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
 		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +
 		`and no other field than "summary"`,
+	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
+		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
+		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
 	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +
 		`[{"criterion": <number in the given list>, "result": "works", "fails" or "untried", "done": "what was done"}]}], ` +
 		`"faults": [{"title": "...", "steps": "...", "expected": "...", "observed": "...", "item": <optional>, ` +

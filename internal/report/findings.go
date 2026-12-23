@@ -68,6 +68,9 @@ type Finding struct {
 	Line     int                  `json:"line,omitempty"`
 	Text     string               `json:"text"`
 	Repeated bool                 `json:"repeated"`
+	// ID names the finding by the position of the result of its review and its
+	// place in it, from 1. Only the input of a learn task shows it.
+	ID string `json:"-"`
 }
 
 // KindDifference is how a kind changed from one period to the other.
@@ -139,7 +142,7 @@ func buildFindings(evs []store.ReviewEvent, period span, items []Item) (Findings
 			continue
 		}
 		round := map[place]bool{}
-		for _, f := range result.Findings {
+		for i, f := range result.Findings {
 			at := place{f.Path, f.Kind.Counted()}
 			round[at] = true
 			if ev.Time.Before(period.from) {
@@ -149,6 +152,7 @@ func buildFindings(evs []store.ReviewEvent, period span, items []Item) (Findings
 				Time: ev.Time.UTC(), Repo: ref.Repo, Number: ref.Number, Pull: pulls[ref], Commit: result.Commit,
 				Kind: at.kind, Path: f.Path, Line: f.Line, Text: f.Text,
 				Repeated: at.path != "" && at.kind != protocol.KindUnknown && before[ref][at],
+				ID:       fmt.Sprintf("%d.%d", ev.Position, i+1),
 			})
 		}
 		before[ref] = round
@@ -260,7 +264,7 @@ func (f Findings) markdown(b *strings.Builder) {
 	}
 	if f.List != nil {
 		b.WriteString("\n### Findings\n")
-		listMarkdown(b, f.List)
+		listMarkdown(b, f.List, false)
 	}
 }
 
@@ -297,17 +301,21 @@ func (c Comparison) findingsMarkdown(b *strings.Builder) {
 	}{{"before", c.Before.FindingList}, {"after", c.After.FindingList}} {
 		if side.list != nil {
 			fmt.Fprintf(b, "\n### Findings %s\n", side.name)
-			listMarkdown(b, side.list)
+			listMarkdown(b, side.list, false)
 		}
 	}
 }
 
-func listMarkdown(b *strings.Builder, list []Finding) {
+func listMarkdown(b *strings.Builder, list []Finding, ids bool) {
 	if len(list) == 0 {
 		b.WriteString("\nNone.\n")
 		return
 	}
-	b.WriteString("\n| Item | Pull request | Commit | Kind | Repeated | Path | Text |\n| :-- | :-- | :-- | :-- | :-- | :-- | :-- |\n")
+	head, rule := "| Item |", "| :-- |"
+	if ids {
+		head, rule = "| Finding | Item |", "| :-- | :-- |"
+	}
+	b.WriteString("\n" + head + " Pull request | Commit | Kind | Repeated | Path | Text |\n" + rule + " :-- | :-- | :-- | :-- | :-- | :-- |\n")
 	for _, f := range list {
 		pull, repeated, path := unknown, "no", "-"
 		if f.Pull > 0 {
@@ -322,9 +330,27 @@ func listMarkdown(b *strings.Builder, list []Finding) {
 				path += ":" + strconv.Itoa(f.Line)
 			}
 		}
+		if ids {
+			fmt.Fprintf(b, "| %s ", f.ID)
+		}
 		fmt.Fprintf(b, "| [%s#%d](%s) | %s | %s | %s | %s | %s | %s |\n", f.Repo, f.Number, link(f.Repo, "issues", f.Number),
 			pull, printable(f.Commit), f.Kind, repeated, printable(path), printable(f.Text))
 	}
+}
+
+// LearnInput writes the findings by kind and the latest max of them, each with
+// its ID.
+func (f Findings) LearnInput(max int) string {
+	var b strings.Builder
+	(Findings{Kinds: f.Kinds}).markdown(&b)
+	list := f.found
+	if len(list) > max {
+		fmt.Fprintf(&b, "\n%d earlier findings are left out.\n", len(list)-max)
+		list = list[len(list)-max:]
+	}
+	b.WriteString("\n### Findings\n")
+	listMarkdown(&b, list, true)
+	return b.String()
 }
 
 // printable keeps a text of a session on one line of a table, without control

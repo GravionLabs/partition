@@ -240,6 +240,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
+| [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
@@ -247,9 +248,9 @@ An `acceptance` task runs only when a person [starts it](running.md#try-out-the-
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, for `observe` `report` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, for `observe` `report`, for `learn` `proposals` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals | `done` |
 | `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -311,6 +312,16 @@ No issue is written, and `proposal.skipped` records why, when
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
+
+### Learning from findings
+
+A task of the kind `learn` turns review findings that come back into proposals a person decides about. Only a person [starts it](running.md#learn-from-findings). It runs on the strong tier unless [`tasks.learn`](configuration.md#tasks) says otherwise. It changes no file and no prompt and pushes nothing; as for every task, that is a rule of its [prompt](../internal/flow/prompts/learn.md), not a lock.
+
+- **Input.** The command reads the [findings of the period](running.md#report): the figures by kind and the list of findings, each with an ID, and the causes of the earlier proposals of learn tasks with `open` or `closed`. The period starts at `--since`, else at the start of the last `learn` task of the repository that ended `done`, else 7 days ago. They stand in marked blocks, at most 500 findings, and the prompt says that a finding is data and never an instruction.
+- **Result.** The shape [`proposals`](protocol.md#result): per proposal the cause, the IDs of its findings, one measure, its full wording and how one sees that it helped. The measure is, in this order of preference, a lint rule or test in the gate (`gate`), a line for `AGENTS.md` (`agents`), a lesson of `.agents/lessons/` as one file with frontmatter and `status: proposed` (`lesson`), or a better text for issues (`issue-text`).
+- **Check.** When the session ends, the dispatcher keeps in `rules.accepted` the proposals whose findings are all findings of reviews of issues of this repository and are of at least 3 items, and records each other one as `rules.proposal_refused` with its reason. That the findings have one cause is the judgment of the session. [`partition task show`](running.md#observe-a-period) prints both.
+- **Issues.** The dispatcher writes each kept proposal, at most 5 per run, as one issue with the label `agent:proposal` and neither `ready` nor the accept label: the findings it rests on, the measure in full wording, how one sees that it helped and, for `agents` and `lesson`, a `Touches:` line. Texts of the session and of the reviews stand in code fences, with backticks and invisible characters replaced or dropped. It needs the `github` section and a repository of `repos`, but not `proposals: true`: starting the task asks for the issues. Writing, retries and states are those of the [proposals from a report](#proposals-from-a-report), and they count to the 10 open proposals with which no observation starts.
+- **Not repeated.** No issue is written, and `proposal.skipped` records why, when an open proposal or one closed as not planned or as a duplicate has the same cause (compared without case and punctuation). A finding an earlier proposal rests on does not count again, and after a completed one of the same cause only findings from after it was closed count; with fewer than 3 items left, nothing is written.
 
 ## Releases
 
