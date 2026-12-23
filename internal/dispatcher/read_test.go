@@ -403,14 +403,19 @@ func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
 	github := func(typ string, number int, key string) {
 		e.append(events.SourceGitHub, key, typ, repo, number, `{}`)
 	}
-	for number, step := range map[int]string{1: "handover", 2: "handover", 3: "handover", 4: "review", 5: "merged", 6: "new"} {
+	for number, step := range map[int]string{1: "handover", 2: "handover", 3: "handover", 4: "review", 5: "merged", 6: "new", 9: "handover", 10: "closed"} {
 		put(repo, number, step)
 		github(events.ItemAccepted, number, fmt.Sprintf("a%d", number))
 	}
 	for _, number := range []int{2, 3, 4, 5, 6} {
 		github(events.ItemWithdrawn, number, fmt.Sprintf("w%d", number))
 	}
+	github(events.ItemClosed, 3, "c3")
 	github(events.ItemAccepted, 3, "again3")
+	// The issue of 2 is closed, that of 9 was only changed, and 3 was closed
+	// before it was accepted again.
+	github(events.ItemClosed, 2, "c2")
+	github(events.ItemWithdrawn, 9, "w9")
 	put("o/archived", 7, "handover")
 	put("o/archived", 8, "merged")
 
@@ -420,7 +425,7 @@ func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
 	}
 	want := map[int]string{
 		1: "", 2: protocol.InactiveWithdrawn, 3: "", 4: "", 5: "", 6: protocol.InactiveWithdrawn,
-		7: protocol.InactiveRepo, 8: "",
+		7: protocol.InactiveRepo, 8: "", 9: "", 10: protocol.InactiveWithdrawn,
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("inactive %v, want %v", got, want)

@@ -818,7 +818,7 @@ An item with the label `agent:handover` waits for a person; [`partition status`]
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Nothing has to be given back or cleaned up when you close the issue either: the item then ends as `closed`, for every flow and version, and the label goes ([flow.md](flow.md#a-closed-issue)). Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
 ## Take a merge back
 
@@ -971,6 +971,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
+- **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.

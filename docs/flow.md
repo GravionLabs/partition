@@ -79,6 +79,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `repair` | verdict `changes` (v5) | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` (v4) | `handover`; with a merge asked for, only once its outcome is known, see below |
 | `handover` | `item.accepted` after `item.withdrawn` (v4) | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
+| `handover` | the issue is closed, in every flow and version | `closed`, made by the dispatcher, see [A closed issue](#a-closed-issue) |
 | any but `handover`, `merged` | an unreadable result, `pull_request.closed` of its pull request | `handover` |
 
 An outcome of a merge names the position of the event whose decision asked for it; an outcome of an older request than the one in flight is skipped, a merge done never is.
@@ -180,6 +181,16 @@ The optional steps of `default` are `review` and, from v5 on, `repair`. With `re
 Checks may complete before the implement session ends, when the flow does not know its pull request yet. The flow keeps those conclusions by head, with review on and off. The result adopts the one of its own head and drops the others, so the conclusion of an older head is never used for a newer one. With review on, an approval of a head whose checks completed already asks for the merge at once, without a `checks` timer; red checks are refused by the read before the merge and give a `fix` that counts, as in the table above.
 
 This is a fix of `default` v1, not a v2: `early_checks` was already part of the stored state, and no stored state changes meaning. An item in flight on v1 finishes on v1; one that lost its early conclusion before the fix still waits for the `checks` timer.
+
+### A closed issue
+
+A person who closes the issue of a handed-over item ends it. No flow decides that: a released version decides what it always did, so the dispatcher moves the item to `closed` with `item.step_changed`, for every flow and version.
+
+- `item.closed` ([github-app.md](github-app.md)) moves nothing while the item is in another step: its flow goes on as before, and the item ends once that flow has handed it over. An issue that is open and was only changed keeps the item in `handover`.
+- A session or a merge in flight is waited for. A session no worker has taken is dropped. The result of an old session changes nothing in `closed`.
+- The label `agent:handover` is removed, without a comment. A removal that fails is tried again, also without an event of the item, and never moves it back. An item that was merged loses the label as well.
+- A pull request of the item that a person merges ends it as `merged`, whether the merge or the close comes first, from `default` v3 on. v1 and v2 follow no merge after a handover; the report counts it as merged by hand all the same.
+- A reopened issue that is accepted starts the item anew, with new budgets: from `default` v3 on with a review of its open pull request, else with an implement session. A session that still runs is waited for first, so two sessions of an item are never open.
 
 ### A merge that is taken back
 

@@ -161,7 +161,7 @@ export function board(state: ReadState, repo: string): Board {
       merged++;
       continue;
     }
-    if (i.inactive) {
+    if (i.inactive || i.step === 'closed') {
       inactive++;
       continue;
     }

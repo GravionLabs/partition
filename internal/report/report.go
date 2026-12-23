@@ -23,6 +23,8 @@ const (
 	MergedByHand = "merged by hand"
 	HandedOver   = "handed over"
 	Open         = "open"
+	// Closed is a handed-over item whose issue was closed.
+	Closed = "closed"
 	// Reverted is a merge a person took back.
 	Reverted = "reverted"
 )
@@ -149,6 +151,7 @@ type Totals struct {
 	// went on or was merged since.
 	Handovers  int `json:"handovers"`
 	HandedOver int `json:"handed_over"`
+	Closed     int `json:"closed"`
 	Open       int `json:"open"`
 	// MedianLead is of the items partition merged in the period.
 	MedianLead *Seconds       `json:"median_lead_seconds"`
@@ -367,6 +370,8 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		case item.Outcome == Reverted:
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
+		case item.Outcome == Closed:
+			out.Totals.Closed++
 		case item.Outcome == Open:
 			out.Totals.Open++
 		case !item.inPeriod:
@@ -533,7 +538,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				item.AcceptedAt, since = &at, &at
 			}
 		case flow.EventStepChanged:
-			if item.Step == flow.StepMerged {
+			if item.Step == flow.StepMerged && (p.From != flow.StepClosed || p.To == flow.StepMerged) {
 				// v3 follows a merge by hand with a step change of its own.
 				continue
 			}
@@ -546,6 +551,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				if in {
 					item.handovers++
 				}
+			case flow.StepClosed:
+				stop(at)
 			default:
 				if since == nil {
 					since = &at
@@ -558,7 +565,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case events.PullMerged:
 			// The flows before default v3 leave a handed-over item where it is
 			// when a person merges its pull request.
-			if item.Step == flow.StepHandover {
+			if item.Step == flow.StepHandover || item.Step == flow.StepClosed {
 				merged()
 			}
 		case flow.EventMergeDone:
@@ -593,6 +600,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
+	case flow.StepClosed:
+		item.Outcome = Closed
 	}
 	if reverted {
 		item.Outcome = Reverted

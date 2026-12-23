@@ -174,7 +174,7 @@ type LimitAccount struct {
 // Why an item is inactive.
 const (
 	// InactiveWithdrawn: its issue was closed or taken back, and nothing of it
-	// goes on: it is handed over or never started.
+	// goes on: it is closed, handed over with a closed issue or never started.
 	InactiveWithdrawn = "withdrawn"
 	// InactiveRepo: its repository is not in partition.yaml any more.
 	InactiveRepo = "repo_not_configured"

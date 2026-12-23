@@ -316,7 +316,11 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				CASE
 					WHEN i.step = 'merged' THEN ''
 					WHEN $3::jsonb <> '{}' AND NOT $3::jsonb ? lower(i.repo) THEN $8
-					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
+					WHEN i.step = 'closed' THEN $9
+					WHEN i.step = 'handover' AND (SELECT e.type FROM events e
+						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $10)
+						ORDER BY e.position DESC LIMIT 1) = $10 THEN $9
+					WHEN i.step = 'new' AND (SELECT e.type FROM events e
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
 					ELSE ''
@@ -324,7 +328,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
-			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn)
+			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn,
+			EventItemClosed)
 		if err != nil {
 			return err
 		}
