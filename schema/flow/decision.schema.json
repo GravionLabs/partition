@@ -36,7 +36,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release", "read_base", "start_run", "read_run", "start_test", "drop_test", "write_faults", "read_faults"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release", "read_base", "start_run", "read_run", "start_test", "drop_test", "write_faults", "read_faults", "open_release", "read_release", "merge_release", "close_release"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
@@ -80,6 +80,18 @@
         {
           "if": { "properties": { "kind": { "const": "read_run" } } },
           "then": { "required": ["run", "head"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "open_release" } } },
+          "then": { "required": ["name", "head"] }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["read_release", "merge_release"] } } },
+          "then": { "required": ["pull", "head"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "close_release" } } },
+          "then": { "required": ["name", "reason"] }
         },
         {
           "if": { "properties": { "kind": { "const": "read_pull" } } },

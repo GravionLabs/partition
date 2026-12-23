@@ -150,6 +150,21 @@ func (c *Client) FindCandidate(ctx context.Context, repo, commit string, run int
 // .github/workflows/ against the default branch. It compares the two trees, so
 // no number of changed files limits it.
 func (c *Client) changesWorkflows(ctx context.Context, repo, commit string) (bool, error) {
+	at, main, err := c.workflowTrees(ctx, repo, commit)
+	if err != nil {
+		return false, err
+	}
+	for name, sha := range at {
+		if main[name] != sha {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// workflowTrees returns the files below .github/workflows/ of the commit and of
+// the default branch, by name with their hashes.
+func (c *Client) workflowTrees(ctx context.Context, repo, commit string) (at, main map[string]string, err error) {
 	entries := func(query string) (map[string]string, error) {
 		var list []struct {
 			Name string `json:"name"`
@@ -166,21 +181,14 @@ func (c *Client) changesWorkflows(ctx context.Context, repo, commit string) (boo
 		}
 		return out, nil
 	}
-	at, err := entries("?ref=" + url.QueryEscape(commit))
-	if err != nil {
-		return false, err
+	if at, err = entries("?ref=" + url.QueryEscape(commit)); err != nil {
+		return nil, nil, err
 	}
 	// Without a ref GitHub answers for the default branch.
-	main, err := entries("")
-	if err != nil {
-		return false, err
+	if main, err = entries(""); err != nil {
+		return nil, nil, err
 	}
-	for name, sha := range at {
-		if main[name] != sha {
-			return true, nil
-		}
-	}
-	return false, nil
+	return at, main, nil
 }
 
 type gitObject struct {

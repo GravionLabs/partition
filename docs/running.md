@@ -32,8 +32,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | A session that watches partition and proposes improvements | a person reads the state, the report and the logs and writes the issue | [#237](https://github.com/GravionLabs/partition/issues/237) |
-| Release candidates that are built and tested, with faults that come back as issues, through to the release | [the steps](#releases) are built up to a candidate that passed, which goes no further | [#217](https://github.com/GravionLabs/partition/issues/217), [#218](https://github.com/GravionLabs/partition/issues/218), [#219](https://github.com/GravionLabs/partition/issues/219) |
-| Approving a release with one step | a person merges the base into the default branch | [#220](https://github.com/GravionLabs/partition/issues/220) |
+| Following the run of the release workflow after the merge of a [release](#releases) | a release of a repository with a `release_workflow` waits in `releasing` until a person ends it | [#103](https://github.com/GravionLabs/partition/issues/103) |
 | Work on found faults without a release by a person, within limits | a person releases every issue | [#226](https://github.com/GravionLabs/partition/issues/226) |
 
 ## Install from a release
@@ -1098,21 +1097,23 @@ It changes no code, pushes nothing and sets no other label. What it started is s
 
 ## Releases
 
-A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it, has a session [try it](flow.md#the-test-of-a-candidate) and writes its faults as [issues](flow.md#faults-and-the-loop). It merges nothing.
+A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it, has a session [try it](flow.md#the-test-of-a-candidate), writes its faults as [issues](flow.md#faults-and-the-loop), opens the [release pull request](flow.md#the-release-pull-request-and-the-approval) and, once you approved it, merges it into the default branch. The run of a `release_workflow` is not followed yet.
 
 On `server`, with `PARTITION_DATABASE_URL` set and the dispatcher running:
 
 ```sh
 partition release start acme/website
 partition release status acme/website
+partition release approve <user> acme/website 1.4.0
 partition release continue acme/website
 partition release stop acme/website
 ```
 
 - **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository that had no `release` section when the dispatcher last started, so restart or [exchange](#exchange-the-running-dispatcher) the dispatcher after adding one.
-- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then release it (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` has reached a step that is not built yet; end it with `stop`.
-- **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues. It is refused in every other step.
-- **`stop`** ends the running release as `stopped`. Its commit can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
+- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then release it (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and has a `release_workflow`, which is not followed yet: end it with `stop`.
+- **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without a `candidate_workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
+- **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
+- **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it ends the release as `failed`. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
 
 ## Report
 

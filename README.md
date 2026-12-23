@@ -267,20 +267,16 @@ flowchart TD
   O["Observe<br/>a person; a session is planned (#237)"]
   I{{"Issue<br/>a person writes and releases it"}}
   D["Delivery<br/>implement, review, fix, merge"]
-  C["Candidate and test<br/>planned (#217 to #219)"]
-  R{{"Release<br/>a person merges to publish"}}
+  C["Candidate and test<br/>workflows build, a session tries"]
+  R{{"Release<br/>a person approves, partition merges"}}
   N{{"Installation<br/>a person, on each machine"}}
   M["Compare the figures<br/>a person runs the report"]
 
   O --> I --> D
-  D -. "planned" .-> C
-  C -. "planned" .-> R
-  C -. "faults, planned" .-> I
-  D -- "today" --> R
+  D --> C
+  C --> R
+  C -- "faults" --> I
   R --> N --> M --> O
-
-  classDef planned stroke-dasharray: 5 5
-  class C planned
 ```
 
 Goals, the rules of the merge, rights and limits, the approval of a release and the installation stay with a person. The aim is to work on found faults without a release by a person, within limits; today a person releases every issue. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does each step.

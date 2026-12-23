@@ -12,15 +12,15 @@ import (
 )
 
 // A release is a run of the flow KindRelease for one repository (ADR 0008). It
-// runs no session of its own. In the steps built so far it takes a commit of
-// the base, has the candidate workflow of the repository build it, a task of
-// KindCandidate try it and the faults written as issues. The start of that
-// workflow and those issues and their comments are its only writes to GitHub.
+// runs no session of its own. It takes a commit of the base, has the candidate
+// workflow of the repository build it, a task of KindCandidate try it and the
+// faults written as issues, opens a pull request of that commit into the
+// default branch and merges it once a person approved it.
 
 // NameRelease is the name of the flow of a release.
 const NameRelease = "release"
 
-// Steps of a release besides StepNew. StepPreparing is reached and not built
+// Steps of a release besides StepNew. StepReleasing is reached and not built
 // yet.
 const (
 	StepChoosing  = "choosing"
@@ -29,6 +29,9 @@ const (
 	StepPreparing = "preparing"
 	StepFixing    = "fixing"
 	StepAsking    = "asking"
+	StepApproval  = "approval"
+	StepMerging   = "merging"
+	StepReleasing = "releasing"
 	StepReleased  = "released"
 	StepEmpty     = "empty"
 	StepStopped   = "stopped"
@@ -43,8 +46,7 @@ const (
 	// EventBaseRead is the answer to ActionReadBase; its payload is a BaseRead.
 	EventBaseRead = "release.base_read"
 	// EventReleaseMerged says that a release merged its commit into the
-	// default branch; its payload is a ReleaseMerged. No step built so far
-	// writes it.
+	// default branch; its payload is a ReleaseMerged.
 	EventReleaseMerged = "release.merged"
 	// EventRunStarted is the answer to ActionStartRun; its payload is a
 	// RunStarted.
@@ -65,6 +67,17 @@ const (
 	EventFaultsRead = "release.faults_read"
 	// EventReleaseContinue lets a release that asks a person go on.
 	EventReleaseContinue = "release.continue_requested"
+	// EventReleaseApprove is the approval of a person; its payload is a
+	// ReleaseApproval.
+	EventReleaseApprove = "release.approve_requested"
+	// EventReleaseOpened is the answer to ActionOpenRelease; its payload is a
+	// ReleaseOpened.
+	EventReleaseOpened = "release.opened"
+	// EventReleaseRead is the answer to ActionReadRelease, and
+	// EventReleaseMergeAnswered that to ActionMergeRelease; the payload of
+	// both is a ReleaseRead.
+	EventReleaseRead          = "release.pull_read"
+	EventReleaseMergeAnswered = "release.merge_answered"
 )
 
 // Timers of a release besides TimerBase.
@@ -78,6 +91,8 @@ const (
 	// TimerFaults is the wait before the fault issues are written or read
 	// again.
 	TimerFaults = "faults"
+	// TimerPull is the wait before the pull request is opened or read again.
+	TimerPull = "pull"
 )
 
 // Waits of the building of a candidate.
@@ -220,6 +235,21 @@ type ReleaseState struct {
 	Asks    string `json:"asks,omitempty"`
 	// Fixed are the fault issues whose merges the next candidate must hold.
 	Fixed []int `json:"fixed,omitempty"`
+	// Branch is that of the candidate, Pull and PullURL its pull request into
+	// the default branch.
+	Branch  string `json:"branch,omitempty"`
+	Pull    int    `json:"pull,omitempty"`
+	PullURL string `json:"pull_url,omitempty"`
+	// Approved is the commit a person approved, ApprovedBy that person.
+	Approved   string `json:"approved,omitempty"`
+	ApprovedBy string `json:"approved_by,omitempty"`
+	// StopAsked says that a stop arrived while the merge was asked for: the
+	// release ends once a read shows that nothing was merged.
+	StopAsked bool `json:"stop_asked,omitempty"`
+	// Next is the time of the timer that reads the pull request again.
+	Next time.Time `json:"next,omitzero"`
+	// After is the commit of a replaced candidate; the next one is newer.
+	After string `json:"after,omitempty"`
 	// Summary says what was tried.
 	Summary string `json:"summary,omitempty"`
 	// Waiting says what the release waits for.
@@ -245,6 +275,7 @@ func (Release) Roles() []string { return nil }
 func (Release) Subscribes() []string {
 	return []string{EventReleaseRequested, EventReleaseStop, EventBaseRead, EventRunStarted, EventRunRead, EventTimerFired,
 		EventTestStarted, EventTestEnded, EventReleaseContinue,
+		EventReleaseApprove, EventReleaseOpened, EventReleaseRead, EventReleaseMergeAnswered,
 		EventFaultsWritten, EventFaultsRead}
 }
 
@@ -265,12 +296,24 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 		}
 	}
 	switch {
+	case ev.Type == EventReleaseStop && item.Step == StepMerging:
+		// The dispatcher does not merge after a stop. Whether the call was made
+		// before, only its answer says.
+		st.StopAsked = true
+		return r.to(item, ev, st, StepMerging, "")
+	case ev.Type == EventReleaseStop && item.Step == StepReleasing:
+		return r.end(item, ev, st, StepFailed, "a person gave up the release run; the commit is on the default branch")
 	case ev.Type == EventReleaseStop:
 		d := r.end(item, ev, st, StepStopped, "a person stopped it")
 		if item.Step == StepTesting && st.Task > 0 {
 			d.Actions = []Action{{Kind: ActionDropTest, Task: st.Task}}
 		}
+		if st.Branch != "" {
+			d.Actions = append(d.Actions, closeAction(st, "the release is stopped"))
+		}
 		return d
+	case ev.Type == EventReleaseApprove:
+		return r.approve(item, ev, st)
 	case ev.Type == EventReleaseRequested && item.Step == StepNew:
 		if policy.User == "" || policy.Release == nil {
 			return r.end(item, ev, st, StepFailed, "the repository "+item.Repo+" has no release section")
@@ -297,9 +340,13 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 		st.Asks = ""
 		st.Limit = max(st.Limit, MaxCandidates) + MaxCandidates
 		return r.fix(item, ev, st)
+	case item.Step == StepAsking && ev.Type == EventReleaseContinue && st.Asks != "":
+		return r.goOn(item, ev, st)
 	case item.Step == StepAsking && ev.Type == EventReleaseContinue:
 		st.Tries = 0
 		return r.test(item, ev, st, "")
+	case item.Step == StepPreparing || item.Step == StepApproval || item.Step == StepMerging || item.Step == StepAsking:
+		return r.pullRequest(item, ev, policy, st)
 	}
 	return stay
 }
@@ -382,10 +429,10 @@ func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Deci
 }
 
 // ReleaseNeedsPerson reports whether only a person brings a release on from the
-// step: it asks one, waits for fault issues that a person releases, or the step
-// is not built yet.
+// step: it asks one, for an approval or otherwise, waits for fault issues that
+// a person releases, or the step is not built yet.
 func ReleaseNeedsPerson(step string) bool {
-	return step == StepAsking || step == StepPreparing || step == StepFixing
+	return step == StepAsking || step == StepApproval || step == StepFixing || step == StepReleasing
 }
 
 // built follows a candidate: it is tried, unless nothing can be.
@@ -395,13 +442,7 @@ func (r Release) built(item Item, ev Event, policy Policy, st ReleaseState) Deci
 		return r.test(item, ev, st, "")
 	}
 	st.Summary = "Nothing was tried: the release section sets test: false."
-	return r.unbuilt(item, ev, st, StepPreparing)
-}
-
-// unbuilt leaves a release in a step that is not built yet.
-func (r Release) unbuilt(item Item, ev Event, st ReleaseState, step string) Decision {
-	st.Waiting = "the step " + step + " is not built yet; end the release with partition release stop"
-	return r.to(item, ev, st, step, "")
+	return r.prepare(item, ev, st)
 }
 
 // choose takes the newest commit of the base with green checks. Without one
@@ -420,7 +461,16 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Waiting = ""
 		return r.end(item, ev, st, StepEmpty, "the base holds nothing new")
 	}
-	green := slices.IndexFunc(read.Commits, func(c ReleaseCommit) bool {
+	// A replaced candidate is followed by a newer commit only.
+	newer := read.Commits
+	if i := slices.IndexFunc(newer, func(c ReleaseCommit) bool { return c.Commit == st.After }); i >= 0 {
+		newer = newer[:i]
+	}
+	if len(newer) == 0 {
+		st.Waiting = "a commit of the base that is newer than " + short(st.After)
+		return r.to(item, ev, st, StepChoosing, "", again)
+	}
+	green := slices.IndexFunc(newer, func(c ReleaseCommit) bool {
 		return c.Checks == "success"
 	})
 	if green < 0 {
@@ -443,7 +493,8 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Waiting = "green checks of a commit of the base that holds the merges of " + strings.Join(missing, ", ")
 		return r.to(item, ev, st, StepChoosing, "", again)
 	}
-	st.Fixed = nil
+	st.Fixed, st.After = nil, ""
+	st.Branch, st.Pull, st.PullURL, st.Approved, st.ApprovedBy = "", 0, "", "", ""
 	if st.Candidate != nil {
 		// A further candidate: the one before is what changes are counted from.
 		st.Earlier++

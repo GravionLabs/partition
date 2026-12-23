@@ -155,8 +155,9 @@ func (r Release) written(item Item, ev Event, st ReleaseState) Decision {
 			}
 		}
 		st.Waiting = fmt.Sprintf("a person: the candidate %d has faults and is the last the limit allows; open: %s; "+
-			"allow %d more candidates with partition release continue %s or end the release with partition release stop %s",
-			candidate, strings.Join(open, ", "), MaxCandidates, item.Repo, item.Repo)
+			"allow %d more candidates with partition release continue %s, release this one with its faults with "+
+			"partition release approve %s %s %s, or end the release with partition release stop %s",
+			candidate, strings.Join(open, ", "), MaxCandidates, item.Repo, item.Owner, item.Repo, st.Candidate.Name(), item.Repo)
 		return r.to(item, ev, st, StepAsking, "the limit of candidates is reached")
 	}
 	return stay
@@ -241,19 +242,25 @@ func (r Release) pass(item Item, ev Event, st ReleaseState) Decision {
 }
 
 // passed takes the candidate on to the preparation; the summary names the
-// faults that are set aside.
+// faults that are set aside, and those a person approved it with.
 func (r Release) passed(item Item, ev Event, st ReleaseState) Decision {
 	if st.Report != nil {
 		st.Summary = summarize(*st.Report)
 	}
-	var aside []string
+	var aside, open []string
 	for _, f := range st.Faults {
-		if f.SetAside {
+		switch {
+		case f.SetAside:
 			aside = append(aside, fmt.Sprintf("#%d %s", f.Issue, f.Title))
+		case f.Open && st.Approved != "":
+			open = append(open, fmt.Sprintf("#%d %s", f.Issue, f.Title))
 		}
+	}
+	if len(open) > 0 {
+		st.Summary = cut(st.Summary+" Approved with open faults: "+strings.Join(open, "; ")+".", maxSummary)
 	}
 	if len(aside) > 0 {
 		st.Summary = cut(st.Summary+" Set aside: "+strings.Join(aside, "; ")+".", maxSummary)
 	}
-	return r.unbuilt(item, ev, st, StepPreparing)
+	return r.prepare(item, ev, st)
 }
