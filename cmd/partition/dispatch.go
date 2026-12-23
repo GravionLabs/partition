@@ -218,7 +218,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
-		Issues: issues, FlakyIssues: settings.FlakyIssues,
+		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(),
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

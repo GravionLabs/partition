@@ -17,6 +17,9 @@ import (
 const (
 	// KindAnswer asks the session for one line about the repository.
 	KindAnswer = "answer"
+	// KindRedBase looks for the cause of a base that turned red and writes
+	// a bug issue about it.
+	KindRedBase = "red-base"
 )
 
 // Steps of a task flow besides StepNew.
@@ -258,6 +261,10 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
 	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
 		p.Prompts[kind] = string(data)
+	}
+	// Judging a cause takes the strong tier, as a repair does.
+	if kind == KindRedBase {
+		p.Tier = p.StrongTier
 	}
 	return p
 }

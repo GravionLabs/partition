@@ -205,7 +205,7 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 
 ## Tasks
 
-A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). The only kind so far is `answer`: it asks the session for one line about the repository and writes nothing.
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). There are two kinds: `answer` asks the session for one line about the repository and writes nothing; [`red-base`](#a-red-base-leads-to-a-bug-issue) looks for the cause of a red base.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -223,6 +223,18 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 - **Policy.** User and base come from the entry of `repos`, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
+
+### A red base leads to a bug issue
+
+With [`red_base_issues`](configuration.md#keys) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
+
+- **One per red phase.** The cause of the task is the key of the `base.red` event, and only a change of the state is written. A restart or a further sweep starts nothing again, also when the task has ended.
+- **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
+- **Switched on while the base is red**, the current phase gets its task.
+- **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.
+- **What it writes.** One bug issue with the label `bug` and no label that releases it: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
+- **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
+- It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
 
 ## The reaction loop
 

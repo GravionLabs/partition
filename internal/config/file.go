@@ -111,6 +111,9 @@ type Repo struct {
 	CloseIssues bool `yaml:"close_issues"`
 	// FlakyIssues makes the dispatcher create an issue for a flaky check.
 	FlakyIssues bool `yaml:"flaky_issues"`
+	// RedBaseIssues makes a base that turns red start a task whose session
+	// looks for the cause and writes a bug issue.
+	RedBaseIssues bool `yaml:"red_base_issues"`
 }
 
 // FlowSpec is one named policy of flows.
@@ -548,6 +551,18 @@ func (f *File) CloseIssues(repo string) bool {
 func (f *File) FlakyIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].FlakyIssues
+}
+
+// RedBaseRepositories returns the names of the repositories with
+// red_base_issues.
+func (f *File) RedBaseRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.RedBaseIssues {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue
