@@ -55,7 +55,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			INSERT INTO notify_cases (key, reason, repo, number, created_at)
 			SELECT 'handover/' || e.position, $1, e.item_repo, e.item_number, $2
 			FROM event_stream s JOIN events e ON e.position = s.event_position
-			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.item_repo IS NOT NULL AND e.item_kind = 'issue'
 				AND e.source = $6 AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 			ORDER BY s.position
 			ON CONFLICT (key) DO NOTHING`,
@@ -69,7 +69,7 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 		}
 		// The key holds when the worker was last seen, so one silence is one
 		// case. The item is that of its lease, else of the oldest job that
-		// waits for it.
+		// waits for it, of issues only: a message links to an issue.
 		if !scan.SilentBefore.IsZero() {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO notify_cases (key, reason, repo, number, worker_id, seen_at, created_at)
@@ -80,11 +80,12 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 				CROSS JOIN LATERAL (
 					SELECT repo, number FROM (
 						SELECT 0 AS rank, l.id, l.item_repo AS repo, l.item_number AS number
-						FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL
+						FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL AND l.item_kind = 'issue'
 						UNION ALL
 						SELECT 1, j.id, j.args->>'repo', (j.args->>'number')::integer
 						FROM river_job j
 						WHERE j.kind = $4 AND j.state = 'available' AND j.args->>'user' = wu.name
+							AND `+jobItemKind+` = 'issue'
 							AND `+repoGranted("w.user_id")+` AND `+needsMet("w.tags")+`
 							AND j.args->'session'->>'harness' IN
 								(SELECT h->>'harness' FROM jsonb_array_elements(w.harnesses) h)

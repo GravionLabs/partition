@@ -56,7 +56,7 @@ func (s *Store) ViewerEvents(ctx context.Context, after int64, since time.Time, 
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at
+		SELECT s.position, e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
 		FROM event_stream s JOIN events e ON e.position = s.event_position
 		WHERE s.position > $1 AND s.position <= $2 AND e.created_at >= $3
 		ORDER BY s.position
@@ -68,10 +68,11 @@ func (s *Store) ViewerEvents(ctx context.Context, after int64, since time.Time, 
 		var ev StreamEvent
 		var repo *string
 		var number *int
+		var kind Kind
 		var payload []byte
-		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time)
+		err := row.Scan(&ev.Stream, &ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &kind, &payload, &ev.Time)
 		if repo != nil && number != nil {
-			ev.Item = &ItemRef{Repo: *repo, Number: *number}
+			ev.Item = &ItemRef{Repo: *repo, Number: *number, Kind: kind}
 		}
 		ev.Payload = payload
 		return ev, err

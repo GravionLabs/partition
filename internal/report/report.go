@@ -304,6 +304,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		}
 		itemSessions[s.Item] = append(itemSessions[s.Item], s)
 		workerSessions[s.Worker] = append(workerSessions[s.Worker], s)
+		// The totals are those of the items; a task counts for its worker only.
+		if s.Item.Kind != store.KindIssue {
+			continue
+		}
 		if s.Expired {
 			out.Totals.LeaseLosses++
 		}
