@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -311,46 +312,96 @@ func listMarkdown(b *strings.Builder, list []Finding, ids bool) {
 		b.WriteString("\nNone.\n")
 		return
 	}
+	listHead(b, ids)
+	for _, f := range list {
+		listRow(b, f, ids)
+	}
+}
+
+func listHead(b *strings.Builder, ids bool) {
 	head, rule := "| Item |", "| :-- |"
 	if ids {
 		head, rule = "| Finding | Item |", "| :-- | :-- |"
 	}
 	b.WriteString("\n" + head + " Pull request | Commit | Kind | Repeated | Path | Text |\n" + rule + " :-- | :-- | :-- | :-- | :-- | :-- |\n")
-	for _, f := range list {
-		pull, repeated, path := unknown, "no", "-"
-		if f.Pull > 0 {
-			pull = fmt.Sprintf("[#%d](%s)", f.Pull, link(f.Repo, "pull", f.Pull))
-		}
-		if f.Repeated {
-			repeated = "yes"
-		}
-		if f.Path != "" {
-			path = f.Path
-			if f.Line > 0 {
-				path += ":" + strconv.Itoa(f.Line)
-			}
-		}
-		if ids {
-			fmt.Fprintf(b, "| %s ", f.ID)
-		}
-		fmt.Fprintf(b, "| [%s#%d](%s) | %s | %s | %s | %s | %s | %s |\n", f.Repo, f.Number, link(f.Repo, "issues", f.Number),
-			pull, printable(f.Commit), f.Kind, repeated, printable(path), printable(f.Text))
-	}
 }
 
-// LearnInput writes the findings by kind and the latest max of them, each with
-// its ID.
-func (f Findings) LearnInput(max int) string {
-	var b strings.Builder
-	(Findings{Kinds: f.Kinds}).markdown(&b)
-	list := f.found
-	if len(list) > max {
-		fmt.Fprintf(&b, "\n%d earlier findings are left out.\n", len(list)-max)
-		list = list[len(list)-max:]
+func listRow(b *strings.Builder, f Finding, ids bool) {
+	pull, repeated, path := unknown, "no", "-"
+	if f.Pull > 0 {
+		pull = fmt.Sprintf("[#%d](%s)", f.Pull, link(f.Repo, "pull", f.Pull))
 	}
-	b.WriteString("\n### Findings\n")
-	listMarkdown(&b, list, true)
+	if f.Repeated {
+		repeated = "yes"
+	}
+	if f.Path != "" {
+		path = f.Path
+		if f.Line > 0 {
+			path += ":" + strconv.Itoa(f.Line)
+		}
+	}
+	if ids {
+		fmt.Fprintf(b, "| %s ", f.ID)
+	}
+	fmt.Fprintf(b, "| [%s#%d](%s) | %s | %s | %s | %s | %s | %s |\n", f.Repo, f.Number, link(f.Repo, "issues", f.Number),
+		pull, printable(f.Commit), f.Kind, repeated, printable(path), printable(f.Text))
+}
+
+// The most characters of a text and of a path in the input of a learn task, so
+// that one finding cannot take the room of all others.
+const (
+	learnInputText = 2000
+	learnInputPath = 300
+)
+
+// LearnInput writes the findings by kind and the latest of them, each with its
+// ID: at most limit findings in at most size characters. The oldest are left
+// out first, and their number is said.
+func (f Findings) LearnInput(limit, size int) string {
+	var figures strings.Builder
+	(Findings{Kinds: f.Kinds}).markdown(&figures)
+	leftOut := func(n int) string { return fmt.Sprintf("\n%d earlier findings are left out.\n", n) }
+	const title = "\n### Findings\n"
+	var head strings.Builder
+	listHead(&head, true)
+
+	room := size - utf8.RuneCountInString(figures.String()+leftOut(len(f.found))+title+head.String())
+	var rows []string
+	for i := len(f.found) - 1; i >= 0 && len(rows) < limit; i-- {
+		finding := f.found[i]
+		finding.Text = shortened(finding.Text, learnInputText)
+		finding.Path = shortened(finding.Path, learnInputPath)
+		var row strings.Builder
+		listRow(&row, finding, true)
+		if room -= utf8.RuneCountInString(row.String()); room < 0 {
+			break
+		}
+		rows = append(rows, row.String())
+	}
+	slices.Reverse(rows)
+
+	var b strings.Builder
+	b.WriteString(figures.String())
+	if n := len(f.found) - len(rows); n > 0 {
+		b.WriteString(leftOut(n))
+	}
+	b.WriteString(title)
+	if len(f.found) == 0 {
+		b.WriteString("\nNone.\n")
+		return b.String()
+	}
+	b.WriteString(head.String())
+	b.WriteString(strings.Join(rows, ""))
 	return b.String()
+}
+
+// shortened keeps at most n characters of a text and says that it was cut.
+func shortened(text string, n int) string {
+	runes := []rune(text)
+	if len(runes) <= n {
+		return text
+	}
+	return string(runes[:n]) + " [cut]"
 }
 
 // printable keeps a text of a session on one line of a table, without control

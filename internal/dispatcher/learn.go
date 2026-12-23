@@ -92,7 +92,7 @@ func LearnInput(ctx context.Context, s *store.Store, repo string, since, now tim
 	block := func(name, text string) {
 		fmt.Fprintf(&out, "\n<<<data %s %s\n%s\ndata %s %s>>>\n", name, mark, clean(text), name, mark)
 	}
-	block("findings", cut(current.Findings.LearnInput(learnFindings), 4*observeBlock))
+	block("findings", current.Findings.LearnInput(learnFindings, 4*observeBlock))
 	block("proposals", list(earlier))
 	return out.String(), nil
 }
