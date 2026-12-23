@@ -201,7 +201,7 @@ summary() {
 	jq -r '"known cost of the sessions: \(.totals.cost.usd // 0) USD; sessions without known cost: \(.totals.cost.sessions_without_cost)"' "$tmp/report.json" |
 		sed 's/^/try-candidate: /'
 	jq --arg repo "$test_repo" --argjson one "${numbers[0]}" --argjson two "${numbers[1]}" --argjson three "${numbers[2]}" \
-		--argjson pushed $pushed -f scripts/candidate/judge.jq "$tmp/report.json" >"$tmp/judged.json" || return 1
+		--argjson pushed "$pushed" -f scripts/candidate/judge.jq "$tmp/report.json" >"$tmp/judged.json" || return 1
 	jq -r '.lines[]' "$tmp/judged.json" | sed 's/^/try-candidate: /'
 	jq -e '.ok' "$tmp/judged.json" >/dev/null
 }
