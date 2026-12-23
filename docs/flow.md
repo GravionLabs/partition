@@ -283,12 +283,12 @@ With `proposals: true` for a repository ([configuration.md](configuration.md)) t
 - **Template.** The evidence with the positions of its events, what it costs today (events, items and the known cost of sessions), the change, how one sees that it helped with the acceptance criteria, and the paths.
 - **From the dispatcher.** Title, label, criteria, fingerprint, whether it is a fault (a failed or flaky check) or an improvement, and the `Touches:` line, which names the files the issues of the items in the evidence named when they were accepted. Without any, the issue says that there is no line. A path outside `docs/` (without `docs/adr/` and tests) and `site/src/content/` is named as protected.
 - **From the session.** Subject, text, figure, direction and size: cut to 200, 1,000 and 100 characters, without control and invisible characters and backticks, in a code fence, where `Touches:`, `Requires:` and `Caused by:` are not read.
-- **Fingerprint.** It follows from the events, not from the session: of the strongest kind among them (red base, check or flaky check, handover, failed session or lost lease, any other) the name of the check, or the role and the reason of the handover without numbers and without what follows a colon or semicolon.
+- **Fingerprint.** It follows from the events, not from the session: of the strongest kind among them (red base, check or flaky check, handover, failed session or lost lease, any other) the name of the check, or the role and the reason of the handover without commit hashes and numbers and without what follows a colon or semicolon.
 
 No issue is written, and `proposal.skipped` records why, when
 
 - an open proposal has the fingerprint,
-- one was closed as not planned or as a duplicate; for a red phase that holds for this phase only,
+- one was closed as not planned or as a duplicate; evidence of a red phase is declined only by an issue of that same phase,
 - one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.

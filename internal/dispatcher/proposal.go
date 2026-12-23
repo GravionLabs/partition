@@ -81,6 +81,7 @@ type proposalRecord struct {
 	// Entry names the entry of the report, as the mark of the issue does.
 	Entry        string   `json:"entry,omitempty"`
 	Fingerprints []string `json:"fingerprints,omitempty"`
+	Phase        string   `json:"phase,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
 	Open         *bool    `json:"open,omitempty"`
 }
@@ -113,10 +114,13 @@ type proposalLog struct {
 	settled map[string]bool
 	// open says for each written or seen issue whether it was open last.
 	open map[int]bool
+	// marks holds what was recorded for each written issue. A person may
+	// change the body of the issue, so this counts and not its mark.
+	marks map[int]events.ProposalMark
 }
 
 func (r *Reactor) proposalLog(ctx context.Context, repo string) (proposalLog, error) {
-	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}}
+	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{}}
 	var all []store.Event
 	for _, typ := range []string{EventProposalWritten, EventProposalSkipped, EventProposalState} {
 		found, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
@@ -140,6 +144,9 @@ func (r *Reactor) proposalLog(ctx context.Context, repo string) (proposalLog, er
 		switch ev.Type {
 		case EventProposalWritten:
 			out.open[p.Issue] = true
+			if len(p.Fingerprints) > 0 {
+				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
+			}
 		case EventProposalState:
 			out.open[p.Issue] = p.Open == nil || *p.Open
 		}
@@ -213,6 +220,11 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string) error {
 	r.mu.Lock()
 	r.proposalRead[repo] = now
 	r.mu.Unlock()
+	for i := range existing {
+		if mark, ok := log.marks[existing[i].Number]; ok {
+			existing[i].Mark = mark
+		}
+	}
 	for _, p := range pending {
 		written, err := r.writeProposal(ctx, repo, p, existing)
 		var tracker *proposalTrackerError
@@ -292,7 +304,7 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	// The issue of this very entry: written before a stop cut off its record.
 	for _, e := range existing {
 		if e.Mark.Entry == p.id {
-			record.Issue, record.Fingerprints = e.Number, e.Mark.Fingerprints
+			record.Issue, record.Fingerprints, record.Phase = e.Number, e.Mark.Fingerprints, e.Mark.Phase
 			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
 		}
 	}
@@ -319,13 +331,14 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 		if !slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool { return slices.Contains(record.Fingerprints, f) }) {
 			continue
 		}
-		// A later red phase of a check is a new fault once the issue of an
-		// earlier one is declined.
-		otherPhase := ev.phase != "" && e.Mark.Phase != "" && e.Mark.Phase != ev.phase
+		// A red phase is declined only by an issue of that very phase: a
+		// later one is a new fault, and so is a red base after a declined
+		// failed check of a pull request.
+		declined := e.Declined() && (ev.phase == "" || e.Mark.Phase == ev.phase)
 		switch {
 		case e.Open:
 			return skip("an open proposal has its fingerprint", e.Number)
-		case e.Declined() && !otherPhase:
+		case declined:
 			return skip("its fingerprint is declined", e.Number)
 		case !e.Declined():
 			completed = append(completed, e)
@@ -352,7 +365,7 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	if err != nil {
 		return nil, &proposalTrackerError{err}
 	}
-	record.Issue = number
+	record.Issue, record.Phase = number, ev.phase
 	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
 	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
 		return nil, err
@@ -553,15 +566,20 @@ func readEvidence(all []store.Evidence) (grounds, error) {
 	return out, nil
 }
 
-var numbers = regexp.MustCompile(`#?\d+`)
+var (
+	commitHashes = regexp.MustCompile(`\b[0-9a-f]{7,64}\b`)
+	numbers      = regexp.MustCompile(`#?\d+`)
+)
 
 // handoverKind is the reason of a handover without what differs from one case
 // to the next: what follows a colon or semicolon, which a session may have
-// written, and numbers.
+// written, commit hashes and numbers.
 func handoverKind(reason string) string {
 	if i := strings.IndexAny(reason, ":;"); i >= 0 {
 		reason = reason[:i]
 	}
+	// Hashes first: replacing their digits would leave their letters.
+	reason = commitHashes.ReplaceAllString(reason, "SHA")
 	return strings.Join(strings.Fields(numbers.ReplaceAllString(reason, "N")), " ")
 }
 

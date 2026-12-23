@@ -207,6 +207,59 @@ func TestADeclinedRedPhaseHoldsForThatPhaseOnly(t *testing.T) {
 	e.created(2)
 }
 
+func TestADeclinedFailedCheckDoesNotSilenceARedBase(t *testing.T) {
+	e := newProposeEnv(t, ReactorOptions{})
+	failed := e.event(events.SourceGitHub, events.ChecksCompleted, nil,
+		map[string]any{"failed_checks": []events.FailedCheck{{Name: "test"}}})
+	e.report(entryJSON("fault", "pull request", "t", failed))
+	first := e.created(1)[0]
+	e.issues.CloseProposal(first.Number, "not_planned", e.clock.Now())
+	e.report(entryJSON("fault", "red", "t", e.red("test")))
+	e.created(2)
+}
+
+// The reasons as the flows write them, with another commit each time.
+func TestTheCommitOfAHandoverIsNotPartOfItsFingerprint(t *testing.T) {
+	const one, two = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", "fedcba9876543210fedcba9876543210fedcba98"
+	for _, reason := range []string{
+		"the checks of %s did not finish within 30 minutes",
+		"the checks of %s failed, and the checks of the base main are red too",
+		"a person reviews and merges #7 at %s",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			e := newProposeEnv(t, ReactorOptions{})
+			e.report(entryJSON("fault", "one", "t", e.handedOver(7, fmt.Sprintf(reason, one))))
+			first := e.created(1)[0]
+			if !strings.Contains(first.Title, "SHA") {
+				t.Errorf("title %q", first.Title)
+			}
+			e.report(entryJSON("fault", "two", "t", e.handedOver(8, fmt.Sprintf(reason, two))))
+			e.created(1)
+			e.skipped("open proposal")
+		})
+	}
+}
+
+func TestAProposalWhoseMarkAPersonRemovedIsStillKnown(t *testing.T) {
+	e := newProposeEnv(t, ReactorOptions{})
+	red := e.red("test")
+	e.report(entryJSON("fault", "a", "t", red))
+	first := e.created(1)[0]
+	e.issues.UnmarkProposal(first.Number)
+	e.clock.Advance(proposalStates)
+	e.report(entryJSON("fault", "b", "t", red))
+	e.created(1)
+	e.skipped("open proposal")
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'open' = 'false'`, EventProposalState); n != 0 {
+		t.Errorf("recorded as closed %d times", n)
+	}
+	// The phase comes from the log too.
+	e.issues.CloseProposal(first.Number, "not_planned", e.clock.Now())
+	e.report(entryJSON("fault", "c", "t", red))
+	e.created(1)
+	e.skipped("declined")
+}
+
 func TestACompletedRedPhaseIsProposedAgainForALaterOne(t *testing.T) {
 	e := newProposeEnv(t, ReactorOptions{})
 	red := e.red("test")

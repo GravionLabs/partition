@@ -41,16 +41,24 @@ func (i proposalIssue) proposal() (events.ProposalIssue, bool) {
 	if !ok {
 		return events.ProposalIssue{}, false
 	}
-	p := events.ProposalIssue{Number: i.Number, Open: i.State == "open", StateReason: i.StateReason, Mark: mark}
-	if i.ClosedAt != nil {
-		p.ClosedAt = i.ClosedAt.UTC()
-	}
+	p := i.state()
+	p.Mark = mark
 	return p, true
 }
 
-// Proposals returns the proposals of a repository: those with the label, and
-// those of known that the list does not hold, since a person may take the
-// label off. One of known that is gone or transferred is left out.
+// state is the issue without a mark.
+func (i proposalIssue) state() events.ProposalIssue {
+	p := events.ProposalIssue{Number: i.Number, Open: i.State == "open", StateReason: i.StateReason}
+	if i.ClosedAt != nil {
+		p.ClosedAt = i.ClosedAt.UTC()
+	}
+	return p
+}
+
+// Proposals returns the proposals of a repository: those with the label and the
+// mark, and those of known, with or without either, since a person may take the
+// label off or change the body. One of known may come without a mark: the
+// caller has recorded what it held. One that is gone or transferred is left out.
 func (c *Client) Proposals(ctx context.Context, repo string, known []int) ([]events.ProposalIssue, error) {
 	issues, err := list[proposalIssue](ctx, c, repo, "/issues", "/issues?state=all&labels="+
 		url.QueryEscape(config.ProposalLabel)+"&sort=created&direction=asc&per_page=100")
@@ -60,7 +68,11 @@ func (c *Client) Proposals(ctx context.Context, repo string, known []int) ([]eve
 	var out []events.ProposalIssue
 	var listed []int
 	for _, i := range issues {
-		if p, ok := i.proposal(); ok {
+		p, ok := i.proposal()
+		if !ok && slices.Contains(known, i.Number) {
+			p, ok = i.state(), true
+		}
+		if ok {
 			out, listed = append(out, p), append(listed, p.Number)
 		}
 	}
@@ -79,9 +91,11 @@ func (c *Client) Proposals(ctx context.Context, repo string, known []int) ([]eve
 		if _, after, ok := strings.Cut(i.RepositoryURL, "/repos/"); ok && !strings.EqualFold(after, repo) {
 			continue
 		}
-		if p, ok := i.proposal(); ok {
-			out = append(out, p)
+		p, ok := i.proposal()
+		if !ok {
+			p = i.state()
 		}
+		out = append(out, p)
 	}
 	return out, nil
 }

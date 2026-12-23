@@ -39,6 +39,25 @@ func TestProposalsAreThoseOfAnAppWithTheMarkAtTheStart(t *testing.T) {
 	}
 }
 
+func TestAKnownProposalWithoutItsMarkKeepsItsState(t *testing.T) {
+	f := newFake(t)
+	issue := func(number int) m {
+		return m{"number": number, "state": "open", "body": "a person's text", "user": m{"type": "Bot"},
+			"repository_url": "https://api.github.com/repos/" + repo}
+	}
+	// One with the label, one without.
+	f.set(strings.TrimPrefix(proposalList, "/repos/"+repo), []m{issue(4)})
+	f.set("/issues/5", issue(5))
+
+	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []int{4, 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Number != 4 || !got[0].Open || got[1].Number != 5 || !got[1].Open || got[0].Mark.Entry != "" {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestAProposalIsCreatedWithItsLabelOnly(t *testing.T) {
 	f := newFake(t)
 	var sent string

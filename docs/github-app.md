@@ -147,7 +147,7 @@ The record of what was told is the event `check.flaky_reported` of the source `d
 
 ## Proposals
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. Do not edit that line.
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
 
 The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
 

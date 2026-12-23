@@ -22,7 +22,7 @@ type Proposal struct {
 }
 
 // Proposals returns the proposals of a repository.
-func (t *Tracker) Proposals(_ context.Context, repo string, _ []int) ([]events.ProposalIssue, error) {
+func (t *Tracker) Proposals(_ context.Context, repo string, known []int) ([]events.ProposalIssue, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.fail != nil {
@@ -30,7 +30,7 @@ func (t *Tracker) Proposals(_ context.Context, repo string, _ []int) ([]events.P
 	}
 	var out []events.ProposalIssue
 	for _, p := range t.proposals {
-		if p.Repo == repo {
+		if p.Repo == repo && (p.Mark.Entry != "" || slices.Contains(known, p.Number)) {
 			out = append(out, p.ProposalIssue)
 		}
 	}
@@ -57,6 +57,19 @@ func (t *Tracker) Created() []Proposal {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return slices.Clone(t.proposals)
+}
+
+// UnmarkProposal changes the body of a proposal so that it has no mark.
+func (t *Tracker) UnmarkProposal(number int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.proposals {
+		if t.proposals[i].Number == number {
+			t.proposals[i].Mark = events.ProposalMark{}
+			return
+		}
+	}
+	panic("fake: no proposal #" + strconv.Itoa(number))
 }
 
 // CloseProposal closes a proposal as a person does, for the reason and at the
