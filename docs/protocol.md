@@ -383,6 +383,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
+- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
 
 
 ```js
@@ -419,6 +420,13 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
     "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
     "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+  }],
+  "releases": [{
+    "repo": "acme/shop", "number": 3, "user": "alice", "step": "testing", "open": true,
+    "commit": "0123456789abcdef0123456789abcdef01234567", "items": [40, 41],
+    "candidate": { "commit": "0123456789abcdef0123456789abcdef01234567", "version": "1.4.0-rc.1", "url": "https://github.com/acme/shop/releases/tag/candidate%2F1.4.0-rc.1" },
+    "run_url": "https://github.com/acme/shop/actions/runs/77",
+    "waiting": "the step testing is not built yet; end the release with partition release stop", "needs_person": true
   }]
 }
 ```

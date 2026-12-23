@@ -343,3 +343,27 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 		t.Errorf("status:\n%s", out.String())
 	}
 }
+
+func TestPrintStatusNamesOpenReleases(t *testing.T) {
+	state := protocol.ReadState{Releases: []protocol.ReadRelease{
+		{Repo: "o/r", Number: 2, Step: "testing", Open: true, Waiting: "a person\x1b[31m", NeedsPerson: true},
+		{Repo: "o/r", Number: 1, Step: "stopped", Reason: "a person stopped it"},
+		{Repo: "o/s", Number: 3, Step: "building", Open: true, Waiting: "the run"},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{"Releases (2)", "o/r#release-2 testing WAITS FOR A PERSON: a person[31m", "o/s#release-3 building waits for the run"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(text, "release-1") {
+		t.Errorf("an ended release is named:\n%s", out.String())
+	}
+	if got := onlyRepo(state, "O/S").Releases; len(got) != 1 || got[0].Number != 3 {
+		t.Errorf("of one repository: %+v", got)
+	}
+}

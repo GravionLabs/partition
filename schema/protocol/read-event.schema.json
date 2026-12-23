@@ -49,6 +49,15 @@
         }
       ]
     },
+    "release": {
+      "type": "object",
+      "required": ["repo", "number"],
+      "properties": {
+        "repo": { "$ref": "common.schema.json#/$defs/name" },
+        "number": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
     "worker": {
       "type": "object",
       "required": [
