@@ -238,7 +238,46 @@ func (c *course) clean(v any) any {
 	return v
 }
 
-var heredoc = regexp.MustCompile(`(?:^|[^<])<<-?\s*\\?["']?([A-Za-z_]\w*)`)
+// heredocStart is the operator of a here-document; its delimiter follows.
+var heredocStart = regexp.MustCompile(`(?:^|[^<])<<(-?)[ \t]*`)
+
+// delimiter is the word that ends a here-document.
+type delimiter struct {
+	word string
+	// tabs says that leading tabs of the lines are removed (<<-), quoted that
+	// the text is taken as it is: otherwise a backslash continues a line.
+	tabs, quoted bool
+}
+
+// delimiterWord reads the word at the start of s as the shell does, without its
+// quotes and backslashes, and says whether it had any. A quote that does not end
+// ends the word: it closes a string around the command.
+func delimiterWord(s string) (word string, quoted, ok bool) {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case strings.IndexByte(" \t;&|<>()`", c) >= 0:
+			return out.String(), quoted, quoted || out.Len() > 0
+		case c == '$' && i+1 < len(s) && (s[i+1] == '\'' || s[i+1] == '"'):
+			// $'EOF' and $"EOF" are quoted words.
+		case c == '\'' || c == '"':
+			end := strings.IndexByte(s[i+1:], c)
+			if end < 0 {
+				return out.String(), quoted, quoted || out.Len() > 0
+			}
+			out.WriteString(s[i+1 : i+1+end])
+			quoted = true
+			i += end + 1
+		case c == '\\' && i+1 < len(s):
+			i++
+			out.WriteByte(s[i])
+			quoted = true
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String(), quoted, quoted || out.Len() > 0
+}
 
 // arithmetic is an expression of the shell, where << is a shift.
 var arithmetic = regexp.MustCompile("\\(\\([^\"'`]*?\\)\\)")
@@ -257,13 +296,25 @@ func cutHeredocs(command string) (left string, ended bool) {
 		return command, true
 	}
 	var out []string
-	var open []string // the words that end the here-documents, in order
+	var open []delimiter // of the here-documents, in order
+	joined := ""         // the lines before this one that a backslash continues
 	for _, line := range strings.Split(command, "\n") {
 		if len(open) > 0 {
-			if strings.TrimSpace(line) == open[0] {
+			d, text := open[0], line
+			if d.tabs && joined == "" {
+				text = strings.TrimLeft(text, "\t")
+			}
+			text = joined + text
+			joined = ""
+			switch {
+			case !d.quoted && (len(text)-len(strings.TrimRight(text, `\`)))%2 == 1:
+				joined = text[:len(text)-1]
+			case text == d.word:
 				open = open[1:]
 				out = append(out, line)
-			} else if out[len(out)-1] != notSent {
+				continue
+			}
+			if out[len(out)-1] != notSent {
 				out = append(out, notSent)
 			}
 			continue
@@ -273,8 +324,11 @@ func cutHeredocs(command string) (left string, ended bool) {
 		if strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		for _, m := range heredoc.FindAllStringSubmatch(arithmetic.ReplaceAllString(line, " "), -1) {
-			open = append(open, m[1])
+		code := arithmetic.ReplaceAllString(line, " ")
+		for _, m := range heredocStart.FindAllStringSubmatchIndex(code, -1) {
+			if word, quoted, ok := delimiterWord(code[m[1]:]); ok {
+				open = append(open, delimiter{word: word, tabs: m[3] > m[2], quoted: quoted})
+			}
 		}
 	}
 	return strings.Join(out, "\n"), len(open) == 0

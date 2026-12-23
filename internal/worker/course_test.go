@@ -278,6 +278,33 @@ func TestPrintsFiles(t *testing.T) {
 	}
 }
 
+func TestTextOfHereDocumentsIsLeftOut(t *testing.T) {
+	for command, want := range map[string]string{
+		// Only the exact line ends <<, and tabs alone may stand before that of <<-.
+		"cat > s.sh <<'EOF'\nif x; then\n  cat <<-EOF\n  a\n  EOF\nLEAK=1\nfi\nEOF": "cat > s.sh <<'EOF'\n[not sent]\nEOF",
+		"cat <<EOF\n\tEOF\nEOF \nFILE\nEOF\nls":                                     "cat <<EOF\n[not sent]\nEOF\nls",
+		"cat <<-EOF\n  EOF\nFILE\n\t\tEOF\nls":                                      "cat <<-EOF\n[not sent]\n\t\tEOF\nls",
+		// A backslash continues a line unless the delimiter is quoted.
+		"cat <<EOF\nFILE \\\nEOF\nFILE\nEOF\nls": "cat <<EOF\n[not sent]\nEOF\nls",
+		"cat <<EOF\nFILE \\\\\nEOF\nls":          "cat <<EOF\n[not sent]\nEOF\nls",
+		"cat <<'EOF'\nFILE \\\nEOF\nls":          "cat <<'EOF'\n[not sent]\nEOF\nls",
+		// The delimiter is any word, without its quotes.
+		"cat <<'1'\nFILE\n1\nls":                       "cat <<'1'\n[not sent]\n1\nls",
+		"cat <<$'EOF'\nFILE\nEOF\nls":                  "cat <<$'EOF'\n[not sent]\nEOF\nls",
+		"cat << \"END OF\" > a\nEND\nFILE\nEND OF\nls": "cat << \"END OF\" > a\n[not sent]\nEND OF\nls",
+		"cat <<E\"O\"F-1\nEOF\nFILE\nEOF-1\nls":        "cat <<E\"O\"F-1\n[not sent]\nEOF-1\nls",
+		"cat <<\\.\nFILE\n.\nls":                       "cat <<\\.\n[not sent]\n.\nls",
+		"cat <<''\nFILE\n\nls":                         "cat <<''\n[not sent]\n\nls",
+		"bash -c \"cat <<EOF\nFILE\nEOF\n\"":           "bash -c \"cat <<EOF\n[not sent]\nEOF\n\"",
+		"cat <<A <<B\nFILE\nA\nFILE\nB\nls":            "cat <<A <<B\n[not sent]\nA\n[not sent]\nB\nls",
+		"cat <<< 'x'\nls":                              "cat <<< 'x'\nls",
+	} {
+		if got := heredocsLeftOut(command); got != want {
+			t.Errorf("heredocsLeftOut(%q) = %q, want %q", command, got, want)
+		}
+	}
+}
+
 func TestWrittenContentsAreLeftOut(t *testing.T) {
 	for command, want := range map[string]string{
 		"echo 'FILE-CONTENT' > a.txt":                      "echo [not sent] > a.txt",
