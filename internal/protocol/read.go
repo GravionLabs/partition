@@ -39,6 +39,7 @@ const (
 	WaitNoWorkerWithTags = "no_worker_with_tags"
 	WaitNoFreeSlot       = "no_free_slot"
 	WaitAccountsAtLimit  = "accounts_at_limit"
+	WaitSlotLimit        = "slot_limit"
 	WaitQueued           = "queued"
 )
 
@@ -137,11 +138,16 @@ type ReadWorker struct {
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the
 	// dispatcher are both known and are not the same.
-	VersionDiffers  bool           `json:"version_differs,omitempty"`
-	Tags            []string       `json:"tags"`
-	Slots           int            `json:"slots"`
-	Used            int            `json:"used"`
-	Free            int            `json:"free"`
+	VersionDiffers bool     `json:"version_differs,omitempty"`
+	Tags           []string `json:"tags"`
+	Slots          int      `json:"slots"`
+	Used           int      `json:"used"`
+	// Free is what the worker may still take, under its limit if it has one.
+	Free int `json:"free"`
+	// Limit is the number of its slots it may use, absent without a limit;
+	// LimitUntil is when that ends by itself.
+	Limit           *int           `json:"limit,omitempty"`
+	LimitUntil      *time.Time     `json:"limit_until,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }

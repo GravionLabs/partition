@@ -45,6 +45,8 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return 'No suitable worker has a free slot.';
     case 'accounts_at_limit':
       return 'The accounts of every suitable worker are at their limit.';
+    case 'slot_limit':
+      return 'A suitable worker is held back by the limit of its slots.';
     case 'queued':
       return 'It is queued: just added, or behind another job of its item.';
     default:

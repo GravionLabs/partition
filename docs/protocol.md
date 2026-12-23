@@ -59,7 +59,7 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 
 ## pull
 
-The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true.
+The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](running.md#limit-the-slots-of-a-worker). `free_slots` does not know that limit, and no message changed for it.
 
 ```json pull.request
 {
@@ -354,6 +354,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
+- `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 
 

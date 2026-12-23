@@ -24,6 +24,7 @@ describe('room', () => {
       'no_worker_with_tags',
       'no_free_slot',
       'accounts_at_limit',
+      'slot_limit',
       'queued',
     ];
     for (const reason of codes) {
