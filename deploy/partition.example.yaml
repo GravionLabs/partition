@@ -20,15 +20,15 @@ request_timeout: 30s
 # `partition config import partition.yaml --by alice`, then delete the key. See
 # docs/running.md#take-the-settings-over-into-the-store.
 
-# Fewer slots for a worker at times; outside every entry the maximum of its
-# worker.yaml counts. See docs/configuration.md#schedule-of-the-slots.
-# workers:
-#   - user: alice
-#     worker: laptop
-#     time_zone: Europe/Berlin
-#     schedule:
-#       # One slot by day, all at night and on the weekend.
-#       - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+# Fewer slots for a worker at times are not in this file but in the store:
+#   partition settings schedule alice laptop laptop.yaml --by alice
+# with laptop.yaml such as
+#   time_zone: Europe/Berlin
+#   schedule:
+#     # One slot by day, all at night and on the weekend.
+#     - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+# A file that still has workers is refused and taken over in the same way. See
+# docs/configuration.md#schedule-of-the-slots.
 
 github:
   # Your own GitHub App and the file with its private key, mode 0600; see

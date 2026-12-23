@@ -126,6 +126,9 @@ Commands:
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
                                  set or end the cost limit of a day; it
                                  applies from the next claim on
+  settings schedule <user> <worker> [(<file> | --clear) --by <user>]
+                                 show, set from a file or clear the schedule of
+                                 a worker; it applies from the next claim on
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>

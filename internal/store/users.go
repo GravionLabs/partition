@@ -66,8 +66,21 @@ func (s *Store) UserExistsTx(ctx context.Context, tx Tx, name string) (bool, err
 func (s *Store) WorkerExists(ctx context.Context, user, worker string) (bool, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
+	return workerExists(ctx, s.pool, user, worker)
+}
+
+// WorkerExistsTx is WorkerExists in the caller's transaction.
+func (s *Store) WorkerExistsTx(ctx context.Context, tx Tx, user, worker string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	return workerExists(ctx, tx, user, worker)
+}
+
+func workerExists(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, user, worker string) (bool, error) {
 	var exists bool
-	err := s.pool.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM workers w JOIN users u ON u.id = w.user_id WHERE u.name = $1 AND w.name = $2)`, user, worker).Scan(&exists)
 	return exists, err
 }

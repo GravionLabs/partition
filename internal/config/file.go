@@ -42,7 +42,8 @@ type File struct {
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
 	// LoadMoved returns a file that has it.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
-	// Workers are the schedules of the slots of workers.
+	// Workers is a moved key: the schedules are in the store (ADR 0010). Only
+	// LoadMoved returns a file that has it.
 	Workers []Worker `yaml:"workers"`
 	// Repos is a moved key: the repositories are in the store (ADR 0010). A
 	// file that LoadMoved returns has those of the key, one of WithStored those
@@ -292,7 +293,7 @@ type resolved struct {
 }
 
 // movedKeys are the keys of partition.yaml whose settings are in the store.
-var movedKeys = []string{"daily_cost_limit", "repos", "github.accept_label", "github.skip_labels"}
+var movedKeys = []string{"daily_cost_limit", "workers", "repos", "github.accept_label", "github.skip_labels"}
 
 // MovedKeys are the keys the file has although their settings are in the store.
 func (f *File) MovedKeys() []string { return f.moved }

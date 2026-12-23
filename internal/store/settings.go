@@ -165,7 +165,14 @@ func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by strin
 				return err
 			}
 			if exists {
-				held = append(held, strings.TrimSpace(set.Scope.Repo+" "+set.Name))
+				name := set.Name
+				switch {
+				case set.Scope.Repo != "":
+					name = set.Scope.Repo + " " + name
+				case set.Scope.Worker != "":
+					name = set.Scope.User + "/" + set.Scope.Worker + " " + name
+				}
+				held = append(held, name)
 			}
 		}
 		if len(held) != 0 {

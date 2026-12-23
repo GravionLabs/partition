@@ -286,6 +286,10 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
+		schedules, err := schedulesTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
@@ -303,8 +307,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id); err != nil {
 				return w, err
 			}
-			w.Limit = s.holding(w.User, w.Name, limits[id], now)
-			w.Until = s.holdsUntil(w.User, w.Name, w.Limit, w.Slots, now)
+			schedule := schedules[WorkerName{w.User, w.Name}]
+			w.Limit = holding(schedule, limits[id], now)
+			w.Until = holdsUntil(schedule, w.Limit, w.Slots, now)
 			var err error
 			if w.AtLimit, err = stillAtLimit(raw, now); err != nil {
 				return w, fmt.Errorf("worker %s: %w", w.Name, err)

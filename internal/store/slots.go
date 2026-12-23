@@ -1,8 +1,9 @@
 // A limit lowers how many of its slots a worker uses, while it runs. The slots
 // of its registration stay the maximum. One set by hand is in the event log
 // only: of the events of a worker the last one counts, so it survives a restart
-// and says who asked. Without one, the schedule of the worker counts, which is
-// worked out each time it is asked, so there is no timer.
+// and says who asked. Without one, the schedule of the worker counts, a setting
+// of the worker (ADR 0010). It is read and worked out each time it is asked, so
+// a change applies to the next claim and there is no timer.
 
 package store
 
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -50,13 +52,67 @@ type Schedule interface {
 	Until(t time.Time, max int) time.Time
 }
 
+// SettingSchedule is the setting of a worker with its schedule. Its value is a
+// config.WorkerSchedule, or null for none.
+const SettingSchedule = "schedule"
+
+// ScheduleValue is the value of SettingSchedule. The caller checks it.
+func ScheduleValue(w config.WorkerSchedule) (json.RawMessage, error) {
+	return json.Marshal(w)
+}
+
+// ParseSchedule reads a value of SettingSchedule, nil without a schedule.
+func ParseSchedule(value json.RawMessage) (*config.WorkerSchedule, error) {
+	var w *config.WorkerSchedule
+	if err := json.Unmarshal(value, &w); err != nil || w == nil {
+		return nil, err
+	}
+	if err := w.Check(); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// schedulesTx returns the schedules by worker, only that of one when it is
+// given. A value it cannot use is an error, so that no job is given out without
+// the schedule that was meant.
+func schedulesTx(ctx context.Context, tx pgx.Tx, one ...WorkerName) (map[WorkerName]Schedule, error) {
+	var user, worker string
+	if len(one) == 1 {
+		user, worker = one[0].User, one[0].Worker
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT user_name, worker, value FROM settings
+		WHERE repo = '' AND name = $1 AND worker <> '' AND ($2 = '' OR (user_name = $2 AND worker = $3))`,
+		SettingSchedule, user, worker)
+	if err != nil {
+		return nil, fmt.Errorf("store: schedules: %w", err)
+	}
+	schedules := map[WorkerName]Schedule{}
+	var name WorkerName
+	var value []byte
+	if _, err := pgx.ForEachRow(rows, []any{&name.User, &name.Worker, &value}, func() error {
+		w, err := ParseSchedule(value)
+		if err != nil {
+			return fmt.Errorf("%s/%s: %w", name.User, name.Worker, err)
+		}
+		if w != nil {
+			schedules[name] = w.Schedule
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("store: schedules: %w", err)
+	}
+	return schedules, nil
+}
+
 // holding is the limit that holds for a worker at now: the one set by hand,
-// else that of its schedule, nil where its maximum counts.
-func (s *Store) holding(user, worker string, hand *SlotLimit, now time.Time) *SlotLimit {
+// else that of its schedule, nil where its maximum counts. schedule may be nil.
+func holding(schedule Schedule, hand *SlotLimit, now time.Time) *SlotLimit {
 	if hand != nil {
 		return hand
 	}
-	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+	if schedule != nil {
 		if n, ok := schedule.At(now); ok {
 			return &SlotLimit{Slots: n, Scheduled: true}
 		}
@@ -65,11 +121,11 @@ func (s *Store) holding(user, worker string, hand *SlotLimit, now time.Time) *Sl
 }
 
 // holdsUntil is when what holding returns ends by itself; zero is never.
-func (s *Store) holdsUntil(user, worker string, limit *SlotLimit, max int, now time.Time) time.Time {
+func holdsUntil(schedule Schedule, limit *SlotLimit, max int, now time.Time) time.Time {
 	if limit != nil && !limit.Scheduled {
 		return limit.Until
 	}
-	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+	if schedule != nil {
 		return schedule.Until(now, max)
 	}
 	return time.Time{}

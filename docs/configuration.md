@@ -165,7 +165,6 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
 | `backup.command` | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
-| `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
 | `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -218,9 +217,9 @@ backup:
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels) and the [daily cost limit](#daily-cost-limit). Their old keys `repos`, `github.accept_label`, `github.skip_labels` and `daily_cost_limit` are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has it, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) and the [schedule of the slots](#schedule-of-the-slots) of each worker. Their old keys `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers` are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
 
-Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
+Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule is a setting of its worker: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
 ## Daily cost limit
 
@@ -233,29 +232,35 @@ Once the known cost of the day has reached the limit, no new session starts; see
 
 ## Schedule of the slots
 
-To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, name it in `workers`:
+To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, give it a schedule, a [setting in the store](#settings-in-the-store). On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition settings schedule alice laptop                             # show it
+partition settings schedule alice laptop laptop.yaml --by alice      # set it
+partition settings schedule alice laptop --clear --by alice
+```
+
+The file has one schedule:
 
 ```yaml
-workers:
-  - user: alice
-    worker: laptop
-    time_zone: Europe/Berlin
-    schedule:
-      # One slot by day, all at night and on the weekend.
-      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+time_zone: Europe/Berlin
+schedule:
+  # One slot by day, all at night and on the weekend.
+  - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
 ```
 
 | Key | Meaning |
 | :-- | :-- |
-| `user`, `worker` | the worker, as `partition token create <user> <worker>` made it |
 | `time_zone` | the IANA name of the zone of the times; required, `Local` is refused |
 | `schedule[].days` | the days the entry starts on, of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` |
 | `schedule[].from`, `to` | times of day, `"HH:MM"`, in quotes; the entry holds from `from` up to, not at, `to`. A `to` before `from` is on the next day; `to` may be `"24:00"`, so a whole day is `"00:00"` to `"24:00"` |
 | `schedule[].slots` | how many sessions the worker may run, from 0; a number above its maximum counts as the maximum |
 
-Outside every entry the maximum counts, `slots` of [`worker.yaml`](worker.md#configuration). The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
+The file may also have `user` and `worker`, as an entry of the old key `workers` had them; they must name the worker of the command. What the command shows can be set again.
 
-Refused are entries of a worker that overlap, a worker listed twice, a worker no token was made for, a wrong time zone and a number below 0. `partition config check` checks the workers only with `PARTITION_DATABASE_URL` set, as it does the users; the dispatcher checks them when it starts. A change takes a restart of the dispatcher.
+Outside every entry the maximum counts, `slots` of [`worker.yaml`](worker.md#configuration). A change applies from the next claim on, without a restart. The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
+
+Refused are entries that overlap, a worker no token was made for, a wrong time zone and a number below 0. A refused change writes nothing.
 
 ## Tasks
 

@@ -18,27 +18,33 @@ const (
 var weekdays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 
 // Worker is one entry of workers: the times at which a worker uses fewer
-// slots.
+// slots. The key is moved: the schedules are in the store (ADR 0010).
 type Worker struct {
-	User   string `yaml:"user"`
-	Worker string `yaml:"worker"`
+	User           string `yaml:"user"`
+	Worker         string `yaml:"worker"`
+	WorkerSchedule `yaml:",inline"`
+}
+
+// WorkerSchedule is the schedule of one worker as it is written: in a file and,
+// as JSON, as the setting of the store.
+type WorkerSchedule struct {
 	// TimeZone is the IANA name of the zone the times of Entries are of.
-	TimeZone string          `yaml:"time_zone"`
-	Entries  []ScheduleEntry `yaml:"schedule"`
-	// Schedule is that of TimeZone and Entries; Load sets it.
-	Schedule *Schedule `yaml:"-"`
+	TimeZone string          `yaml:"time_zone" json:"time_zone"`
+	Entries  []ScheduleEntry `yaml:"schedule" json:"schedule"`
+	// Schedule is that of TimeZone and Entries; Check sets it.
+	Schedule *Schedule `yaml:"-" json:"-"`
 }
 
 // ScheduleEntry is one entry of the schedule of a worker.
 type ScheduleEntry struct {
 	// Days are the days the entry starts on, mon to sun.
-	Days []string `yaml:"days"`
+	Days []string `yaml:"days,flow" json:"days"`
 	// From and To are times of day, HH:MM. To at or before From is on the next
 	// day; To may be 24:00.
-	From string `yaml:"from"`
-	To   string `yaml:"to"`
+	From string `yaml:"from" json:"from"`
+	To   string `yaml:"to" json:"to"`
 	// Slots is how many sessions the worker may run; 0 is none.
-	Slots *int `yaml:"slots"`
+	Slots *int `yaml:"slots" json:"slots"`
 }
 
 // Schedule says how many slots a worker may use at a time. It goes by the wall
@@ -109,21 +115,31 @@ func (w *Worker) check(key string) error {
 		return fmt.Errorf("%s.user: is required", key)
 	case w.Worker == "":
 		return fmt.Errorf("%s.worker: is required", key)
+	}
+	return w.WorkerSchedule.check(key + ".")
+}
+
+// Check refuses a schedule that is not one and sets Schedule.
+func (w *WorkerSchedule) Check() error { return w.check("") }
+
+// check is Check; prefix is what an error names before a key.
+func (w *WorkerSchedule) check(prefix string) error {
+	switch {
 	case w.TimeZone == "":
-		return fmt.Errorf("%s.time_zone: is required", key)
+		return fmt.Errorf("%stime_zone: is required", prefix)
 	// Local would make the times depend on the machine.
 	case w.TimeZone == "Local":
-		return fmt.Errorf("%s.time_zone: name a time zone such as Europe/Berlin, not Local", key)
+		return fmt.Errorf("%stime_zone: name a time zone such as Europe/Berlin, not Local", prefix)
 	case len(w.Entries) == 0:
-		return fmt.Errorf("%s.schedule: names no entry", key)
+		return fmt.Errorf("%sschedule: names no entry", prefix)
 	}
 	location, err := time.LoadLocation(w.TimeZone)
 	if err != nil {
-		return fmt.Errorf("%s.time_zone: %w", key, err)
+		return fmt.Errorf("%stime_zone: %w", prefix, err)
 	}
 	s := &Schedule{location: location}
 	for i, e := range w.Entries {
-		at := fmt.Sprintf("%s.schedule[%d]", key, i)
+		at := fmt.Sprintf("%sschedule[%d]", prefix, i)
 		from, err := clock(e.From, false)
 		if err != nil {
 			return fmt.Errorf("%s.from: %w", at, err)
@@ -164,7 +180,7 @@ func (w *Worker) check(key string) error {
 			for _, part := range parts {
 				for _, other := range s.spans {
 					if part.from < other.to && other.from < part.to {
-						return fmt.Errorf("%s: overlaps %s.schedule[%d] on %s", at, key, other.entry, name)
+						return fmt.Errorf("%s: overlaps %sschedule[%d] on %s", at, prefix, other.entry, name)
 					}
 				}
 				s.spans = append(s.spans, part)

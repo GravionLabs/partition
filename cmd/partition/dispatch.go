@@ -186,9 +186,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	options := store.Options{}
-	options.Schedules = schedules(settings)
-	s, err := store.New(pool, options)
+	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
@@ -206,10 +204,6 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
-	}
-	if err := settings.CheckWorkers(ctx, s.WorkerExists); err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
 	}
 	run, week := settings.ObserveCostLimits()
 	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
@@ -457,15 +451,6 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// schedules are those of workers of partition.yaml.
-func schedules(settings *config.File) map[store.WorkerName]store.Schedule {
-	out := map[store.WorkerName]store.Schedule{}
-	for _, w := range settings.Workers {
-		out[store.WorkerName{User: w.User, Worker: w.Worker}] = w.Schedule
-	}
-	return out
-}
-
 // loadWeb makes the sign-in of the web section.
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
@@ -570,7 +555,7 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
-		fmt.Fprintf(stdout, "Skipped the checks of repositories, users and workers: %s is not set.\n", envDatabaseURL)
+		fmt.Fprintf(stdout, "Skipped the checks of repositories and users: %s is not set.\n", envDatabaseURL)
 		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
 		return 0
 	}
@@ -594,9 +579,6 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if err == nil {
 		err = current.CheckUsers(ctx, s.UserExists)
-	}
-	if err == nil {
-		err = settings.CheckWorkers(ctx, s.WorkerExists)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
