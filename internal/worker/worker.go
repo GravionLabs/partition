@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -28,6 +29,22 @@ type Options struct {
 	Version string
 	// Logger receives the log of the worker; nil discards it.
 	Logger *slog.Logger
+	// Registered, when set, runs once the worker is registered; its error
+	// ends Run.
+	Registered func() error
+	// Exchange lets the worker exchange itself for the installed binary; the
+	// zero value does not.
+	Exchange Exchange
+}
+
+// Exchange is how a worker goes on as the installed binary.
+type Exchange struct {
+	// Requests asks for the exchange.
+	Requests <-chan os.Signal
+	// Check tries the installed binary and returns its version.
+	Check func(context.Context) (string, error)
+	// Exec replaces the process. It returns only when it did not.
+	Exec func(context.Context) error
 }
 
 // timing holds the intervals of a worker; tests shorten them.
@@ -61,12 +78,14 @@ var defaultTiming = timing{
 
 // Worker pulls and runs jobs.
 type Worker struct {
-	config  Config
-	version string
-	client  *client
-	log     *slog.Logger
-	repos   *repositories
-	limits  limits
+	config     Config
+	version    string
+	registered func() error
+	exchange   Exchange
+	client     *client
+	log        *slog.Logger
+	repos      *repositories
+	limits     limits
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -90,6 +109,7 @@ func New(opts Options) (*Worker, error) {
 	log = logs.Context(log, slog.String("worker", opts.Config.Name))
 	return &Worker{
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
+		registered: opts.Registered, exchange: opts.Exchange,
 		repos: &repositories{
 			pattern: opts.Config.Repositories, worktreeDir: opts.Config.WorktreeDir,
 			git: "git", gh: "gh", timeout: 2 * time.Minute, clone: 10 * time.Minute, log: log,
@@ -109,6 +129,10 @@ func (w *Worker) harness(name string) (Harness, bool) {
 // Run registers the worker and pulls jobs until ctx ends. Then it pulls no
 // more, gives the running sessions the grace time of the configuration, or
 // until now is closed, stops the rest and returns.
+//
+// On a request for the exchange it pulls no more, waits for its sessions, each
+// at most its time limit, tries the installed binary and replaces itself with
+// it. When that fails it pulls jobs again.
 func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	if err := w.register(ctx); err != nil {
 		if ctx.Err() != nil {
@@ -116,11 +140,22 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		}
 		return err
 	}
+	if w.registered != nil {
+		if err := w.registered(); err != nil {
+			return err
+		}
+	}
 	sessions, stopSessions := context.WithCancelCause(context.Background())
 	defer stopSessions(nil)
 
 	var running sync.WaitGroup
-	running.Go(func() { w.repos.sweep(sessions) })
+	// swept is closed when the cleanup at the start has ended: an exchange
+	// must not leave its git behind.
+	swept := make(chan struct{})
+	running.Go(func() {
+		defer close(swept)
+		w.repos.sweep(sessions)
+	})
 
 	// finished carries the repository of a session that ended.
 	finished := make(chan string, w.config.Slots)
@@ -128,9 +163,27 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// sessions per repository, in lower case, for the shares.
 	perRepo := map[string]int{}
 	var failure error
+	// exchanging is true from the request for the exchange until it failed.
+	exchanging := false
+	asked := func() {
+		if !exchanging {
+			exchanging = true
+			w.log.Info("exchange asked for, no more jobs are pulled", "sessions", busy)
+		}
+	}
 	for failure == nil && ctx.Err() == nil {
+		select {
+		case <-w.exchange.Requests:
+			asked()
+		default:
+		}
+		if exchanging && busy == 0 && isClosed(swept) {
+			w.replace(ctx)
+			exchanging = false
+			continue
+		}
 		var wait <-chan time.Time
-		if busy < w.config.Slots {
+		if !exchanging && busy < w.config.Slots {
 			job, err := w.pullShared(ctx, w.config.Slots-busy, perRepo)
 			switch {
 			case hasStatus(err, http.StatusUnauthorized):
@@ -151,12 +204,19 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			}
 			wait = time.After(w.timing.pull)
 		}
+		var cleaned <-chan struct{}
+		if exchanging && busy == 0 {
+			cleaned = swept
+		}
 		select {
 		case <-ctx.Done():
+		case <-w.exchange.Requests:
+			asked()
 		case repo := <-finished:
 			busy--
 			perRepo[repo]--
 		case <-wait:
+		case <-cleaned:
 		}
 	}
 
@@ -177,6 +237,31 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	stopSessions(errShutdown)
 	<-done
 	return failure
+}
+
+// replace exchanges the process for the installed binary. It returns when the
+// worker goes on as it is, or stops.
+func (w *Worker) replace(ctx context.Context) {
+	version, err := w.exchange.Check(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if err == nil {
+		w.log.Info("exchanging for the installed binary", "version", version)
+		err = w.exchange.Exec(ctx)
+	}
+	if err != nil && ctx.Err() == nil {
+		w.log.Error("not exchanged, the worker goes on as before", "version", w.version, "error", err)
+	}
+}
+
+func isClosed(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
+	}
 }
 
 // register announces the worker, again while the dispatcher cannot be

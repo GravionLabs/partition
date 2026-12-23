@@ -10,6 +10,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+| `partition restart` | have a worker go on as the installed binary once its sessions ended | [exchange](worker.md#exchange-for-the-installed-binary) |
 
 ## Set up
 

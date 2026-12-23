@@ -17,6 +17,41 @@ The token file must have mode 0600, or the worker refuses to start. The token is
 
 With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([running.md](running.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
 
+## Exchange for the installed binary
+
+After an [update](running.md#with-partition-update) a worker started with `--pid-file` goes on as the new version without being stopped:
+
+```sh
+partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml --pid-file worker.pid
+partition restart --pid-file worker.pid         # in another terminal
+```
+
+`--pid-file` writes the process id and the version, one a line, once the worker is registered, and removes the file at the end. The start is refused while the file names a process that still runs, and when it holds something else; the file of a process that ended is replaced. Give every worker a file of its own. Without the flag nothing changes.
+
+`partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. Then the worker:
+
+1. pulls no more jobs and waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
+2. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why, goes on as the old version and pulls jobs again.
+3. replaces itself with it (`exec`), with the same arguments and environment. Process id and terminal stay; it registers and pulls jobs. What it knew of an [account at its limit](#account-limits) is gone.
+
+The terminal shows, shortened:
+
+```text
+level=INFO msg="exchange asked for, no more jobs are pulled" sessions=1
+level=INFO msg="result sent" job=job-17 outcome=succeeded
+level=INFO msg="exchanging for the installed binary" version=0.3.0
+Working for https://server.lan:8443; stop with Ctrl-C, twice to end the sessions at once.
+level=INFO msg=registered user=alice worker=laptop
+```
+
+or, when the installed binary does not pass:
+
+```text
+level=ERROR msg="not exchanged, the worker goes on as before" version=0.2.0 error="partition 0.3.0 in /home/alice/.local/bin/partition refuses the configuration: …"
+```
+
+SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: it stops, and is not exchanged.
+
 ## Configuration
 
 A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`](../deploy/worker.example.yaml).
@@ -160,4 +195,4 @@ The session is reported `cancelled` with a summary that names the limit: nothing
 
 ## Stop
 
-SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). The next session does not go on from what a stopped one had not pushed; its commits and changes stay on the machine only when it had [unpushed commits](#kept-branches).
+SIGINT, SIGTERM or SIGHUP, also while the worker waits for an [exchange](#exchange-for-the-installed-binary): no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). The next session does not go on from what a stopped one had not pushed; its commits and changes stay on the machine only when it had [unpushed commits](#kept-branches).

@@ -55,6 +55,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
 		return workerCommand(args[1:], stdout, stderr)
+	case "restart":
+		return restartCommand(args[1:], stdout, stderr)
 	case "notify":
 		return notifyCommand(args[1:], stdout, stderr)
 	case "cert":
@@ -135,7 +137,10 @@ Commands:
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>
-                                 run the jobs of the dispatcher until SIGINT
+    [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
+    [--check]                    with --check only check flags and files
+  restart --pid-file <file>      have the worker of that file go on as the
+                                 installed binary once its sessions ended
 
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.

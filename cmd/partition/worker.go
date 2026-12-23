@@ -9,23 +9,29 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/worker"
 )
 
+const workerUsage = "partition worker --dispatcher <url> --token-file <file> --config <file> [--pid-file <file>] [--check] " + logUsage
+
 // workerCommand runs partition worker until SIGINT, SIGTERM or SIGHUP; a
-// second signal ends the grace time.
+// second signal ends the grace time. With --pid-file, partition restart can
+// have it go on as the installed binary.
 func workerCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("worker", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	dispatcher := flags.String("dispatcher", "", "the https URL of the dispatcher (required)")
 	tokenFile := flags.String("token-file", "", "the file with the worker token, mode 0600 (required)")
 	configPath := flags.String("config", "", "the configuration file (required)")
+	pidFile := flags.String("pid-file", "", "write the process id here, for partition restart")
+	check := flags.Bool("check", false, "only check the flags and the files they name")
 	viewer := addLogFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *dispatcher == "" || *tokenFile == "" || *configPath == "" {
-		fmt.Fprintln(stderr, "partition: usage: partition worker --dispatcher <url> --token-file <file> --config <file> "+logUsage)
+		fmt.Fprintln(stderr, "partition: usage: "+workerUsage)
 		return 2
 	}
 	if err := viewer.check(); err != nil {
@@ -51,13 +57,59 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		shipper.Redact(token)
 		defer shipper.Close()
 	}
-	w, err := worker.New(worker.Options{
+	options := worker.Options{
 		Dispatcher: *dispatcher, Token: token, Config: config, Version: version,
 		Logger: logger,
-	})
+	}
+	requests := make(chan os.Signal, 1)
+	if *pidFile != "" && !*check {
+		if err := restart.CheckPIDFile(*pidFile); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		// Resolved now: after an update the running file has no name.
+		path, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: cannot find this binary: %v\n", err)
+			return 1
+		}
+		signal.Notify(requests, restart.Signal)
+		defer signal.Stop(requests)
+		defer func() {
+			if err := restart.RemovePIDFile(*pidFile); err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+			}
+		}()
+		options.Registered = func() error { return restart.WritePIDFile(*pidFile, version) }
+		options.Exchange = worker.Exchange{
+			Requests: requests,
+			Check: func(ctx context.Context) (string, error) {
+				return restart.Try(ctx, path, append([]string{"worker", "--check"}, args...))
+			},
+			Exec: func(ctx context.Context) error {
+				// What is buffered for the viewer would go with the process.
+				if shipper != nil {
+					shipper.Close()
+				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				// Ignored stays so across the exec, until the new process
+				// waits for it.
+				signal.Ignore(restart.Signal)
+				err := syscall.Exec(path, os.Args, os.Environ())
+				signal.Notify(requests, restart.Signal)
+				return fmt.Errorf("exec %s: %w", path, err)
+			},
+		}
+	}
+	w, err := worker.New(options)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	if *check {
+		return 0
 	}
 
 	// SIGHUP too: sessions run in process groups of their own and would
