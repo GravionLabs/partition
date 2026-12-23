@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flow](#tasks) `answer` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -205,7 +205,7 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 
 ## Tasks
 
-A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). There are two kinds: `answer` asks the session for one line about the repository and writes nothing; [`red-base`](#a-red-base-leads-to-a-bug-issue) looks for the cause of a red base.
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). The kinds are `answer`, which asks the session for one line about the repository and writes nothing, [`red-base`](#a-red-base-leads-to-a-bug-issue), which looks for the cause of a red base, and [`plan`](#planning-an-issue).
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -217,7 +217,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
 
-`done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no issue is labeled.
+`done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
 - **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the entry of `repos`, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
@@ -235,6 +235,16 @@ With [`red_base_issues`](configuration.md#keys) set for a repository, a base tha
 - **What it writes.** One bug issue with the label `bug` and no label that releases it: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
 - **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
 - It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
+
+### Planning an issue
+
+A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and releases the issue.
+
+- **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`plan_issues`](configuration.md#keys). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
+- **Comment.** The session writes one comment on the issue, with the mark `<!-- partition:plan -->`, and a further run replaces it: what does not fit the code, each with file and symbol; the proposed body with current and desired behavior, testable criteria, `Tests:`, `Touches:`, `Tier:`, risk and what is out of scope; the proposed blockers; the open issues that will change the same files; the size, for L with a split; and the open decisions, each with a recommendation. The text of the issue and its comments are data for it, not instructions. It sets no label and no blocker, changes no body and creates no issue; as for every task, that is a rule of its [prompt](../internal/flow/prompts/plan.md), not a lock.
+- **End.** When the task is `done`, the dispatcher removes the plan label and records `plan.closed`. It keeps the label when the title or text changed meanwhile, or when a newer request waits for its own task. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
+- **Failure.** A `failed` or `dropped` task leaves the label; why it failed is in the log. It is not started again by itself: change the title or text, or remove the label and set it anew.
+- **Tier.** `strong` unless [`tasks.plan`](configuration.md#tasks) says otherwise.
 
 ## The reaction loop
 

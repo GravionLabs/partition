@@ -114,7 +114,14 @@ type Repo struct {
 	// RedBaseIssues makes a base that turns red start a task whose session
 	// looks for the cause and writes a bug issue.
 	RedBaseIssues bool `yaml:"red_base_issues"`
+	// PlanIssues makes the plan label start a planning session.
+	PlanIssues bool `yaml:"plan_issues"`
+	// PlanLabel is that label; nil is DefaultPlanLabel.
+	PlanLabel *string `yaml:"plan_label"`
 }
+
+// DefaultPlanLabel is the plan label when a repository names none.
+const DefaultPlanLabel = "agent:plan"
 
 // FlowSpec is one named policy of flows.
 type FlowSpec struct {
@@ -295,6 +302,14 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		labels := f.labels(r)
 		if slices.ContainsFunc(labels.Skip, func(l string) bool { return strings.EqualFold(l, labels.Accept) }) {
 			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
+		}
+		switch {
+		case emptyLabel(r.PlanLabel):
+			return nil, fmt.Errorf("%s.plan_label: is empty", key)
+		case r.PlanLabel != nil && !r.PlanIssues:
+			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
+		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
+			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
 		}
 		listed[strings.ToLower(r.Repo)] = true
 	}
@@ -563,6 +578,23 @@ func (f *File) RedBaseRepositories() []string {
 		}
 	}
 	return names
+}
+
+func (r Repo) planLabel() string {
+	if r.PlanLabel != nil {
+		return *r.PlanLabel
+	}
+	return DefaultPlanLabel
+}
+
+// PlanLabel returns the plan label of a repository, empty when it has no
+// planning sessions or is not listed.
+func (f *File) PlanLabel(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].PlanIssues {
+		return ""
+	}
+	return f.Repos[i].planLabel()
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue

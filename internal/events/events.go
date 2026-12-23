@@ -38,6 +38,34 @@ const (
 	DefectWithdrawn = store.EventDefectWithdrawn
 )
 
+// PlanRequested is an event of a repository, not of an item, so it wakes no
+// flow: an open issue has the plan label of its repository. The dispatcher
+// starts a task for it.
+const PlanRequested = "plan.requested"
+
+// Plan is the payload of PlanRequested.
+type Plan struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Label is the plan label as configured.
+	Label string `json:"label"`
+	// TextSHA256 is the hash of the title and text of the issue.
+	TextSHA256 string `json:"text_sha256"`
+	// LabelEvent is the id of the latest event that set the label, so that a
+	// label set anew asks again.
+	LabelEvent int64 `json:"label_event"`
+}
+
+// PlanKey is the key of PlanRequested. after is the position of the request of
+// the issue before it, 0 for the first: a text can change and change back.
+func PlanKey(repo string, issue int, textSHA256 string, labelEvent, after int64) string {
+	key := subject(repo, issue) + PlanRequested + "/" + textSHA256 + "/" + strconv.FormatInt(labelEvent, 10)
+	if after != 0 {
+		key += "/" + strconv.FormatInt(after, 10)
+	}
+	return key
+}
+
 // ItemReverted is the event of a merge a person took back. The dispatcher's
 // command writes it, with the source of the dispatcher; the item starts anew
 // with its next acceptance.
