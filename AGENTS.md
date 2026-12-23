@@ -29,10 +29,12 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
 | `deploy/`              | compose files, Keycloak and example files    |
+| `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
+| `scripts/build-image.sh` | the image of the dispatcher from an archive |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
 | `docs/store.md`        | the store and its guarantees                 |
@@ -61,6 +63,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
+| `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 

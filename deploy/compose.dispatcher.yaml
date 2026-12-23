@@ -1,0 +1,52 @@
+# The dispatcher from its image, with its Postgres, started and stopped by hand
+# (docs/running.md, "The dispatcher in a container"). The values come from
+# deploy/.env:
+#   docker compose -f deploy/compose.dispatcher.yaml up -d
+#   docker compose -f deploy/compose.dispatcher.yaml stop
+# No restart policy: it runs only while someone started it.
+name: partition-dispatcher # its own project: never the store of compose.yaml
+
+services:
+  postgres:
+    image: postgres:18
+    restart: "no"
+    environment:
+      POSTGRES_USER: partition
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: partition
+    # Publishes no port: only the dispatcher reaches it.
+    volumes:
+      - partition-data:/var/lib/postgresql
+    healthcheck:
+      # TCP: the server of the init phase listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "partition", "-d", "partition"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  dispatcher:
+    image: ${PARTITION_IMAGE:?set PARTITION_IMAGE in deploy/.env to the image of scripts/build-image.sh}
+    restart: "no"
+    # The user who owns the mounted files: the key files have mode 0600.
+    user: "${PARTITION_UID:?set PARTITION_UID in deploy/.env}:${PARTITION_GID:?set PARTITION_GID in deploy/.env}"
+    # The service name, not every interface, which the dispatcher refuses.
+    command:
+      - dispatch
+      - --listen=dispatcher:8443
+      - --config=/etc/partition/partition.yaml
+      - --cert=/etc/partition/dispatcher.crt
+      - --key=/etc/partition/dispatcher.key
+    environment:
+      PARTITION_DATABASE_URL: postgres://partition:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/partition?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ${PARTITION_CONFIG_DIR:?set PARTITION_CONFIG_DIR in deploy/.env}:/etc/partition:ro
+    ports:
+      # Loopback unless an address is set. An empty port is a free one.
+      - "${PARTITION_BIND_ADDRESS:-127.0.0.1}:${PARTITION_PORT-8443}:8443"
+    stop_grace_period: 30s
+
+volumes:
+  partition-data:
