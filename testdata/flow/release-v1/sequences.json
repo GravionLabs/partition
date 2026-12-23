@@ -2870,7 +2870,7 @@
         "waiting": "the test of the candidate"
       }
     },
-    "name": "a report with a fault goes to the fixing",
+    "name": "a report with a fault has its faults written",
     "steps": [
       {
         "decision": {
@@ -2906,7 +2906,7 @@
       },
       {
         "decision": {
-          "step": "fixing",
+          "step": "testing",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2959,17 +2959,12 @@
               ]
             },
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "the step fixing is not built yet; end the release with partition release stop"
+            "waiting": "the issues of the faults",
+            "writing": true
           },
-          "events": [
+          "actions": [
             {
-              "type": "item.step_changed",
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T09:04:00Z",
-                "from": "testing",
-                "to": "fixing"
-              }
+              "kind": "write_faults"
             }
           ]
         },
@@ -3929,6 +3924,1968 @@
             "attempt": 1,
             "task": 4
           }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a fault is written, waited for, and its merge leads to the next candidate",
+    "steps": [
+      {
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 104,
+          "source": "dispatcher",
+          "key": "release.test_ended/104",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 105,
+          "source": "dispatcher",
+          "key": "release.faults_written/105",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "request": 1,
+            "faults": [],
+            "error": "HTTP 502"
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "a write of the issues of the faults that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "name": "faults",
+              "kind": "timer",
+              "at": "2030-01-02T09:07:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "timer.fired/106",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:07:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 107,
+          "source": "dispatcher",
+          "key": "release.faults_written/107",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:08:00Z",
+          "payload": {
+            "request": 1,
+            "faults": [
+              {
+                "result": "created",
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the read of the fault issues"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "testing",
+                "to": "fixing",
+                "at": "2030-01-02T09:08:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 108,
+          "source": "dispatcher",
+          "key": "release.faults_read/108",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:09:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700,
+                "open": true,
+                "handed_over": true
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the fault issues to be merged or closed: #700 (handed over)"
+          },
+          "actions": [
+            {
+              "name": "faults",
+              "kind": "timer",
+              "at": "2030-01-02T09:11:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 109,
+          "source": "dispatcher",
+          "key": "timer.fired/109",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:11:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the fault issues to be merged or closed: #700 (handed over)"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 110,
+          "source": "dispatcher",
+          "key": "release.faults_read/110",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:12:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [],
+            "error": "HTTP 502"
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "a read of the fault issues that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "name": "faults",
+              "kind": "timer",
+              "at": "2030-01-02T09:14:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 111,
+          "source": "dispatcher",
+          "key": "timer.fired/111",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:14:00Z",
+          "payload": {
+            "name": "faults",
+            "at": "2030-01-02T09:00:00Z"
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "a read of the fault issues that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 112,
+          "source": "dispatcher",
+          "key": "release.faults_read/112",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:15:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700,
+                "merges": 1
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "fixed": [
+              700
+            ],
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the read of the base"
+          },
+          "actions": [
+            {
+              "kind": "read_base"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "fixing",
+                "to": "choosing",
+                "at": "2030-01-02T09:15:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 113,
+          "source": "dispatcher",
+          "key": "release.base_read/113",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:16:00Z",
+          "payload": {
+            "request": 3,
+            "commits": [
+              {
+                "commit": "cccccccccccccccccccccccccccccccccccccccc",
+                "checks": "success",
+                "item": 9
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "choosing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "fixed": [
+              700
+            ],
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "green checks of a commit of the base that holds the merges of #700"
+          },
+          "actions": [
+            {
+              "name": "base",
+              "kind": "timer",
+              "at": "2030-01-02T09:18:00Z"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 114,
+          "source": "dispatcher",
+          "key": "release.base_read/114",
+          "type": "release.base_read",
+          "time": "2030-01-02T09:17:00Z",
+          "payload": {
+            "request": 4,
+            "commits": [
+              {
+                "commit": "dddddddddddddddddddddddddddddddddddddddd",
+                "checks": "success",
+                "item": 700
+              },
+              {
+                "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "checks": "success",
+                "item": 8
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "building",
+          "state": {
+            "commit": "dddddddddddddddddddddddddddddddddddddddd",
+            "items": [
+              8,
+              700
+            ],
+            "request": "release-3-2",
+            "earlier": 1,
+            "previous": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "previous_items": [
+              7,
+              8
+            ],
+            "attempt": 1,
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "waiting": "the start of candidate.yml"
+          },
+          "actions": [
+            {
+              "name": "release-3-2",
+              "kind": "start_run",
+              "head": "dddddddddddddddddddddddddddddddddddddddd"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "choosing",
+                "to": "building",
+                "at": "2030-01-02T09:17:00Z"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a candidate whose faults are all set aside goes to the preparation",
+    "steps": [
+      {
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 104,
+          "source": "dispatcher",
+          "key": "release.test_ended/104",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 105,
+          "source": "dispatcher",
+          "key": "release.faults_written/105",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "request": 1,
+            "faults": [
+              {
+                "result": "created",
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the read of the fault issues"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "testing",
+                "to": "fixing",
+                "at": "2030-01-02T09:05:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "release.faults_read/106",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 1,
+                "criterion": 2,
+                "issue": 700,
+                "set_aside": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 1,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2). Set aside: #700 does not stop.",
+            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "fixing",
+                "to": "preparing",
+                "at": "2030-01-02T09:06:00Z"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate",
+        "counted": 2,
+        "earlier": 2
+      }
+    },
+    "name": "faults in the 3rd candidate ask a person, who allows 3 more",
+    "steps": [
+      {
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "counted": 2,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        }
+      },
+      {
+        "event": {
+          "position": 104,
+          "source": "dispatcher",
+          "key": "release.test_ended/104",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            }
+          }
+        },
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "counted": 2,
+            "writing": true,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the issues of the faults"
+          },
+          "actions": [
+            {
+              "kind": "write_faults"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 105,
+          "source": "dispatcher",
+          "key": "release.faults_written/105",
+          "type": "release.faults_written",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "request": 1,
+            "faults": [
+              {
+                "result": "created",
+                "issue": 700,
+                "title": "does not stop",
+                "item": 7,
+                "criterion": 2
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 3,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 3,
+            "asks": "faults",
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "a person: the candidate 3 has faults and is the last the limit allows; open: #700; allow 3 more candidates with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "testing",
+                "to": "asking",
+                "at": "2030-01-02T09:05:00Z",
+                "reason": "the limit of candidates is reached"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "release.continue_requested/106",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {}
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 3,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 3,
+            "limit": 6,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the read of the fault issues"
+          },
+          "actions": [
+            {
+              "kind": "read_faults"
+            }
+          ],
+          "events": [
+            {
+              "key": "step_changed",
+              "type": "item.step_changed",
+              "payload": {
+                "from": "asking",
+                "to": "fixing",
+                "at": "2030-01-02T09:06:00Z"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "position": 107,
+          "source": "dispatcher",
+          "key": "release.faults_read/107",
+          "type": "release.faults_read",
+          "time": "2030-01-02T09:07:00Z",
+          "payload": {
+            "request": 2,
+            "issues": [
+              {
+                "issue": 700,
+                "open": true
+              }
+            ]
+          }
+        },
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "earlier": 2,
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    },
+                    {
+                      "criterion": 2,
+                      "done": "stopped it",
+                      "result": "fails"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "done": "used it",
+                      "result": "works"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "item": 7,
+                  "criterion": 2,
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "steps": "run it, then stop it",
+                  "title": "does not stop"
+                }
+              ]
+            },
+            "faults": [
+              {
+                "item": 7,
+                "candidate": 3,
+                "criterion": 2,
+                "issue": 700,
+                "open": true,
+                "title": "does not stop"
+              }
+            ],
+            "counted": 3,
+            "limit": 6,
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the fault issues to be merged or closed: #700"
+          },
+          "actions": [
+            {
+              "name": "faults",
+              "kind": "timer",
+              "at": "2030-01-02T09:09:00Z"
+            }
+          ]
         }
       }
     ]

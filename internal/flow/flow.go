@@ -61,6 +61,12 @@ const (
 	// ActionDropTest takes back the task Task, the test of a release that was
 	// stopped, unless a worker has it.
 	ActionDropTest = "drop_test"
+	// ActionWriteFaults writes the faults of the report of a release as issues
+	// or comments; its outcome is EventFaultsWritten.
+	ActionWriteFaults = "write_faults"
+	// ActionReadFaults reads the fault issues of a release; its outcome is
+	// EventFaultsRead.
+	ActionReadFaults = "read_faults"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -336,7 +342,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

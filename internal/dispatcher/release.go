@@ -1,7 +1,8 @@
 // Releases (ADR 0008). The reaction loop runs them like items; here they are
 // started and stopped, the base is read for them and the run that builds their
-// candidate is started and read. The start of that run is the only write of a
-// release to the code host.
+// candidate is started and read. The start of that run and the issues and
+// comments of faults (releasefaults.go) are the only writes of a release to
+// GitHub.
 
 package dispatcher
 
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -30,8 +32,19 @@ const (
 	EventReleaseRunRequested   = "release.run_requested"
 )
 
+// EventReleaseFaultsWriteRequested and EventReleaseFaultsReadRequested record
+// the writing and a read of the fault issues; their outcomes are
+// flow.EventFaultsWritten and flow.EventFaultsRead.
+const (
+	EventReleaseFaultsWriteRequested = "release.faults_write_requested"
+	EventReleaseFaultsReadRequested  = "release.faults_read_requested"
+)
+
 // Prefixes of the keys of the answers to such requests.
 const (
+	keyFaultsWritten = "faultswriteanswer/"
+	keyFaultsRead    = "faultsreadanswer/"
+
 	keyBaseRead   = "baseanswer/"
 	keyRunStarted = "startanswer/"
 	keyRunRead    = "runanswer/"
@@ -60,6 +73,13 @@ type ReleaseHost interface {
 	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
 	// IssueText returns the title and body of an issue.
 	IssueText(ctx context.Context, repo string, number int) (title, body string, err error)
+	// FaultIssues returns the issues with the mark of a fault of the release
+	// that were updated since, and those of known that still exist.
+	FaultIssues(ctx context.Context, repo string, release int, since time.Time, known []int) ([]events.FaultIssue, error)
+	// CreateFault creates the issue of a fault and returns its number.
+	CreateFault(ctx context.Context, repo string, issue events.NewProposal) (int, error)
+	// CommentFault comments on an issue, once per mark.
+	CommentFault(ctx context.Context, repo string, number int, mark events.FaultMark, body string) error
 }
 
 // ErrNoReleaseSection says that a repository has no release section.
@@ -168,18 +188,7 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 		if err != nil {
 			return nil, err
 		}
-		// The items of a release are those after the last one that was merged.
-		last, err := r.store.LastReleaseMerge(ctx, ref.Repo, flow.EventReleaseMerged)
-		if err != nil {
-			return nil, err
-		}
-		var merged flow.ReleaseMerged
-		if last != nil {
-			if err := json.Unmarshal(last, &merged); err != nil {
-				return nil, err
-			}
-		}
-		return r.releaseHost.ReleaseCommits(ctx, ref.Repo, base, merged.Commit)
+		return r.releaseCommits(ctx, ref.Repo, base)
 	}()
 	if err != nil {
 		answer.Error = err.Error()
@@ -189,8 +198,24 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 	return answer
 }
 
-// runRequest is the payload of EventReleaseStartRequested and
-// EventReleaseRunRequested: Name is that of the run to start, Run the one to
+// releaseCommits are the commits of the base after the last release that was
+// merged.
+func (r *Reactor) releaseCommits(ctx context.Context, repo, base string) ([]flow.ReleaseCommit, error) {
+	last, err := r.store.LastReleaseMerge(ctx, repo, flow.EventReleaseMerged)
+	if err != nil {
+		return nil, err
+	}
+	var merged flow.ReleaseMerged
+	if last != nil {
+		if err := json.Unmarshal(last, &merged); err != nil {
+			return nil, err
+		}
+	}
+	return r.releaseHost.ReleaseCommits(ctx, repo, base, merged.Commit)
+}
+
+// runRequest is the payload of EventReleaseStartRequested,
+// EventReleaseRunRequested and the requests about faults: Name is that of the run to start, Run the one to
 // read.
 type runRequest struct {
 	Request int64  `json:"request"`
@@ -200,6 +225,7 @@ type runRequest struct {
 }
 
 // pendingRun is a request without an answer, the type and key of its event.
+// The requests about faults are done with those of runs.
 type pendingRun struct {
 	runRequest
 	typ, key string
@@ -212,8 +238,13 @@ func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef
 		return err
 	}
 	typ, prefix := EventReleaseStartRequested, "start/"
-	if a.Kind == flow.ActionReadRun {
+	switch a.Kind {
+	case flow.ActionReadRun:
 		typ, prefix = EventReleaseRunRequested, "run/"
+	case flow.ActionWriteFaults:
+		typ, prefix = EventReleaseFaultsWriteRequested, "faults-write/"
+	case flow.ActionReadFaults:
+		typ, prefix = EventReleaseFaultsReadRequested, "faults-read/"
 	}
 	return r.appendTx(ctx, tx, ref, typ, prefix+ref.String()+"/"+strconv.FormatInt(position, 10), payload)
 }

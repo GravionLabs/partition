@@ -158,6 +158,209 @@
         "tries": 1,
         "waiting": "the test of the candidate"
       }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "writing": true
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "fixing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "waiting": "the step fixing is not built yet; end the release with partition release stop",
+        "faults": [
+          {
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2,
+            "open": true,
+            "candidate": 1
+          }
+        ],
+        "counted": 1
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [
+            {
+              "item": 7,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                },
+                {
+                  "criterion": 2,
+                  "result": "fails",
+                  "done": "stopped it"
+                }
+              ]
+            },
+            {
+              "item": 8,
+              "criteria": [
+                {
+                  "criterion": 1,
+                  "result": "works",
+                  "done": "used it"
+                }
+              ]
+            }
+          ],
+          "faults": [
+            {
+              "title": "does not stop",
+              "steps": "run it, then stop it",
+              "expected": "it stops",
+              "observed": "it runs on",
+              "item": 7,
+              "criterion": 2
+            }
+          ]
+        },
+        "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+        "waiting": "the step fixing is not built yet; end the release with partition release stop",
+        "faults": [
+          {
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2,
+            "open": true,
+            "candidate": 1
+          }
+        ],
+        "counted": 3,
+        "asks": "faults"
+      }
     }
   ],
   "events": [
@@ -358,6 +561,114 @@
       "type": "release.continue_requested",
       "time": "2030-01-02T09:23:00Z",
       "payload": {}
+    },
+    {
+      "position": 220,
+      "source": "dispatcher",
+      "key": "release.faults_written/220",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:20:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [
+          {
+            "result": "created",
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2
+          }
+        ]
+      }
+    },
+    {
+      "position": 221,
+      "source": "dispatcher",
+      "key": "release.faults_written/221",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:21:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [
+          {
+            "result": "set_aside",
+            "issue": 700,
+            "title": "does not stop",
+            "item": 7,
+            "criterion": 2
+          }
+        ]
+      }
+    },
+    {
+      "position": 222,
+      "source": "dispatcher",
+      "key": "release.faults_written/222",
+      "type": "release.faults_written",
+      "time": "2030-01-02T09:22:00Z",
+      "payload": {
+        "request": 1,
+        "faults": [],
+        "error": "HTTP 502"
+      }
+    },
+    {
+      "position": 223,
+      "source": "dispatcher",
+      "key": "release.faults_read/223",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:23:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700,
+            "open": true
+          }
+        ]
+      }
+    },
+    {
+      "position": 224,
+      "source": "dispatcher",
+      "key": "release.faults_read/224",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:24:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700,
+            "merges": 1
+          }
+        ]
+      }
+    },
+    {
+      "position": 225,
+      "source": "dispatcher",
+      "key": "release.faults_read/225",
+      "type": "release.faults_read",
+      "time": "2030-01-02T09:25:00Z",
+      "payload": {
+        "request": 2,
+        "issues": [
+          {
+            "issue": 700
+          }
+        ]
+      }
+    },
+    {
+      "position": 226,
+      "source": "dispatcher",
+      "key": "timer.fired/226",
+      "type": "timer.fired",
+      "time": "2030-01-02T09:26:00Z",
+      "payload": {
+        "name": "faults",
+        "at": "2030-01-02T09:00:00Z"
+      }
     }
   ]
 }

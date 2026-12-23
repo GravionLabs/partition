@@ -358,6 +358,11 @@ type CodeHost struct {
 	// first.
 	failMerge   error
 	mergeAnyway bool
+	// faults are the issues of the faults of releases; failFaults, when set,
+	// fails their writes, and lose lets a create succeed and fail after.
+	faults     []*FaultIssue
+	failFaults error
+	lose       bool
 }
 
 // NewCodeHost returns a code host that appends to the log.

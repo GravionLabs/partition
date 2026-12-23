@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -11,14 +13,15 @@ import (
 
 // A release is a run of the flow KindRelease for one repository (ADR 0008). It
 // runs no session of its own. In the steps built so far it takes a commit of
-// the base, has the candidate workflow of the repository build it and a task of
-// KindCandidate try it; the start of that workflow is its only write to GitHub.
+// the base, has the candidate workflow of the repository build it, a task of
+// KindCandidate try it and the faults written as issues. The start of that
+// workflow and those issues and their comments are its only writes to GitHub.
 
 // NameRelease is the name of the flow of a release.
 const NameRelease = "release"
 
-// Steps of a release besides StepNew. StepFixing and StepPreparing are reached
-// and not built yet.
+// Steps of a release besides StepNew. StepPreparing is reached and not built
+// yet.
 const (
 	StepChoosing  = "choosing"
 	StepBuilding  = "building"
@@ -54,6 +57,12 @@ const (
 	// EventTestEnded says that the task of a test ended; its payload is a
 	// TestEnded.
 	EventTestEnded = "release.test_ended"
+	// EventFaultsWritten is the answer to ActionWriteFaults; its payload is a
+	// FaultsWritten.
+	EventFaultsWritten = "release.faults_written"
+	// EventFaultsRead is the answer to ActionReadFaults; its payload is a
+	// FaultsRead.
+	EventFaultsRead = "release.faults_read"
 	// EventReleaseContinue lets a release that asks a person go on.
 	EventReleaseContinue = "release.continue_requested"
 )
@@ -66,6 +75,9 @@ const (
 	TimerRun = "run"
 	// TimerTest is the wait before a start of a test is tried again.
 	TimerTest = "test"
+	// TimerFaults is the wait before the fault issues are written or read
+	// again.
+	TimerFaults = "faults"
 )
 
 // Waits of the building of a candidate.
@@ -74,6 +86,8 @@ const (
 	ReleaseStartWait = 2 * time.Minute
 	// ReleaseRunWait is the time between two reads of a run.
 	ReleaseRunWait = time.Minute
+	// ReleaseFaultsWait is the time between two reads of the fault issues.
+	ReleaseFaultsWait = 2 * time.Minute
 	// ReleaseRunTimeout is how long the run of a candidate may take.
 	ReleaseRunTimeout = 60 * time.Minute
 )
@@ -194,9 +208,18 @@ type ReleaseState struct {
 	// Report is what the last test that counted found, with an entry for every
 	// item and criterion the session was given.
 	Report *protocol.CandidateReportResult `json:"report,omitempty"`
-	// Faults are the fault issues of the release. No step built so far adds
-	// one.
+	// Faults are the fault issues of the release.
 	Faults []FaultIssue `json:"faults,omitempty"`
+	// Counted is the number of candidates that count toward the limit, Limit
+	// that limit, zero for MaxCandidates.
+	Counted int `json:"counted,omitempty"`
+	Limit   int `json:"limit,omitempty"`
+	// Writing says that the faults of the report are being written, Asks why
+	// the release asks a person, empty for a test that failed.
+	Writing bool   `json:"writing,omitempty"`
+	Asks    string `json:"asks,omitempty"`
+	// Fixed are the fault issues whose merges the next candidate must hold.
+	Fixed []int `json:"fixed,omitempty"`
 	// Summary says what was tried.
 	Summary string `json:"summary,omitempty"`
 	// Waiting says what the release waits for.
@@ -221,7 +244,8 @@ func (Release) Roles() []string { return nil }
 // Subscribes implements Flow.
 func (Release) Subscribes() []string {
 	return []string{EventReleaseRequested, EventReleaseStop, EventBaseRead, EventRunStarted, EventRunRead, EventTimerFired,
-		EventTestStarted, EventTestEnded, EventReleaseContinue}
+		EventTestStarted, EventTestEnded, EventReleaseContinue,
+		EventFaultsWritten, EventFaultsRead}
 }
 
 // Decide implements Flow.
@@ -263,8 +287,16 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 		return r.to(item, ev, st, StepChoosing, "", Action{Kind: ActionReadBase})
 	case item.Step == StepBuilding:
 		return r.build(item, ev, policy, st)
+	case item.Step == StepTesting && st.Writing:
+		return r.written(item, ev, st)
 	case item.Step == StepTesting:
 		return r.testing(item, ev, policy, st)
+	case item.Step == StepFixing:
+		return r.fixing(item, ev, st)
+	case item.Step == StepAsking && ev.Type == EventReleaseContinue && st.Asks == AsksFaults:
+		st.Asks = ""
+		st.Limit = max(st.Limit, MaxCandidates) + MaxCandidates
+		return r.fix(item, ev, st)
 	case item.Step == StepAsking && ev.Type == EventReleaseContinue:
 		st.Tries = 0
 		return r.test(item, ev, st, "")
@@ -350,7 +382,8 @@ func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Deci
 }
 
 // ReleaseNeedsPerson reports whether only a person brings a release on from the
-// step: it asks one, or the step is not built yet.
+// step: it asks one, waits for fault issues that a person releases, or the step
+// is not built yet.
 func ReleaseNeedsPerson(step string) bool {
 	return step == StepAsking || step == StepPreparing || step == StepFixing
 }
@@ -399,6 +432,18 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Waiting = fmt.Sprintf("green checks of a new commit of the base; at the head %s %s", short(head.Commit), state)
 		return r.to(item, ev, st, StepChoosing, "", again)
 	}
+	// The next candidate holds the fixes of the faults of the last one.
+	var missing []string
+	for _, n := range st.Fixed {
+		if !slices.ContainsFunc(read.Commits[green:], func(c ReleaseCommit) bool { return c.Item == n }) {
+			missing = append(missing, "#"+strconv.Itoa(n))
+		}
+	}
+	if len(missing) > 0 {
+		st.Waiting = "green checks of a commit of the base that holds the merges of " + strings.Join(missing, ", ")
+		return r.to(item, ev, st, StepChoosing, "", again)
+	}
+	st.Fixed = nil
 	if st.Candidate != nil {
 		// A further candidate: the one before is what changes are counted from.
 		st.Earlier++
