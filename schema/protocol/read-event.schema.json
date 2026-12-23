@@ -153,6 +153,21 @@
         "name": {
           "$ref": "#/$defs/value"
         },
+        "repo": {
+          "$ref": "#/$defs/value"
+        },
+        "user": {
+          "$ref": "#/$defs/value"
+        },
+        "by": {
+          "$ref": "#/$defs/value"
+        },
+        "old": {
+          "$ref": "#/$defs/value"
+        },
+        "new": {
+          "$ref": "#/$defs/value"
+        },
         "until": {
           "$ref": "#/$defs/value"
         },

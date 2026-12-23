@@ -99,6 +99,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`) |
 | `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
+| `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
 ## Pauses
 
@@ -109,6 +110,21 @@ A change takes an advisory lock alone and a claim shares it: once `partition pau
 ## Slot limits
 
 A limit of the slots of a worker is, like a pause, two events of the dispatcher of no item: `worker.slots_limited` with `user`, `worker`, `worker_id`, `limit`, `until` (when it ends by itself) and `by`, and `worker.slots_unlimited`. Of the events of one worker the last one counts. The key is `slots/<worker id>/<position of its limit event before>`. A change locks the row of the worker, as a claim does: once `partition slots` returns, every claim of that worker sees it. Migration `0011` indexes these events. The [schedule](configuration.md#schedule-of-the-slots) of a worker is in no table and no event: the store has it from `partition.yaml` and works it out at each claim and read, where no limit by hand holds.
+
+## Settings
+
+A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). It has a scope, the instance, a repository or a worker of a user, a name and a JSON value. No setting of `partition.yaml` has moved yet.
+
+`SetSetting` writes the value and the event `setting.changed` in one transaction. The event is of the dispatcher and of no item, with `repo` (a repository), or `user` and `worker` (a worker), or neither (the instance), then `name`, `old` (left out when there was no value), `new` and `by`, the user who made the change. The time is that of the event. The key is `setting/<position of the setting event before>`.
+
+- **Who.** `by` is required and must be a user; else nothing is written.
+- **Checks.** The caller may give a check, which runs before the write and under the lock; when it refuses, nothing is written. Which user may change what, and whether a value is valid, is for the caller to check.
+- **No change, no event.** Values are compared as JSON, so another order of keys is the same value. Repository names are compared without case and keep the spelling of their first change.
+- **Order.** A change and a rebuild take one advisory lock, so changes are in the log in the order in which they apply.
+- **The log is the authority.** `RebuildSettings` replaces the table with the last value of each setting in the log.
+- **No restart.** Nothing is cached: `Settings` reads the table, so a running dispatcher sees a change that another process made.
+
+Migration `0014` adds the table and an index of these events. It is compatible from release 0.3.0: a version before reads neither. Who sees the events is in [read.md](read.md#settings).
 
 ## Issues and tasks
 
