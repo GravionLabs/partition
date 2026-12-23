@@ -1193,13 +1193,13 @@ The report counts such an item as taken back, not as merged.
 
 ## Take the settings over into the store
 
-A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. This release moves `daily_cost_limit`; a file without that key needs only step 1.
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. The settings moved so far are `daily_cost_limit` and `workers`; a file without these keys needs only step 1. A key imported by an earlier release is deleted from the file already.
 
 1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
 2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. It is refused for a setting the store holds already: then the store's value holds; compare it with `partition settings show`.
-3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the limit when it serves again.
+3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the limit when it serves again; `partition status` shows what holds for each worker.
 
-Do not delete a key before its import: the file would be accepted and the dispatcher would run without the limit. An exchange with a file that still has the key is refused and changes nothing.
+Do not delete a key before its import: the file would be accepted and the dispatcher would run without the limit or the schedule. An exchange with a file that still has the key is refused and changes nothing.
 
 The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
 
@@ -1253,16 +1253,18 @@ The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worke
 - `--until <time>`, a later time in the forms [`report`](#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
 - A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
 
-For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) in `partition.yaml` instead, for example one slot by day and all at night:
+For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
+
+```sh
+partition settings schedule alice laptop laptop.yaml --by alice
+```
 
 ```yaml
-workers:
-  - user: alice
-    worker: laptop
-    time_zone: Europe/Berlin
-    schedule:
-      # One slot by day, all at night and on the weekend.
-      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+# laptop.yaml
+time_zone: Europe/Berlin
+schedule:
+  # One slot by day, all at night and on the weekend.
+  - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
 ```
 
 A number set by hand comes before the schedule until it ends or is cleared; then the schedule counts again. `partition slots` knows only the number set by hand.

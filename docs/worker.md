@@ -78,16 +78,18 @@ A harness has `harness`, `accounts` (exactly one: a job names none), `command` (
 
 `slots` is the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
 
-For times that repeat, `partition.yaml` on `server` has a [schedule of the slots](configuration.md#schedule-of-the-slots), for example one slot by day and all at night:
+For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
+
+```sh
+partition settings schedule alice laptop laptop.yaml --by alice
+```
 
 ```yaml
-workers:
-  - user: alice
-    worker: laptop
-    time_zone: Europe/Berlin
-    schedule:
-      # One slot by day, all at night and on the weekend.
-      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+# laptop.yaml
+time_zone: Europe/Berlin
+schedule:
+  # One slot by day, all at night and on the weekend.
+  - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
 ```
 
 ## Shares

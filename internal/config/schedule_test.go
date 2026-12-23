@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 
 func loadWorkers(t *testing.T, workers string) (*File, error) {
 	t.Helper()
-	return Load(writeFile(t, validFile+"workers:\n"+workers), flow.Builtin())
+	return LoadMoved(writeFile(t, validFile+"workers:\n"+workers), flow.Builtin())
 }
 
 func schedule(t *testing.T, entries string) *Schedule {
@@ -159,5 +160,23 @@ func TestUnknownWorkersAreRefused(t *testing.T) {
 	}
 	if err := f.CheckWorkers(context.Background(), func(context.Context, string, string) (bool, error) { return true, nil }); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestWorkersIsAMovedKey(t *testing.T) {
+	// An empty list and a key without a value are there too.
+	for _, section := range []string{
+		"workers: [{user: a, worker: b, time_zone: UTC, schedule: [{days: [mon], from: \"08:00\", to: \"09:00\", slots: 1}]}]\n",
+		"workers: []\n", "workers:\n",
+	} {
+		path := writeFile(t, validFile+section)
+		_, err := Load(path, flow.Builtin())
+		if err == nil || !strings.Contains(err.Error(), "workers: is kept in the store") {
+			t.Errorf("%q: err = %v", section, err)
+		}
+		f, err := LoadMoved(path, flow.Builtin())
+		if err != nil || !slices.Equal(f.MovedKeys(), []string{"workers"}) {
+			t.Errorf("%q: moved %v", section, err)
+		}
 	}
 }

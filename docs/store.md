@@ -109,7 +109,7 @@ A change takes an advisory lock alone and a claim shares it: once `partition pau
 
 ## Slot limits
 
-A limit of the slots of a worker is, like a pause, two events of the dispatcher of no item: `worker.slots_limited` with `user`, `worker`, `worker_id`, `limit`, `until` (when it ends by itself) and `by`, and `worker.slots_unlimited`. Of the events of one worker the last one counts. The key is `slots/<worker id>/<position of its limit event before>`. A change locks the row of the worker, as a claim does: once `partition slots` returns, every claim of that worker sees it. Migration `0011` indexes these events. The [schedule](configuration.md#schedule-of-the-slots) of a worker is in no table and no event: the store has it from `partition.yaml` and works it out at each claim and read, where no limit by hand holds.
+A limit of the slots of a worker is, like a pause, two events of the dispatcher of no item: `worker.slots_limited` with `user`, `worker`, `worker_id`, `limit`, `until` (when it ends by itself) and `by`, and `worker.slots_unlimited`. Of the events of one worker the last one counts. The key is `slots/<worker id>/<position of its limit event before>`. A change locks the row of the worker, as a claim does: once `partition slots` returns, every claim of that worker sees it. Migration `0011` indexes these events. The [schedule](configuration.md#schedule-of-the-slots) of a worker is the setting `schedule` of that worker: the store reads it and works it out at each claim and read, where no limit by hand holds.
 
 ## Settings
 

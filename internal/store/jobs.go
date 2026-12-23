@@ -342,7 +342,12 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err != nil {
 		return nil, err
 	}
-	if !hasFreeSlot(live, allowedSlots(slots, s.holding(userName, worker, limits[workerID], now))) {
+	name := WorkerName{userName, worker}
+	schedules, err := schedulesTx(ctx, tx, name)
+	if err != nil {
+		return nil, err
+	}
+	if !hasFreeSlot(live, allowedSlots(slots, holding(schedules[name], limits[workerID], now))) {
 		return nil, nil
 	}
 	usable, err := usableHarnesses(harnesses, caps.Accounts)
