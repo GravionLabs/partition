@@ -121,7 +121,6 @@ func TestTheImageRunsTheDispatcherWithCompose(t *testing.T) {
 		}
 	}
 	write("partition.yaml", `request_timeout: 30s
-daily_cost_limit: {usd: 1, time_zone: Europe/Berlin}
 web:
   issuer: https://issuer.invalid/realms/partition
   audience: partition-dispatcher

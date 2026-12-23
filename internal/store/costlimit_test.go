@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -9,14 +10,68 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// limited is a store on the same database with a limit, as after a restart.
+// limited sets the limit for the cost of a day; a nil location is UTC.
 func (e *env) limited(usd float64, location *time.Location) {
 	e.t.Helper()
-	s, err := New(e.pool, Options{Now: e.clock.Now, CostLimit: &CostLimit{USD: usd, Location: location}})
+	zone := ""
+	if location != nil {
+		zone = location.String()
+	}
+	value, err := CostLimitValue(usd, zone)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.store = s
+	e.setLimit(value)
+}
+
+func (e *env) setLimit(value json.RawMessage) {
+	e.t.Helper()
+	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, ErrExists) {
+		e.t.Fatal(err)
+	}
+	if _, err := e.store.SetSetting(e.ctx, SettingScope{}, SettingCostLimit, value, "admin", nil); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func TestAChangeOfTheCostLimitAppliesToTheNextClaim(t *testing.T) {
+	e := newEnv(t)
+	id := e.worker("owner", "mac", []string{"o/r"}, claude(1)).WorkerID
+	for n := 1; n <= 3; n++ {
+		e.enqueue("o/r", n)
+	}
+	e.session(id, usd(2))
+	claim := func() *ClaimedJob {
+		t.Helper()
+		job, err := e.store.ClaimJob(e.ctx, id, Capabilities{FreeSlots: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	e.limited(1, nil)
+	if job := claim(); job != nil {
+		t.Fatalf("claimed %+v beyond the limit", job)
+	}
+	e.setLimit(json.RawMessage("null"))
+	if day, err := e.store.CostDay(e.ctx); err != nil || day != nil {
+		t.Fatalf("day %+v, %v", day, err)
+	}
+	if job := claim(); job == nil {
+		t.Fatal("nothing claimed without a limit")
+	}
+}
+
+func TestAnUnusableCostLimitGivesNoJobOut(t *testing.T) {
+	e := newEnv(t)
+	id := e.worker("owner", "mac", []string{"o/r"}, claude(1)).WorkerID
+	e.enqueue("o/r", 1)
+	for _, value := range []string{`{}`, `{"usd": 1, "time_zone": "Mars/Olympus"}`, `"40"`} {
+		e.setLimit(json.RawMessage(value))
+		if job, err := e.store.ClaimJob(e.ctx, id, Capabilities{FreeSlots: 1}); err == nil || job != nil {
+			t.Errorf("%s: claim %+v, %v", value, job, err)
+		}
+	}
 }
 
 // session runs the next job of the worker to its end; a nil cost is unknown.

@@ -140,7 +140,6 @@ partition user grant alice acme/shop
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
 | `backup.command` | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
-| `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
 | `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
@@ -205,15 +204,20 @@ backup:
 
 `/bin/sh -c` runs the command in the directory of `partition.yaml`, with the environment of the dispatcher, only in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after the dispatcher stopped serving. It has 60 s; after that its processes are killed. It has to end with a status other than 0 when the backup fails. Its output is dropped, and the end of what it writes to stderr is logged when it fails. Put no password in the file. Like the rest of the file it is read at start.
 
+## Settings in the store
+
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`. Today that is the [daily cost limit](#daily-cost-limit). Its old key `daily_cost_limit` is a moved key: the dispatcher, `config check` and every command that reads the file refuse a file that still has it, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
+
+Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
+
 ## Daily cost limit
 
-```yaml
-daily_cost_limit:
-  usd: 40
-  time_zone: Europe/Berlin
+```sh
+partition settings cost-limit 40 --time-zone Europe/Berlin --by alice
+partition settings cost-limit --clear --by alice
 ```
 
-Once the known cost of the day has reached `usd`, no new session starts; see [running.md](running.md#daily-cost-limit). `usd` is required and positive. `time_zone` is the IANA name of the zone whose midnight begins the day, `UTC` by default; `Local` is refused. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. A change takes a restart of the dispatcher. Without the section there is no limit.
+Once the known cost of the day has reached the limit, no new session starts; see [running.md](running.md#daily-cost-limit). The amount is positive. `--time-zone` is the IANA name of the zone whose midnight begins the day; without it the zone is `UTC`, also when the limit before had another one. `Local` is refused. A change applies from the next claim on. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. Without a setting, or after `--clear`, there is no limit.
 
 ## Schedule of the slots
 

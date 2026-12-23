@@ -113,7 +113,6 @@ write_settings() {
 	cat internal/flow/prompts/review.md scripts/candidate/review-send-back.md >"$dir/review.md"
 	cat >"$dir/partition.yaml" <<YAML
 request_timeout: 30s
-daily_cost_limit: {usd: $usd, time_zone: UTC}
 $github
 repos:
   - {repo: $test_repo, base: $base, user: $user, close_issues: true}
@@ -346,6 +345,7 @@ db "$tmp/candidate" user grant "$user" "$test_repo" >/dev/null
 (umask 077 && db "$tmp/candidate" token create "$user" "$worker_name" >"$tmp/worker.token" 2>/dev/null)
 fingerprint=$(umask 077 && certificate "$tmp" "$tmp/candidate")
 write_settings "$tmp" "$fingerprint"
+db "$tmp/candidate" settings cost-limit "$usd" --time-zone UTC --by "$user" >/dev/null
 
 if [[ $local_only -eq 0 ]]; then
 	sha=$(gh api "repos/$test_repo" --jq .default_branch)

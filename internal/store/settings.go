@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -72,89 +74,156 @@ type settingPayload struct {
 // compared as JSON, writes nothing and returns changed false. A repository keeps
 // the spelling of its first change.
 func (s *Store) SetSetting(ctx context.Context, scope SettingScope, name string, value json.RawMessage, by string, check SettingCheck) (changed bool, err error) {
-	if err := scope.valid(); err != nil {
+	if err := validChange(Setting{Scope: scope, Name: name, Value: value}, by); err != nil {
 		return false, err
 	}
-	switch {
-	case name == "":
-		return false, errors.New("store: a setting needs a name")
-	case !json.Valid(value):
-		return false, fmt.Errorf("store: the value of %s is not JSON", name)
-	case by == "":
-		return false, errors.New("store: a change of a setting needs the user who makes it")
-	}
 	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
-		changed = false
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+settingsLock+`)`); err != nil {
+		if err := lockSettings(ctx, tx, by); err != nil {
 			return err
 		}
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, by).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return fmt.Errorf("user %q: %w", by, ErrNotFound)
-		}
-
-		p := settingPayload{Repo: scope.Repo, User: scope.User, Worker: scope.Worker, Name: name, New: value, By: by}
-		// A repository keeps one spelling, that of any of its settings.
-		if scope.Repo != "" {
-			err := tx.QueryRow(ctx, `SELECT repo FROM settings WHERE lower(repo) = lower($1) LIMIT 1`, scope.Repo).Scan(&p.Repo)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-		}
-		var old []byte
-		var same bool
-		err := tx.QueryRow(ctx, `
-			SELECT value, value = $5::jsonb FROM settings
-			WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4`,
-			p.Repo, p.User, p.Worker, name, []byte(value)).Scan(&old, &same)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		p.Old = old
-		if check != nil {
-			if err := check(ctx, tx, old); err != nil {
-				return err
-			}
-		}
-		if same {
-			return nil
-		}
-
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO settings (repo, user_name, worker, name, value) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (lower(repo), user_name, worker, name) DO UPDATE SET value = excluded.value`,
-			p.Repo, p.User, p.Worker, name, []byte(value)); err != nil {
-			return err
-		}
-		payload, err := json.Marshal(p)
-		if err != nil {
-			return err
-		}
-		// The lock makes the last position of the events of settings stable.
-		var last int64
-		if err := tx.QueryRow(ctx, `
-			SELECT coalesce(max(position), 0) FROM events WHERE type = 'setting.changed'`).Scan(&last); err != nil {
-			return err
-		}
-		if _, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
-			Source: SourceDispatcher, Key: "setting/" + strconv.FormatInt(last, 10),
-			Type: EventSettingChanged, Payload: payload,
-		}); err != nil {
-			return err
-		} else if duplicate {
-			// Without its event the value could not be rebuilt.
-			return errors.New("store: the event of the setting is in the log already")
-		}
-		changed = true
-		return nil
+		changed, err = s.setSettingTx(ctx, tx, Setting{Scope: scope, Name: name, Value: value}, by, check)
+		return err
 	})
 	if err != nil {
 		return false, err
 	}
 	return changed, nil
+}
+
+// HeldError refuses an import of settings the store holds already.
+type HeldError struct{ Names []string }
+
+func (e *HeldError) Error() string {
+	return "store: the store holds " + strings.Join(e.Names, ", ") + " already"
+}
+
+// Is makes a HeldError an ErrExists.
+func (e *HeldError) Is(target error) bool { return target == ErrExists }
+
+// ImportSettings writes settings the store does not hold yet, each with its
+// event, all or none. by is as in SetSetting. When the store holds one of them,
+// also one that was cleared, nothing is written and the error is a *HeldError
+// that names those.
+func (s *Store) ImportSettings(ctx context.Context, settings []Setting, by string) error {
+	for _, set := range settings {
+		if err := validChange(set, by); err != nil {
+			return err
+		}
+	}
+	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := lockSettings(ctx, tx, by); err != nil {
+			return err
+		}
+		var held []string
+		for _, set := range settings {
+			var exists bool
+			if err := tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT 1 FROM settings
+					WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4)`,
+				set.Scope.Repo, set.Scope.User, set.Scope.Worker, set.Name).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				held = append(held, set.Name)
+			}
+		}
+		if len(held) != 0 {
+			return &HeldError{Names: held}
+		}
+		for _, set := range settings {
+			if _, err := s.setSettingTx(ctx, tx, set, by, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func validChange(set Setting, by string) error {
+	if err := set.Scope.valid(); err != nil {
+		return err
+	}
+	switch {
+	case set.Name == "":
+		return errors.New("store: a setting needs a name")
+	case !json.Valid(set.Value):
+		return fmt.Errorf("store: the value of %s is not JSON", set.Name)
+	case by == "":
+		return errors.New("store: a change of a setting needs the user who makes it")
+	}
+	return nil
+}
+
+// lockSettings takes the lock of the settings for a change by the user by.
+func lockSettings(ctx context.Context, tx Tx, by string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+settingsLock+`)`); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, by).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("user %q: %w", by, ErrNotFound)
+	}
+	return nil
+}
+
+// setSettingTx is SetSetting under lockSettings.
+func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string, check SettingCheck) (changed bool, err error) {
+	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, By: by}
+	// A repository keeps one spelling, that of any of its settings.
+	if set.Scope.Repo != "" {
+		err := tx.QueryRow(ctx, `SELECT repo FROM settings WHERE lower(repo) = lower($1) LIMIT 1`, set.Scope.Repo).Scan(&p.Repo)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return false, err
+		}
+	}
+	var old []byte
+	var same bool
+	err = tx.QueryRow(ctx, `
+		SELECT value, value = $5::jsonb FROM settings
+		WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4`,
+		p.Repo, p.User, p.Worker, set.Name, []byte(set.Value)).Scan(&old, &same)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
+	}
+	p.Old = old
+	if check != nil {
+		if err := check(ctx, tx, old); err != nil {
+			return false, err
+		}
+	}
+	if same {
+		return false, nil
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO settings (repo, user_name, worker, name, value) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (lower(repo), user_name, worker, name) DO UPDATE SET value = excluded.value`,
+		p.Repo, p.User, p.Worker, set.Name, []byte(set.Value)); err != nil {
+		return false, err
+	}
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return false, err
+	}
+	// The lock makes the last position of the events of settings stable.
+	var last int64
+	if err := tx.QueryRow(ctx, `
+		SELECT coalesce(max(position), 0) FROM events WHERE type = 'setting.changed'`).Scan(&last); err != nil {
+		return false, err
+	}
+	if _, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
+		Source: SourceDispatcher, Key: "setting/" + strconv.FormatInt(last, 10),
+		Type: EventSettingChanged, Payload: payload,
+	}); err != nil {
+		return false, err
+	} else if duplicate {
+		// Without its event the value could not be rebuilt.
+		return false, errors.New("store: the event of the setting is in the log already")
+	}
+	return true, nil
 }
 
 // Settings returns the current settings: those of the instance, of the workers,
@@ -163,6 +232,46 @@ func (s *Store) Settings(ctx context.Context) ([]Setting, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	return settingsTx(ctx, s.pool)
+}
+
+// ChangedSetting is a current setting with its last change.
+type ChangedSetting struct {
+	Setting
+	By string
+	At time.Time
+}
+
+// ChangedSettings returns Settings, each with who changed it last and when.
+func (s *Store) ChangedSettings(ctx context.Context) ([]ChangedSetting, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT s.repo, s.user_name, s.worker, s.name, s.value, e.by, e.created_at
+		FROM settings s
+		CROSS JOIN LATERAL (
+			SELECT payload->>'by' AS by, created_at FROM events
+			WHERE type = 'setting.changed' AND source = $1
+			  AND lower(coalesce(payload->>'repo', '')) = lower(s.repo)
+			  AND coalesce(payload->>'user', '') = s.user_name
+			  AND coalesce(payload->>'worker', '') = s.worker
+			  AND payload->>'name' = s.name
+			ORDER BY position DESC LIMIT 1) e
+		ORDER BY lower(s.repo), s.user_name, s.worker, s.name`, SourceDispatcher)
+	if err != nil {
+		return nil, fmt.Errorf("store: settings: %w", err)
+	}
+	settings, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ChangedSetting, error) {
+		var set ChangedSetting
+		var value []byte
+		err := row.Scan(&set.Scope.Repo, &set.Scope.User, &set.Scope.Worker, &set.Name, &value, &set.By, &set.At)
+		set.Value = value
+		set.At = set.At.UTC()
+		return set, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: settings: %w", err)
+	}
+	return settings, nil
 }
 
 // SettingsTx is Settings in the caller's transaction.

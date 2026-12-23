@@ -310,9 +310,6 @@ func TestNamesAndSettings(t *testing.T) {
 	if !settings.CloseIssues(testRepo) {
 		t.Error("a merge would not close its issue")
 	}
-	if l := settings.DailyCostLimit; l == nil || l.USD != 2.5 {
-		t.Errorf("cost limit %+v", l)
-	}
 
 	w, err := worker.LoadConfig(filepath.Join(dir, "worker.yaml"))
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -221,5 +222,36 @@ func TestTheSettingsAreRebuiltFromTheEvents(t *testing.T) {
 	}
 	if got := e.settings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("rebuilt %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAnImportWritesAllSettingsOrNone(t *testing.T) {
+	e := newEnv(t)
+	if err := e.store.CreateUser(e.ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	held := Setting{Name: "held", Value: json.RawMessage(`1`)}
+	free := Setting{Name: "free", Value: json.RawMessage(`2`)}
+	if err := e.store.ImportSettings(e.ctx, []Setting{held}, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	var refused *HeldError
+	err := e.store.ImportSettings(e.ctx, []Setting{free, held}, "alice")
+	if !errors.As(err, &refused) || !errors.Is(err, ErrExists) || !slices.Equal(refused.Names, []string{"held"}) {
+		t.Fatalf("import of a held setting: %v", err)
+	}
+	if err := e.store.ImportSettings(e.ctx, []Setting{free}, "nobody"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("import by an unknown user: %v", err)
+	}
+	got, err := e.store.ChangedSettings(e.ctx)
+	if err != nil || len(got) != 1 || got[0].Name != "held" || got[0].By != "alice" || !got[0].At.Equal(e.clock.Now()) {
+		t.Fatalf("settings %+v, %v", got, err)
+	}
+	other := Setting{Name: "other", Value: json.RawMessage(`3`)}
+	if err := e.store.ImportSettings(e.ctx, []Setting{free, other}, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.store.Settings(e.ctx); err != nil || len(got) != 3 {
+		t.Fatalf("settings %+v, %v", got, err)
 	}
 }

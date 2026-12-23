@@ -1191,11 +1191,23 @@ The issue is built again only after you released it (`partition issue ready`). T
 
 The report counts such an item as taken back, not as merged.
 
+## Take the settings over into the store
+
+A release that moves a setting from `partition.yaml` into the [store](configuration.md#settings-in-the-store) needs this once, on `server`, with `PARTITION_DATABASE_URL` set. This release moves `daily_cost_limit`; a file without that key needs only step 1.
+
+1. Keep a copy of `partition.yaml`, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
+2. Run `partition config import partition.yaml --by <user>`. It writes the settings that moved, as events of that user, all of them or none, and names the keys to delete. It does not change the file. It is refused for a setting the store holds already: then the store's value holds; compare it with `partition settings show`.
+3. Check with `partition settings show`, delete the named keys and run `partition restart --pid-file <file>`. The dispatcher prints the limit when it serves again.
+
+Do not delete a key before its import: the file would be accepted and the dispatcher would run without the limit. An exchange with a file that still has the key is refused and changes nothing.
+
+The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
+
 ## Daily cost limit
 
-[`daily_cost_limit`](configuration.md#daily-cost-limit) stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day, or a higher limit after a restart of the dispatcher, goes on by itself; there is no command for it.
+The [daily cost limit](configuration.md#daily-cost-limit), a setting of the store, stops new sessions once the known cost of the day has reached it. It stops them as a [pause](#pause) does, with another reason, and nothing else: running sessions end, so the cost of a day can go beyond the limit, approved items are still merged and timers of flows go on. No job is given out, of issues and tasks, of any repository. The next day goes on by itself, and so does a higher limit or none, set with `partition settings cost-limit`, without a restart.
 
-The dispatcher logs one line at 80 % of the limit and one at the limit, per day and again after a restart. [`partition status`](#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
+The dispatcher logs one line at 80 % of the limit and one at the limit, per day, again after a change of the limit and after a restart. At its start it also prints the limit, or that none is set. [`partition status`](#read-the-state) shows the day, the known cost and the limit, and a waiting job names `daily_cost_limit` as its reason. A session that ended without a known cost counts nothing; the lines and `status` give their number and name their items.
 
 With a subscription the cost is what the harness names, a figure and not a bill.
 
