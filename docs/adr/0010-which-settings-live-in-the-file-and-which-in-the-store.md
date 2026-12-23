@@ -1,6 +1,6 @@
 # ADR 0010: Which settings live in the file and which in the store
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 - Issues: #313, #199
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md), [ADR 0009](0009-what-partition-may-change-about-itself.md)
