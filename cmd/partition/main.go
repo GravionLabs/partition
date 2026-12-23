@@ -48,6 +48,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
+	case "settings":
+		return settingsCommand(args[1:], stdout, stderr)
 	case "status":
 		return statusCommand(args[1:], stdout, stderr)
 	case "report":
@@ -119,6 +121,11 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
+  settings show                  print the settings of the store, with who
+                                 changed each and when
+  settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
+                                 set or end the cost limit of a day; it
+                                 applies from the next claim on
   release start <owner/repo>     start a release of a repository with a release
                                  section; one that runs is returned
   release status <owner/repo>    show step, commit, items and what the release
@@ -178,6 +185,10 @@ Commands:
     [--once]                     holds anything but the demo
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
+  config import <file> --by <user>
+                                 write the settings of a partition.yaml that
+                                 moved into the store, all or none; the file
+                                 is not changed
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
     [--check]                    with --check only check flags and files
@@ -188,5 +199,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, slots, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, slots, settings, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

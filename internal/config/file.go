@@ -39,8 +39,8 @@ type File struct {
 	// Backup is run before the dispatcher migrates its database in an exchange;
 	// without it the dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
-	// DailyCostLimit stops new sessions when the known cost of a day has
-	// reached it; nil is no limit.
+	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
+	// LoadMoved returns a file that has it.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
 	// Workers are the schedules of the slots of workers.
 	Workers []Worker `yaml:"workers"`
@@ -55,6 +55,7 @@ type File struct {
 	Routes []Route `yaml:"routes"`
 
 	path     string
+	moved    []string
 	policies map[string]resolved
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
@@ -69,7 +70,8 @@ type Backup struct {
 // Dir is the directory of the file.
 func (f *File) Dir() string { return filepath.Dir(f.path) }
 
-// DailyCostLimit is daily_cost_limit of partition.yaml.
+// DailyCostLimit is a limit for the cost of a day, as daily_cost_limit of a
+// partition.yaml had it.
 type DailyCostLimit struct {
 	// USD is the cost of a day at which no new session starts.
 	USD float64 `yaml:"usd"`
@@ -79,7 +81,8 @@ type DailyCostLimit struct {
 	Location *time.Location `yaml:"-"`
 }
 
-func (l *DailyCostLimit) check() error {
+// Check refuses a limit that is not one and sets Location.
+func (l *DailyCostLimit) Check() error {
 	if !(l.USD > 0) || math.IsInf(l.USD, 1) {
 		return errors.New("daily_cost_limit.usd: is required and a positive amount")
 	}
@@ -272,10 +275,32 @@ type resolved struct {
 	policy  flow.Policy
 }
 
-// Load reads and checks partition.yaml: every flow, role, gate and prompt file
+// movedKeys are the keys of partition.yaml whose settings are in the store.
+var movedKeys = []string{"daily_cost_limit"}
+
+// MovedKeys are the keys the file has although their settings are in the store.
+func (f *File) MovedKeys() []string { return f.moved }
+
+// Load reads and checks partition.yaml as LoadMoved does, and refuses a file
+// that has a moved key.
+func Load(path string, flows *flow.Registry) (*File, error) {
+	f, err := LoadMoved(path, flows)
+	if err != nil {
+		return nil, err
+	}
+	if len(f.moved) != 0 {
+		keys := strings.Join(f.moved, ", ")
+		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010): run `partition config import %s --by <user>`, "+
+			"then delete %s from the file", path, keys, path, keys)
+	}
+	return f, nil
+}
+
+// LoadMoved reads and checks partition.yaml, also one with moved keys, for
+// their import: every flow, role, gate and prompt file
 // it names must exist. The users it names are checked by CheckUsers. An error
 // names the file, the key and the reason.
-func Load(path string, flows *flow.Registry) (*File, error) {
+func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
@@ -288,6 +313,16 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 	}
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("config %s: more than one YAML document", path)
+	}
+	// A key without a value is there too.
+	var keys map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &keys); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	for _, key := range movedKeys {
+		if _, ok := keys[key]; ok {
+			f.moved = append(f.moved, key)
+		}
 	}
 	if err := f.check(flows); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
@@ -334,7 +369,7 @@ func (f *File) check(flows *flow.Registry) error {
 		return errors.New("backup.command: is required")
 	}
 	if f.DailyCostLimit != nil {
-		if err := f.DailyCostLimit.check(); err != nil {
+		if err := f.DailyCostLimit.Check(); err != nil {
 			return err
 		}
 	}

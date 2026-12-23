@@ -13,12 +13,12 @@ request_timeout: 30s
 # backup:
 #   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
 
-# No new session starts once the known cost of the day has reached usd; the day
-# is one of time_zone, UTC by default. With a subscription the cost is a figure
-# and not a bill. Without this section there is no limit.
-# daily_cost_limit:
-#   usd: 40
-#   time_zone: Europe/Berlin
+# The limit for the cost of a day is not in this file but in the store, changed
+# without a restart:
+#   partition settings cost-limit 40 --time-zone Europe/Berlin --by alice
+# A file that still has daily_cost_limit is refused; take it over with
+# `partition config import partition.yaml --by alice`, then delete the key. See
+# docs/running.md#take-the-settings-over-into-the-store.
 
 # Fewer slots for a worker at times; outside every entry the maximum of its
 # worker.yaml counts. See docs/configuration.md#schedule-of-the-slots.

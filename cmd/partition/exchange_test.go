@@ -465,3 +465,16 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 		t.Errorf("%v, want a refusal that names store 999 only", err)
 	}
 }
+
+func TestNoExchangeWithAFileThatWasNotImported(t *testing.T) {
+	d := startDispatcher(t, "")
+	if err := os.WriteFile(d.config, []byte(exchangeConfig+"daily_cost_limit: {usd: 40}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(d.dir, "next")
+	build(t, next, "1.1.0")
+	d.ask(next)
+	d.says("not exchanged, goes on as before", "daily_cost_limit", "partition config import")
+	d.serves(1)
+	d.stop()
+}

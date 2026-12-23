@@ -1,5 +1,5 @@
 // The log lines of the limit for the cost of a day: one at 80 % of it and one
-// at it, per day and start of the dispatcher.
+// at it, per day, limit and start of the dispatcher.
 
 package dispatcher
 
@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// costLogged is the day whose lines were written. Only the expiry loop uses it.
+// costLogged is the day and limit whose lines were written. Only the expiry loop uses it.
 type costLogged struct {
 	day           string
+	limit         float64
 	near, reached bool
 }
 
@@ -27,8 +28,8 @@ func (s *Server) logCost(ctx context.Context) {
 	if d == nil {
 		return
 	}
-	if day := d.Start.Format(time.DateOnly); day != s.costLogged.day {
-		s.costLogged = costLogged{day: day}
+	if day := d.Start.Format(time.DateOnly); day != s.costLogged.day || d.LimitUSD != s.costLogged.limit {
+		s.costLogged = costLogged{day: day, limit: d.LimitUSD}
 	}
 	names := make([]string, len(d.Unknown))
 	for i, u := range d.Unknown {

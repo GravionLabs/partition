@@ -187,9 +187,6 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	options := store.Options{}
-	if l := settings.DailyCostLimit; l != nil {
-		options.CostLimit = &store.CostLimit{USD: l.USD, Location: l.Location}
-	}
 	options.Schedules = schedules(settings)
 	s, err := store.New(pool, options)
 	if err != nil {
@@ -354,6 +351,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 			strings.Join(settings.Repositories(), ", "), *configPath)
 		printStarts(stdout, settings)
+		// Said at each start, so that a missing limit is seen.
+		if day, err := s.CostDay(ctx); err != nil {
+			logger.Error("cost limit of the day: no job is given out", "error", err)
+		} else if day == nil {
+			fmt.Fprintln(stdout, "No cost limit of the day is set (partition settings cost-limit).")
+		} else {
+			fmt.Fprintf(stdout, "Cost limit of the day: %s.\n", costLimitText(day.LimitUSD, day.Start.Location()))
+		}
 		if demoed {
 			// It ends with ctx; an exchange of the binary does not apply to a demo.
 			go demo.KeepSeen(ctx, s, logger)
@@ -542,8 +547,11 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 // configCommand runs partition config check: the checks of dispatch without
 // starting it.
 func configCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 1 && args[1] == "import" {
+		return configImport(args[2:], stdout, stderr)
+	}
 	if len(args) != 3 || args[1] != "check" {
-		fmt.Fprintln(stderr, "partition: usage: partition config check <file>")
+		fmt.Fprintln(stderr, "partition: usage: partition config check <file>\n       "+configImportUsage)
 		return 2
 	}
 	path := args[2]

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,18 +10,18 @@ import (
 )
 
 func TestTheDailyCostLimit(t *testing.T) {
-	load := func(section string) (*File, error) {
-		return Load(writeFile(t, validFile+section), flow.Builtin())
+	loadMoved := func(section string) (*File, error) {
+		return LoadMoved(writeFile(t, validFile+section), flow.Builtin())
 	}
-	f, err := load("")
+	f, err := loadMoved("")
 	if err != nil || f.DailyCostLimit != nil {
 		t.Fatalf("without the setting: %+v, %v", f, err)
 	}
-	f, err = load("daily_cost_limit: {usd: 25.5}\n")
+	f, err = loadMoved("daily_cost_limit: {usd: 25.5}\n")
 	if err != nil || f.DailyCostLimit.USD != 25.5 || f.DailyCostLimit.Location != time.UTC {
 		t.Errorf("default zone: %+v, %v", f, err)
 	}
-	f, err = load("daily_cost_limit: {usd: 40, time_zone: Europe/Berlin}\n")
+	f, err = loadMoved("daily_cost_limit: {usd: 40, time_zone: Europe/Berlin}\n")
 	if err != nil || f.DailyCostLimit.Location.String() != "Europe/Berlin" {
 		t.Errorf("zone: %+v, %v", f, err)
 	}
@@ -34,8 +35,24 @@ func TestTheDailyCostLimit(t *testing.T) {
 		"{usd: 1, time_zone: Mars/Olympus}": "daily_cost_limit.time_zone",
 		"{usd: 1, hours: 2}":                "hours",
 	} {
-		if _, err := load("daily_cost_limit: " + section + "\n"); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := loadMoved("daily_cost_limit: " + section + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", section, err, want)
+		}
+	}
+}
+
+func TestAMovedKeyIsRefused(t *testing.T) {
+	// A key without a value is there too.
+	for _, section := range []string{"daily_cost_limit: {usd: 40}\n", "daily_cost_limit:\n"} {
+		path := writeFile(t, validFile+section)
+		_, err := Load(path, flow.Builtin())
+		if err == nil || !strings.Contains(err.Error(), "daily_cost_limit") ||
+			!strings.Contains(err.Error(), "partition config import "+path) {
+			t.Errorf("%q: err = %v", section, err)
+		}
+		f, err := LoadMoved(path, flow.Builtin())
+		if err != nil || !slices.Equal(f.MovedKeys(), []string{"daily_cost_limit"}) {
+			t.Errorf("%q: moved %v", section, err)
 		}
 	}
 }

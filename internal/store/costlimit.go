@@ -1,24 +1,68 @@
 // The limit for the cost of a day: at it no job is given out, as during a
 // pause, while everything else goes on. Nothing is stored for it: the cost of
 // the day is summed from the results in the log each time it is asked, so the
-// next day or a higher limit goes on by itself.
+// next day or a higher limit goes on by itself. The limit is a setting of the
+// instance (ADR 0010), read each time, so a change applies to the next claim.
 
 package store
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// CostLimit is the limit for the cost of the sessions of one day.
-type CostLimit struct {
-	USD float64
-	// Location is the time zone of the day; nil is UTC.
-	Location *time.Location
+// SettingCostLimit is the setting of the instance that limits the cost of the
+// sessions of one day. Its value is a costLimit, or null for no limit.
+const SettingCostLimit = "daily_cost_limit"
+
+// costLimit is the value of SettingCostLimit.
+type costLimit struct {
+	USD float64 `json:"usd"`
+	// TimeZone is the IANA name of the zone of the day; empty is UTC.
+	TimeZone string `json:"time_zone,omitempty"`
+}
+
+// CostLimitValue is the value of SettingCostLimit for a limit of usd a day of
+// timeZone. The caller checks both.
+func CostLimitValue(usd float64, timeZone string) (json.RawMessage, error) {
+	return json.Marshal(costLimit{USD: usd, TimeZone: timeZone})
+}
+
+// costLimitTx returns the limit, nil without one. A value it cannot use is an
+// error, so that no job is given out without the limit that was meant.
+func costLimitTx(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (*costLimit, *time.Location, error) {
+	var value []byte
+	err := q.QueryRow(ctx, `
+		SELECT value FROM settings WHERE repo = '' AND user_name = '' AND worker = '' AND name = $1`,
+		SettingCostLimit).Scan(&value)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("store: cost limit: %w", err)
+	}
+	var limit *costLimit
+	if err := json.Unmarshal(value, &limit); err != nil {
+		return nil, nil, fmt.Errorf("store: cost limit: %w", err)
+	}
+	if limit == nil {
+		return nil, nil, nil
+	}
+	if !(limit.USD > 0) {
+		return nil, nil, fmt.Errorf("store: cost limit: %v is not a positive amount", limit.USD)
+	}
+	location, err := time.LoadLocation(limit.TimeZone)
+	if err != nil {
+		return nil, nil, fmt.Errorf("store: cost limit: %w", err)
+	}
+	return limit, location, nil
 }
 
 // CostDay is the cost of the current day against its limit. The day counts the
@@ -65,19 +109,16 @@ func (s *Store) CostDay(ctx context.Context) (*CostDay, error) {
 func (s *Store) costDayTx(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, now time.Time) (*CostDay, error) {
-	if s.costLimit == nil {
-		return nil, nil
-	}
-	location := s.costLimit.Location
-	if location == nil {
-		location = time.UTC
+	limit, location, err := costLimitTx(ctx, q)
+	if err != nil || limit == nil {
+		return nil, err
 	}
 	year, month, day := now.In(location).Date()
-	d := &CostDay{Start: time.Date(year, month, day, 0, 0, 0, 0, location), LimitUSD: s.costLimit.USD}
+	d := &CostDay{Start: time.Date(year, month, day, 0, 0, 0, 0, location), LimitUSD: limit.USD}
 	// The sum is exact, so costs that add up to the limit reach it. The result
 	// of a session whose lease was lost is in its refusal.
 	var unknown []byte
-	err := q.QueryRow(ctx, `
+	err = q.QueryRow(ctx, `
 		SELECT coalesce(sum((r.payload->'usage'->>'cost_usd')::numeric), 0)::float8,
 			coalesce(jsonb_agg(jsonb_build_object('lease', l.id, 'repo', l.item_repo, 'number', l.item_number, 'kind', l.item_kind)
 				ORDER BY l.id) FILTER (WHERE r.payload->'usage'->>'cost_usd' IS NULL), '[]')
