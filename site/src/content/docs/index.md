@@ -19,4 +19,6 @@ A dispatcher holds the state of every issue. Workers on your machines run the se
 - **The right machine.** An issue that needs macOS goes to a Mac, and only to a worker with a free slot.
 - **A person when it matters.** An issue partition cannot finish is handed over with the reason, and can be given back.
 
+partition delivers its own repository; [how partition develops itself](/overview#how-partition-develops-itself) shows what of that loop works today and what is planned.
+
 partition is young. It runs in a home network, is started by hand and works with Claude Code and GitHub.
