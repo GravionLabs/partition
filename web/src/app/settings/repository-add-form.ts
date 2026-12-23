@@ -17,7 +17,7 @@ import {
   type Repository,
   repositoryField,
 } from './repository';
-import { formStyles } from './setting-form';
+import { formStyles, injectInvalidFocus } from './setting-form';
 import { type Refusal, SettingSave } from './setting-save';
 import type { FieldErrors } from './values';
 
@@ -101,6 +101,7 @@ export class RepositoryAddForm {
   protected readonly draft = signal({ repo: '', base: '', user: '' });
   protected readonly errors = signal<FieldErrors>({});
   protected readonly name = computed(() => this.draft().repo.trim());
+  private readonly focusInvalid = injectInvalidFocus();
   private readonly added = signal({ repo: '', user: '' });
   protected readonly done = computed(
     () =>
@@ -134,7 +135,7 @@ export class RepositoryAddForm {
     if (this.repositories().some((r) => r.repo.toLowerCase() === repo.toLowerCase())) {
       errors['repo'] = `${repo} is added already.`;
     }
-    this.errors.set(errors);
+    this.show(errors);
     if (!Object.keys(errors).length) {
       this.added.set({ repo, user });
       this.save().ask(newRepository(base, user));
@@ -146,6 +147,11 @@ export class RepositoryAddForm {
   }
 
   protected refused({ field, message }: Refusal): void {
-    this.errors.set({ [field]: message });
+    this.show({ [field]: message });
+  }
+
+  private show(errors: FieldErrors): void {
+    this.errors.set(errors);
+    this.focusInvalid();
   }
 }

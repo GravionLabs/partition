@@ -411,6 +411,7 @@ describe('the repositories on the page', () => {
     await press('Add repository', addForm());
     expect(dialog()).toBeNull();
     expect(text(addForm())).toContain('added already');
+    expect(document.activeElement).toBe(field('repo', addForm()));
 
     await type(field('repo', addForm()), 'shop');
     await type(field('base', addForm()), '');
@@ -418,6 +419,23 @@ describe('the repositories on the page', () => {
     expect(field('repo', addForm()).getAttribute('aria-invalid')).toBe('true');
     expect(field('base', addForm()).getAttribute('aria-invalid')).toBe('true');
     expect(posts()).toEqual([]);
+  });
+
+  it('puts a refusal of a new repository at its field and focuses it', async () => {
+    dispatcher.settings = [];
+    await render();
+    const message = 'repos[0].user: "nobody" is not a user';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await type(field('repo', addForm()), 'acme/new');
+    await type(field('base', addForm()), 'main');
+    await type(field('user', addForm()), 'nobody');
+    await press('Add repository', addForm());
+    await press('Change', dialog()!);
+
+    const user = field('user', addForm());
+    expect(user.value).toBe('nobody');
+    expect(described(user)).toContain(message);
+    expect(document.activeElement).toBe(user);
   });
 
   it('does not ask again when someone else added the repository meanwhile', async () => {
