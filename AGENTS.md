@@ -31,6 +31,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `deploy/`              | compose files, Keycloak and example files    |
 | `scripts/verify.sh`    | the gate                                     |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
+| `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
