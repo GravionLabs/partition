@@ -238,7 +238,7 @@ Exceptions:
     pg_dump -U partition --format=custom partition > partition.dump)
   ```
 
-- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
+- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
 
 ### Update with one command
@@ -951,6 +951,18 @@ docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition key
 ```
 
 Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again.
+
+## Take an item over
+
+To go on with an item yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition item take <user> <owner/repo#n>
+```
+
+It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
+
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 ## Give a handed-over item back
 

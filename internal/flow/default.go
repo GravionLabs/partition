@@ -49,7 +49,20 @@ const (
 	// EventItemResumed is appended when a person gives a handed-over item
 	// back; its payload is a Resumed. It counts only from the dispatcher.
 	EventItemResumed = "item.resumed"
+	// EventItemTakenOver is appended when a person takes over an item in work;
+	// its payload is a TakenOver. It counts only from the dispatcher.
+	EventItemTakenOver = "item.taken_over"
 )
+
+// TakenOver is the payload of EventItemTakenOver.
+type TakenOver struct {
+	// By is the user who took the item over.
+	By string `json:"by"`
+}
+
+// TakenOverReason starts the reason of the handover of a taken-over item; the
+// user follows.
+const TakenOverReason = "taken over by "
 
 // Resumed is the payload of EventItemResumed.
 type Resumed struct {
@@ -191,7 +204,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV6{}).Roles() {
+	for _, role := range (DefaultV7{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -529,6 +542,9 @@ func (d *decider) next() Decision {
 	version, item, ev := d.version, d.item, d.ev
 	if item.Step == StepClosed {
 		return d.ended()
+	}
+	if version >= 7 && ev.Type == EventItemTakenOver && item.Step != StepNew {
+		return d.takenOver()
 	}
 	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()

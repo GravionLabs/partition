@@ -98,6 +98,9 @@ Commands:
                                  print a new read token of a user once; with
                                  --all it reads what belongs to every user
   token revoke-read <user>       stop the read token of a user
+  item take <user> <owner/repo#n>
+                                 stop the delivery of an item in work and hand
+                                 it over to you
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request

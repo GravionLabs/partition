@@ -29,6 +29,7 @@ partition db migrate
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
 | `partition token revoke-read <user>` | revokes the user's read token |
+| `partition item take <user> <owner/repo#n>` | takes over an item in work: ends its lease and job and hands it over ([flow.md](flow.md)) |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
 | `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
 | `partition unpause [--repo <owner/repo>]` | ends that pause |
@@ -116,7 +117,7 @@ Every key of an item carries its kind, `issue`, `task` or [`release`](#releases)
 - **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
 - **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`, the payload holds kind, cause, input and tags) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
 - **Order.** A task has priority 4, the last one. After an hour in the queue it is ordered as priority 3, by age, so it stays behind fixes and reviews and no newer implement session passes it.
-- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
+- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
 - **Jobs.** A job without `item_kind` is a job of an issue.
 - **Migration `0008`.** It adds `items.kind`, `leases.item_kind` and `events.item_kind`, all with the default `issue`, builds the primary key of `items` and the indexes `leases_live_item` and `events_item` anew with the kind, and creates `task_numbers`. No row of the log is rewritten and no queued job is changed; an item in work goes on. Stop the dispatcher and dump the database first ([running.md](running.md#update)).
 
@@ -128,7 +129,7 @@ A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md]
 - **Start.** `StartRelease` takes a number, appends `release.requested` (key `release/<repo>/<number>`) and writes the row, in one transaction. While a release of the repository is in none of the steps `released`, `failed`, `stopped` and `empty`, it returns that one. A lock on the repository holds it, and the unique index `items_open_release` guards it.
 - **Configured.** `dispatcher.started` names the repositories with a `release` section (`release_repos`); `partition release start` refuses any other.
 - **The last merged release** is the last `release.merged` of the repository; no step built so far writes it.
-- **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner and `partition item resume` leave releases out. A release has no jobs and no leases.
+- **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave releases out. A release has no jobs and no leases.
 - **Migration `0013`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
 
 ## Guarantees
@@ -148,6 +149,7 @@ A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md]
 - **Fencing.** Every lease gets a token from one growing sequence, so a new lease of a job has a larger token than every earlier one. `Heartbeat`, `Complete` and `AppendSessionEvents` refuse a lease of another worker, an old token, a released lease or an expired one with `ErrLeaseLost`. `Lease` returns the job, item and session of a lease of the worker whether it still holds or not, so the dispatcher can check a late result's shape and log its job.
 - **A result and its event are one.** `Complete` releases the lease, finalizes the River job and appends `job.result` with the outcome, result, summary and, when the worker reports it, usage in one transaction. A result on a lease that no longer holds is `ErrLeaseLost` and is appended as `job.result_refused` (on the lease's item when the lease exists); a resent refusal is stored once.
 - **Session events name their worker.** `AppendSessionEvents` stores each event with the source `worker:<user>/<worker>` and the key `<lease>/<id>`.
+- **A job can be taken back.** `CancelJobsTx` ends the jobs of an item, waiting or running, in the caller's transaction: the lease is released as `expired`, so every later call of its worker is `ErrLeaseLost` and its result is kept as `job.result_refused`, the job is cancelled and `job.dropped` is appended. It waits for a claim that is under way and ends that lease too. No `job.lease_lost` follows, and the report does not count the lease as lost. `partition item take` uses it with `item.taken_over` in one transaction under the lock of the item.
 - **Expiry.** `ExpireLeases(now)` releases every expired lease, discards its job and appends `job.lease_lost`; the flow of the item decides whether the session runs again. It and `Complete` lock the lease row, so exactly one of them wins a race.
 - **Timeouts.** Every call is bounded by `Options.QueryTimeout`. A lost connection is an error, and the transaction leaves no lease behind.
 - **A fake clock.** All times come from `Options.Now` or the `now` argument of `ExpireLeases`, never from the database.

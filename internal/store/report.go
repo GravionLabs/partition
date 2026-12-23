@@ -123,7 +123,8 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 
 	rows, err := tx.Query(ctx, `
 		SELECT l.id, l.job_id, l.item_repo, l.item_number, l.item_kind, u.name || '/' || w.name,
-			coalesce(j.args->'session'->>'role', ''), l.leased_at, l.released_at, coalesce(l.release = 'expired', false),
+			coalesce(j.args->'session'->>'role', ''), l.leased_at, l.released_at,
+			EXISTS (SELECT 1 FROM events x WHERE x.source = $4 AND x.key = 'lease_lost/' || l.id),
 			coalesce(r.payload->>'outcome', ''), r.payload->'usage'
 		FROM leases l
 		JOIN workers w ON w.id = l.worker_id
@@ -305,6 +306,7 @@ func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Tim
 		SELECT count(*) FROM events e
 		JOIN leases l ON l.id = (e.payload->>'lease')::bigint AND l.fencing_token = (e.payload->>'fencing_token')::bigint
 			AND l.worker_id = (e.payload->>'worker_id')::bigint AND l.release = 'expired'
+			AND EXISTS (SELECT 1 FROM events x WHERE x.source = $4 AND x.key = 'lease_lost/' || l.id)
 		WHERE e.source = $4 AND e.type = $5 AND e.created_at >= $1 AND e.created_at < $2
 			AND l.item_kind = 'issue' AND ($3 = '' OR l.item_repo = $3)`,
 		since, until, repo, SourceDispatcher, EventJobResultRefused).Scan(&out.RefusedLost)

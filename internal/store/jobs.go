@@ -171,18 +171,77 @@ func (s *Store) DropJobTx(ctx context.Context, tx Tx, item ItemRef) error {
 		return fmt.Errorf("store: drop jobs: %w", err)
 	}
 	for _, id := range ids {
-		payload, err := json.Marshal(map[string]any{"job": id})
-		if err != nil {
-			return err
-		}
-		if _, _, err := s.appendEvent(ctx, tx, NewEvent{
-			Source: SourceDispatcher, Key: "dropped/" + strconv.FormatInt(id, 10),
-			Type: EventJobDropped, Item: &item, Payload: payload,
-		}); err != nil {
+		if err := s.appendDropped(ctx, tx, item, id, 0); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// CancelJobsTx ends every job of the item, waiting or running, in the caller's
+// transaction: its lease is released as expired, so whatever its worker sends
+// from then on is refused, the job is cancelled and job.dropped is appended for
+// it. The caller holds the item's lock, so no job is enqueued meanwhile.
+func (s *Store) CancelJobsTx(ctx context.Context, tx Tx, item ItemRef) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	now := utc(s.now())
+	const ofItem = `released_at IS NULL AND item_repo = $1 AND item_number = $2 AND item_kind = $3`
+	// The lease first, as a result and the expiry take the locks.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM leases WHERE `+ofItem+` FOR UPDATE`, item.Repo, item.Number, item.Kind); err != nil {
+		return fmt.Errorf("store: cancel jobs: %w", err)
+	}
+	// It waits for a claim of the job that is under way.
+	rows, err := tx.Query(ctx, `
+		UPDATE river_job j SET state = 'cancelled', finalized_at = $5
+		WHERE j.finalized_at IS NULL AND `+jobOfItem+`
+		RETURNING j.id`, JobKind, item.Repo, item.Number, item.Kind, now)
+	if err != nil {
+		return fmt.Errorf("store: cancel jobs: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return fmt.Errorf("store: cancel jobs: %w", err)
+	}
+	// A new statement sees the lease such a claim has made.
+	rows, err = tx.Query(ctx, `
+		UPDATE leases SET released_at = $4, release = 'expired' WHERE `+ofItem+`
+		RETURNING job_id, id`, item.Repo, item.Number, item.Kind, now)
+	if err != nil {
+		return fmt.Errorf("store: cancel jobs: %w", err)
+	}
+	leases := map[int64]int64{}
+	var job, lease int64
+	if _, err := pgx.ForEachRow(rows, []any{&job, &lease}, func() error {
+		leases[job] = lease
+		return nil
+	}); err != nil {
+		return fmt.Errorf("store: cancel jobs: %w", err)
+	}
+	for _, id := range ids {
+		if err := s.appendDropped(ctx, tx, item, id, leases[id]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// appendDropped appends job.dropped for a job; lease is that of the worker that
+// had it, zero for none.
+func (s *Store) appendDropped(ctx context.Context, tx Tx, item ItemRef, job, lease int64) error {
+	fields := map[string]any{"job": job}
+	if lease != 0 {
+		fields["lease"] = lease
+	}
+	payload, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	_, _, err = s.appendEvent(ctx, tx, NewEvent{
+		Source: SourceDispatcher, Key: "dropped/" + strconv.FormatInt(job, 10),
+		Type: EventJobDropped, Item: &item, Payload: payload,
+	})
+	return err
 }
 
 // LeaseRef names a lease as a worker presents it.
