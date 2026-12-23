@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -38,12 +39,23 @@ var shapes = map[string]string{
 		`"criterion": <optional>, "issue": <optional>}]} and no other field than "summary"`,
 }
 
-func instructions(s protocol.Session, resultFile string) string {
+// stopNotice tells a session when it is stopped, and one that may write to a
+// branch what that costs it.
+func stopNotice(role string, deadline time.Time) string {
+	notice := "You are stopped at " + deadline.UTC().Format(time.RFC3339) + " (UTC)"
+	switch role {
+	case flow.RoleImplement, flow.RoleFix, flow.RoleRepair:
+		notice += "; what is not pushed by then is lost to the next session"
+	}
+	return notice + "."
+}
+
+func instructions(s protocol.Session, resultFile string, deadline time.Time) string {
 	return fmt.Sprintf("You are a session of a partition worker: role %s, item %s of %s, base branch %s. "+
 		"Before you end, write your result as one JSON object to the file %s (environment variable PARTITION_RESULT), "+
 		"in this shape: %s. Add a field \"summary\" with at most three sentences and no secrets. "+
-		"Without a valid result file the session counts as failed.",
-		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema])
+		"Without a valid result file the session counts as failed. %s",
+		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline))
 }
 
 // harnessRun is one run of the harness.
@@ -55,6 +67,8 @@ type harnessRun struct {
 	resultFile string
 	eventsDir  string
 	killAfter  time.Duration
+	// deadline is when the session is stopped for its time limit.
+	deadline time.Time
 	// onTool is called for each tool the session uses.
 	onTool func(name string)
 	// course sends the course of the session to the viewer; nil does not.
@@ -78,7 +92,7 @@ func (h harnessRun) command() *exec.Cmd {
 		model = tier.Model
 	}
 	args := []string{"-p", "--output-format", "stream-json", "--verbose",
-		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile)}
+		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile, h.deadline)}
 	if model != "" {
 		args = append(args, "--model", model)
 	}

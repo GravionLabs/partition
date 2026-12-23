@@ -187,7 +187,9 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 	events.emit("progress", "info", map[string]any{"done": 1, "total": 2, "label": "session running"})
 	events.flush()
 
-	limited, stop := context.WithTimeoutCause(ctx, time.Duration(w.config.TimeLimit), errTimeLimit)
+	// The session is told the very time it is stopped at.
+	run.deadline = time.Now().Add(time.Duration(w.config.TimeLimit))
+	limited, stop := context.WithDeadlineCause(ctx, run.deadline, errTimeLimit)
 	defer stop()
 	readLast := w.watchQuota(log, events)
 	end := run.run(limited)

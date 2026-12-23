@@ -729,6 +729,28 @@ func TestTheDefaultPromptsNameTheItem(t *testing.T) {
 	}
 }
 
+// An implement or fix session ends with its work pushed and waits for nothing
+// the dispatcher waits for; a repair still waits for a run it started again.
+func TestTheSessionsThatPushDoNotWaitForTheChecks(t *testing.T) {
+	prompts := flow.DefaultPrompts()
+	for _, role := range []string{flow.RoleImplement, flow.RoleFix} {
+		for _, want := range []string{
+			"on this machine", "push", "Then write the result and end.", "Do not wait for the checks on GitHub",
+			"Bring {base} into the branch at most once", "right before the last run of the gate",
+			"A conflict that comes later is not the matter of this session",
+			"Repeat a failed test only as often as is needed to tell a flaky one from a broken one",
+			"a failure that is not of this change",
+		} {
+			if !strings.Contains(prompts[role], want) {
+				t.Errorf("the %s prompt lacks %q", role, want)
+			}
+		}
+	}
+	if !strings.Contains(prompts[flow.RoleRepair], "wait until it has ended, for at most 30 minutes") {
+		t.Error("the repair prompt lost its wait")
+	}
+}
+
 func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 	p := flow.DefaultPolicy("owner", "main")
 	delete(p.Prompts, flow.RoleImplement)

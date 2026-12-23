@@ -111,6 +111,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
+- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this.
 
 ### Evidence of a review
 
