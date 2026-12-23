@@ -245,7 +245,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	exchange := &dispatcherExchange{
-		path: binary, config: *configPath, dir: settings.Dir(), pool: pool, logger: logger,
+		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, logger: logger,
 	}
 	if settings.Backup != nil {
 		exchange.backup = settings.Backup.Command
@@ -281,6 +281,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		if *pidFile != "" && !resumed {
+			// Before the pid file: who reads the new version there finds this.
+			exchange.report(restart.State{Phase: restart.PhaseRunning})
 			if err := restart.WritePIDFile(*pidFile, version); err != nil {
 				ln.Close()
 				if webLn != nil {
@@ -392,6 +394,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			if shipper != nil {
 				shipper.Close()
 			}
+			state := restart.State{Phase: restart.PhaseExchanging}
+			if migrated {
+				state.Migrations = plan.missing
+			}
+			exchange.report(state)
 			err = exchange.exec(requests, plan.stopped)
 		}
 		if migrated {
@@ -400,6 +407,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		logger.Error("not exchanged, goes on as before", "version", version, "error", err)
+		exchange.report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
 		stoppedAt = plan.stopped
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")

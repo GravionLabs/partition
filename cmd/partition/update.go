@@ -8,16 +8,19 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/GravionLabs/partition/internal/update"
 )
 
-const updateUsage = "partition update [--version <v>] [--check] [--force] | partition update --back"
+const updateUsage = "partition update [--version <v>] [--check] [--force] | partition update [--version <v>] [--force] [--limit <duration>] --restart <pid file>... | partition update --back"
 
-// The tests point these at a server and a binary of their own.
+// The tests point these at a server and a binary of their own, the URL also at
+// the build of a binary. Empty, it is update.DefaultReleases.
 var (
-	releasesURL = update.DefaultReleases
+	releasesURL string
 	executable  = os.Executable
 )
 
@@ -36,10 +39,17 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	check := flags.Bool("check", false, "only say what is installed and what is there")
 	back := flags.Bool("back", false, "exchange this binary and the one before")
 	force := flags.Bool("force", false, "replace a build of its own without a version")
+	exchange := flags.Bool("restart", false, "then exchange the processes of the pid files that follow, in that order")
+	limit := flags.Duration("limit", update.DefaultLimit, "with --restart, how long a process may take to come up")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() != 0 || (*back && (*wanted != "" || *check || *force)) {
+	pidFiles := flags.Args()
+	limited := false
+	flags.Visit(func(f *flag.Flag) { limited = limited || f.Name == "limit" })
+	misplaced := slices.ContainsFunc(pidFiles, func(a string) bool { return strings.HasPrefix(a, "-") })
+	if *exchange != (len(pidFiles) != 0) || misplaced || (limited && (!*exchange || *limit <= 0)) ||
+		(*exchange && (*check || *back)) || (*back && (*wanted != "" || *check || *force)) {
 		fmt.Fprintln(stderr, "partition: usage: "+updateUsage)
 		return 2
 	}
@@ -83,15 +93,45 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "installed: %s\n%s: %s\n", version, there, release.Version)
 		return 0
 	}
-	if release.Version == version {
+	rollout := &update.Rollout{Updater: updater, Target: release.Version, Limit: *limit, Out: stdout}
+	if *exchange {
+		// Before anything is changed.
+		if err := rollout.Find(ctx, pidFiles); err != nil {
+			return fail(err)
+		}
+	}
+	if release.Version == version && !*exchange {
 		fmt.Fprintf(stdout, "partition %s is installed already; nothing is changed.\n", version)
 		return 0
 	}
-	path, err = updater.Install(ctx, release, *force)
+	if release.Version != version {
+		path, err = updater.Install(ctx, release, *force)
+		if err != nil {
+			return fail(err)
+		}
+		hint := restartHint
+		if *exchange {
+			hint = ""
+		}
+		fmt.Fprintf(stdout, "partition %s is installed in %s; %s is kept as %s.previous (partition update --back puts it back).\n%s",
+			release.Version, path, version, path, hint)
+		// The file of this process has another name now.
+		updater.Path = path
+	}
+	if !*exchange {
+		return 0
+	}
+	start, err := rollout.Run(ctx)
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(stdout, "partition %s is installed in %s; %s is kept as %s.previous (partition update --back puts it back).\n%s",
-		release.Version, path, version, path, restartHint)
-	return 0
+	if start == nil {
+		return 0
+	}
+	// This process becomes the one that did not come up, in this terminal.
+	stop()
+	if err := start.Exec(); err != nil {
+		return fail(err)
+	}
+	return 1
 }

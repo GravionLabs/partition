@@ -200,6 +200,16 @@ func (d *startedDispatcher) stop() {
 // startSession starts a built worker on the dispatcher with one job, whose
 // session runs until the file "go" is there.
 func (d *startedDispatcher) startSession() *lines {
+	d.t.Helper()
+	// A binary of its own: the one of the dispatcher is exchanged.
+	binary := filepath.Join(d.dir, "partition-worker")
+	build(d.t, binary, "1.0.0")
+	_, out := d.startSessionOf(binary)
+	return out
+}
+
+// startSessionOf is startSession with the worker of binary and more flags.
+func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exec.Cmd, *lines) {
 	t := d.t
 	t.Helper()
 	var token bytes.Buffer
@@ -244,15 +254,12 @@ func (d *startedDispatcher) startSession() *lines {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A binary of its own: the one of the dispatcher is exchanged.
-	workerBinary := filepath.Join(d.dir, "partition-worker")
-	build(t, workerBinary, "1.0.0")
 	temp := filepath.Join(d.dir, "tmp")
 	if err := os.Mkdir(temp, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	out := &lines{}
-	w := exec.Command(workerBinary, "worker", "--dispatcher", "https://"+d.addr, "--token-file", tokenFile, "--config", workerConfig)
+	w := exec.Command(binary, append([]string{"worker", "--dispatcher", "https://" + d.addr, "--token-file", tokenFile, "--config", workerConfig}, flags...)...)
 	w.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.Stdout, w.Stderr = out, out
 	if err := w.Start(); err != nil {
@@ -264,7 +271,7 @@ func (d *startedDispatcher) startSession() *lines {
 		_ = w.Wait()
 	})
 	d.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(d.dir, "started")); return err == nil })
-	return out
+	return w, out
 }
 
 func TestExchangeOfABuiltDispatcher(t *testing.T) {

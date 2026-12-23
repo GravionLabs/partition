@@ -1,7 +1,8 @@
 // Package update replaces a partition binary by one of a public release and
 // keeps the one before beside it. It needs no token. The SHA-256 file of a
 // release comes from the same place as its archive: it shows that a download
-// is complete, not who built it. Nothing is restarted.
+// is complete, not who built it. Install and Back restart nothing; Rollout
+// exchanges the running processes.
 package update
 
 import (

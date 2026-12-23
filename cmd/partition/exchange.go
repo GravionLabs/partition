@@ -99,8 +99,24 @@ type dispatcherExchange struct {
 	path, config, dir string
 	// backup is backup.command of partition.yaml, empty without it.
 	backup string
-	pool   *pgxpool.Pool
-	logger *slog.Logger
+	// pidFile is empty without --pid-file; then nothing is exchanged.
+	pidFile string
+	pool    *pgxpool.Pool
+	logger  *slog.Logger
+}
+
+// report says beside the pid file where the dispatcher stands.
+func (e *dispatcherExchange) report(s restart.State) {
+	if e.pidFile == "" {
+		return
+	}
+	s.Path = e.path
+	if len(s.Migrations) != 0 {
+		s.Backup, s.Config = e.backup, e.config
+	}
+	if err := restart.Report(e.pidFile, s); err != nil {
+		e.logger.Warn("partition update cannot see the state", "error", err)
+	}
 }
 
 // exchangePlan is an exchange whose checks passed.
@@ -127,6 +143,7 @@ func (e *dispatcherExchange) wait(ctx context.Context, requests <-chan os.Signal
 		}
 		if err != nil {
 			e.logger.Error("not exchanged, goes on as before", "version", version, "error", err)
+			e.report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
 			continue
 		}
 		e.logger.Info("stops serving for the exchange", "version", plan.version, "missing_migrations", strings.Join(plan.missing, ", "))
@@ -164,6 +181,7 @@ func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (m
 	if len(plan.missing) == 0 {
 		return false, nil
 	}
+	e.report(restart.State{Phase: restart.PhaseMigrating, Migrations: plan.missing})
 	begin := time.Now()
 	if err := runBackup(ctx, backupTimeout, e.dir, e.backup); err != nil {
 		return false, fmt.Errorf("nothing is migrated: backup.command: %w", err)
