@@ -510,6 +510,44 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
 
+## Try a candidate
+
+Before you install a new version, [`scripts/try-candidate.sh`](../scripts/try-candidate.sh) runs it in an instance of its own, beside the one in operation, has it deliver three issues of a test repository and says whether that worked. Run it from the source of the candidate:
+
+```sh
+go build -o /tmp/candidate/partition ./cmd/partition
+export PARTITION_GITHUB_APP_ID=<app id> PARTITION_GITHUB_APP_KEY_FILE=<key file>
+scripts/try-candidate.sh /tmp/candidate/partition
+```
+
+It needs Docker with Compose, `jq`, `git`, `gh` and `claude` logged in, and the [app](github-app.md#create-your-app) installed on the test repository, whose name is at the top of the script. Its workflow has to run on pull requests into any base. The sessions use your `claude` login and cost what they cost.
+
+**A run costs money and writes to GitHub.** `--minutes` (60) and `--usd` (10) lower when it ends; neither can be raised. Once the known cost reaches the limit, no new session starts and the run ends. Running sessions are then stopped, so the cost can go beyond the limit, and a session without a known cost counts nothing. The script says both figures at the end.
+
+The instance has a throwaway database, a dispatcher on a port of loopback, a certificate, a token, clones and a worker name of its own, all in a temporary directory. It reads no file of the instance in operation and refuses to start while `PARTITION_DATABASE_URL` is set. It also refuses while the test repository has open issues with the label `agent:debug`, as two runs would take each other's work. An instance in operation that reads the test repository must use another accept label and another base.
+
+First it makes a database with the last release, which it downloads, and migrates it with the candidate. `--dump <file>` restores a [dump](#exchange-the-running-dispatcher) instead (custom format or plain SQL). After the migration every row of the restored database is removed, so the candidate acts on no item of operation: a dump tries the migration and the schema, not your data.
+
+The three issues and what is expected of each:
+
+| Issue | Expected |
+| :-- | :-- |
+| one line to change | merged after one review |
+| the same in another file; the review prompt of the run asks for a line that the issue does not name | sent back by the review, then merged |
+| the same in a third file; once its pull request is open, the script changes that line on the base | a conflict, solved by a session, then merged |
+
+The script exits with 0 only when all three were merged so. `--local` does what needs neither GitHub nor a session: start, migration of an empty database or of `--dump`, registration of the worker and cleaning up. `--settings <dir>` writes the configuration of a run into a directory and starts nothing.
+
+What it writes to the test repository:
+
+| Who | Writes |
+| :-- | :-- |
+| the script, with your `gh` login (or `GH_TOKEN`) | the branch `candidate-test/<run>` with three files in `candidate/`, the label `agent:debug` if it is missing, three issues with that label and their [ready marks](#mark-an-issue-as-ready), one commit on that branch for the conflict |
+| the sessions, with the `gh` login of this machine | the branches `agent/<n>-delivery`, commits and pull requests |
+| the candidate's dispatcher, with the app | the merges, the close of the issues and, when it hands an item over, label and comment |
+
+At the end, also after a failure or Ctrl-C, it stops its processes, removes its database and directory, closes its open issues and pull requests and deletes its branches. Merged pull requests, closed issues and the label stay. What it could not remove it names. A script that is killed (`kill -9`) removes nothing: look for the compose project `partition-candidate-<run>`, the directory `partition-candidate.*` and the processes started from it.
+
 ## Mark an issue as ready
 
 The dispatcher takes an issue only with the accept label of its repository and a ready mark for its current text ([why and how](github-app.md#the-ready-mark)). On a machine with your `gh` login, read the issue and accept it:
