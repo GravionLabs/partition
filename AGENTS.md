@@ -30,6 +30,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
 | `deploy/`              | compose files, Keycloak and example files    |
 | `scripts/verify.sh`    | the gate                                     |
+| `scripts/check-previous.sh` | the last release against the new schema, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
 | `docs/read.md`         | the read side: state and event stream        |
@@ -74,6 +75,7 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
 - Standard library first. A new dependency is named and justified in the pull request.
+- A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.
 - No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
 - Name machines by role, `server` and `mac`, never by host name.

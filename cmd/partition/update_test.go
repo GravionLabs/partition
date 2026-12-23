@@ -96,6 +96,8 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 	t.Cleanup(func() { releasesURL, executable, version = oldURL, oldExecutable, oldVersion })
 	releasesURL, version = server.URL+"/releases", installed
 	executable = func() (string, error) { return path, nil }
+	// --back asks a database only when a test names one.
+	t.Setenv(envDatabaseURL, "")
 	return path
 }
 
@@ -351,4 +353,38 @@ func TestUpdateInstallsAReleaseArchive(t *testing.T) {
 	if err != nil || string(out) != "partition 9.8.7\n" {
 		t.Errorf("version = %q, %v", out, err)
 	}
+}
+
+func TestUpdateBackAsksTheVersionBefore(t *testing.T) {
+	path := releaseServer(t, "1.1.0", "1.1.0", nil)
+	// The version before answers db pending with what it cannot run on.
+	before := "#!/bin/sh\ncase $1 in\nversion) echo 'partition 1.0.0' ;;\n*) echo 'unknown store 13' ;;\nesac\n"
+	if err := os.WriteFile(path+".previous", []byte(before), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv(envDatabaseURL, "postgres://unused")
+	code, _, errOut := updateRun("--back")
+	for _, want := range []string{"store 13", "nothing is changed", "backup.command of partition.yaml", "pg_restore"} {
+		if code != 1 || !strings.Contains(errOut, want) {
+			t.Errorf("exit %d, stderr %q, want %q", code, errOut, want)
+		}
+	}
+	wantVersion(t, path, "1.1.0")
+
+	if err := os.WriteFile(path+".previous", []byte(fakeBinary("1.0.0")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// It does not answer as partition does: nothing is changed.
+	if code, _, errOut := updateRun("--back"); code != 1 || !strings.Contains(errOut, "cannot tell") {
+		t.Errorf("exit %d, stderr %q", code, errOut)
+	}
+	runs := "#!/bin/sh\n[ \"$1\" = version ] && echo 'partition 1.0.0'\nexit 0\n"
+	if err := os.WriteFile(path+".previous", []byte(runs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := updateRun("--back"); code != 0 || !strings.Contains(out, "partition 1.0.0 is back") {
+		t.Errorf("exit %d, %q %q", code, out, errOut)
+	}
+	wantVersion(t, path, "1.0.0")
 }

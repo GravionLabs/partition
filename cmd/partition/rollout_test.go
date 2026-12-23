@@ -173,7 +173,7 @@ func TestUpdateExchangesProcessesInOrder(t *testing.T) {
 func TestUpdateAfterAMigrationNamesTheBackup(t *testing.T) {
 	// The new version does not start on its own schema.
 	url := releases(t, "1.1.0", func(path, _ string) {
-		buildMigrating(t, path, "1.1.0", "INSERT INTO partition_migrations (version) VALUES (999);")
+		buildMigrating(t, path, "1.1.0", "-- compatible: no, a test\nINSERT INTO partition_migrations (version) VALUES (999);")
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
 	d.serves(1)
@@ -198,7 +198,7 @@ func TestUpdateAfterAMigrationNamesTheBackup(t *testing.T) {
 // leaves alone then, migrated in the first run.
 func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
 	url := releases(t, "1.1.0", func(path, url string) {
-		buildMigrating(t, path, "1.1.0", "CREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+		buildMigrating(t, path, "1.1.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
 	d.serves(1)
@@ -235,6 +235,61 @@ func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
 	wantVersion(t, d.binary, "1.1.0")
 	if out := u.out.String(); strings.Contains(out, "is back") || strings.Contains(out, "partition restart") {
 		t.Errorf("the version before is put back or recommended:\n%s\n%s", out, workerOut)
+	}
+	d.stop()
+}
+
+// The same with a migration marked compatible: the version before is put back
+// without a backup, and the dispatcher goes on as it on the migrated database.
+func TestUpdateGoesBackAfterACompatibleMigration(t *testing.T) {
+	url := releases(t, "1.1.0", func(path, url string) {
+		buildMigrating(t, path, "1.1.0", "-- compatible: yes\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+	})
+	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
+	d.serves(1)
+	buildUpdating(t, d.binary+".updating", "1.0.0", url)
+	if err := os.Rename(d.binary+".updating", d.binary); err != nil {
+		t.Fatal(err)
+	}
+	workerPID := filepath.Join(d.dir, "worker.pid")
+	_, workerOut := d.startSessionOf(d.binary, "--pid-file", workerPID)
+
+	u := startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u.says("process "+strconv.Itoa(d.cmd.Process.Pid)+" has partition 1.1.0", "waiting for 1 session to end")
+	if err := u.cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	u.end(1)
+
+	// The worker refuses once its session ended.
+	config := filepath.Join(d.dir, "worker.yaml")
+	content, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, append(content, "unknown: 1\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u = startUpdate(t, d.binary, "--restart", d.pidFile, workerPID)
+	u.says("waiting for 1 session to end")
+	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u.end(1)
+	u.says("does not take partition 1.1.0", "partition 1.0.0 is back", "no backup is restored",
+		"partition restart --pid-file "+d.pidFile)
+	wantVersion(t, d.binary, "1.0.0")
+	if out := u.out.String(); strings.Contains(out, "pg_restore") {
+		t.Errorf("a backup is named:\n%s\n%s", out, workerOut)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"restart", "--pid-file", d.pidFile}, &stdout, &stderr); code != 0 {
+		t.Fatalf("restart: %d %s", code, stderr.String())
+	}
+	d.wantPIDFile("1.0.0")
+	d.says("serving again after the exchange")
+	if n := d.count(testTable); n != 1 {
+		t.Errorf("the migration is gone: %d tables", n)
 	}
 	d.stop()
 }

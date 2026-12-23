@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -282,8 +283,8 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 	next := t.TempDir()
 	same, failing, good := filepath.Join(next, "same"), filepath.Join(next, "failing"), filepath.Join(next, "good")
 	build(t, same, "1.1.0")
-	buildMigrating(t, failing, "1.2.0", "CREATE TABLE exchange_test (); SELECT 1/0;")
-	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+	buildMigrating(t, failing, "1.2.0", "-- compatible: yes\nCREATE TABLE exchange_test (); SELECT 1/0;")
+	buildMigrating(t, good, "1.3.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();")
 
 	// A configuration the installed binary refuses: it does not stop serving.
 	if err := os.WriteFile(d.config, []byte(exchangeConfig+"unknown: 1\n"), 0o600); err != nil {
@@ -352,7 +353,7 @@ func TestNoMigrationWithoutABackupCommand(t *testing.T) {
 	d := startDispatcher(t, "")
 	d.serves(1)
 	good := filepath.Join(t.TempDir(), "good")
-	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+	buildMigrating(t, good, "1.3.0", "-- compatible: yes\nCREATE TABLE exchange_test ();")
 	d.ask(good)
 	d.says("not exchanged", "no backup.command")
 	d.serves(1)
@@ -428,5 +429,36 @@ func TestBackupIsBounded(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "dump")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := store.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+	if _, err := pool.Exec(ctx, `INSERT INTO partition_migrations (version, compatible) VALUES (998, true), (999, true)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMigrations(ctx, pool, logger); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "store 998, store 999") {
+		t.Errorf("log %q, want one line that names both", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE partition_migrations SET compatible = false WHERE version = 999`); err != nil {
+		t.Fatal(err)
+	}
+	err = checkMigrations(ctx, pool, logger)
+	if err == nil || !strings.Contains(err.Error(), "store 999") || strings.Contains(err.Error(), "store 998") {
+		t.Errorf("%v, want a refusal that names store 999 only", err)
 	}
 }

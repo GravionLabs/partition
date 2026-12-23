@@ -2,12 +2,15 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
@@ -160,5 +163,67 @@ func TestPendingMigrations(t *testing.T) {
 		if p, err := pending(ctx, pool, migrationsNamed(tc.files...)); err != nil || !reflect.DeepEqual(p, tc.want) {
 			t.Errorf("%v: %+v, %v; want %+v", tc.files, p, err, tc.want)
 		}
+	}
+}
+
+// TestMigrationsSayWhetherTheyAreCompatible needs no database: CI turns red
+// when a new migration lacks the line.
+func TestMigrationsSayWhetherTheyAreCompatible(t *testing.T) {
+	// The embedded ones: migrationFiles refuses one without the line.
+	if _, err := migrationFiles(migrations); err != nil {
+		t.Fatal(err)
+	}
+	for line, want := range map[string]struct{ ok, compatible bool }{
+		"-- compatible: yes":                  {true, true},
+		"-- compatible: no, drops a column":   {true, false},
+		"-- compatible: no":                   {},
+		"-- compatible: no, ":                 {},
+		"-- compatible: maybe":                {},
+		"-- adds a column":                    {},
+		"ALTER TABLE t ADD c int;":            {},
+		"-- x\n-- compatible: yes, too late.": {},
+	} {
+		fsys := markedUpTo(lastUnmarked + 1)
+		fsys[fmt.Sprintf("migrations/%d_x.sql", lastUnmarked+1)].Data = []byte(line + "\nSELECT 1;")
+		files, err := migrationFiles(fsys)
+		if (err == nil) != want.ok {
+			t.Errorf("%q: %v", line, err)
+		} else if err == nil && files[lastUnmarked].compatible != want.compatible {
+			t.Errorf("%q: compatible %v", line, files[lastUnmarked].compatible)
+		}
+	}
+}
+
+// markedUpTo has the migrations 1 to n; those after lastUnmarked are marked
+// compatible.
+func markedUpTo(n int) fstest.MapFS {
+	fsys := fstest.MapFS{}
+	for v := 1; v <= n; v++ {
+		sql := fmt.Sprintf("CREATE TABLE t_%d ();", v)
+		if v > lastUnmarked {
+			sql = "-- compatible: yes\n" + sql
+		}
+		fsys[fmt.Sprintf("migrations/%d_x.sql", v)] = &fstest.MapFile{Data: []byte(sql)}
+	}
+	return fsys
+}
+
+func TestMigrateStoresWhetherAMigrationIsCompatible(t *testing.T) {
+	e := newEnv(t)
+	var compatible []int
+	rows, err := e.pool.Query(e.ctx, `SELECT version FROM partition_migrations WHERE compatible ORDER BY 1`)
+	if err == nil {
+		compatible, err = pgx.CollectRows(rows, pgx.RowTo[int])
+	}
+	if err != nil || !slices.Equal(compatible, []int{12}) {
+		t.Fatalf("compatible %v, %v", compatible, err)
+	}
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO partition_migrations (version, compatible) VALUES (998, true), (999, false)`); err != nil {
+		t.Fatal(err)
+	}
+	p, err := PendingMigrations(e.ctx, e.pool)
+	want := Pending{Unknown: []string{"store 999"}, Compatible: []string{"store 998"}}
+	if err != nil || !reflect.DeepEqual(p, want) {
+		t.Errorf("%+v, %v; want %+v", p, err, want)
 	}
 }

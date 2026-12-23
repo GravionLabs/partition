@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -22,6 +23,14 @@ var migrations embed.FS
 
 // migrateLock is the key of the advisory lock that serializes migrators.
 const migrateLock = 0x7061727469 // "parti"
+
+// lastUnmarked is the number of the last migration from before a migration said
+// whether the version before still runs on it. Each later one says so in its
+// first line.
+const lastUnmarked = 11
+
+// compatibleLine is that first line.
+var compatibleLine = regexp.MustCompile(`^-- compatible: (yes|no, \S.*)$`)
 
 // Migrate applies River's migrations and then the store's own, all in one
 // transaction. It returns the versions of the store's migrations it applied.
@@ -68,7 +77,12 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int, error)
 			if _, err := tx.Exec(ctx, f.sql); err != nil {
 				return fmt.Errorf("migration %s: %w", f.name, err)
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO partition_migrations (version) VALUES ($1)`, f.version); err != nil {
+			// Migration 12 adds the column, so it is there for a marked one.
+			insert, args := `INSERT INTO partition_migrations (version) VALUES ($1)`, []any{f.version}
+			if f.version > lastUnmarked {
+				insert, args = `INSERT INTO partition_migrations (version, compatible) VALUES ($1, $2)`, []any{f.version, f.compatible}
+			}
+			if _, err := tx.Exec(ctx, insert, args...); err != nil {
 				return err
 			}
 			applied = append(applied, f.version)
@@ -86,9 +100,13 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int, error)
 type Pending struct {
 	// Missing are those this version has and the database has not.
 	Missing []string
-	// Unknown are those the database has and this version has not: a newer
-	// version migrated it.
+	// Unknown are those the database has and this version has not, and that are
+	// not marked compatible: a newer version migrated it, and this one must
+	// not run on it.
 	Unknown []string
+	// Compatible are those a newer version applied and marked compatible: this
+	// version runs on them.
+	Compatible []string
 }
 
 // PendingMigrations compares the database with the embedded migrations and
@@ -122,31 +140,43 @@ func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, erro
 		name, table, query string
 		versions           []int
 	}{
-		{"river", "river_migration", `SELECT version::int FROM river_migration WHERE line = 'main' ORDER BY 1`, river},
-		{"store", "partition_migrations", `SELECT version FROM partition_migrations ORDER BY 1`, own},
+		// River's migrations carry no mark.
+		{"river", "river_migration", `SELECT version::int, false FROM river_migration WHERE line = 'main' ORDER BY 1`, river},
+		// Read through jsonb: a database from before migration 12 has no column.
+		{"store", "partition_migrations", `SELECT version, COALESCE((to_jsonb(m)->>'compatible')::boolean, false)
+			FROM partition_migrations m ORDER BY 1`, own},
 	} {
 		var exists bool
 		if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, set.table).Scan(&exists); err != nil {
 			return out, fmt.Errorf("store: migrations: %w", err)
 		}
-		var applied []int
+		type record struct {
+			Version    int
+			Compatible bool
+		}
+		var applied []record
 		if exists {
 			rows, err := pool.Query(ctx, set.query)
 			if err == nil {
-				applied, err = pgx.CollectRows(rows, pgx.RowTo[int])
+				applied, err = pgx.CollectRows(rows, pgx.RowToStructByPos[record])
 			}
 			if err != nil {
 				return out, fmt.Errorf("store: migrations: %w", err)
 			}
 		}
 		for _, v := range set.versions {
-			if !slices.Contains(applied, v) {
+			if !slices.ContainsFunc(applied, func(r record) bool { return r.Version == v }) {
 				out.Missing = append(out.Missing, set.name+" "+strconv.Itoa(v))
 			}
 		}
-		for _, v := range applied {
-			if !slices.Contains(set.versions, v) {
-				out.Unknown = append(out.Unknown, set.name+" "+strconv.Itoa(v))
+		for _, r := range applied {
+			name := set.name + " " + strconv.Itoa(r.Version)
+			switch {
+			case slices.Contains(set.versions, r.Version):
+			case r.Compatible:
+				out.Compatible = append(out.Compatible, name)
+			default:
+				out.Unknown = append(out.Unknown, name)
 			}
 		}
 	}
@@ -157,6 +187,8 @@ type migration struct {
 	version int
 	name    string
 	sql     string
+	// compatible says that the version before runs on the schema with it.
+	compatible bool
 }
 
 // migrationFiles returns the migrations of fsys in order of their version,
@@ -178,7 +210,16 @@ func migrationFiles(fsys fs.FS) ([]migration, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, migration{version: version, name: e.Name(), sql: string(body)})
+		m := migration{version: version, name: e.Name(), sql: string(body)}
+		if version > lastUnmarked {
+			first, _, _ := strings.Cut(m.sql, "\n")
+			mark := compatibleLine.FindStringSubmatch(strings.TrimSuffix(first, "\r"))
+			if mark == nil {
+				return nil, fmt.Errorf("migration %s: the first line is not \"-- compatible: yes\" or \"-- compatible: no, <reason>\"", e.Name())
+			}
+			m.compatible = mark[1] == "yes"
+		}
+		out = append(out, m)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].version < out[j].version })
 	last := migration{}

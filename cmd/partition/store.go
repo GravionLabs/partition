@@ -81,6 +81,10 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		if len(p.Missing)+len(p.Unknown) == 0 {
 			fmt.Fprintln(stderr, "The database is up to date.")
 		}
+		if len(p.Compatible) != 0 {
+			// Not on stdout: an older dispatcher reads the lines there.
+			fmt.Fprintf(stderr, "Of a newer version, marked compatible: %s\n", strings.Join(p.Compatible, ", "))
+		}
 		return 0
 	}
 	if name == "db migrate" {

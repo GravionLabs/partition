@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/update"
 )
 
@@ -29,6 +31,17 @@ Stop each partition worker and partition dispatch of this machine with Ctrl-C an
 start it again with the same command. Where the dispatcher runs, run
 partition db migrate before you start it.
 `
+
+// backupName names backup.command, with its text when partition.yaml of this
+// directory has it.
+func backupName() string {
+	const name = "backup.command of partition.yaml"
+	settings, err := config.Load("partition.yaml", flow.Builtin())
+	if err != nil || settings.Backup == nil {
+		return name
+	}
+	return name + " (" + settings.Backup.Command + ")"
+}
 
 // updateCommand installs a release in the place of this binary, or puts the one
 // before back.
@@ -74,11 +87,28 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 	updater := &update.Updater{Path: path, Installed: version, Releases: releasesURL, OS: runtime.GOOS, Arch: runtime.GOARCH}
 
 	if *back {
+		checked := os.Getenv(envDatabaseURL) != ""
+		if checked {
+			unknown, err := updater.Unrunnable(ctx)
+			if err != nil {
+				return fail(fmt.Errorf("%w; nothing is changed. A version without db pending does not check the schema: after a "+
+					"migration, restore what %s wrote before it. Without %s it goes back unchecked", err, backupName(), envDatabaseURL))
+			}
+			if len(unknown) != 0 {
+				return fail(fmt.Errorf("the version before cannot run on the database, which has the migrations %s, so nothing is changed. "+
+					"The backup is what %s wrote before them.\nTo go back: 1. stop the dispatcher and the workers; 2. restore that "+
+					"backup with pg_restore (docs/running.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, "+
+					"then the workers", strings.Join(unknown, ", "), backupName()))
+			}
+		}
 		path, now, err := updater.Back(ctx)
 		if err != nil {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "partition %s is back in %s; the one it replaced is kept as %s.previous.\n%s", now, path, path, restartHint)
+		if !checked {
+			fmt.Fprintf(stdout, "No database was checked, as %s is not set; a dispatcher refuses one it cannot run on.\n", envDatabaseURL)
+		}
 		return 0
 	}
 	release, err := updater.Find(ctx, *wanted)
