@@ -148,7 +148,9 @@ Commands:
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token
   report --since <time> [--until <time>] [--repo <owner/repo>]
-    [--format markdown|json]     print time, sessions, outcome and cost of the
+    [--compare <time> [--compare-until <time>]] [--findings]
+    [--format markdown|json]     print time, sessions, outcome, cost and the
+                                 review findings of the
                                  items of a period
   cert init --host <name>        make a self-signed certificate and key,
     [--cert <file>] [--key <file>] print the fingerprint workers pin

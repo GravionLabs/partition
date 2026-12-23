@@ -42,6 +42,12 @@ var eventTypes = []string{
 // taskTypes are the events of a task and of a release a report reads.
 var taskTypes = []string{flow.EventTaskRequested, flow.EventReleaseRequested, flow.EventStepChanged}
 
+// reviewQuery is what a report reads for the findings.
+var reviewQuery = store.ReviewQuery{
+	Review: flow.RoleReview, Implement: flow.RoleImplement,
+	PullTypes: []string{events.PullOpened, events.PullHeadChanged, events.PullMerged, flow.EventPullRead},
+}
+
 // Seconds is a duration, in JSON as whole seconds.
 type Seconds time.Duration
 
@@ -220,6 +226,8 @@ type Report struct {
 	Tasks []TaskKind `json:"tasks"`
 	// Releases are those open at some time of the period.
 	Releases []Release `json:"releases"`
+	// Findings are those of the reviews of the period.
+	Findings Findings `json:"findings"`
 	Measured
 }
 
@@ -230,7 +238,7 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
 	if err != nil {
 		return Report{}, err
 	}
@@ -246,12 +254,13 @@ func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 		return Totals{}, err
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
 	if err != nil {
 		return Totals{}, err
 	}
 	records.Sessions = slices.DeleteFunc(records.Sessions, func(r store.SessionRecord) bool { return !visible[r.Item] })
 	records.Events = slices.DeleteFunc(records.Events, func(e store.Event) bool { return !visible[*e.Item] })
+	records.Reviews = slices.DeleteFunc(records.Reviews, func(e store.ReviewEvent) bool { return !visible[*e.Item] })
 	r, err := build(records, since, until, repo)
 	return r.Totals, err
 }
@@ -397,6 +406,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Releases, err = buildReleases(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.Findings, err = buildFindings(records.Reviews, period, out.Items); err != nil {
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)

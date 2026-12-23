@@ -55,7 +55,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
-| `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
+| `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](running.md#report) |
 
 ## The binary
 

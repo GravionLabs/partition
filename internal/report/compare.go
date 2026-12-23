@@ -67,6 +67,13 @@ type Side struct {
 	HandoverReasons     []ReasonCount `json:"handover_reasons"`
 	CostSessions        *Coverage     `json:"cost_coverage"`
 	CostPerItemSessions *Coverage     `json:"cost_per_merged_item_coverage"`
+	// Findings are those by kind, nil when the period is not known. A kind that
+	// is not in it was not found in the period.
+	Findings []KindFindings `json:"findings"`
+	// FindingList is every finding, after ListFindings only.
+	FindingList []Finding `json:"finding_list,omitzero"`
+
+	found []Finding
 }
 
 // Comparison puts two periods beside each other, the earlier one as Before.
@@ -76,6 +83,13 @@ type Comparison struct {
 	After  Side   `json:"after"`
 	// Difference is After less Before.
 	Difference Figures `json:"difference"`
+	// FindingDifferences is After less Before for the kinds of either period.
+	FindingDifferences []KindDifference `json:"finding_differences"`
+}
+
+// ListFindings adds every finding of both periods to the comparison.
+func (c *Comparison) ListFindings() {
+	c.Before.FindingList, c.After.FindingList = c.Before.found, c.After.found
 }
 
 // Compare reads the figures of two periods, which must not overlap; an empty
@@ -114,6 +128,7 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 		CostUSD:             less(a.CostUSD, b.CostUSD),
 		CostPerItemUSD:      less(a.CostPerItemUSD, b.CostPerItemUSD),
 	}
+	c.FindingDifferences = findingDifferences(c.Before, c.After)
 	return c, nil
 }
 
@@ -135,6 +150,7 @@ func side(r Report) Side {
 	t := r.Totals
 	merged := t.Merged + t.MergedByHand
 	out.SaysLittle = merged < fewMerged
+	out.Findings, out.found = r.Findings.Kinds, r.Findings.found
 
 	sessions, rounds := 0, 0
 	var cost Cost
@@ -268,6 +284,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(reason), of(x, before[reason]), of(y, after[reason]))
 		}
 	}
+	c.findingsMarkdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err
 }
