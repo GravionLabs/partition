@@ -323,6 +323,32 @@ A session that was stopped has no final figures. It then reports the duration an
 }
 ```
 
+```json result.request candidate_report
+{
+  "protocol_version": 1,
+  "lease_id": "lease-36",
+  "fencing_token": 36,
+  "outcome": "succeeded",
+  "result": {
+    "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
+    "items": [
+      { "item": 7, "criteria": [{ "criterion": 1, "result": "fails", "done": "Pressed the button." }] }
+    ],
+    "faults": [
+      {
+        "title": "The button prints nothing",
+        "steps": "Start the program and press the button.",
+        "expected": "It prints done.",
+        "observed": "Nothing happens.",
+        "item": 7,
+        "criterion": 1
+      }
+    ]
+  },
+  "summary": "Item 7 does not work."
+}
+```
+
 ```json result.response
 { "protocol_version": 1, "status": "ok" }
 ```
@@ -335,6 +361,9 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
+| `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
+
+`candidate_report` is the result of the [test of a release candidate](flow.md#the-test-of-a-candidate). It refuses any field it does not name ([`result-candidate_report.schema.json`](../schema/protocol/result-candidate_report.schema.json)). Whether an item or a criterion was given to the session is checked by the release, not here. The protocol version stays 1: a worker of an earlier version starts no harness and ends such a session as `failed` with the summary `The worker does not know the result schema of the job.`, which the release names when it asks a person.
 
 `report` is the result of the [watching session](flow.md#observing-a-period). Unlike the other shapes it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 

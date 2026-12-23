@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func withRelease(t *testing.T, section string) string {
 }
 
 func TestTheReleaseSectionGivesTheSettingsOfARelease(t *testing.T) {
-	f, err := Load(writeFile(t, withRelease(t, "{candidate_workflow: candidate.yml, release_workflow: release.yaml, test: false, faults: propose}")), flow.Builtin())
+	f, err := Load(writeFile(t, withRelease(t, "{candidate_workflow: candidate.yml, release_workflow: release.yaml, test: false, test_needs: [browser], faults: propose}")), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +30,8 @@ func TestTheReleaseSectionGivesTheSettingsOfARelease(t *testing.T) {
 		t.Errorf("repositories %v", got)
 	}
 	p, err := f.ReleasePolicy(strings.ToUpper(with))
-	want := flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", ReleaseWorkflow: "release.yaml", Faults: "propose"}
-	if err != nil || p.Release == nil || *p.Release != want || p.User != f.Repos[0].User || p.Base != f.Repos[0].Base {
+	want := flow.ReleaseSettings{CandidateWorkflow: "candidate.yml", ReleaseWorkflow: "release.yaml", TestNeeds: []string{"browser"}, Faults: "propose"}
+	if err != nil || p.Release == nil || !reflect.DeepEqual(*p.Release, want) || p.User != f.Repos[0].User || p.Base != f.Repos[0].Base {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	if _, err := f.ReleasePolicy("a/b"); !errors.Is(err, flow.ErrRepoNotConfigured) {
@@ -41,7 +42,7 @@ func TestTheReleaseSectionGivesTheSettingsOfARelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err := f.ReleasePolicy(with); err != nil || *p.Release != (flow.ReleaseSettings{Test: true, Faults: "propose"}) {
+	if p, err := f.ReleasePolicy(with); err != nil || !reflect.DeepEqual(*p.Release, flow.ReleaseSettings{Test: true, Faults: "propose"}) {
 		t.Errorf("empty section: %+v, %v", p.Release, err)
 	}
 	f, err = Load(writeFile(t, validFile), flow.Builtin())

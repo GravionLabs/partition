@@ -288,6 +288,7 @@ repos:
       candidate_workflow: candidate.yml   # absent: the commit is the candidate
       release_workflow: release.yml       # absent: the merge ends the release
       test: true                          # default
+      test_needs: [browser]               # tags of the worker that tries a candidate
       faults: propose                     # default
 ```
 
@@ -296,9 +297,10 @@ repos:
 | `release.candidate_workflow` | the name of the workflow file that builds a candidate |
 | `release.release_workflow` | the name of the workflow file that is followed after the merge |
 | `release.test` | `false` when nothing can be tried; default `true` |
+| `release.test_needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
 | `release.faults` | who releases the issues of faults; only `propose`. `release` is refused: it is not built yet |
 
-The [steps built so far](flow.md#releases) take a commit and have its candidate built. A change takes effect at the next start of the dispatcher.
+The [steps built so far](flow.md#releases) take a commit, have its candidate built and have a session [try it](flow.md#the-test-of-a-candidate). The session of that test is set by [`tasks.candidate`](#tasks). A change takes effect at the next start of the dispatcher.
 
 ### The candidate workflow
 

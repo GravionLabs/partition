@@ -54,6 +54,13 @@ const (
 	// ActionReadRun reads the run Run that builds the commit Head; the answer
 	// is the event EventRunRead.
 	ActionReadRun = "read_run"
+	// ActionStartTest starts the task that tries the candidate of a release,
+	// commit Head, with the cause Name; the answer is the event
+	// EventTestStarted.
+	ActionStartTest = "start_test"
+	// ActionDropTest takes back the task Task, the test of a release that was
+	// stopped, unless a worker has it.
+	ActionDropTest = "drop_test"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -231,6 +238,8 @@ type Action struct {
 	At   time.Time `json:"at,omitzero"`
 	// Run is the id of the run of a workflow that is read.
 	Run int64 `json:"run,omitempty"`
+	// Task is the number of a task.
+	Task int `json:"task,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -319,11 +328,15 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a start of a run needs a name and a commit")
 		case a.Kind == ActionReadRun && (a.Run <= 0 || a.Head == ""):
 			return errors.New("flow: a read of a run needs a run and a commit")
+		case a.Kind == ActionStartTest && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a test needs a cause and a commit")
+		case a.Kind == ActionDropTest && a.Task <= 0:
+			return errors.New("flow: a drop of a test needs a task")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -383,7 +396,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
-		Task{Kind: KindObserve}, Release{})
+		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Release{})
 	if err != nil {
 		panic(err)
 	}

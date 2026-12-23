@@ -32,6 +32,9 @@ const (
 	// went wrong or cost too much (ADR 0009). It writes nothing. Only a person
 	// starts it.
 	KindObserve = "observe"
+	// KindCandidate tries the candidate of a release and returns a report
+	// (ADR 0008). It writes nothing. Only a release starts it.
+	KindCandidate = "candidate"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -82,6 +85,10 @@ type TaskRequest struct {
 	Input string `json:"input,omitempty"`
 	// Needs are the tags a worker must have.
 	Needs []string `json:"needs,omitempty"`
+	// Ref is the commit the session starts at; empty is the head of the base.
+	Ref string `json:"ref,omitempty"`
+	// Given is, of KindCandidate, the items and criteria the session was given.
+	Given []GivenItem `json:"given,omitempty"`
 }
 
 // TaskFlow marks a flow of a task. No route gives it to an issue.
@@ -123,8 +130,11 @@ func (t Task) TaskKind() string { return t.Kind }
 
 // resultSchema is the shape of the result of the session.
 func (t Task) resultSchema() string {
-	if t.Kind == KindObserve {
+	switch t.Kind {
+	case KindObserve:
 		return resultReport
+	case KindCandidate:
+		return protocol.ResultCandidateReport
 	}
 	return resultVerdict
 }
@@ -211,6 +221,9 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: t.resultSchema(),
 		RequiredTags: request.Needs, User: policy.User, Counted: true, Priority: PriorityTask,
 	}
+	if request.Ref != "" {
+		job.Ref = request.Ref
+	}
 	if o, ok := policy.Roles[t.Kind]; ok {
 		if o.Tier != "" {
 			job.Tier = o.Tier
@@ -237,6 +250,13 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 		if t.Kind == KindObserve {
 			var r protocol.ReportResult
 			if err := json.Unmarshal(p.Result, &r); err != nil || r.Entries == nil || len(r.Entries) > MaxReportEntries {
+				return t.end(item, ev, st, StepFailed, "the session gave no report")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
+		if t.Kind == KindCandidate {
+			var r protocol.CandidateReportResult
+			if err := json.Unmarshal(p.Result, &r); err != nil || r.Commit == "" {
 				return t.end(item, ev, st, StepFailed, "the session gave no report")
 			}
 			return t.end(item, ev, st, StepDone, "")

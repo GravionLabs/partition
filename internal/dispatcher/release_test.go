@@ -24,7 +24,7 @@ var (
 
 // releaseOptions configure repo with a release section.
 func releaseOptions() ReactorOptions {
-	return ReactorOptions{ReleasePolicy: func(r string) (flow.Policy, error) {
+	return ReactorOptions{TaskPolicy: configured, ReleasePolicy: func(r string) (flow.Policy, error) {
 		if r != repo {
 			return flow.Policy{}, flow.ErrRepoNotConfigured
 		}

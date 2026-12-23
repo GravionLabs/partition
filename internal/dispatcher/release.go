@@ -58,6 +58,8 @@ type ReleaseHost interface {
 	// FindCandidate returns what a succeeded run built from the commit, nil
 	// for nothing.
 	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
+	// IssueText returns the title and body of an issue.
+	IssueText(ctx context.Context, repo string, number int) (title, body string, err error)
 }
 
 // ErrNoReleaseSection says that a repository has no release section.
