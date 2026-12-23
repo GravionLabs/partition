@@ -344,6 +344,7 @@ func TestAfterTheThirdCandidateAPersonIsAsked(t *testing.T) {
 		l.next(commits[n])
 	}
 	if item.Step != flow.StepAsking || !strings.Contains(st.Waiting, "open: #702") || !strings.Contains(st.Waiting, "release continue") ||
+		!strings.Contains(st.Waiting, "release approve owner "+repo+" "+st.Candidate.Name()) ||
 		len(l.host.Faults()) != 3 {
 		t.Fatalf("%s %+v", item.Step, st)
 	}

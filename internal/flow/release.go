@@ -243,6 +243,9 @@ type ReleaseState struct {
 	// Approved is the commit a person approved, ApprovedBy that person.
 	Approved   string `json:"approved,omitempty"`
 	ApprovedBy string `json:"approved_by,omitempty"`
+	// StopAsked says that a stop arrived while the merge was asked for: the
+	// release ends once a read shows that nothing was merged.
+	StopAsked bool `json:"stop_asked,omitempty"`
 	// Next is the time of the timer that reads the pull request again.
 	Next time.Time `json:"next,omitzero"`
 	// After is the commit of a replaced candidate; the next one is newer.
@@ -294,8 +297,10 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 	}
 	switch {
 	case ev.Type == EventReleaseStop && item.Step == StepMerging:
-		// The merge is asked for: it cannot be taken back.
-		return stay
+		// The dispatcher does not merge after a stop. Whether the call was made
+		// before, only its answer says.
+		st.StopAsked = true
+		return r.to(item, ev, st, StepMerging, "")
 	case ev.Type == EventReleaseStop && item.Step == StepReleasing:
 		return r.end(item, ev, st, StepFailed, "a person gave up the release run; the commit is on the default branch")
 	case ev.Type == EventReleaseStop:

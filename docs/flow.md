@@ -344,7 +344,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | `asking` for changes of the default branch or another head | `release.continue_requested` | `choosing`, with `close_release` and `read_base` |
 | `asking` for red checks, a refused branch or workflow files | `release.continue_requested` | stays, with `read_release` or `open_release` |
 | `releasing` | `release.stop_requested` | `failed` |
-| `merging` | `release.stop_requested` | stays: the merge is asked for |
+| `merging` | `release.stop_requested` | stays, and keeps in mind that a stop arrived: nothing is merged after it, and the answer of the merge that shows nothing merged gives `stopped` |
 | any other open step | `release.stop_requested` | `stopped`; in `testing` with `drop_test`, with a branch `close_release` |
 
 `releasing` is not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
@@ -392,6 +392,7 @@ A candidate that passed, or that a person approved with its faults, gets a pull 
 - **Changes of the default branch** lapse the approval: the release asks a person, and `release continue` closes the pull request with the reason, deletes the branch and takes a newer commit, whose candidate needs its own approval.
 - **A refused merge**, as by a ruleset, keeps the approval: the person merges on GitHub, or removes what refuses and says `release continue`, which checks again and merges.
 - **Workflow files.** A candidate that changes them against the default branch is never merged by partition: the release asks a person with the link and sees their merge.
+- **A stop** that was accepted before the release was in `merging`, and is decided after the approval, wins: the dispatcher looks for it in the log right before the call and merges nothing; during a [pause](#pauses) the release ends once that is over. When the call was already made and failed, the pull request is read once more before the release ends.
 - **A person** who merges the pull request has approved; closing it stops the release. So does a commit of the candidate that reaches the default branch otherwise.
 - **The end.** The merge is recorded as `release.merged`, and `close_release`, a tracker write that is tried until it is done, closes a pull request that is still open and deletes the branch. Without a `release_workflow` the release ends as `released`, with one it goes on to `releasing`.
 

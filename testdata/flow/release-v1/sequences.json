@@ -5430,6 +5430,7 @@
       "repo": "GravionLabs/sandbox",
       "number": 3,
       "step": "testing",
+      "owner": "jerome",
       "sessions_used": 0,
       "state": {
         "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -5686,7 +5687,7 @@
             "counted": 3,
             "asks": "faults",
             "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
-            "waiting": "a person: the candidate 3 has faults and is the last the limit allows; open: #700; allow 3 more candidates with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+            "waiting": "a person: the candidate 3 has faults and is the last the limit allows; open: #700; allow 3 more candidates with partition release continue GravionLabs/sandbox, release this one with its faults with partition release approve jerome GravionLabs/sandbox bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, or end the release with partition release stop GravionLabs/sandbox"
           },
           "events": [
             {
@@ -6269,7 +6270,25 @@
       },
       {
         "decision": {
-          "step": "merging"
+          "step": "merging",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "branch": "partition/release-3-1",
+            "pull": 500,
+            "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+            "approved": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "approved_by": "jerome",
+            "stop_asked": true,
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the merge of https://github.com/GravionLabs/sandbox/pull/500"
+          }
         },
         "event": {
           "position": 9,

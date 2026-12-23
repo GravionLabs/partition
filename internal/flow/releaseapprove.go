@@ -214,6 +214,11 @@ func (r Release) observe(item Item, ev Event, policy Policy, st ReleaseState, re
 		return stopped("a person merged the release pull request with another head than the candidate")
 	case read.Merged:
 		return r.released(item, ev, policy, st)
+	case st.StopAsked && read.Refused != "":
+		// A merge call that failed may have merged all the same: read again.
+		return r.read(item, ev, st, StepPreparing, "", ReleaseChecksWait)
+	case st.StopAsked:
+		return stopped("a person stopped it")
 	case read.Closed:
 		return stopped("a person closed the release pull request")
 	case read.Contained:
@@ -259,7 +264,7 @@ func (r Release) observe(item Item, ev Event, policy Policy, st ReleaseState, re
 // released follows the merge of the candidate: the branch goes, and the
 // release ends unless a release workflow is to be followed.
 func (r Release) released(item Item, ev Event, policy Policy, st ReleaseState) Decision {
-	st.Asks, st.Next = "", time.Time{}
+	st.Asks, st.Next, st.StopAsked = "", time.Time{}, false
 	var d Decision
 	if policy.Release != nil && policy.Release.ReleaseWorkflow != "" {
 		st.Waiting = fmt.Sprintf("the run of %s, which is not followed yet; end the release with partition release stop %s",

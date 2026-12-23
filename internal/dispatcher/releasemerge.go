@@ -107,10 +107,7 @@ func (r *Reactor) openRelease(ctx context.Context, held store.Held, ref store.It
 		if err != nil {
 			return flow.ReleaseOpened{}, err
 		}
-		stopped := slices.ContainsFunc(now.events, func(e store.Event) bool {
-			return e.Source == store.SourceDispatcher && e.Type == flow.EventReleaseStop
-		})
-		if stopped || now.state.Branch != q.Name || now.state.Commit != q.Commit ||
+		if stopAsked(now) || now.state.Branch != q.Name || now.state.Commit != q.Commit ||
 			(now.item.Step != flow.StepPreparing && now.item.Step != flow.StepAsking) {
 			return flow.ReleaseOpened{}, errors.New("the release does not open this pull request any more")
 		}
@@ -173,8 +170,15 @@ func approved(now releaseNow, commit string) bool {
 		})
 }
 
+// stopAsked says whether the log holds a stop of the release.
+func stopAsked(now releaseNow) bool {
+	return slices.ContainsFunc(now.events, func(e store.Event) bool {
+		return e.Source == store.SourceDispatcher && e.Type == flow.EventReleaseStop
+	})
+}
+
 // mergeRelease reads the pull request and the default branch and merges when
-// nothing stands against it. It reports true when a pause came first, which
+// nothing stands against it: after a stop it merges nothing. It reports true when a pause came first, which
 // leaves the request open.
 func (r *Reactor) mergeRelease(ctx context.Context, held store.Held, ref store.ItemRef, q runRequest) (flow.ReleaseRead, bool) {
 	fail := func(err error) (flow.ReleaseRead, bool) {
@@ -198,6 +202,13 @@ func (r *Reactor) mergeRelease(ctx context.Context, held store.Held, ref store.I
 	pauses, err := r.store.Pauses(ctx)
 	if err != nil {
 		return fail(err)
+	}
+	// Right before the call, so that a stop of the meantime counts.
+	if now, err = r.releaseNow(ctx, held, ref); err != nil {
+		return fail(err)
+	}
+	if stopAsked(now) {
+		return read, false
 	}
 	if _, paused := pauses.Covering(ref.Repo); paused {
 		return flow.ReleaseRead{}, true

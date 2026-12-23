@@ -131,7 +131,8 @@ func StopRelease(ctx context.Context, s *store.Store, repo string) (store.ItemRe
 		return store.ItemRef{}, fmt.Errorf("%s is merging: a merge that was asked for cannot be taken back", item.Ref)
 	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "release-stop/" + item.Ref.String(), Type: flow.EventReleaseStop, Item: &item.Ref,
+		Source: store.SourceDispatcher, Key: fmt.Sprintf("release-stop/%s/%d", item.Ref, item.ProcessedPosition),
+		Type: flow.EventReleaseStop, Item: &item.Ref,
 	})
 	return item.Ref, err
 }

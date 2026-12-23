@@ -155,8 +155,9 @@ func (r Release) written(item Item, ev Event, st ReleaseState) Decision {
 			}
 		}
 		st.Waiting = fmt.Sprintf("a person: the candidate %d has faults and is the last the limit allows; open: %s; "+
-			"allow %d more candidates with partition release continue %s or end the release with partition release stop %s",
-			candidate, strings.Join(open, ", "), MaxCandidates, item.Repo, item.Repo)
+			"allow %d more candidates with partition release continue %s, release this one with its faults with "+
+			"partition release approve %s %s %s, or end the release with partition release stop %s",
+			candidate, strings.Join(open, ", "), MaxCandidates, item.Repo, item.Owner, item.Repo, st.Candidate.Name(), item.Repo)
 		return r.to(item, ev, st, StepAsking, "the limit of candidates is reached")
 	}
 	return stay

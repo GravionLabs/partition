@@ -455,7 +455,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "commit": "0123456789abcdef0123456789abcdef01234567", "items": [40, 41],
     "candidate": { "commit": "0123456789abcdef0123456789abcdef01234567", "version": "1.4.0-rc.1", "url": "https://github.com/acme/shop/releases/tag/candidate%2F1.4.0-rc.1" },
     "run_url": "https://github.com/acme/shop/actions/runs/77",
-    "waiting": "a person: approve with partition release approve ann acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true
+    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true
   }]
 }
 ```

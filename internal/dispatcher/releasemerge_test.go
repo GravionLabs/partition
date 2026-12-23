@@ -282,3 +282,60 @@ func TestAPersonWhoClosesThePullRequestStopsTheReleaseAndAStopClosesIt(t *testin
 	}
 	e.noMerge()
 }
+
+// The dispatcher may be down between the two commands: it then decides the
+// approval first and finds the release merging when it comes to the stop.
+func TestAStopBeforeTheMergeCallWinsOverTheApproval(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		e, branch, pull := prepared(t, "")
+		e.green(pull)
+		if paused {
+			if _, _, err := e.store.Pause(e.ctx, repo, "test", "owner"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := ApproveRelease(e.ctx, e.store, "owner", repo, commitA); err != nil {
+			t.Fatal(err)
+		}
+		e.stop()
+		if paused {
+			// Nothing of a release is merged or decided by a merge request
+			// during a pause; it ends once that is over.
+			e.noMerge()
+			if _, _, err := e.store.Unpause(e.ctx, repo, "owner"); err != nil {
+				t.Fatal(err)
+			}
+			e.react()
+		}
+		e.noMerge()
+		item, st := e.release()
+		if item.Step != flow.StepStopped || st.Reason != "a person stopped it" {
+			t.Fatalf("paused %t: %s %+v", paused, item.Step, st)
+		}
+		if pr := e.host.ReleasePullOf(repo, branch); !pr.Closed || e.host.HasBranch(repo, branch) {
+			t.Errorf("paused %t: %+v", paused, pr)
+		}
+	}
+}
+
+// A stop that was decided without ending the release does not use up the next
+// one.
+func TestAStopCanBeSaidAgain(t *testing.T) {
+	e, _, _ := prepared(t, "")
+	item, _ := e.release()
+	for range 2 {
+		if _, err := StopRelease(e.ctx, e.store, repo); err != nil {
+			t.Fatal(err)
+		}
+		// As if the flow had decided the stop and left the release open.
+		position := e.count(`SELECT max(position) FROM events`)
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.MarkProcessed(ctx, tx, item.Ref, int64(position))
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, flow.EventReleaseStop); n != 2 {
+		t.Errorf("%d stops in the log", n)
+	}
+}
