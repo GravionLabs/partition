@@ -83,6 +83,15 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 `budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.
 
+`inactive` marks an item that is not merged and that nobody has to act on; a display leaves it out of what needs a person. Every other item, and every item of a dispatcher of an older release, has none.
+
+| `inactive` | Means |
+| :-- | :-- |
+| `withdrawn` | the last word of GitHub on the issue is `item.withdrawn` ([github-app.md](github-app.md)), and the item is in `handover` or `new`: the issue was closed, lost its accept label, got a skip label or has a text nobody marked as ready. A new acceptance ends it |
+| `repo_not_configured` | its repository is not in `partition.yaml` any more, so the dispatcher reads nothing of it |
+
+The step stays `handover`: the log and the flow do not change.
+
 ## Issues that wait for a blocker
 
 An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.

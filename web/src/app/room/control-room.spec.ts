@@ -16,10 +16,12 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import type { ReadState } from '../data/read';
 import { Follower, pollEvery } from '../data/follower';
+import { FOLDS_STORAGE, foldsKey } from './folds';
 import { day, readEvery } from './today';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
+let stored: Map<string, string>;
 
 /** Lets the answers and the stream arrive, and the page render. */
 async function settle(ms = 0): Promise<void> {
@@ -35,6 +37,13 @@ async function render(snapshot: ReadState, path = '/'): Promise<void> {
       appConfig.providers,
       { provide: Session, useValue: new FakeSession() },
       { provide: FETCH, useValue: dispatcher.fetch },
+      {
+        provide: FOLDS_STORAGE,
+        useValue: {
+          getItem: (key: string) => stored.get(key) ?? null,
+          setItem: (key: string, value: string) => void stored.set(key, value),
+        },
+      },
       {
         provide: BROWSER,
         useValue: { href: () => origin + path, assign: () => undefined },
@@ -121,6 +130,7 @@ describe('ControlRoom', () => {
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList;
     dispatcher = new Dispatcher();
+    stored = new Map();
   });
 
   afterEach(() => {
@@ -142,6 +152,30 @@ describe('ControlRoom', () => {
     expect(section('waiting')).toContain('implement: No suitable worker has a free slot.');
     expect(section('waiting')).toContain('implement: moon_phase');
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
+  });
+
+  it('closes and opens a list, and keeps that for the next visit', async () => {
+    stored.set(foldsKey, '["running"]');
+    await render(full());
+    const button = (name: string) => element.querySelector<HTMLButtonElement>(`#${name} button`)!;
+    const hidden = (name: string) => element.querySelector<HTMLElement>(`#${name}-list`)!.hidden;
+
+    expect(['needs', 'running', 'waiting'].map(hidden)).toEqual([false, true, false]);
+    expect(button('running').getAttribute('aria-expanded')).toBe('false');
+
+    button('needs').click();
+    button('running').click();
+    await settle();
+    expect(['needs', 'running', 'waiting'].map(hidden)).toEqual([true, false, false]);
+    // The number stays in view.
+    expect(button('needs').textContent).toContain('1');
+    expect(stored.get(foldsKey)).toBe('["needs"]');
+  });
+
+  it('does not ask for a person when the issue is closed', async () => {
+    await render(state(1, { items: [{ ...item(1, 'handover'), inactive: 'withdrawn' }] }));
+
+    expect(section('needs')).toContain('Nothing needs you.');
   });
 
   it('shows text of others as text, never as markup', async () => {
