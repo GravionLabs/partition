@@ -1106,6 +1106,17 @@ docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition key
 
 Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again.
 
+## See the findings of an item
+
+`partition item show <owner/repo#n>` prints the step of an item and the findings of its reviews, the oldest first. Each finding has its [kind](protocol.md#kind-of-a-finding) in brackets, when the review named one, and its place. Set `PARTITION_DATABASE_URL` as for the other `item` commands.
+
+```text
+acme/shop#42 of kind default: fix
+
+Review job-16 of commit 0123456789abcdef0123456789abcdef01234567: changes
+- [wrong-behavior] basket.go:27: The total ignores the discount.
+```
+
 ## Take an item over
 
 To go on with an item yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:

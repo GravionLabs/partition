@@ -108,6 +108,8 @@ Commands:
                                  open the pull request that takes the merge of
                                  an item back and put its issue back to you,
                                  with your own gh login
+  item show <owner/repo#n>       print the step of an item and the findings of
+                                 its reviews
   pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
     [--reason <text>]            instance or one repository; running sessions
                                  end

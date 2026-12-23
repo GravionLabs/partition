@@ -6,6 +6,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -248,6 +249,52 @@ type Finding struct {
 	Text string `json:"text"`
 	Path string `json:"path,omitempty"`
 	Line int    `json:"line,omitempty"`
+	// Kind is one of FindingKinds, or empty when the review named none of them.
+	Kind FindingKind `json:"kind,omitempty"`
+}
+
+// FindingKind says what a finding is about, so findings can be counted.
+type FindingKind string
+
+// The kinds of a finding. A review takes the first that fits, in this order.
+const (
+	KindCriterionMissed FindingKind = "criterion-missed"
+	KindWrongBehavior   FindingKind = "wrong-behavior"
+	KindTestMissing     FindingKind = "test-missing"
+	KindTestWeak        FindingKind = "test-weak"
+	KindDocsOutdated    FindingKind = "docs-outdated"
+	KindRuleBroken      FindingKind = "rule-broken"
+	KindDesign          FindingKind = "design"
+	KindSecurity        FindingKind = "security"
+	KindOther           FindingKind = "other"
+	// KindUnknown is what a finding without a kind counts as. It is not one a
+	// review can give.
+	KindUnknown FindingKind = "unknown"
+)
+
+// FindingKinds are the kinds a review can give, in their order.
+var FindingKinds = []FindingKind{
+	KindCriterionMissed, KindWrongBehavior, KindTestMissing, KindTestWeak, KindDocsOutdated,
+	KindRuleBroken, KindDesign, KindSecurity, KindOther,
+}
+
+// UnmarshalJSON reads a kind. Anything but one of FindingKinds, also a value
+// that is no string, is no kind and no error: the review must not be lost.
+func (k *FindingKind) UnmarshalJSON(data []byte) error {
+	*k = ""
+	var s string
+	if json.Unmarshal(data, &s) == nil && slices.Contains(FindingKinds, FindingKind(s)) {
+		*k = FindingKind(s)
+	}
+	return nil
+}
+
+// Counted is the kind a finding counts as.
+func (k FindingKind) Counted() FindingKind {
+	if !slices.Contains(FindingKinds, k) {
+		return KindUnknown
+	}
+	return k
 }
 
 // VerdictResult is the result shape verdict.
