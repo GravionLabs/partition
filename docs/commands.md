@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary. `partition help` prints them with their arguments.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -29,8 +29,9 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
 | `partition token revoke-read` | stop the read token of a user | [read token](read.md#read-token) |
 | `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
+| `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting | [checks](configuration.md#checks) |
-| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin | [certificate](running.md#2-certificate-on-server) |
+| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
 | `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](running.md#certificates-for-browsers) |
 | `partition cert server` | make or renew a certificate signed by that CA | [renew](running.md#renew) |
 

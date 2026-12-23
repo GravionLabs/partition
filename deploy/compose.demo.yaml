@@ -1,0 +1,263 @@
+# A demo on the own machine, never for operation (docs/running.md, "A demo").
+# It shows invented data and reads nothing from GitHub. Start it with
+# scripts/demo.sh, which builds the image first, and remove it with
+#   scripts/demo.sh down --volumes
+# It is a project of its own: nothing of it is shared with another setup. Only
+# the proxy publishes a port, on loopback; the other services are on a network
+# without a way out. No restart policy: it runs only while someone started it.
+name: partition-demo
+
+x-port: &port ${PARTITION_DEMO_PORT:-8449}
+x-image: &image ${PARTITION_DEMO_IMAGE:-partition-demo:local}
+
+services:
+  # Passwords and configuration, made at the first start.
+  prepare:
+    image: nginx:1.30.9-alpine
+    restart: "no"
+    mem_limit: 64m
+    network_mode: none
+    environment:
+      PORT: *port
+    entrypoint: ["/bin/sh", "/demo/prepare.sh"]
+    volumes:
+      - ./demo/prepare.sh:/demo/prepare.sh:ro
+      - ./demo/partition.yaml:/demo/partition.yaml:ro
+      - secrets:/demo/secrets
+      - tls:/demo/tls
+      - config:/demo/config
+      - state:/demo/state
+
+  # The certificates: one the browser sees, and one each for the two names
+  # inside. A certificate that is there stays.
+  cert-localhost:
+    image: *image
+    restart: "no"
+    mem_limit: 64m
+    network_mode: none
+    command: ["cert", "init", "--keep", "--host", "localhost", "--cert", "/demo/tls/localhost.crt", "--key", "/demo/tls/localhost.key"]
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    volumes:
+      - tls:/demo/tls
+  cert-proxy:
+    image: *image
+    restart: "no"
+    mem_limit: 64m
+    network_mode: none
+    command: ["cert", "init", "--keep", "--host", "proxy", "--cert", "/demo/tls/proxy.crt", "--key", "/demo/tls/proxy.key"]
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    volumes:
+      - tls:/demo/tls
+  cert-dispatcher:
+    image: *image
+    restart: "no"
+    mem_limit: 64m
+    network_mode: none
+    command: ["cert", "init", "--keep", "--host", "dispatcher", "--cert", "/demo/tls/dispatcher.crt", "--key", "/demo/tls/dispatcher.key"]
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    volumes:
+      - tls:/demo/tls
+
+  postgres:
+    image: postgres:18
+    restart: "no"
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: partition
+      POSTGRES_PASSWORD_FILE: /demo/secrets/postgres
+      POSTGRES_DB: partition
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    volumes:
+      - data:/var/lib/postgresql
+      - secrets:/demo/secrets:ro
+    healthcheck:
+      # TCP: the server of the init phase listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "partition", "-d", "partition"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    networks: [inside]
+
+  keycloak-db:
+    image: postgres:18
+    restart: "no"
+    mem_limit: 128m
+    environment:
+      PGHOST: postgres
+      PGUSER: partition
+      PGDATABASE: partition
+    entrypoint:
+      - /bin/sh
+      - -c
+      - PGPASSWORD=$$(cat /demo/secrets/postgres) KEYCLOAK_DB_PASSWORD=$$(cat /demo/secrets/keycloak-db) exec /bin/sh /db.sh
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./keycloak/db.sh:/db.sh:ro
+      - secrets:/demo/secrets:ro
+    tmpfs:
+      - /var/lib/postgresql # the image declares a volume; this step keeps nothing
+    networks: [inside]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: "no"
+    mem_limit: 1g
+    # Production mode, as in operation.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - >-
+        set -e;
+        KC_DB_PASSWORD=$$(cat /demo/secrets/keycloak-db);
+        KC_BOOTSTRAP_ADMIN_PASSWORD=$$(cat /demo/secrets/keycloak-admin);
+        export KC_DB_PASSWORD KC_BOOTSTRAP_ADMIN_PASSWORD;
+        exec /opt/keycloak/bin/kc.sh start --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://localhost:${PARTITION_DEMO_PORT:-8449}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: partition-bootstrap-admin
+      PARTITION_WEB_URL: https://localhost:${PARTITION_DEMO_PORT:-8449}
+    depends_on:
+      keycloak-db:
+        condition: service_completed_successfully
+    volumes:
+      - ./keycloak/realm-partition.json:/opt/keycloak/data/import/realm-partition.json:ro
+      - secrets:/demo/secrets:ro
+    networks: [inside]
+
+  account:
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: "no"
+    mem_limit: 512m
+    entrypoint: ["/bin/bash", "/demo/account.sh"]
+    depends_on:
+      keycloak:
+        condition: service_started
+    volumes:
+      - ./demo/account.sh:/demo/account.sh:ro
+      - secrets:/demo/secrets:ro
+      - state:/demo/state
+    networks: [inside]
+
+  migrate:
+    image: *image
+    restart: "no"
+    mem_limit: 256m
+    command: ["db", "migrate"]
+    environment: &database
+      PARTITION_DATABASE_URL: postgres://partition@postgres:5432/partition?sslmode=disable
+      PGPASSFILE: /demo/secrets/pgpass
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - secrets:/demo/secrets:ro
+    networks: [inside]
+
+  # Brings the invented data in, once.
+  load:
+    image: *image
+    restart: "no"
+    mem_limit: 256m
+    command:
+      - demo
+      - load
+      - --once
+      - --config=/demo/config/partition.yaml
+      - --account-file=/demo/state/account
+      - --since-midnight=${PARTITION_DEMO_SINCE_MIDNIGHT:-24h}
+    environment: *database
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      account:
+        condition: service_completed_successfully
+      cert-proxy:
+        condition: service_completed_successfully
+    volumes:
+      - secrets:/demo/secrets:ro
+      - config:/demo/config:ro
+      - tls:/demo/tls:ro
+      - state:/demo/state:ro
+    networks: [inside]
+
+  dispatcher:
+    image: *image
+    restart: "no"
+    mem_limit: 256m
+    # The service names, not every interface, which the dispatcher refuses.
+    command:
+      - dispatch
+      - --listen=dispatcher:8443
+      - --config=/demo/config/partition.yaml
+      - --cert=/demo/tls/dispatcher.crt
+      - --key=/demo/tls/dispatcher.key
+      - --web-listen=dispatcher:8444
+      - --web-cert=/demo/tls/dispatcher.crt
+      - --web-key=/demo/tls/dispatcher.key
+    environment: *database
+    depends_on:
+      load:
+        condition: service_completed_successfully
+      cert-dispatcher:
+        condition: service_completed_successfully
+    volumes:
+      - secrets:/demo/secrets:ro
+      - config:/demo/config:ro
+      - tls:/demo/tls:ro
+    stop_grace_period: 30s
+    networks: [inside]
+
+  # The one way in (deploy/demo/nginx.conf).
+  proxy:
+    image: nginx:1.30.9-alpine
+    restart: "no"
+    mem_limit: 128m
+    depends_on:
+      dispatcher:
+        condition: service_started
+      cert-localhost:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${PARTITION_DEMO_PORT:-8449}:8443"
+    volumes:
+      - ./demo/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - tls:/demo/tls:ro
+    healthcheck:
+      # The web app and the sign-in, both through the proxy.
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null --no-check-certificate https://127.0.0.1:8443/config.json &&
+          wget -q -O /dev/null --no-check-certificate https://127.0.0.1:8443/realms/partition/.well-known/openid-configuration
+      interval: 2s
+      timeout: 5s
+      retries: 90
+    networks: [inside, outside]
+
+volumes:
+  data:
+  secrets:
+  tls:
+  config:
+  state:
+
+networks:
+  inside:
+    internal: true # no way out: nothing of the demo can reach GitHub
+  outside:

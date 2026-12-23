@@ -109,6 +109,12 @@ func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels 
 	return t.accept(ctx, item, events.Item{RequiredTags: tags, Labels: labels})
 }
 
+// AcceptTitled appends item.accepted for the item with the title of its issue
+// and its required tags.
+func (t *Tracker) AcceptTitled(ctx context.Context, item store.ItemRef, title string, tags ...string) error {
+	return t.accept(ctx, item, events.Item{Title: title, RequiredTags: tags})
+}
+
 // AcceptWaiting appends item.accepted for an item that so many issues wait for.
 func (t *Tracker) AcceptWaiting(ctx context.Context, item store.ItemRef, waiting int) error {
 	return t.accept(ctx, item, events.Item{Waiting: waiting})

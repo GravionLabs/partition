@@ -1,0 +1,227 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/demo"
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/report"
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/store/storetest"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// demoConfig is the configuration of the demo as its first start writes it,
+// with a certificate for the proxy beside it.
+func demoConfig(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile("../../deploy/demo/partition.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, sub := range []string{"config", "tls"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := dispatcher.WriteCert("proxy", filepath.Join(dir, "tls/proxy.crt"), filepath.Join(dir, "tls/proxy.key"), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config/partition.yaml")
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "__PORT__", "8449")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func demoStore(t *testing.T) (*pgxpool.Pool, *store.Store) {
+	t.Helper()
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	pool, err := store.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := store.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool, s
+}
+
+func runDemo(args ...string) (int, string) {
+	var out, errOut strings.Builder
+	code := run(append([]string{"demo"}, args...), &out, &errOut)
+	return code, out.String() + errOut.String()
+}
+
+func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
+	config := demoConfig(t)
+	pool, s := demoStore(t)
+	ctx := context.Background()
+	account := filepath.Join(t.TempDir(), "account")
+	if err := os.WriteFile(account, []byte("sub-of-demo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A day that began ten minutes ago: what is finished still counts as of it.
+	start := time.Now()
+	if code, out := runDemo("load", "--config", config, "--account-file", account, "--since-midnight", "10m"); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+
+	if user, err := s.AccountUser(ctx, "sub-of-demo"); err != nil || user != demo.User {
+		t.Errorf("the account is linked to %q, %v", user, err)
+	}
+	reader := store.Reader{User: demo.User, All: true}
+	users := map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User}
+	state, err := s.ReadState(ctx, reader, users)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := map[string]int{}
+	for _, i := range state.Items {
+		steps[i.Step]++
+		if i.Title == "" {
+			t.Errorf("%s has no title", i.Ref)
+		}
+	}
+	if steps[flow.StepMerged] != 4 || steps[flow.StepHandover] != 2 || len(state.Leases) != 3 || len(state.WaitingJobs) != 3 {
+		t.Errorf("steps %v, %d leases, %d waiting jobs", steps, len(state.Leases), len(state.WaitingJobs))
+	}
+	for _, w := range state.Workers {
+		if w.LastSeen == nil || w.LastSeen.Before(start) || w.Used != w.Slots {
+			t.Errorf("worker %+v", w)
+		}
+	}
+	for _, l := range state.Leases {
+		if l.ExpiresAt.Before(start.AddDate(1, 0, 0)) {
+			t.Errorf("the lease of %s ends at %s", l.Item, l.ExpiresAt)
+		}
+	}
+	totals, err := report.ReadTotals(ctx, s, reader, users, start.Add(-10*time.Minute), time.Now().Add(time.Minute), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if totals.Merged != 4 || totals.Handovers != 2 || totals.MedianLead == nil || totals.Cost.USD == nil || totals.DoubleTakes != 0 {
+		t.Errorf("figures of the day: %+v", totals)
+	}
+	blocked, err := demo.Blocked(ctx, s)
+	if err != nil || len(blocked) != 2 {
+		t.Errorf("blocked issues: %+v, %v", blocked, err)
+	}
+
+	// The dispatcher of the demo has no tracker and no code host; it finds
+	// nothing to do, so it never asks for one and starts no session.
+	count := func() (n int) {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM events`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	settings, gh, err := loadSettings(config, slog.New(slog.DiscardHandler))
+	if err != nil || gh != nil {
+		t.Fatalf("GitHub %v, %v", gh, err)
+	}
+	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{Store: s, Route: settings.Route})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reactor.ProcessAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := count(); after != before {
+		t.Errorf("the reaction loop added %d events", after-before)
+	}
+
+	// Again: refused, and with --once left as it is.
+	if code, out := runDemo("load", "--config", config); code != 1 || !strings.Contains(out, "only fills an empty one") {
+		t.Errorf("a second load: exit %d: %s", code, out)
+	}
+	if code, out := runDemo("load", "--config", config, "--once"); code != 0 || !strings.Contains(out, "already") {
+		t.Errorf("a second load with --once: exit %d: %s", code, out)
+	}
+	if after := count(); after != before {
+		t.Errorf("a refused load added %d events", after-before)
+	}
+}
+
+func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
+	config := demoConfig(t)
+	ref := store.ItemRef{Repo: "owner/name", Number: 1}
+	for name, fill := range map[string]func(ctx context.Context, s *store.Store) error{
+		"an event": func(ctx context.Context, s *store.Store) error {
+			_, _, err := s.AppendEvent(ctx, store.NewEvent{Source: "github", Key: "k", Type: "item.accepted", Item: &ref})
+			return err
+		},
+		"an item": func(ctx context.Context, s *store.Store) error {
+			return s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+				return s.PutItem(ctx, tx, store.Item{Ref: ref, FlowName: "default", FlowVersion: 1, Step: flow.StepNew})
+			})
+		},
+		"a user": func(ctx context.Context, s *store.Store) error { return s.CreateUser(ctx, "alice") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool, s := demoStore(t)
+			ctx := context.Background()
+			if err := fill(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"load", "--config", config}, {"load", "--config", config, "--once"}} {
+				if code, out := runDemo(args...); code != 1 || !strings.Contains(out, "only fills an empty one") {
+					t.Errorf("%v: exit %d: %s", args, code, out)
+				}
+			}
+			var workers int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM workers`).Scan(&workers); err != nil || workers != 0 {
+				t.Errorf("%d workers, %v", workers, err)
+			}
+		})
+	}
+}
+
+func TestDemoLoadNeedsItsConfiguration(t *testing.T) {
+	for _, args := range [][]string{nil, {"load"}, {"drop"}} {
+		if code, out := runDemo(args...); code != 2 || !strings.Contains(out, "usage") {
+			t.Errorf("%v: exit %d: %s", args, code, out)
+		}
+	}
+	// A configuration with a github section is not that of the demo.
+	config := demoConfig(t)
+	data, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, append(data, "github: {app_id: \"1\", app_key_file: key.pem}\n"...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(envDatabaseURL, "")
+	if code, _ := runDemo("load", "--config", config); code != 1 {
+		t.Errorf("exit %d", code)
+	}
+}
+
+func TestCertInitKeepLeavesAPairThatIsThere(t *testing.T) {
+	dir := t.TempDir()
+	args := []string{"cert", "init", "--keep", "--host", "localhost",
+		"--cert", filepath.Join(dir, "a.crt"), "--key", filepath.Join(dir, "a.key")}
+	var first, second, errOut strings.Builder
+	if code := run(args, &first, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if code := run(args, &second, &errOut); code != 0 || first.String() != second.String() {
+		t.Errorf("exit %d, %q then %q: %s", code, first.String(), second.String(), errOut.String())
+	}
+}

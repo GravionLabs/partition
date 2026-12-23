@@ -1,0 +1,206 @@
+// Package browsertest drives a headless Chrome in the end-to-end tests of the
+// web app.
+package browsertest
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// Chrome returns the Chrome to drive, PARTITION_CHROME or one on the PATH, and
+// skips the test without one.
+func Chrome(t *testing.T) string {
+	t.Helper()
+	chrome := os.Getenv("PARTITION_CHROME")
+	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
+		if chrome == "" {
+			chrome, _ = exec.LookPath(name)
+		}
+	}
+	if chrome == "" {
+		t.Skip("no Chrome on the PATH")
+	}
+	return chrome
+}
+
+// Browser is one tab of a headless Chrome, driven by the DevTools protocol over
+// a pipe: no library and no port.
+type Browser struct {
+	t       *testing.T
+	in      *os.File
+	out     *bufio.Reader
+	id      int
+	session string
+}
+
+// Start starts the Chrome of the path and closes it when the test ends.
+func Start(t *testing.T, chrome string) *Browser {
+	t.Helper()
+	commands, in, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, answers, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, err := os.MkdirTemp("", "partition-chrome-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	// The certificates are those of the test servers. The sandbox is not
+	// available on every runner, and the pages are our own.
+	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--remote-debugging-pipe", "--no-sandbox",
+		"--ignore-certificate-errors", "--no-first-run", "--disable-gpu", "--user-data-dir="+filepath.Clean(profile),
+		"about:blank")
+	cmd.ExtraFiles = []*os.File{commands, answers} // file descriptors 3 and 4
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_ = commands.Close()
+	_ = answers.Close()
+	t.Cleanup(func() {
+		cancel()
+		_ = cmd.Wait()
+		_ = in.Close()
+		_ = out.Close()
+		_ = os.RemoveAll(profile)
+	})
+	b := &Browser{t: t, in: in, out: bufio.NewReader(out)}
+	var target struct {
+		TargetID string `json:"targetId"`
+	}
+	b.decode(b.Call("Target.createTarget", map[string]any{"url": "about:blank"}), &target)
+	var attached struct {
+		SessionID string `json:"sessionId"`
+	}
+	b.decode(b.Call("Target.attachToTarget", map[string]any{"targetId": target.TargetID, "flatten": true}), &attached)
+	b.session = attached.SessionID
+	return b
+}
+
+func (b *Browser) decode(data []byte, v any) {
+	b.t.Helper()
+	if err := json.Unmarshal(data, v); err != nil {
+		b.t.Fatalf("%v: %s", err, data)
+	}
+}
+
+// Call sends one command and returns its result; events are skipped.
+func (b *Browser) Call(method string, params map[string]any) json.RawMessage {
+	b.t.Helper()
+	b.id++
+	message := map[string]any{"id": b.id, "method": method, "params": params}
+	if b.session != "" {
+		message["sessionId"] = b.session
+	}
+	data, err := json.Marshal(message)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if _, err := b.in.Write(append(data, 0)); err != nil {
+		b.t.Fatalf("%s: %v", method, err)
+	}
+	for {
+		data, err := b.out.ReadBytes(0)
+		if err != nil {
+			b.t.Fatalf("%s: Chrome does not answer: %v", method, err)
+		}
+		var answer struct {
+			ID     int             `json:"id"`
+			Result json.RawMessage `json:"result"`
+			Error  json.RawMessage `json:"error"`
+		}
+		b.decode(bytes.TrimRight(data, "\x00"), &answer)
+		if answer.ID != b.id {
+			continue
+		}
+		if answer.Error != nil {
+			b.t.Fatalf("%s: %s", method, answer.Error)
+		}
+		return answer.Result
+	}
+}
+
+// Evaluate runs the script in the page and returns its value.
+func (b *Browser) Evaluate(script string) (any, error) {
+	b.t.Helper()
+	var result struct {
+		Result struct {
+			Value any `json:"value"`
+		} `json:"result"`
+		Exception *struct {
+			Exception struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
+	}
+	b.decode(b.Call("Runtime.evaluate", map[string]any{"expression": script, "returnByValue": true}), &result)
+	if result.Exception != nil {
+		return nil, errors.New(result.Exception.Exception.Description)
+	}
+	return result.Result.Value, nil
+}
+
+// Eval runs the script; an exception fails the test.
+func (b *Browser) Eval(script string) {
+	b.t.Helper()
+	if _, err := b.Evaluate(script); err != nil {
+		b.t.Fatalf("%s: %v", script, err)
+	}
+}
+
+// Until waits for the script to be true, two frames of the page after it.
+func (b *Browser) Until(what, script string, within time.Duration) {
+	b.t.Helper()
+	deadline := time.Now().Add(within)
+	for {
+		value, err := b.Evaluate(script)
+		if err == nil && value == true {
+			return
+		}
+		if time.Now().After(deadline) {
+			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
+			b.t.Fatalf("%s: not after %s (%v)\n%v", what, within, err, page)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// Expect reports an error unless the script is true.
+func (b *Browser) Expect(what, script string) {
+	b.t.Helper()
+	if value, err := b.Evaluate(script); err != nil || value != true {
+		b.t.Errorf("%s: %v %v", what, value, err)
+	}
+}
+
+// Screenshot writes a picture of the page to PARTITION_SCREENSHOTS, if set.
+func (b *Browser) Screenshot(name string) {
+	b.t.Helper()
+	dir := os.Getenv("PARTITION_SCREENSHOTS")
+	if dir == "" {
+		return
+	}
+	var shot struct {
+		Data string `json:"data"`
+	}
+	b.decode(b.Call("Page.captureScreenshot", map[string]any{}), &shot)
+	data, err := base64.StdEncoding.DecodeString(shot.Data)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, name), data, 0o600)
+	}
+	if err != nil {
+		b.t.Fatal(err)
+	}
+}

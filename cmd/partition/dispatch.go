@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
@@ -233,6 +234,22 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if source != nil {
 		blocked = source.Blocked
 	}
+	// Without GitHub the blocked issues of a demo are those it brought in.
+	demoed := false
+	if source == nil {
+		if demoed, err = demo.Loaded(ctx, s); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if demoed {
+			issues, err := demo.Blocked(ctx, s)
+			if err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+			blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
+		}
+	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
 	var closed func(repo string)
@@ -336,6 +353,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
 			strings.Join(settings.Repositories(), ", "), *configPath)
 		printStarts(stdout, settings)
+		if demoed {
+			// It ends with ctx; an exchange of the binary does not apply to a demo.
+			go demo.KeepSeen(ctx, s, logger)
+			fmt.Fprintln(stdout, "This database holds the demo: its data is invented and it is not for operation.")
+		}
 		viewerCtx, stopViewer := context.WithCancel(ctx)
 		viewed := make(chan struct{})
 		go func() {
