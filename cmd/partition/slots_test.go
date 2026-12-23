@@ -63,13 +63,19 @@ func TestPrintStatusShowsTheLimitOfSlots(t *testing.T) {
 	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
 	one, until := 1, now.Add(time.Hour)
 	state := protocol.ReadState{ReadAt: now, Workers: []protocol.ReadWorker{
-		{User: "o", Name: "a", Slots: 4, Used: 2, Limit: &one, LimitUntil: &until},
+		{User: "o", Name: "a", Slots: 4, Used: 2, Limit: &one, LimitUntil: &until, SlotsBy: protocol.SlotsByHand, SlotsUntil: &until},
 		{User: "o", Name: "b", Slots: 2, Free: 2},
+		{User: "o", Name: "c", Slots: 3, Limit: &one, SlotsBy: protocol.SlotsBySchedule, SlotsUntil: &until},
+		{User: "o", Name: "d", Slots: 5, Free: 5, SlotsBy: protocol.SlotsByMaximum, SlotsUntil: &until},
+		{User: "o", Name: "e", Slots: 6, Limit: &one, LimitUntil: &until},
 	}}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
-	inOrder(t, out.String(), "slots 2 used, 0 free, limit 1, maximum 4, limit until 2026-12-23 13:00Z",
-		"slots 0 used, 2 free, maximum 2")
+	inOrder(t, out.String(), "slots 2 used, 0 free, limit 1 by hand until 2026-12-23 13:00Z, maximum 4",
+		"slots 0 used, 2 free, maximum 2",
+		"limit 1 by schedule until 2026-12-23 13:00Z, maximum 3",
+		"maximum 5 holds until 2026-12-23 13:00Z",
+		"limit 1 until 2026-12-23 13:00Z, maximum 6")
 }

@@ -207,7 +207,7 @@ type ClaimedJob struct {
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
-// tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit, one account of the job's harness is not
+// tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit or schedule, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
 // for an hour or longer are taken by age, then the others by the least overlap
@@ -283,7 +283,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err != nil {
 		return nil, err
 	}
-	if !hasFreeSlot(live, allowedSlots(slots, limits[workerID])) {
+	if !hasFreeSlot(live, allowedSlots(slots, s.holding(userName, worker, limits[workerID], now))) {
 		return nil, nil
 	}
 	usable, err := usableHarnesses(harnesses, caps.Accounts)

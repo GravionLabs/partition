@@ -275,7 +275,7 @@ func TestConfigCheck(t *testing.T) {
 		code := run(append([]string{"config"}, args...), &stdout, &stderr)
 		return code, stdout.String(), stderr.String()
 	}
-	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the user check") {
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the checks of users and workers") {
 		t.Errorf("without a database: %d %q %q", code, stdout, stderr)
 	}
 	latest, _ := flow.Builtin().Latest("default")
@@ -331,5 +331,19 @@ func TestConfigCheck(t *testing.T) {
 	}
 	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "passes all checks") {
 		t.Errorf("with the user: %d %q %q", code, stdout, stderr)
+	}
+	scheduled := filepath.Join(dir, "scheduled.yaml")
+	section := "workers: [{user: owner, worker: mac, time_zone: UTC, schedule: [{days: [mon], from: \"08:00\", to: \"18:00\", slots: 1}]}]\n"
+	if err := os.WriteFile(scheduled, []byte(valid+section), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := check("check", scheduled); code != 1 || !strings.Contains(stderr, `no worker "mac" of user "owner"`) {
+		t.Errorf("an unknown worker: %d %q", code, stderr)
+	}
+	if code := run([]string{"token", "create", "owner", "mac"}, &out, &errOut); code != 0 {
+		t.Fatalf("token create = %d: %s", code, errOut.String())
+	}
+	if code, stdout, stderr := check("check", scheduled); code != 0 {
+		t.Errorf("a known worker: %d %q %q", code, stdout, stderr)
 	}
 }

@@ -26,7 +26,7 @@ var waitReasons = []string{
 // they last reported. A repository not granted to the user leaves no worker; a
 // harness no worker left runs counts as its accounts at their limit. What only
 // a pull says, the repositories it is restricted to, is not known here.
-func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
+func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
 	ids := make([]int64, len(jobs))
 	byID := map[int64]*WaitingJob{}
 	for i := range jobs {
@@ -40,7 +40,7 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
 			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-			w.harnesses, w.accounts_at_limit, w.id
+			w.harnesses, w.accounts_at_limit, w.id, ju.name, w.name
 		FROM river_job j
 		JOIN users ju ON ju.name = j.args->>'user'
 		JOIN workers w ON w.user_id = ju.id AND w.revoked_at IS NULL
@@ -56,9 +56,10 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 		lastSeen              *time.Time
 		tagged                bool
 		slots, live           int
+		user, worker          string
 		harnesses, rawAtLimit []byte
 	)
-	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID, &user, &worker}, func() error {
 		atLimit, err := stillAtLimit(rawAtLimit, now)
 		if err != nil {
 			return err
@@ -76,7 +77,7 @@ func waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pau
 			stage = 2
 		case !slices.Contains(usable, harness):
 			stage = 3
-		case !hasFreeSlot(live, allowedSlots(slots, limits[workerID])):
+		case !hasFreeSlot(live, allowedSlots(slots, s.holding(user, worker, limits[workerID], now))):
 			stage = 4
 		default:
 			stage = 5

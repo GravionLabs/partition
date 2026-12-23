@@ -130,6 +130,13 @@ type ReadBlockedIssue struct {
 	ReadAt   time.Time `json:"read_at"`
 }
 
+// Why a number of slots holds.
+const (
+	SlotsByMaximum  = "maximum"
+	SlotsBySchedule = "schedule"
+	SlotsByHand     = "by_hand"
+)
+
 // ReadWorker is a worker of the state.
 type ReadWorker struct {
 	User string `json:"user"`
@@ -144,10 +151,15 @@ type ReadWorker struct {
 	Used           int      `json:"used"`
 	// Free is what the worker may still take, under its limit if it has one.
 	Free int `json:"free"`
-	// Limit is the number of its slots it may use, absent without a limit;
-	// LimitUntil is when that ends by itself.
-	Limit           *int           `json:"limit,omitempty"`
-	LimitUntil      *time.Time     `json:"limit_until,omitempty"`
+	// Limit is the number of its slots it may use, absent where its maximum
+	// counts; LimitUntil is when that ends by itself.
+	Limit      *int       `json:"limit,omitempty"`
+	LimitUntil *time.Time `json:"limit_until,omitempty"`
+	// SlotsBy says why that holds, one of the SlotsBy codes, and SlotsUntil
+	// when it changes by itself. A dispatcher of an older release sends
+	// neither.
+	SlotsBy         string         `json:"slots_by,omitempty"`
+	SlotsUntil      *time.Time     `json:"slots_until,omitempty"`
 	LastSeen        *time.Time     `json:"last_seen,omitempty"`
 	AccountsAtLimit []LimitAccount `json:"accounts_at_limit"`
 }

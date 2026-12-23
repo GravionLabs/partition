@@ -214,12 +214,20 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
+		worker.SlotsBy = protocol.SlotsByMaximum
+		if !w.Until.IsZero() {
+			until := w.Until.UTC()
+			worker.SlotsUntil = &until
+		}
 		if l := w.Limit; l != nil {
-			worker.Limit = &l.Slots
-			worker.Free = max(min(l.Slots, w.Slots)-w.Used, 0)
-			if !l.Until.IsZero() {
-				until := l.Until.UTC()
-				worker.LimitUntil = &until
+			// A number of the schedule above the maximum counts as the maximum.
+			n := min(l.Slots, w.Slots)
+			worker.Limit = &n
+			worker.Free = max(n-w.Used, 0)
+			worker.LimitUntil = worker.SlotsUntil
+			worker.SlotsBy = protocol.SlotsByHand
+			if l.Scheduled {
+				worker.SlotsBy = protocol.SlotsBySchedule
 			}
 		}
 		if worker.Tags == nil {

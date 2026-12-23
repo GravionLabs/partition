@@ -1,7 +1,8 @@
 // A limit lowers how many of its slots a worker uses, while it runs. The slots
-// of its registration stay the maximum. It is in the event log only: of the
-// events of a worker the last one counts, so it survives a restart and says
-// who asked.
+// of its registration stay the maximum. One set by hand is in the event log
+// only: of the events of a worker the last one counts, so it survives a restart
+// and says who asked. Without one, the schedule of the worker counts, which is
+// worked out each time it is asked, so there is no timer.
 
 package store
 
@@ -28,8 +29,50 @@ type SlotLimit struct {
 	Slots int
 	// Until is when it ends by itself; zero is never.
 	Until time.Time
-	// By names who asked.
+	// By names who asked; it is empty for a limit of the schedule.
 	By string
+	// Scheduled says that the schedule of the worker holds, not a number set
+	// by hand.
+	Scheduled bool
+}
+
+// WorkerName names a worker of a user.
+type WorkerName struct {
+	User, Worker string
+}
+
+// Schedule says how many slots a worker may use at a time.
+type Schedule interface {
+	// At returns the slots at t; ok is false where the maximum counts.
+	At(t time.Time) (slots int, ok bool)
+	// Until returns when that changes for a worker of max slots; zero is
+	// never.
+	Until(t time.Time, max int) time.Time
+}
+
+// holding is the limit that holds for a worker at now: the one set by hand,
+// else that of its schedule, nil where its maximum counts.
+func (s *Store) holding(user, worker string, hand *SlotLimit, now time.Time) *SlotLimit {
+	if hand != nil {
+		return hand
+	}
+	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+		if n, ok := schedule.At(now); ok {
+			return &SlotLimit{Slots: n, Scheduled: true}
+		}
+	}
+	return nil
+}
+
+// holdsUntil is when what holding returns ends by itself; zero is never.
+func (s *Store) holdsUntil(user, worker string, limit *SlotLimit, max int, now time.Time) time.Time {
+	if limit != nil && !limit.Scheduled {
+		return limit.Until
+	}
+	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+		return schedule.Until(now, max)
+	}
+	return time.Time{}
 }
 
 // WorkerSlots are the slots of one worker.
@@ -61,7 +104,7 @@ type slotsPayload struct {
 	By       string     `json:"by"`
 }
 
-// slotLimitsTx returns the limits that hold at now, by worker id.
+// slotLimitsTx returns the limits set by hand that hold at now, by worker id.
 func slotLimitsTx(ctx context.Context, tx pgx.Tx, now time.Time) (map[int64]*SlotLimit, error) {
 	// The types are literals, so the partial index serves the query.
 	rows, err := tx.Query(ctx, `

@@ -52,6 +52,17 @@ func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+// WorkerExists reports whether a user has a worker of that name, revoked or
+// not.
+func (s *Store) WorkerExists(ctx context.Context, user, worker string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var exists bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM workers w JOIN users u ON u.id = w.user_id WHERE u.name = $1 AND w.name = $2)`, user, worker).Scan(&exists)
+	return exists, err
+}
+
 // GrantedTx reports whether a repository is granted to a user, in the
 // caller's transaction.
 func (s *Store) GrantedTx(ctx context.Context, tx Tx, user, repo string) (bool, error) {

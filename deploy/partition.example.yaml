@@ -11,6 +11,16 @@ request_timeout: 30s
 #   usd: 40
 #   time_zone: Europe/Berlin
 
+# Fewer slots for a worker at times; outside every entry the maximum of its
+# worker.yaml counts. See docs/configuration.md#schedule-of-the-slots.
+# workers:
+#   - user: alice
+#     worker: laptop
+#     time_zone: Europe/Berlin
+#     schedule:
+#       # One slot by day, all at night and on the weekend.
+#       - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+
 github:
   # Your own GitHub App and the file with its private key, mode 0600; see
   # docs/github-app.md. PARTITION_GITHUB_APP_ID and

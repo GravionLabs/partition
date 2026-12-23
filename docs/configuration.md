@@ -140,6 +140,7 @@ partition user grant alice acme/shop
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
 | `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
+| `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
 | `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -198,6 +199,32 @@ daily_cost_limit:
 ```
 
 Once the known cost of the day has reached `usd`, no new session starts; see [running.md](running.md#daily-cost-limit). `usd` is required and positive. `time_zone` is the IANA name of the zone whose midnight begins the day, `UTC` by default; `Local` is refused. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. A change takes a restart of the dispatcher. Without the section there is no limit.
+
+## Schedule of the slots
+
+To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, name it in `workers`:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
+| Key | Meaning |
+| :-- | :-- |
+| `user`, `worker` | the worker, as `partition token create <user> <worker>` made it |
+| `time_zone` | the IANA name of the zone of the times; required, `Local` is refused |
+| `schedule[].days` | the days the entry starts on, of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` |
+| `schedule[].from`, `to` | times of day, `"HH:MM"`, in quotes; the entry holds from `from` up to, not at, `to`. A `to` before `from` is on the next day; `to` may be `"24:00"`, so a whole day is `"00:00"` to `"24:00"` |
+| `schedule[].slots` | how many sessions the worker may run, from 0; a number above its maximum counts as the maximum |
+
+Outside every entry the maximum counts, `slots` of [`worker.yaml`](worker.md#configuration). The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
+
+Refused are entries of a worker that overlap, a worker listed twice, a worker no token was made for, a wrong time zone and a number below 0. `partition config check` checks the workers only with `PARTITION_DATABASE_URL` set, as it does the users; the dispatcher checks them when it starts. A change takes a restart of the dispatcher.
 
 ## Tasks
 
