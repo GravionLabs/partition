@@ -35,7 +35,6 @@ This is the one place that names what partition does not do yet, with the issue 
 | A session that watches partition and proposes improvements | a person reads the state, the report and the logs and writes the issue | [#237](https://github.com/GravionLabs/partition/issues/237) |
 | Release candidates that are built and tested, with faults that come back as issues | nothing builds or tries a candidate | [#217](https://github.com/GravionLabs/partition/issues/217), [#218](https://github.com/GravionLabs/partition/issues/218), [#219](https://github.com/GravionLabs/partition/issues/219) |
 | Approving a release with one step | a person merges the base into the default branch | [#220](https://github.com/GravionLabs/partition/issues/220) |
-| One command that also exchanges the running dispatcher and workers | [`partition update`](#with-partition-update) installs; each process is then asked with [`partition restart`](#exchange-the-running-dispatcher) or [stopped and started by hand](#update) | [#229](https://github.com/GravionLabs/partition/issues/229), [#230](https://github.com/GravionLabs/partition/issues/230), [#232](https://github.com/GravionLabs/partition/issues/232) |
 | Work on found faults without a release by a person, within limits | a person releases every issue | [#226](https://github.com/GravionLabs/partition/issues/226) |
 
 ## Install from a release
@@ -64,7 +63,7 @@ It downloads the archive of this system, checks it against its SHA-256 file, unp
 
 On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
 
-It restarts nothing: running processes keep the old version until you ask them to [exchange themselves](#exchange-the-running-dispatcher) or [stop](#stop) them and start them again; [update](#update) has the order and the steps.
+Without `--restart` it restarts nothing: running processes keep the old version. [Update with one command](#update-with-one-command) installs and exchanges them; [update](#update) has the order and the steps by hand.
 
 ### By hand
 
@@ -219,7 +218,7 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 ### Update
 
-A running dispatcher started with `--pid-file` can [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5.
+With processes started with `--pid-file`, [one command](#update-with-one-command) updates a machine. A running dispatcher can also [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5.
 
 **Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
 
@@ -243,6 +242,54 @@ Exceptions:
 
 - **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Update with one command
+
+`partition update --restart <pid file>...` installs the release and then has the processes of the pid files go on as it, one after the other in the order of the arguments. It asks the next one only when the pid file of the one before names the new version. **The default order is the dispatcher first, then the workers**, as under [update](#update); where the notes of a release or an exception there ask for another one, give the files in that order.
+
+It needs, on each machine:
+
+- `partition` installed [from a release](#with-partition-update), and every process started from that binary with `--pid-file`;
+- on `server`, [`backup.command`](configuration.md#backup) in `partition.yaml`, for a release with migrations.
+
+It acts on the processes of the machine it runs on only. A process of a version that cannot do this yet (no `<pid file>.state` beside its pid file) is exchanged too, but the command knows less about it: it cannot show what it waits for or see a refusal (its terminal does), applies no limit, and, when the process ends, puts nothing back. The command itself is that of the installed binary: to get `--restart` the first time, run `partition update` alone, then `partition update --restart …`.
+
+**`server`**, with its dispatcher and its worker, each in its own terminal, started as in steps [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers) with one flag more:
+
+```sh
+partition dispatch … --pid-file dispatcher.pid        # terminal of the dispatcher
+partition worker … --pid-file worker.pid              # terminal of the worker
+```
+
+In a third terminal, in the same directory:
+
+```sh
+partition update --check                                        # what is installed and what is there
+partition update --restart dispatcher.pid worker.pid            # or with --version 0.2.0
+partition status --dispatcher https://<server name>:8443 …      # all have the new version
+```
+
+The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals with their process ids.
+
+**A second machine**, after `server`, with its worker started with `--pid-file worker.pid`; name the version `server` got:
+
+```sh
+partition update --version 0.2.0 --restart worker.pid
+```
+
+**While it waits** it says for what, such as `waiting for 2 sessions to end`. Ctrl-C ends the command and nothing else: the sessions go on, the new binary stays installed, a process already asked still goes on as it when it is ready, and the command lists which process has which version. Run it again to go on; processes that have the version are left alone.
+
+**Going back.** `--limit` (3 minutes by default) is the time a process has to come up once it left the old version; waiting for sessions does not count.
+
+| What happens | What the command does |
+| :-- | :-- |
+| The checks of a process refuse the new version, or its backup or migration fails | the process goes on as before; the version before is put back; nothing after it is asked |
+| A process ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
+| The same after a migration ran, whichever process fails | nothing is put back or started; it names the migrations, the backup command and the steps of [the way back](#exchange-the-running-dispatcher) |
+
+Processes exchanged before the one that failed keep the new version until you ask them with `partition restart`; the command names them. It never starts a process that did not run when it was called, and a pid file without a running process is refused before anything is installed. On Linux the process is started with the environment it had; on macOS with that of the command, so set there what the process needs.
+
+The [files of `deploy/`](#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
 
 ### Exchange the running dispatcher
 

@@ -45,6 +45,10 @@ type Exchange struct {
 	Check func(context.Context) (string, error)
 	// Exec replaces the process. It returns only when it did not.
 	Exec func(context.Context) error
+	// Waiting, when set, gets the number of sessions the exchange waits for.
+	Waiting func(sessions int)
+	// Failed, when set, gets why the worker goes on as before.
+	Failed func(error)
 }
 
 // timing holds the intervals of a worker; tests shorten them.
@@ -170,6 +174,7 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			exchanging = true
 			w.log.Info("exchange asked for, no more jobs are pulled", "sessions", busy)
 		}
+		w.waiting(busy)
 	}
 	for failure == nil && ctx.Err() == nil {
 		select {
@@ -215,6 +220,9 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		case repo := <-finished:
 			busy--
 			perRepo[repo]--
+			if exchanging {
+				w.waiting(busy)
+			}
 		case <-wait:
 		case <-cleaned:
 		}
@@ -252,6 +260,15 @@ func (w *Worker) replace(ctx context.Context) {
 	}
 	if err != nil && ctx.Err() == nil {
 		w.log.Error("not exchanged, the worker goes on as before", "version", w.version, "error", err)
+		if w.exchange.Failed != nil {
+			w.exchange.Failed(err)
+		}
+	}
+}
+
+func (w *Worker) waiting(sessions int) {
+	if w.exchange.Waiting != nil {
+		w.exchange.Waiting(sessions)
 	}
 }
 

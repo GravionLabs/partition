@@ -53,4 +53,4 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition version` | print the version | [install](running.md#install-from-a-release) |
 | `partition help` | print the usage | [running](running.md) |
-| `partition update` | install a release in the place of the binary, compare with `--check`, or with `--back` return to the one before | [partition update](running.md#with-partition-update) |
+| `partition update` | install a release in the place of the binary, compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](running.md#update-with-one-command) |

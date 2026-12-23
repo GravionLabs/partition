@@ -32,8 +32,8 @@ type Owner struct {
 	Version string
 }
 
-// read returns the owner a pid file names.
-func read(path string) (Owner, error) {
+// Read returns the owner a pid file names.
+func Read(path string) (Owner, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return Owner{}, err
@@ -59,8 +59,8 @@ func read(path string) (Owner, error) {
 	return Owner{PID: pid, Version: lines[1]}, nil
 }
 
-// running reports whether a process exists, also one of another user.
-func running(pid int) bool {
+// Running reports whether a process exists, also one of another user.
+func Running(pid int) bool {
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
@@ -69,13 +69,13 @@ func running(pid int) bool {
 // that is no pid file. One that names this process is its own, from before an
 // exchange.
 func CheckPIDFile(path string) error {
-	owner, err := read(path)
+	owner, err := Read(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
 		return err
-	case owner.PID != os.Getpid() && running(owner.PID):
+	case owner.PID != os.Getpid() && Running(owner.PID):
 		return fmt.Errorf("%s names process %d, which still runs; stop it, or remove the file when it is no partition", path, owner.PID)
 	}
 	return nil
@@ -104,23 +104,36 @@ func WritePIDFile(path, version string) error {
 
 // RemovePIDFile removes the file when it names this process.
 func RemovePIDFile(path string) error {
-	if owner, err := read(path); err != nil || owner.PID != os.Getpid() {
+	if owner, err := Read(path); err != nil || owner.PID != os.Getpid() {
 		return nil
 	}
-	return os.Remove(path)
+	return errors.Join(removeState(path), os.Remove(path))
 }
 
 // Request asks the process of a pid file to exchange itself. It signals only a
 // partition of this user that was started with a pid file.
 func Request(ctx context.Context, path string) (Owner, error) {
-	owner, err := read(path)
+	owner, err := Find(ctx, path)
+	if err != nil {
+		return Owner{}, err
+	}
+	if err := syscall.Kill(owner.PID, Signal); err != nil {
+		return Owner{}, fmt.Errorf("process %d of %s is not signalled: %w", owner.PID, path, err)
+	}
+	return owner, nil
+}
+
+// Find returns the process of a pid file when Request would signal it: a
+// running partition of this user that was started with a pid file.
+func Find(ctx context.Context, path string) (Owner, error) {
+	owner, err := Read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Owner{}, fmt.Errorf("there is no %s: no process started with --pid-file %s runs", path, path)
 	}
 	if err != nil {
 		return Owner{}, err
 	}
-	if !running(owner.PID) {
+	if !Running(owner.PID) {
 		return Owner{}, fmt.Errorf("process %d of %s does not run", owner.PID, path)
 	}
 	refuse := func(why string) (Owner, error) {
@@ -144,9 +157,6 @@ func Request(ctx context.Context, path string) (Owner, error) {
 	}
 	if owner.PID == os.Getpid() || !isPartition(filepath.Base(name)) || !startedWithPIDFile(args) {
 		return refuse("it is no partition started with --pid-file")
-	}
-	if err := syscall.Kill(owner.PID, Signal); err != nil {
-		return refuse(err.Error())
 	}
 	return owner, nil
 }
