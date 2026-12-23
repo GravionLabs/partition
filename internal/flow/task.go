@@ -20,6 +20,9 @@ const (
 	// KindRedBase looks for the cause of a base that turned red and writes
 	// a bug issue about it.
 	KindRedBase = "red-base"
+	// KindAcceptance tries out the merged result at the head of the base and
+	// reports the faults as bug issues. Only a person starts it.
+	KindAcceptance = "acceptance"
 )
 
 // Steps of a task flow besides StepNew.

@@ -1,0 +1,12 @@
+{
+  "user": "owner",
+  "base": "main",
+  "harness": "claude",
+  "tier": "standard",
+  "strong_tier": "strong",
+  "budget": 3,
+  "strong_from": 4,
+  "prompts": {
+    "acceptance": "Try {repo} as {item} on {base}. {input}"
+  }
+}
