@@ -15,15 +15,16 @@ import (
 	"sync"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
 // The settings of the repositories: SettingRepository is of a repository, the
 // labels are of the instance.
 const (
-	SettingRepository  = "repository"
-	SettingAcceptLabel = "accept_label"
-	SettingSkipLabels  = "skip_labels"
+	SettingRepository  = protocol.SettingRepository
+	SettingAcceptLabel = protocol.SettingAcceptLabel
+	SettingSkipLabels  = protocol.SettingSkipLabels
 )
 
 // storedRepository is the value of SettingRepository.
@@ -122,6 +123,12 @@ func (r *StoredRepositories) Current() *config.File {
 	return r.live.Current()
 }
 
+// refusedValue is a change that the checks of a setting refuse, unlike a
+// failure to make it.
+type refusedValue struct{ error }
+
+func (e refusedValue) Unwrap() error { return e.error }
+
 // ChangeRepository changes a repository of the store with edit, which gets the
 // repository as it is, or with exists false a new one that is switched off. The
 // checks are those of config check; its user must exist, and a repository is
@@ -129,6 +136,15 @@ func (r *StoredRepositories) Current() *config.File {
 // grant. A refused change writes nothing.
 func ChangeRepository(ctx context.Context, s *store.Store, repo, by string,
 	edit func(r *config.Repo, exists bool) error) (changed bool, after config.Repo, err error) {
+	return changeRepository(ctx, s, repo, by, func(_ context.Context, _ store.Tx, r *config.Repo, exists bool) error {
+		return edit(r, exists)
+	})
+}
+
+// changeRepository is ChangeRepository with an edit that reads through tx, the
+// transaction of the change.
+func changeRepository(ctx context.Context, s *store.Store, repo, by string,
+	edit func(ctx context.Context, tx store.Tx, r *config.Repo, exists bool) error) (changed bool, after config.Repo, err error) {
 	changed, err = s.UpdateSetting(ctx, store.SettingScope{Repo: repo}, SettingRepository, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) (json.RawMessage, error) {
 			settings, err := s.SettingsTx(ctx, tx)
@@ -145,7 +161,7 @@ func ChangeRepository(ctx context.Context, s *store.Store, repo, by string,
 				after = stored.Repos[i]
 			}
 			before := after
-			if err := edit(&after, i >= 0); err != nil {
+			if err := edit(ctx, tx, &after, i >= 0); err != nil {
 				return nil, err
 			}
 			if i >= 0 {
@@ -154,7 +170,7 @@ func ChangeRepository(ctx context.Context, s *store.Store, repo, by string,
 				stored.Repos = append(stored.Repos, after)
 			}
 			if _, err := new(config.File).WithStored(stored); err != nil {
-				return nil, err
+				return nil, refusedValue{err}
 			}
 			if err := checkUser(ctx, s, tx, after, before.Off || before.User != after.User); err != nil {
 				return nil, err
@@ -173,7 +189,7 @@ func checkUser(ctx context.Context, s *store.Store, tx store.Tx, r config.Repo, 
 		return err
 	}
 	if !exists {
-		return fmt.Errorf("repository %s: there is no user %q; add it with partition user create", r.Repo, r.User)
+		return refusedValue{fmt.Errorf("repository %s: there is no user %q; add it with partition user create", r.Repo, r.User)}
 	}
 	if r.Off || !grant {
 		return nil
@@ -183,7 +199,7 @@ func checkUser(ctx context.Context, s *store.Store, tx store.Tx, r config.Repo, 
 		return err
 	}
 	if !granted {
-		return fmt.Errorf("repository %s: it is not switched on before its user has the grant: partition user grant %s %s", r.Repo, r.User, r.Repo)
+		return refusedValue{fmt.Errorf("repository %s: it is not switched on before its user has the grant: partition user grant %s %s", r.Repo, r.User, r.Repo)}
 	}
 	return nil
 }
@@ -194,8 +210,20 @@ var errNothingToChange = errors.New("nothing to change")
 // ChangeLabel sets SettingAcceptLabel or SettingSkipLabels of the instance to
 // value; JSON null is the default. It is checked with every repository.
 func ChangeLabel(ctx context.Context, s *store.Store, name string, value json.RawMessage, by string) (changed bool, err error) {
+	return changeLabel(ctx, s, name, value, by, nil)
+}
+
+// changeLabel is ChangeLabel with a guard, which may be nil and reads through
+// tx, the transaction of the change. Its error refuses the change.
+func changeLabel(ctx context.Context, s *store.Store, name string, value json.RawMessage, by string,
+	guard func(ctx context.Context, tx store.Tx) error) (changed bool, err error) {
 	changed, err = s.UpdateSetting(ctx, store.SettingScope{}, name, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) (json.RawMessage, error) {
+			if guard != nil {
+				if err := guard(ctx, tx); err != nil {
+					return nil, err
+				}
+			}
 			// A store without the setting stays without it: an import is still
 			// possible then.
 			if old == nil && string(value) == "null" {
@@ -212,8 +240,10 @@ func ChangeLabel(ctx context.Context, s *store.Store, name string, value json.Ra
 			if err != nil {
 				return nil, err
 			}
-			_, err = new(config.File).WithStored(stored)
-			return value, err
+			if _, err := new(config.File).WithStored(stored); err != nil {
+				return nil, refusedValue{err}
+			}
+			return value, nil
 		})
 	if errors.Is(err, errNothingToChange) {
 		return false, nil

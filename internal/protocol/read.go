@@ -36,6 +36,13 @@ const (
 	SettingCostLimit = "daily_cost_limit"
 	// SettingSchedule is that of a worker.
 	SettingSchedule = "schedule"
+	// SettingRepository is that of a repository: everything the store holds
+	// of it.
+	SettingRepository = "repository"
+	// SettingAcceptLabel and SettingSkipLabels are the labels of the
+	// instance.
+	SettingAcceptLabel = "accept_label"
+	SettingSkipLabels  = "skip_labels"
 )
 
 // Why a request about settings is refused: the value of "error" in the
@@ -56,6 +63,7 @@ const (
 // grows with every change and is 0 for a setting that was never set.
 type Setting struct {
 	Name     string `json:"name"`
+	Repo     string `json:"repo,omitempty"`
 	User     string `json:"user,omitempty"`
 	Worker   string `json:"worker,omitempty"`
 	Revision int64  `json:"revision"`
@@ -72,9 +80,10 @@ type Settings struct {
 }
 
 // SettingChange asks to change a setting from the state Revision names. User
-// and Worker are those of a schedule.
+// and Worker are those of a schedule, Repo that of a repository.
 type SettingChange struct {
 	Name     string          `json:"name"`
+	Repo     string          `json:"repo,omitempty"`
 	User     string          `json:"user,omitempty"`
 	Worker   string          `json:"worker,omitempty"`
 	Revision int64           `json:"revision"`

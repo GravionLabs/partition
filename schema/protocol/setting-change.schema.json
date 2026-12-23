@@ -5,7 +5,8 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule"] },
+    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels"] },
+    "repo": { "$ref": "setting.schema.json#/$defs/repo" },
     "user": { "$ref": "#/$defs/name" },
     "worker": { "$ref": "#/$defs/name" },
     "revision": { "$ref": "setting.schema.json#/$defs/revision" },
@@ -16,6 +17,7 @@
     {
       "properties": {
         "name": { "const": "daily_cost_limit" },
+        "repo": false,
         "user": false,
         "worker": false,
         "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/costLimit" }] }
@@ -25,7 +27,35 @@
       "required": ["user", "worker"],
       "properties": {
         "name": { "const": "schedule" },
+        "repo": false,
         "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/schedule" }] }
+      }
+    },
+    {
+      "required": ["repo"],
+      "properties": {
+        "name": { "const": "repository" },
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/repository" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "accept_label" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/label" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "skip_labels" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/labels" }
       }
     }
   ],
