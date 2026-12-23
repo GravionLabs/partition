@@ -194,7 +194,9 @@ export class Dispatcher {
         at: '2026-12-22T10:00:00Z',
       };
       this.settings = [
-        ...this.settings.filter((s) => s.name !== setting.name || s.worker !== setting.worker),
+        ...this.settings.filter(
+          (s) => s.name !== setting.name || s.worker !== setting.worker || s.repo !== setting.repo,
+        ),
         setting,
       ];
       return json({ version: 1, setting });

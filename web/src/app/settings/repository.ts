@@ -1,0 +1,235 @@
+/** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
+import type { FieldErrors } from './values';
+
+export interface Release {
+  candidate_workflow: string;
+  release_workflow: string;
+  test: boolean | null;
+  test_needs: string[] | null;
+}
+
+/** Everything the store holds of a repository; a change sends all of it. */
+export interface Repository {
+  on: boolean;
+  base: string;
+  user: string;
+  accept_label: string | null;
+  skip_labels: string[] | null;
+  close_issues: boolean;
+  flaky_issues: boolean;
+  red_base_issues: boolean;
+  proposals: boolean;
+  plan_issues: boolean;
+  plan_label: string | null;
+  release: Release | null;
+}
+
+export const switches = [
+  { key: 'close_issues', label: 'Close the issue of a merged item' },
+  { key: 'flaky_issues', label: 'Issues for flaky checks' },
+  { key: 'red_base_issues', label: 'Bug issues for a red base' },
+  { key: 'proposals', label: 'Proposals from reports' },
+  { key: 'plan_issues', label: 'Planning sessions' },
+] as const;
+
+export type Switch = (typeof switches)[number]['key'];
+
+export type RepositoryDraft = Record<Switch, boolean> & {
+  base: string;
+  user: string;
+  acceptLabel: string;
+  instanceSkip: boolean;
+  skipLabels: string;
+  planLabel: string;
+  releases: boolean;
+  candidateWorkflow: string;
+  releaseWorkflow: string;
+  test: boolean;
+  testNeeds: string;
+};
+
+/** A repository that was just added: switched off, with nothing switched on. */
+export const newRepository = (base: string, user: string): Repository => ({
+  on: false,
+  base,
+  user,
+  accept_label: null,
+  skip_labels: null,
+  close_issues: false,
+  flaky_issues: false,
+  red_base_issues: false,
+  proposals: false,
+  plan_issues: false,
+  plan_label: null,
+  release: null,
+});
+
+export const repositoryDraft = (r: Repository): RepositoryDraft => ({
+  base: r.base,
+  user: r.user,
+  acceptLabel: r.accept_label ?? '',
+  instanceSkip: r.skip_labels === null,
+  skipLabels: r.skip_labels?.join(', ') ?? '',
+  close_issues: r.close_issues,
+  flaky_issues: r.flaky_issues,
+  red_base_issues: r.red_base_issues,
+  proposals: r.proposals,
+  plan_issues: r.plan_issues,
+  planLabel: r.plan_label ?? '',
+  releases: r.release !== null,
+  candidateWorkflow: r.release?.candidate_workflow ?? '',
+  releaseWorkflow: r.release?.release_workflow ?? '',
+  test: r.release?.test !== false,
+  testNeeds: r.release?.test_needs?.join(', ') ?? '',
+});
+
+const list = (text: string) =>
+  text
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
+  const needs = list(d.testNeeds);
+  return {
+    base: d.base.trim(),
+    user: d.user.trim(),
+    accept_label: d.acceptLabel.trim() || null,
+    skip_labels: d.instanceSkip ? null : list(d.skipLabels),
+    close_issues: d.close_issues,
+    flaky_issues: d.flaky_issues,
+    red_base_issues: d.red_base_issues,
+    proposals: d.proposals,
+    plan_issues: d.plan_issues,
+    plan_label: d.planLabel.trim() || null,
+    release: d.releases
+      ? {
+          candidate_workflow: d.candidateWorkflow.trim(),
+          release_workflow: d.releaseWorkflow.trim(),
+          test: d.test,
+          test_needs: needs.length ? needs : null,
+        }
+      : null,
+  };
+}
+
+/**
+ * The keys a person changed from the value they began at. Only these are sent over what holds, so
+ * that a change of someone else to another key stays.
+ */
+export function repositoryChanges(from: Repository, draft: RepositoryDraft): Partial<Repository> {
+  const before = draftValue(repositoryDraft(from));
+  return Object.fromEntries(
+    Object.entries(draftValue(draft)).filter(
+      ([key, value]) =>
+        JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
+    ),
+  );
+}
+
+export function describeRepository(r: Repository | null): string[] {
+  if (!r) {
+    return ['Not added'];
+  }
+  const skip = r.skip_labels;
+  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
+  if (r.release) {
+    on.push('Releases');
+  }
+  const lines = [
+    r.on ? 'Switched on' : 'Switched off',
+    `User ${r.user}`,
+    `Base ${r.base}`,
+    `Accept label ${r.accept_label ?? 'of the instance'}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.join(', ') || 'none'}`,
+    `Switched on for it: ${on.join(', ') || 'nothing'}`,
+  ];
+  if (r.plan_label !== null) {
+    lines.push(`Plan label ${r.plan_label}`);
+  }
+  if (r.release) {
+    const {
+      candidate_workflow: candidate,
+      release_workflow: release,
+      test_needs: needs,
+    } = r.release;
+    lines.push(
+      `Candidate workflow ${candidate || 'none'}, release workflow ${release || 'none'}`,
+      r.release.test === false
+        ? 'The candidate is not tried'
+        : `The candidate is tried${needs?.length ? ` by a worker with ${needs.join(', ')}` : ''}`,
+    );
+  }
+  return lines;
+}
+
+/** What is missing before the repository can be switched on. */
+export const missing = (repo: string, user: string) =>
+  `Before it can be switched on, ${user} needs the grant: on server, run ` +
+  `partition user grant ${user} ${repo}. For a repository on GitHub the app has to be ` +
+  `installed on it.`;
+
+/** What follows from a change of the user or the base, and from switching on or off. */
+export function consequences(
+  repo: string,
+  instanceAccept: string | null,
+  current: Repository | null,
+  next: Repository,
+): string[] {
+  if (!current) {
+    return [`It starts switched off. ${missing(repo, next.user)}`];
+  }
+  const notes: string[] = [];
+  if (next.base !== current.base) {
+    notes.push(
+      `New items are merged into ${next.base}. Items accepted before keep the base ${current.base}.`,
+    );
+  }
+  if (next.user !== current.user) {
+    notes.push(
+      `The workers of ${next.user} take the jobs of new items, and ${current.user} manages the ` +
+        `repository no more. Items accepted before stay with ${current.user}.`,
+    );
+    if (next.on) {
+      notes.push(`It stays on only if ${next.user} has the grant.`);
+    }
+  }
+  if (next.on && !current.on) {
+    const label = next.accept_label ?? instanceAccept;
+    notes.push(
+      `partition accepts issues ${label ? `with the label ${label}` : 'with the accept label'} ` +
+        `and starts agents on the workers of ${next.user}; their work is merged into ` +
+        `${next.base} as the flow says.`,
+    );
+  }
+  if (!next.on && current.on) {
+    notes.push('It accepts no new item and starts no new task. Items in work go on.');
+  }
+  return notes;
+}
+
+/** The field a refusal of the check of the dispatcher is about; none for the whole form. */
+export function repositoryField(message: string): string {
+  if (/there is no user/.test(message)) {
+    return 'user';
+  }
+  const key =
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|base|user)\b(?=:)/.exec(
+      message,
+    );
+  return key ? key[1] : '';
+}
+
+export const nameErrors = (repo: string, base: string, user: string): FieldErrors => {
+  const errors: FieldErrors = {};
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    errors['repo'] = 'Write the repository as owner/name.';
+  }
+  if (!base) {
+    errors['base'] = 'Write the branch the work is merged into.';
+  }
+  if (!user) {
+    errors['user'] = 'Write the user whose workers take the jobs.';
+  }
+  return errors;
+};

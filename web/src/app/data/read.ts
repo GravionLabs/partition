@@ -141,7 +141,8 @@ export interface ReadFindings {
 
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
-  name: 'daily_cost_limit' | 'schedule';
+  name: 'daily_cost_limit' | 'schedule' | 'repository' | 'accept_label' | 'skip_labels';
+  repo?: string;
   user?: string;
   worker?: string;
   revision: number;

@@ -34,6 +34,8 @@ export interface Refusal {
 
 interface Question {
   value: unknown;
+  /** Makes the value again from the one someone else set meanwhile. */
+  rebase?: (current: unknown) => unknown;
   current: ReadSetting;
   /** Set when the setting changed after the person was asked. */
   changedBy?: string;
@@ -78,6 +80,9 @@ interface Question {
             again.
           </p>
         }
+        @for (note of notes()(q.current.value, q.value); track $index) {
+          <p class="follows">{{ note }}</p>
+        }
         <dl>
           <dt>Current value</dt>
           @for (line of lines(q.current.value); track $index) {
@@ -105,6 +110,14 @@ export class SettingSave {
   readonly subject = input.required<string>();
   /** The setting as it is now. */
   readonly setting = input.required<ReadSetting>();
+  /** What follows from the change, said before the person confirms. */
+  readonly notes = input<(current: unknown, next: unknown) => string[]>(() => []);
+  /** What is said after the change. */
+  readonly done = input('Saved. It holds from the next claim on.');
+  /** The setting is new: when someone else made it meanwhile, nothing is asked again. */
+  readonly adding = input(false);
+  /** The field of the form a refusal is about. */
+  readonly fieldOf = input<(message: string) => string>(refusedField);
   /** The setting as the dispatcher answered it, after a change or a conflict. */
   readonly answered = output<ReadSetting>();
   readonly saved = output<void>();
@@ -119,10 +132,10 @@ export class SettingSave {
   }
 
   /** Asks whether the setting is to have this value. */
-  ask(value: unknown): void {
+  ask(value: unknown, rebase?: (current: unknown) => unknown): void {
     if (!this.sending()) {
       this.message.set('');
-      this.question.set({ value, current: this.setting() });
+      this.question.set({ value, rebase, current: this.setting() });
     }
   }
 
@@ -137,13 +150,13 @@ export class SettingSave {
     }
     this.question.set(null);
     this.sending.set(true);
-    const { name, user, worker, revision } = question.current;
+    const { name, repo, user, worker, revision } = question.current;
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), saveWithin);
     try {
       const response = await this.api.post(
         '/v1/settings',
-        { name, user, worker, revision, value: question.value },
+        { name, repo, user, worker, revision, value: question.value },
         request.signal,
       );
       const body = (await response.json().catch(() => ({}))) as {
@@ -154,16 +167,20 @@ export class SettingSave {
       if (response.ok && body.setting) {
         this.answered.emit(body.setting);
         this.saved.emit();
-        this.say('Saved. It holds from the next claim on.');
+        this.say(this.done());
+      } else if (response.status === 409 && body.setting && this.adding()) {
+        this.answered.emit(body.setting);
+        this.say(`${body.setting.by ?? 'Someone else'} added it meanwhile. Nothing was changed.`);
       } else if (response.status === 409 && body.setting) {
         this.answered.emit(body.setting);
         this.question.set({
-          value: question.value,
+          value: question.rebase ? question.rebase(body.setting.value) : question.value,
+          rebase: question.rebase,
           current: body.setting,
           changedBy: body.setting.by ?? 'Someone else',
         });
       } else if (body.error === 'invalid_value' && body.message) {
-        this.refused.emit({ field: refusedField(body.message), message: body.message });
+        this.refused.emit({ field: this.fieldOf()(body.message), message: body.message });
       } else if (body.error && Object.hasOwn(refusals, body.error)) {
         this.say(refusals[body.error]);
       } else if (response.ok || response.status >= 500) {

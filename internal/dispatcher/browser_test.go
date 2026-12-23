@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/browsertest"
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/web"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -33,7 +35,11 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	// a form.
 	signer := webauthtest.New(t)
 	var clock *fakeClock
-	idp := newBrowserIssuer(t, signer, "account-1", func() time.Time { return clock.Now() })
+	// The role the next sign-in gets.
+	var role atomic.Value
+	role.Store("hand")
+	idp := newBrowserIssuer(t, signer, "account-1", func() string { return role.Load().(string) },
+		func() time.Time { return clock.Now() })
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
 		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
@@ -329,11 +335,78 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	if !found {
 		t.Errorf("the schedule is not stored: %+v", stored)
 	}
+
+	// The repositories, narrow: the user of one changes it and switches it on
+	// with the keyboard.
+	if _, _, err := ChangeRepository(e.ctx, e.store, repo, "owner", func(r *config.Repo, _ bool) error {
+		r.Base, r.User = "main", "owner"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	key = func(name string, code int) {
+		text := map[string]string{"Enter": "\r", " ": " "}[name]
+		for _, kind := range []string{"keyDown", "keyUp"} {
+			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "windowsVirtualKeyCode": code, "text": text})
+		}
+	}
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	card := `document.querySelector('app-repository-card')`
+	b.Until("the repository", card+` !== null`, 30*time.Second)
+	b.Expect("an operator is offered no new repository, base or user", `document.querySelector('app-repository-add-form') === null
+		&& `+card+`.querySelector('input[name="base"], input[name="user"]') === null`)
+	b.Eval(card + `.querySelector('summary').focus()`)
+	key("Enter", 13)
+	b.Until("the form opened by Enter", card+`.querySelector('details').open`, 5*time.Second)
+	b.Eval(card + `.querySelector('input[name="close_issues"]').focus()`)
+	key(" ", 32)
+	confirm := func(button string) {
+		b.Eval(button + `.focus()`)
+		b.Eval(`document.activeElement.click()`)
+		b.Until("the question", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+		tab()
+		b.Expect("the keyboard reaches Change", `document.activeElement.textContent.trim() === 'Change'`)
+	}
+	confirm(card + `.querySelector('button[type="submit"]')`)
+	key("Enter", 13)
+	b.Until("the change", card+`.textContent.includes('Switched on for it: Close the issue of a merged item')`, 10*time.Second)
+	confirm(card + `.querySelector('button[aria-label="Switch on ` + repo + `"]')`)
+	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('merged into main')`)
+	b.Screenshot("repository-switch-on.png")
+	key("Enter", 13)
+	b.Until("switched on", card+`.querySelector('button[aria-label="Switch off `+repo+`"]') !== null`, 10*time.Second)
+	b.Expect("no sideways scrolling of the repositories at 400 px", `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-repository-card input, app-repository-card button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
+	b.Screenshot("repository-narrow.png")
+
+	// An admin adds one, which starts switched off.
+	role.Store("boss")
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	form = `document.querySelector('form[aria-label="Add a repository"]')`
+	b.Until("the form to add", form+` !== null`, 30*time.Second)
+	typeIn("repo", "acme/new")
+	typeIn("base", "release/next")
+	typeIn("user", "owner")
+	confirm(form + `.querySelector('button[type="submit"]')`)
+	b.Expect("it is said to start off", `document.querySelector('[role="dialog"] .follows').textContent.includes('starts switched off')`)
+	b.Screenshot("repository-add.png")
+	key("Enter", 13)
+	b.Until("added", `[...document.querySelectorAll('app-repository-card')]
+		.some((c) => c.textContent.includes('acme/new') && c.textContent.includes('Switched off'))`, 10*time.Second)
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Screenshot("repositories.png")
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its
 // access tokens are those of signer at the time of now.
-func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, now func() time.Time) *httptest.Server {
+func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role func() string,
+	now func() time.Time) *httptest.Server {
 	t.Helper()
 	var ts *httptest.Server
 	var nonce string
@@ -358,7 +431,7 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, now 
 			id := signer.Claims(sub, time.Now())
 			id["iss"], id["aud"], id["nonce"], id["name"] = ts.URL, "app", nonce, "Alice Doe"
 			writeJSON(w, http.StatusOK, map[string]any{
-				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL, "roles": []string{"hand"}}),
+				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL, "roles": []string{role()}}),
 				"id_token":      signer.Sign(jose.RS256, signer.Key, signer.KeyID, id),
 				"refresh_token": "refresh", "token_type": "Bearer", "expires_in": 300,
 			})
