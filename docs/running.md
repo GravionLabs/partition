@@ -792,7 +792,8 @@ While paused:
 - no job is given out, and no merge is asked for or done: an approved item waits;
 - running sessions end as usual, with their heartbeats and results;
 - events and new issues come in, and their sessions wait in the queue;
-- no timer of a flow fires, so none ends in a handover. A timer that was due fires after the pause.
+- no timer of a flow fires. A timer that was due fires after the pause;
+- the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 

@@ -237,11 +237,12 @@ The tracker adapter of GitHub adds the label `agent:handover` and one comment wi
 
 ## Pauses
 
-[`partition pause`](running.md#pause) stops new work in the instance or one repository. Flows do not know about it, and go on deciding every event: the reaction loop holds back what the decisions ask for.
+[`partition pause`](running.md#pause) stops new work in the instance or one repository. Flows go on deciding every event: the reaction loop holds back what the decisions ask for. The one thing a flow learns of pauses is `paused_seconds` of an event: how long the repository of the item had been paused up to the time of the event, by itself or with the instance.
 
 - A `merge` action gives `item.merge_held` instead of `item.merge_requested`. After the pause the request is appended with the same payload, and the merge judges the pull request as it is then.
 - A request that was open when the pause began stays open. The pause is asked about once more right before the merge call.
 - No `timer.fired` is appended for an item of a paused repository; the timer stays due.
+- The paused time does not count against a wait. The default flow moves the end of a wait for checks or for a red base by the paused time it has not yet accounted for, and sets the `checks` timer anew. So a timer that fires after a pause does not end its wait early.
 - Sessions are enqueued as usual; the claim gives none out.
 
 ## Configuration

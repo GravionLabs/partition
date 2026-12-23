@@ -147,10 +147,47 @@ func TestNoTimerHandsAnItemOverDuringAPause(t *testing.T) {
 	if e.step() != flow.StepChecks || e.events(store.EventTimerFired) != 0 || len(e.handovers()) != 0 {
 		t.Fatalf("step %s, handovers %q", e.step(), e.handovers())
 	}
-	// Without the pause the timer counts again.
+	// The timer that was due fires, and the wait goes on for what was left of it.
 	e.unpause("")
 	e.react()
-	if e.events(store.EventTimerFired) != 1 || e.step() != flow.StepHandover {
+	e.react()
+	if e.events(store.EventTimerFired) != 1 || e.step() != flow.StepChecks || len(e.handovers()) != 0 {
+		t.Fatalf("step %s, %d timers fired, handovers %q", e.step(), e.events(store.EventTimerFired), e.handovers())
+	}
+	e.clock.Advance(time.Duration(flow.DefaultChecksTimeoutMinutes) * time.Minute)
+	e.react()
+	if e.events(store.EventTimerFired) != 2 || e.step() != flow.StepHandover {
 		t.Errorf("step %s, %d timers fired", e.step(), e.events(store.EventTimerFired))
+	}
+}
+
+func TestAPauseDoesNotUseUpTheWaitForARedBase(t *testing.T) {
+	for name, scope := range map[string]string{"instance": "", "repository": repo} {
+		t.Run(name, func(t *testing.T) {
+			e := twoWaiting(t)
+			e.checksOf(12, events.ConclusionFailure)
+			e.checksOf(13, events.ConclusionFailure)
+			e.react()
+			want := [2]string{flow.StepRepair, flow.StepMerge}
+			if got := e.steps(); got != want {
+				t.Fatalf("steps %q", got)
+			}
+			e.pause(scope)
+			e.clock.Advance(3 * time.Hour)
+			e.react()
+			e.unpause(scope)
+			e.react()
+			e.react()
+			if got := e.steps(); got != want || len(e.handovers()) != 0 {
+				t.Fatalf("steps %q, handovers %q", got, e.handovers())
+			}
+			// The rest of the wait still ends.
+			e.clock.Advance(time.Duration(flow.DefaultBaseTimeoutMinutes) * time.Minute)
+			e.react()
+			e.react()
+			if got := e.itemState(8).Step; got != flow.StepHandover {
+				t.Errorf("step %s, handovers %q", got, e.handovers())
+			}
+		})
 	}
 }

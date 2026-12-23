@@ -107,6 +107,48 @@ func pausesTx(ctx context.Context, q interface {
 	return pauses, nil
 }
 
+// PausedTx returns how long the repository was paused up to until, by itself
+// or with the instance. Time under both pauses counts once.
+func (s *Store) PausedTx(ctx context.Context, tx Tx, repo string, until time.Time) (time.Duration, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := tx.Query(ctx, `
+		SELECT type, lower(coalesce(payload->>'repo', '')), created_at FROM events
+		WHERE type IN ('dispatch.paused', 'dispatch.unpaused') AND source = $1 AND created_at <= $2
+			AND lower(coalesce(payload->>'repo', '')) IN ('', lower($3))
+		ORDER BY position`, SourceDispatcher, utc(until), repo)
+	if err != nil {
+		return 0, fmt.Errorf("store: paused time: %w", err)
+	}
+	var (
+		typ, scope string
+		at, since  time.Time
+		total      time.Duration
+		holding    = map[string]bool{}
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&typ, &scope, &at}, func() error {
+		before := len(holding)
+		if typ == EventPaused {
+			holding[scope] = true
+		} else {
+			delete(holding, scope)
+		}
+		switch {
+		case before == 0 && len(holding) > 0:
+			since = at
+		case before > 0 && len(holding) == 0:
+			total += at.Sub(since)
+		}
+		return nil
+	}); err != nil {
+		return 0, fmt.Errorf("store: paused time: %w", err)
+	}
+	if len(holding) > 0 {
+		total += until.Sub(since)
+	}
+	return total, nil
+}
+
 // Pause stops new work in the repository, or with an empty one in the
 // instance. A scope that is paused already is left as it is, with its reason:
 // changed is false and held is the pause that holds. A repository must be

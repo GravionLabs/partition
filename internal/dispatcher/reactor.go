@@ -486,8 +486,13 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
+	paused, err := r.store.PausedTx(ctx, tx, item.Ref.Repo, ev.Time)
+	if err != nil {
+		return err
+	}
 	d := f.Decide(in, flow.Event{
 		Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Time: ev.Time, Payload: payload,
+		PausedSeconds: int64(paused / time.Second),
 	}, policy)
 	if err := flow.Check(in, policy, d); err != nil {
 		return err
@@ -1177,8 +1182,9 @@ func judge(state events.PullState, m mergeRequest, o *flow.MergeOutcome) (string
 }
 
 // fireTimers appends timer.fired for every timer that is due, except those of
-// a paused repository: they stay due until the pause ends, so none of them
-// ends a wait that the pause made long. Its key is
+// a paused repository: they stay due until the pause ends. The flow then moves
+// the deadline of its wait by the paused time, so no wait ends because of a
+// pause. Its key is
 // fixed per item, name and time, so a timer fires once however often this
 // runs, and a restart neither loses nor doubles it.
 func (r *Reactor) fireTimers(ctx context.Context) error {

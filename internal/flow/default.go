@@ -396,6 +396,8 @@ type defaultState struct {
 	// Unproven says why the approval of the last review did not count; a verdict
 	// that counts clears it. Only v6 sets it.
 	Unproven string `json:"unproven,omitempty"`
+	// PausedSeconds is the paused time the deadlines already account for.
+	PausedSeconds int64 `json:"paused_seconds,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -468,6 +470,59 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 			return d.handover("the state of the item cannot be read: " + err.Error())
 		}
 	}
+	extended := d.skipPauses()
+	dec := d.next()
+	if extended {
+		dec = d.keepExtended(dec)
+	}
+	return dec
+}
+
+// skipPauses moves the deadlines of the waits that have not ended by the time
+// the repository was paused since the last decision, and says whether it moved
+// one.
+func (d *decider) skipPauses() bool {
+	paused := time.Duration(d.ev.PausedSeconds-d.st.PausedSeconds) * time.Second
+	if paused <= 0 {
+		return false
+	}
+	d.st.PausedSeconds = d.ev.PausedSeconds
+	moved := false
+	if !d.st.Deadline.IsZero() && !d.st.Expired {
+		d.st.Deadline, moved = d.st.Deadline.Add(paused), true
+	}
+	if !d.st.BaseDeadline.IsZero() && !d.st.BaseExpired {
+		d.st.BaseDeadline, moved = d.st.BaseDeadline.Add(paused), true
+	}
+	return moved
+}
+
+// keepExtended stores the moved deadlines with a decision that leaves the state
+// as it is, and sets the timer of the wait for the checks anew: the one set
+// before no longer names its end. The timer of the base asks again by itself.
+func (d *decider) keepExtended(dec Decision) Decision {
+	if dec.State == nil {
+		state, err := json.Marshal(d.st)
+		if err != nil {
+			panic(err) // defaultState always marshals
+		}
+		dec.State = state
+	}
+	var next defaultState
+	if err := json.Unmarshal(dec.State, &next); err != nil {
+		panic(err) // it was marshalled from a defaultState
+	}
+	waits := dec.Step == StepChecks || dec.Step == StepMerge
+	set := slices.ContainsFunc(dec.Actions, func(a Action) bool { return a.Kind == ActionTimer && a.Name == TimerChecks })
+	if waits && !set && !next.Deadline.IsZero() && !next.Expired {
+		dec.Actions = append(dec.Actions, Action{Kind: ActionTimer, Name: TimerChecks, At: next.Deadline})
+	}
+	return dec
+}
+
+// next follows the event from the step and the state of the item.
+func (d *decider) next() Decision {
+	version, item, ev := d.version, d.item, d.ev
 	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()
 	}
