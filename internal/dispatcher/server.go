@@ -66,6 +66,9 @@ type Options struct {
 	// RepoUsers is the user of each repository of partition.yaml, who sees an
 	// item of it that has no owner yet.
 	RepoUsers map[string]string
+	// ReleaseRepos are the repositories with a release section; a start of the
+	// dispatcher records them for partition release start.
+	ReleaseRepos []string
 	// Blocked gives the issues that wait only for open blockers and the
 	// repositories not read yet, see github.Source.Blocked; nil says that no
 	// repository of RepoUsers was read.
@@ -102,15 +105,16 @@ type Server struct {
 	// draining is set when the server stops: pull hands out no job.
 	draining atomic.Bool
 
-	repoUsers   map[string]string
-	blocked     func() ([]store.BlockedIssue, []string)
-	keepAlive   time.Duration
-	streamWrite time.Duration
-	wakeup      wakeup
-	people      *people
-	viewerEvery time.Duration
-	keptTotals  totalsCache
-	costLogged  costLogged
+	repoUsers    map[string]string
+	releaseRepos []string
+	blocked      func() ([]store.BlockedIssue, []string)
+	keepAlive    time.Duration
+	streamWrite  time.Duration
+	wakeup       wakeup
+	people       *people
+	viewerEvery  time.Duration
+	keptTotals   totalsCache
+	costLogged   costLogged
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -125,19 +129,20 @@ func New(opts Options) (*Server, error) {
 		return nil, errors.New("dispatcher: a version is a short text without control characters")
 	}
 	s := &Server{
-		store:       opts.Store,
-		version:     opts.Version,
-		resumed:     opts.Resumed,
-		now:         opts.Now,
-		timeout:     opts.RequestTimeout,
-		expireEvery: opts.ExpireEvery,
-		log:         opts.Logger,
-		mux:         http.NewServeMux(),
-		repoUsers:   opts.RepoUsers,
-		blocked:     opts.Blocked,
-		keepAlive:   opts.KeepAlive,
-		streamWrite: opts.StreamWriteTimeout,
-		viewerEvery: opts.ViewerEvery,
+		store:        opts.Store,
+		version:      opts.Version,
+		resumed:      opts.Resumed,
+		now:          opts.Now,
+		timeout:      opts.RequestTimeout,
+		expireEvery:  opts.ExpireEvery,
+		log:          opts.Logger,
+		mux:          http.NewServeMux(),
+		repoUsers:    opts.RepoUsers,
+		releaseRepos: opts.ReleaseRepos,
+		blocked:      opts.Blocked,
+		keepAlive:    opts.KeepAlive,
+		streamWrite:  opts.StreamWriteTimeout,
+		viewerEvery:  opts.ViewerEvery,
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {
@@ -260,7 +265,7 @@ func (s *Server) recordStart(ctx context.Context) error {
 	if s.version == "" || s.resumed {
 		return nil
 	}
-	payload, err := json.Marshal(map[string]string{"version": s.version})
+	payload, err := json.Marshal(store.DispatcherStart{Version: s.version, ReleaseRepos: s.releaseRepos})
 	if err != nil {
 		return err
 	}

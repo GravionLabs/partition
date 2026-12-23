@@ -1011,6 +1011,22 @@ What it writes:
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
 
+## Releases
+
+A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit and names its items. It builds, tests and merges nothing and writes nothing to GitHub.
+
+On `server`, with `PARTITION_DATABASE_URL` set and the dispatcher running:
+
+```sh
+partition release start acme/website
+partition release status acme/website
+partition release stop acme/website
+```
+
+- **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository that had no `release` section when the dispatcher last started, so restart or [exchange](#exchange-the-running-dispatcher) the dispatcher after adding one.
+- **`status`** shows the step, the commit, the items and what the release waits for, or why the last one ended. A release in `building`, `testing` or `preparing` has reached a step that is not built yet; end it with `stop`.
+- **`stop`** ends the running release as `stopped`. Its commit can be taken again by the next one.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:

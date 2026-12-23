@@ -79,7 +79,7 @@ A limit of the slots of a worker is, like a pause, two events of the dispatcher 
 
 ## Issues and tasks
 
-Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
+Every key of an item carries its kind, `issue`, `task` or [`release`](#releases) ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
 
 - **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
 - **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`, the payload holds kind, cause, input and tags) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
@@ -87,6 +87,17 @@ Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-se
 - **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
 - **Jobs.** A job without `item_kind` is a job of an issue.
 - **Migration `0008`.** It adds `items.kind`, `leases.item_kind` and `events.item_kind`, all with the default `issue`, builds the primary key of `items` and the indexes `leases_live_item` and `events_item` anew with the kind, and creates `task_numbers`. No row of the log is rewritten and no queued job is changed; an item in work goes on. Stop the dispatcher and dump the database first ([running.md](running.md#update)).
+
+## Releases
+
+A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md](flow.md#releases)) is the third kind: a row of `items` with the flow `release`.
+
+- **Identity.** It is written `owner/repo#release-3`. Releases take their numbers from the sequence `release_numbers`, one for all repositories, so a release, a task and an issue of one number never share state or events.
+- **Start.** `StartRelease` takes a number, appends `release.requested` (key `release/<repo>/<number>`) and writes the row, in one transaction. While a release of the repository is in none of the steps `released`, `failed`, `stopped` and `empty`, it returns that one. A lock on the repository holds it, and the unique index `items_open_release` guards it.
+- **Configured.** `dispatcher.started` names the repositories with a `release` section (`release_repos`); `partition release start` refuses any other.
+- **The last merged release** is the last `release.merged` of the repository; no step built so far writes it.
+- **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner and `partition item resume` leave releases out. A release has no jobs and no leases.
+- **Migration `0012`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
 
 ## Guarantees
 

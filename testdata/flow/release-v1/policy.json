@@ -1,0 +1,16 @@
+{
+  "user": "owner",
+  "base": "release/next",
+  "harness": "claude",
+  "tier": "standard",
+  "strong_tier": "strong",
+  "budget": 5,
+  "strong_from": 3,
+  "prompts": {},
+  "release": {
+    "candidate_workflow": "candidate.yml",
+    "release_workflow": "release.yml",
+    "test": true,
+    "faults": "propose"
+  }
+}

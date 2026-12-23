@@ -31,6 +31,18 @@
         }
       }
     },
+    "release": {
+      "type": "object",
+      "description": "the section release of the repository, for the flow of a release",
+      "required": ["test", "faults"],
+      "additionalProperties": false,
+      "properties": {
+        "candidate_workflow": { "$ref": "common.schema.json#/$defs/name" },
+        "release_workflow": { "$ref": "common.schema.json#/$defs/name" },
+        "test": { "type": "boolean" },
+        "faults": { "enum": ["propose"] }
+      }
+    },
     "prompts": {
       "type": "object",
       "description": "the prompt text per role",

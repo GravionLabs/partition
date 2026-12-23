@@ -238,12 +238,15 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
 	var plans dispatcher.PlanTracker
+	var releases dispatcher.ReleaseHost
 	if gh != nil {
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
+		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
+		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
 		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
 	})
 	if err != nil {
@@ -261,7 +264,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	serve := func(resumed bool) (*exchangePlan, error) {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-			Logger: logger, RepoUsers: repoUsers, Blocked: blocked, Web: webOptions,
+			Logger: logger, RepoUsers: repoUsers, ReleaseRepos: settings.ReleaseRepositories(), Blocked: blocked, Web: webOptions,
 		})
 		if err != nil {
 			return nil, err
