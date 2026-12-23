@@ -49,9 +49,16 @@
               7,
               8
             ],
-            "waiting": "the start of candidate.yml",
-            "request": "release-3-1"
+            "request": "release-3-1",
+            "waiting": "the start of candidate.yml"
           },
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -61,13 +68,6 @@
                 "from": "choosing",
                 "to": "building"
               }
-            }
-          ],
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
             }
           ]
         },
@@ -107,8 +107,8 @@
               7,
               8
             ],
-            "reason": "a person stopped it",
-            "request": "release-3-1"
+            "request": "release-3-1",
+            "reason": "a person stopped it"
           },
           "events": [
             {
@@ -199,11 +199,20 @@
               7,
               8
             ],
-            "waiting": "the step testing is not built yet; end the release with partition release stop",
             "candidate": {
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "attempt": 1,
+            "tries": 1,
+            "waiting": "the test of the candidate"
           },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/1"
+            }
+          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -310,10 +319,11 @@
               7,
               8
             ],
-            "waiting": "the step preparing is not built yet; end the release with partition release stop",
             "candidate": {
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "summary": "Nothing was tried: the release section sets test: false.",
+            "waiting": "the step preparing is not built yet; end the release with partition release stop"
           },
           "events": [
             {
@@ -568,9 +578,16 @@
               7,
               8
             ],
-            "waiting": "the start of candidate.yml",
-            "request": "release-3-1"
+            "request": "release-3-1",
+            "waiting": "the start of candidate.yml"
           },
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
           "events": [
             {
               "type": "item.step_changed",
@@ -580,13 +597,6 @@
                 "from": "choosing",
                 "to": "building"
               }
-            }
-          ],
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
             }
           ]
         },
@@ -915,6 +925,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -922,19 +936,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -947,24 +957,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -974,7 +967,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -1005,13 +1015,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1021,12 +1025,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -1045,13 +1055,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "read_run",
-              "run": 77
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1061,12 +1065,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "read_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "run": 77
+            }
+          ]
         },
         "event": {
           "key": "timer.fired/4",
@@ -1082,13 +1092,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:06:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1098,12 +1102,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:06:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/5",
@@ -1119,13 +1129,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "read_run",
-              "run": 77
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1135,12 +1139,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "read_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "run": 77
+            }
+          ]
         },
         "event": {
           "key": "timer.fired/6",
@@ -1156,28 +1166,8 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:21:00Z",
-                "from": "building",
-                "to": "testing"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "testing",
           "state": {
-            "candidate": {
-              "assets": [
-                "shop.tar.gz",
-                "shop.tar.gz.sha256"
-              ],
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "tag": "candidate/1.4.0-rc.1",
-              "url": "https://github.com/GravionLabs/sandbox/releases/tag/candidate%2F1.4.0-rc.1",
-              "version": "1.4.0-rc.1"
-            },
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
@@ -1186,12 +1176,41 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
-            "waiting": "the step testing is not built yet; end the release with partition release stop"
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "version": "1.4.0-rc.1",
+              "url": "https://github.com/GravionLabs/sandbox/releases/tag/candidate%2F1.4.0-rc.1",
+              "tag": "candidate/1.4.0-rc.1",
+              "assets": [
+                "shop.tar.gz",
+                "shop.tar.gz.sha256"
+              ]
+            },
+            "attempt": 1,
+            "tries": 1,
+            "waiting": "the test of the candidate"
           },
-          "step": "testing"
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:21:00Z",
+                "from": "building",
+                "to": "testing"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/7",
@@ -1230,6 +1249,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -1237,19 +1260,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -1262,24 +1281,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1289,7 +1291,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -1320,13 +1339,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1336,12 +1349,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -1360,24 +1379,8 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:21:00Z",
-                "from": "building",
-                "to": "testing"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "testing",
           "state": {
-            "candidate": {
-              "artifact": "candidate-1.4.0-rc.1",
-              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
-              "version": "1.4.0-rc.1"
-            },
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
@@ -1386,12 +1389,37 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
-            "waiting": "the step testing is not built yet; end the release with partition release stop"
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "version": "1.4.0-rc.1",
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "artifact": "candidate-1.4.0-rc.1"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "waiting": "the test of the candidate"
           },
-          "step": "testing"
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:21:00Z",
+                "from": "building",
+                "to": "testing"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -1425,6 +1453,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -1432,19 +1464,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -1457,24 +1485,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1484,7 +1495,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -1515,13 +1543,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1531,12 +1553,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -1555,33 +1583,33 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:21:00Z",
-                "from": "building",
-                "reason": "the run of candidate.yml ended with failure: https://github.com/GravionLabs/sandbox/actions/runs/77",
-                "to": "failed"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "failed",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
               8
             ],
-            "reason": "the run of candidate.yml ended with failure: https://github.com/GravionLabs/sandbox/actions/runs/77",
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
-            }
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
+            },
+            "reason": "the run of candidate.yml ended with failure: https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "failed"
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:21:00Z",
+                "from": "building",
+                "reason": "the run of candidate.yml ended with failure: https://github.com/GravionLabs/sandbox/actions/runs/77",
+                "to": "failed"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -1610,6 +1638,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -1617,19 +1649,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -1642,24 +1670,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1669,7 +1680,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -1700,13 +1728,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1716,12 +1738,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -1740,33 +1768,33 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:21:00Z",
-                "from": "building",
-                "reason": "the run of candidate.yml succeeded without a candidate: https://github.com/GravionLabs/sandbox/actions/runs/77",
-                "to": "failed"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "failed",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
               8
             ],
-            "reason": "the run of candidate.yml succeeded without a candidate: https://github.com/GravionLabs/sandbox/actions/runs/77",
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
-            }
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
+            },
+            "reason": "the run of candidate.yml succeeded without a candidate: https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "failed"
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:21:00Z",
+                "from": "building",
+                "reason": "the run of candidate.yml succeeded without a candidate: https://github.com/GravionLabs/sandbox/actions/runs/77",
+                "to": "failed"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -1795,6 +1823,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -1802,19 +1834,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -1827,24 +1855,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1854,7 +1865,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -1885,13 +1913,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1901,12 +1923,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -1925,13 +1953,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T09:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -1941,12 +1963,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T09:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -1962,33 +1990,33 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T09:04:00Z",
-                "from": "building",
-                "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
-                "to": "failed"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "failed",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
               8
             ],
-            "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
-            }
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
+            },
+            "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "failed"
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:04:00Z",
+                "from": "building",
+                "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
+                "to": "failed"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/5",
@@ -2015,6 +2043,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -2022,19 +2054,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -2047,24 +2075,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2074,7 +2085,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -2105,13 +2133,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2121,12 +2143,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -2145,33 +2173,33 @@
       },
       {
         "decision": {
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T09:30:00Z",
-                "from": "building",
-                "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
-                "to": "failed"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "failed",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
               7,
               8
             ],
-            "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
-            }
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
+            },
+            "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "failed"
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:30:00Z",
+                "from": "building",
+                "reason": "the run of candidate.yml took longer than 60 minutes: https://github.com/GravionLabs/sandbox/actions/runs/77",
+                "to": "failed"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -2210,6 +2238,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -2217,19 +2249,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -2242,24 +2270,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2269,7 +2280,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -2300,13 +2328,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:04:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2316,12 +2338,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:04:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -2340,13 +2368,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T09:31:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2356,12 +2378,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77; the last read failed: HTTP 502"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T09:31:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/4",
@@ -2380,13 +2408,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "read_run",
-              "run": 77
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2396,12 +2418,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77; the last read failed: HTTP 502"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "read_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "run": 77
+            }
+          ]
         },
         "event": {
           "key": "timer.fired/5",
@@ -2417,13 +2445,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T09:32:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2433,12 +2455,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:03:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:03:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77; the last read failed: HTTP 502"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T09:32:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_read/6",
@@ -2465,6 +2493,10 @@
     "steps": [
       {
         "decision": {
+          "step": "choosing",
+          "state": {
+            "waiting": "the read of the base"
+          },
           "actions": [
             {
               "kind": "read_base"
@@ -2472,19 +2504,15 @@
           ],
           "events": [
             {
+              "type": "item.step_changed",
               "key": "step_changed",
               "payload": {
                 "at": "2030-01-02T08:01:00Z",
                 "from": "new",
                 "to": "choosing"
-              },
-              "type": "item.step_changed"
+              }
             }
-          ],
-          "state": {
-            "waiting": "the read of the base"
-          },
-          "step": "choosing"
+          ]
         },
         "event": {
           "key": "release.requested/1",
@@ -2497,24 +2525,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
-          "events": [
-            {
-              "key": "step_changed",
-              "payload": {
-                "at": "2030-01-02T08:02:00Z",
-                "from": "choosing",
-                "to": "building"
-              },
-              "type": "item.step_changed"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2524,7 +2535,24 @@
             "request": "release-3-1",
             "waiting": "the start of candidate.yml"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T08:02:00Z",
+                "from": "choosing",
+                "to": "building"
+              }
+            }
+          ]
         },
         "event": {
           "key": "release.base_read/2",
@@ -2555,13 +2583,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:05:00Z",
-              "kind": "timer",
-              "name": "start"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2571,7 +2593,13 @@
             "request": "release-3-1",
             "waiting": "a start of candidate.yml that works; the last one failed: Actions: write is missing"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "start",
+              "at": "2030-01-02T08:05:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/3",
@@ -2587,13 +2615,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "kind": "start_run",
-              "name": "release-3-1"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2603,7 +2625,13 @@
             "request": "release-3-1",
             "waiting": "a start of candidate.yml that works; the last one failed: Actions: write is missing"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "start_run",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3-1"
+            }
+          ]
         },
         "event": {
           "key": "timer.fired/4",
@@ -2619,13 +2647,7 @@
       },
       {
         "decision": {
-          "actions": [
-            {
-              "at": "2030-01-02T08:07:00Z",
-              "kind": "timer",
-              "name": "run"
-            }
-          ],
+          "step": "building",
           "state": {
             "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "items": [
@@ -2635,12 +2657,18 @@
             "request": "release-3-1",
             "run": {
               "id": 77,
-              "started": "2030-01-02T08:05:00Z",
-              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77"
+              "url": "https://github.com/GravionLabs/sandbox/actions/runs/77",
+              "started": "2030-01-02T08:05:00Z"
             },
             "waiting": "the run of candidate.yml https://github.com/GravionLabs/sandbox/actions/runs/77"
           },
-          "step": "building"
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "run",
+              "at": "2030-01-02T08:07:00Z"
+            }
+          ]
         },
         "event": {
           "key": "release.run_started/5",
@@ -2656,6 +2684,1251 @@
           "source": "dispatcher",
           "time": "2030-01-02T08:06:00Z",
           "type": "release.run_started"
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a report without a fault goes to the preparation; what is missing is untried",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        },
+        "event": {
+          "position": 101,
+          "source": "dispatcher",
+          "key": "release.test_started/101",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:01:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "preparing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "untried",
+                      "done": "not in the report"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "untried",
+                      "done": "not in the report"
+                    }
+                  ]
+                }
+              ],
+              "faults": []
+            },
+            "summary": "Criteria: 1 work, 0 fail, 2 untried. Faults: 0. Not tried: #7 (2), #8 (1).",
+            "waiting": "the step preparing is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:02:00Z",
+                "from": "testing",
+                "to": "preparing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 102,
+          "source": "dispatcher",
+          "key": "release.test_ended/102",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:02:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": []
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a report with a fault goes to the fixing",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        },
+        "event": {
+          "position": 103,
+          "source": "dispatcher",
+          "key": "release.test_started/103",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:03:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "fixing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            },
+            "summary": "Criteria: 2 work, 1 fail, 0 untried. Faults: 1. Failing: #7 (2).",
+            "waiting": "the step fixing is not built yet; end the release with partition release stop"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:04:00Z",
+                "from": "testing",
+                "to": "fixing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 104,
+          "source": "dispatcher",
+          "key": "release.test_ended/104",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:04:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 7,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    },
+                    {
+                      "criterion": 2,
+                      "result": "fails",
+                      "done": "stopped it"
+                    }
+                  ]
+                },
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": [
+                {
+                  "title": "does not stop",
+                  "steps": "run it, then stop it",
+                  "expected": "it stops",
+                  "observed": "it runs on",
+                  "item": 7,
+                  "criterion": 2
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a failed test is started once more, the second failure asks a person, who tests again",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "the test of the candidate, started once more: the session ended failed: The worker does not know the result schema of the job."
+          },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/2"
+            }
+          ]
+        },
+        "event": {
+          "position": 105,
+          "source": "dispatcher",
+          "key": "release.test_ended/105",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:05:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "failed",
+            "reason": "the session ended failed: The worker does not know the result schema of the job.",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "testing"
+        },
+        "event": {
+          "position": 106,
+          "source": "dispatcher",
+          "key": "release.test_ended/106",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:06:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "failed",
+            "reason": "the session ended failed: The worker does not know the result schema of the job.",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "a person: the test failed 2 times, the last one: the session ended failed: The worker does not know the result schema of the job.; test again with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:07:00Z",
+                "from": "testing",
+                "reason": "the session ended failed: The worker does not know the result schema of the job.",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 107,
+          "source": "dispatcher",
+          "key": "release.test_ended/107",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:07:00Z",
+          "payload": {
+            "attempt": 2,
+            "task": 4,
+            "step": "failed",
+            "reason": "the session ended failed: The worker does not know the result schema of the job.",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 3,
+            "tries": 1,
+            "waiting": "the test of the candidate"
+          },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/3"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:08:00Z",
+                "from": "asking",
+                "to": "testing"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 108,
+          "source": "dispatcher",
+          "key": "release.continue_requested/108",
+          "type": "release.continue_requested",
+          "time": "2030-01-02T09:08:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 3,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        },
+        "event": {
+          "position": 109,
+          "source": "dispatcher",
+          "key": "release.test_started/109",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:09:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 3,
+            "task": 4
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a report with an unknown item or criterion is refused",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "the test of the candidate, started once more: the report names the item #9, which the release does not have"
+          },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/2"
+            }
+          ]
+        },
+        "event": {
+          "position": 110,
+          "source": "dispatcher",
+          "key": "release.test_ended/110",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:10:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 9,
+                  "criteria": []
+                }
+              ],
+              "faults": []
+            }
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "a person: the test failed 2 times, the last one: the report names the criterion 2 of #8, which it does not have; test again with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:11:00Z",
+                "from": "testing",
+                "reason": "the report names the criterion 2 of #8, which it does not have",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 111,
+          "source": "dispatcher",
+          "key": "release.test_ended/111",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:11:00Z",
+          "payload": {
+            "attempt": 2,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 2,
+                      "result": "works",
+                      "done": "used it"
+                    }
+                  ]
+                }
+              ],
+              "faults": []
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a failing criterion without a fault is refused, as is another commit",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "the test of the candidate, started once more: the report says that a criterion fails and has no fault"
+          },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/2"
+            }
+          ]
+        },
+        "event": {
+          "position": 112,
+          "source": "dispatcher",
+          "key": "release.test_ended/112",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:12:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "items": [
+                {
+                  "item": 8,
+                  "criteria": [
+                    {
+                      "criterion": 1,
+                      "result": "fails",
+                      "done": "printed"
+                    }
+                  ]
+                }
+              ],
+              "faults": []
+            }
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "asking",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 2,
+            "tries": 2,
+            "waiting": "a person: the test failed 2 times, the last one: the report is of the commit cccccccccccc, not of the candidate; test again with partition release continue GravionLabs/sandbox or end the release with partition release stop GravionLabs/sandbox"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:13:00Z",
+                "from": "testing",
+                "reason": "the report is of the commit cccccccccccc, not of the candidate",
+                "to": "asking"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 113,
+          "source": "dispatcher",
+          "key": "release.test_ended/113",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:13:00Z",
+          "payload": {
+            "attempt": 2,
+            "task": 4,
+            "step": "done",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ],
+            "report": {
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "items": [],
+              "faults": []
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a start of the test that fails is tried again",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "waiting": "a start of the test that works; the last one failed: HTTP 502"
+          },
+          "actions": [
+            {
+              "kind": "timer",
+              "name": "test",
+              "at": "2030-01-02T09:16:00Z"
+            }
+          ]
+        },
+        "event": {
+          "position": 114,
+          "source": "dispatcher",
+          "key": "release.test_started/114",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:14:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "error": "HTTP 502"
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "waiting": "the test of the candidate"
+          },
+          "actions": [
+            {
+              "kind": "start_test",
+              "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "release-3/1/1"
+            }
+          ]
+        },
+        "event": {
+          "position": 115,
+          "source": "dispatcher",
+          "key": "timer.fired/115",
+          "type": "timer.fired",
+          "time": "2030-01-02T09:15:00Z",
+          "payload": {
+            "name": "test",
+            "at": "2030-01-02T09:30:00Z"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a stop takes the task of the test back",
+    "steps": [
+      {
+        "decision": {
+          "step": "testing",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "waiting": "the test of the candidate by GravionLabs/sandbox#task-4"
+          }
+        },
+        "event": {
+          "position": 116,
+          "source": "dispatcher",
+          "key": "release.test_started/116",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:16:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "task": 4,
+            "reason": "a person stopped it"
+          },
+          "actions": [
+            {
+              "kind": "drop_test",
+              "task": 4
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:17:00Z",
+                "from": "testing",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 117,
+          "source": "dispatcher",
+          "key": "release.stop_requested/117",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T09:17:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped"
+        },
+        "event": {
+          "position": 118,
+          "source": "dispatcher",
+          "key": "release.test_ended/118",
+          "type": "release.test_ended",
+          "time": "2030-01-02T09:18:00Z",
+          "payload": {
+            "attempt": 1,
+            "task": 4,
+            "step": "failed",
+            "reason": "the session ended failed: The worker does not know the result schema of the job.",
+            "given": [
+              {
+                "item": 7,
+                "criteria": [
+                  "It starts.",
+                  "It stops."
+                ]
+              },
+              {
+                "item": 8,
+                "criteria": [
+                  "It prints."
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
+    },
+    "name": "a task that started before the stop was decided is taken back",
+    "steps": [
+      {
+        "decision": {
+          "step": "stopped",
+          "state": {
+            "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "items": [
+              7,
+              8
+            ],
+            "candidate": {
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tag": "candidate/1.4.0"
+            },
+            "attempt": 1,
+            "tries": 1,
+            "reason": "a person stopped it"
+          },
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T09:19:00Z",
+                "from": "testing",
+                "reason": "a person stopped it",
+                "to": "stopped"
+              }
+            }
+          ]
+        },
+        "event": {
+          "position": 119,
+          "source": "dispatcher",
+          "key": "release.stop_requested/119",
+          "type": "release.stop_requested",
+          "time": "2030-01-02T09:19:00Z",
+          "payload": {}
+        }
+      },
+      {
+        "decision": {
+          "step": "stopped",
+          "actions": [
+            {
+              "kind": "drop_test",
+              "task": 4
+            }
+          ]
+        },
+        "event": {
+          "position": 120,
+          "source": "dispatcher",
+          "key": "release.test_started/120",
+          "type": "release.test_started",
+          "time": "2030-01-02T09:20:00Z",
+          "payload": {
+            "request": 1,
+            "attempt": 1,
+            "task": 4
+          }
         }
       }
     ]

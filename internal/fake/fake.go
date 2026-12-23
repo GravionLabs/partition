@@ -345,6 +345,7 @@ type CodeHost struct {
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
 	commits     map[string][]flow.ReleaseCommit
+	issues      map[string][2]string
 	failCommits error
 	// runs are the runs of workflows, started holds each call that started
 	// one; candidates holds what a run built, by commit.
@@ -606,6 +607,27 @@ func (h *CodeHost) ReleaseCommits(_ context.Context, repo, _, since string) ([]f
 		commits = commits[:i]
 	}
 	return slices.Clone(commits), nil
+}
+
+// SetIssue sets the title and body of an issue.
+func (h *CodeHost) SetIssue(repo string, number int, title, body string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.issues == nil {
+		h.issues = map[string][2]string{}
+	}
+	h.issues[repo+"#"+strconv.Itoa(number)] = [2]string{title, body}
+}
+
+// IssueText returns what SetIssue set.
+func (h *CodeHost) IssueText(_ context.Context, repo string, number int) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	text, ok := h.issues[repo+"#"+strconv.Itoa(number)]
+	if !ok {
+		return "", "", fmt.Errorf("fake: no issue %d of %s", number, repo)
+	}
+	return text[0], text[1], nil
 }
 
 // Start is one call that started a workflow.

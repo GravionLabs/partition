@@ -116,6 +116,48 @@
           "started": "2030-01-02T08:03:00Z"
         }
       }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "attempt": 2,
+        "tries": 2
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "fixing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "attempt": 2,
+        "tries": 2
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "testing",
+      "sessions_used": 0,
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tag": "candidate/1.4.0"
+        },
+        "attempt": 1,
+        "tries": 1,
+        "waiting": "the test of the candidate"
+      }
     }
   ],
   "events": [
@@ -264,6 +306,58 @@
           ]
         }
       }
+    },
+    {
+      "position": 121,
+      "source": "dispatcher",
+      "key": "release.test_started/121",
+      "type": "release.test_started",
+      "time": "2030-01-02T09:21:00Z",
+      "payload": {
+        "request": 1,
+        "attempt": 1,
+        "task": 4
+      }
+    },
+    {
+      "position": 122,
+      "source": "dispatcher",
+      "key": "release.test_ended/122",
+      "type": "release.test_ended",
+      "time": "2030-01-02T09:22:00Z",
+      "payload": {
+        "attempt": 1,
+        "task": 4,
+        "step": "done",
+        "given": [
+          {
+            "item": 7,
+            "criteria": [
+              "It starts.",
+              "It stops."
+            ]
+          },
+          {
+            "item": 8,
+            "criteria": [
+              "It prints."
+            ]
+          }
+        ],
+        "report": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "items": [],
+          "faults": []
+        }
+      }
+    },
+    {
+      "position": 123,
+      "source": "dispatcher",
+      "key": "release.continue_requested/123",
+      "type": "release.continue_requested",
+      "time": "2030-01-02T09:23:00Z",
+      "payload": {}
     }
   ]
 }

@@ -25,6 +25,10 @@ type NewTask struct {
 	// must have.
 	Input string
 	Needs []string
+	// Ref is the commit the session starts at, Given what it is given beside
+	// its input; both may be empty.
+	Ref   string
+	Given json.RawMessage
 	// Requested is the type of the event that starts it, StepNew the step it
 	// starts in and Ended the steps of a task that is over.
 	Requested string
@@ -106,12 +110,14 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			cause = strconv.Itoa(ref.Number)
 		}
 		payload, err := json.Marshal(struct {
-			Kind      string   `json:"kind"`
-			Cause     string   `json:"cause"`
-			Input     string   `json:"input,omitempty"`
-			Needs     []string `json:"needs,omitempty"`
-			AllowCost bool     `json:"allow_cost,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs, task.AllowCost})
+			Kind      string          `json:"kind"`
+			Cause     string          `json:"cause"`
+			Input     string          `json:"input,omitempty"`
+			Needs     []string        `json:"needs,omitempty"`
+			Ref       string          `json:"ref,omitempty"`
+			Given     json.RawMessage `json:"given,omitempty"`
+			AllowCost bool            `json:"allow_cost,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.AllowCost})
 		if err != nil {
 			return err
 		}

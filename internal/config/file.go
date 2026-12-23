@@ -150,6 +150,8 @@ type ReleaseSpec struct {
 	ReleaseWorkflow string `yaml:"release_workflow"`
 	// Test says that a session tries the candidate; nil is true.
 	Test *bool `yaml:"test"`
+	// TestNeeds are the tags a worker that tries a candidate must have.
+	TestNeeds []string `yaml:"test_needs"`
 	// Faults says who releases the issues of faults; only propose so far.
 	Faults string `yaml:"faults"`
 }
@@ -188,7 +190,7 @@ func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 	p.Prompts = map[string]string{}
 	p.Release = &flow.ReleaseSettings{
 		CandidateWorkflow: r.Release.CandidateWorkflow, ReleaseWorkflow: r.Release.ReleaseWorkflow,
-		Test: r.Release.Test == nil || *r.Release.Test, Faults: FaultsPropose,
+		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Faults: FaultsPropose,
 	}
 	return p, nil
 }

@@ -132,6 +132,8 @@ The release starts a task of ADR 0006 of the new kind `candidate`, with the rele
 
 **Decision:** it reports. The result shape `report` holds the commit, per item and criterion `works`, `fails` or `untried` with what was done, and per fault a title, steps, what was expected, what happened and, when known, the item, the criterion and the issue that has it: an open one, or one set aside in this release. The candidate task writes nothing to GitHub. That is a rule of its prompt, since the session has the login of the worker (ADR 0006); it runs code that nobody has used yet on that machine.
 
+**Note of 2026-12-23** (#294): the result shape is called `candidate_report`, since `report` is taken by the watching session of [ADR 0009](0009-what-partition-may-change-about-itself.md), which has other fields.
+
 An item that could not be tried is named in the summary and never counted as working. A test task that fails is started once more, since it wrote nothing; the second failure asks a person.
 
 ### How faults become work

@@ -25,7 +25,7 @@ var (
 
 // releaseOptions configure repo with a release section.
 func releaseOptions() ReactorOptions {
-	return ReactorOptions{ReleasePolicy: func(r string) (flow.Policy, error) {
+	return ReactorOptions{TaskPolicy: configured, ReleasePolicy: func(r string) (flow.Policy, error) {
 		if r != repo {
 			return flow.Policy{}, flow.ErrRepoNotConfigured
 		}
@@ -461,7 +461,7 @@ func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
 	e.host.FinishRun(1, "success", e.clock.Now())
 	e.later(flow.ReleaseRunWait)
 	r = read.state(owner).Releases[0]
-	if r.Step != flow.StepTesting || !r.NeedsPerson || r.Candidate == nil || r.Candidate.Version != "1.4.0" || r.Candidate.URL == "" {
+	if r.Step != flow.StepTesting || r.NeedsPerson || r.Candidate == nil || r.Candidate.Version != "1.4.0" || r.Candidate.URL == "" {
 		t.Errorf("tested: %+v", r)
 	}
 

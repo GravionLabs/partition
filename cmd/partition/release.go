@@ -16,12 +16,12 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const releaseUsage = "partition release start|status|stop <owner/repo>"
+const releaseUsage = "partition release start|status|continue|stop <owner/repo>"
 
-// releaseCommand runs partition release: start and stop write to the database,
+// releaseCommand runs partition release: start, continue and stop write to the database,
 // and the running dispatcher goes on with it; status reads it.
 func releaseCommand(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 2 || !slices.Contains([]string{"start", "status", "stop"}, args[0]) || !repoForm.MatchString(args[1]) {
+	if len(args) != 2 || !slices.Contains([]string{"start", "status", "continue", "stop"}, args[0]) || !repoForm.MatchString(args[1]) {
 		fmt.Fprintln(stderr, "partition: usage: "+releaseUsage)
 		return 2
 	}
@@ -56,6 +56,12 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		fmt.Fprintf(stdout, "Started %s. The running dispatcher goes on with it.\n", ref)
+	case "continue":
+		ref, err := dispatcher.ContinueRelease(ctx, s, repo)
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(stdout, "Asked %s to go on. The running dispatcher goes on with it.\n", ref)
 	case "stop":
 		ref, err := dispatcher.StopRelease(ctx, s, repo)
 		if err != nil {
@@ -115,6 +121,9 @@ func printRelease(w io.Writer, item store.Item) error {
 	fmt.Fprintf(w, "  candidate: %s\n", clean(candidate))
 	if link != "" {
 		fmt.Fprintf(w, "  link:   %s\n", clean(link))
+	}
+	if st.Summary != "" {
+		fmt.Fprintf(w, "  summary: %s\n", clean(st.Summary))
 	}
 	switch {
 	case slices.Contains(flow.ReleaseEndSteps(), item.Step):

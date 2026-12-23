@@ -228,6 +228,10 @@ func TestJobsTheWorkerCannotRunFail(t *testing.T) {
 			if r := f.result(); r.Outcome != protocol.OutcomeFailed {
 				t.Errorf("result: %+v", r)
 			}
+			// A person reads why, for one of a shape the worker does not know.
+			if name == "result schema" && !strings.Contains(f.result().Summary, "does not know the result schema") {
+				t.Errorf("summary: %q", f.result().Summary)
+			}
 			if exists(filepath.Join(f.trace, "args")) {
 				t.Error("the harness ran")
 			}

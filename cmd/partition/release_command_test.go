@@ -92,6 +92,20 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "candidate: version 1.4.0\n  link:   https://github.com/o/r/releases/tag/candidate%2F1.4.0\n") {
 		t.Errorf("candidate: %q", out)
 	}
+	if out := cmd(1, "release", "continue", "o/r"); !strings.Contains(out, "no release of o/r asks a person") {
+		t.Errorf("continue while testing: %q", out)
+	}
+	item.Step, item.State = "asking", json.RawMessage(`{"attempt":2,"summary":"Nothing was tried.","waiting":"a person"}`)
+	put()
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "summary: Nothing was tried.\n  waits for: a person") {
+		t.Errorf("asking: %q", out)
+	}
+	if out := cmd(0, "release", "continue", "o/r"); !strings.Contains(out, "Asked o/r#release-1 to go on") {
+		t.Errorf("continue: %q", out)
+	}
+	if out := cmd(2, "task", "start", "candidate", "o/r"); !strings.Contains(out, "is started by a release") {
+		t.Errorf("a candidate task by hand: %q", out)
+	}
 	item.Step, item.State = "empty", json.RawMessage(`{"reason":"the base holds nothing new"}`)
 	put()
 	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "items:  none") || !strings.Contains(out, "ended:  the base holds nothing new") {

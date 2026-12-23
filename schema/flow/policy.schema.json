@@ -40,6 +40,7 @@
         "candidate_workflow": { "$ref": "common.schema.json#/$defs/name" },
         "release_workflow": { "$ref": "common.schema.json#/$defs/name" },
         "test": { "type": "boolean" },
+        "test_needs": { "$ref": "common.schema.json#/$defs/tags", "description": "the tags a worker that tries a candidate must have" },
         "faults": { "enum": ["propose"] }
       }
     },

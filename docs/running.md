@@ -1018,18 +1018,20 @@ It changes no code, pushes nothing and sets no other label. What it started is s
 
 ## Releases
 
-A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items and has the [candidate workflow](configuration.md#the-candidate-workflow) build it. It tests and merges nothing; the start of that workflow is all it writes to GitHub.
+A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it and has a session [try it](flow.md#the-test-of-a-candidate). It merges nothing; the start of that workflow is all it writes to GitHub.
 
 On `server`, with `PARTITION_DATABASE_URL` set and the dispatcher running:
 
 ```sh
 partition release start acme/website
 partition release status acme/website
+partition release continue acme/website
 partition release stop acme/website
 ```
 
 - **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository that had no `release` section when the dispatcher last started, so restart or [exchange](#exchange-the-running-dispatcher) the dispatcher after adding one.
-- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` or `preparing` has reached a step that is not built yet; end it with `stop`.
+- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` or `preparing` has reached a step that is not built yet; end it with `stop`.
+- **`continue`** lets a release in `asking` go on: it tests the candidate again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`. Its commit can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
 
 ## Report

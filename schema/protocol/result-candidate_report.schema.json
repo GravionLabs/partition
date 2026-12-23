@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-candidate_report.schema.json",
+  "title": "result shape candidate_report",
+  "type": "object",
+  "required": ["commit", "items", "faults"],
+  "additionalProperties": false,
+  "properties": {
+    "commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "items": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["item", "criteria"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "$ref": "#/$defs/number" },
+          "criteria": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": ["criterion", "result", "done"],
+              "additionalProperties": false,
+              "properties": {
+                "criterion": { "$ref": "#/$defs/number" },
+                "result": { "enum": ["works", "fails", "untried"] },
+                "done": { "type": "string", "minLength": 1, "maxLength": 2000 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "faults": {
+      "description": "The faults the test saw; an empty list when it saw none.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["title", "steps", "expected", "observed"],
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "steps": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "expected": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "observed": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "item": { "$ref": "#/$defs/number" },
+          "criterion": { "$ref": "#/$defs/number" },
+          "issue": { "$ref": "#/$defs/number" }
+        }
+      }
+    },
+    "summary": {
+      "description": "The summary of the result file; a worker takes it out before it sends the result.",
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+  }
+}
