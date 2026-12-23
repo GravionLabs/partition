@@ -29,7 +29,7 @@ func TestOnlyASessionAnEventOfGitHubCausedHasAWait(t *testing.T) {
 	e.react()
 	e.take()
 
-	records, err := e.store.Records(e.ctx, start, e.clock.Now().Add(time.Hour), "", nil, events.SourceGitHub, nil, nil)
+	records, err := e.store.Records(e.ctx, start, e.clock.Now().Add(time.Hour), "", nil, events.SourceGitHub, nil, nil, store.ReviewQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}

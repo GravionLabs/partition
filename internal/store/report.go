@@ -36,6 +36,23 @@ type WorkerRecord struct {
 	Slots  int
 }
 
+// ReviewQuery names what Records reads for the findings of the reviews.
+type ReviewQuery struct {
+	// Review and Implement are the roles of the sessions that review and that
+	// open the pull request.
+	Review, Implement string
+	// PullTypes are the types of the events that name the pull request of an
+	// item in "pull".
+	PullTypes []string
+}
+
+// ReviewEvent is an event of an item that was reviewed.
+type ReviewEvent struct {
+	Event
+	// Role is that of the session of a job.result event, else empty.
+	Role string
+}
+
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
 	// Sessions are the leases that were live at some time of the period, of
@@ -46,6 +63,11 @@ type Records struct {
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
+	// Reviews are, of every issue with a review that gave a verdict in the
+	// period, from its first event to the end of the period: the successful
+	// results of its review and implement sessions and the events that name its
+	// pull request.
+	Reviews []ReviewEvent
 	// Releases are those requested before the end of the period.
 	Releases []ReleaseRecord
 	// TaskEvents are the requests and step changes of every task that was
@@ -111,7 +133,7 @@ type QuotaWindow struct {
 // a session or an event of taskTypes, which also are the events read of a
 // release.
 func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string,
-	repoSource string, repoTypes, taskTypes []string) (Records, error) {
+	repoSource string, repoTypes, taskTypes []string, reviews ReviewQuery) (Records, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var out Records
@@ -239,6 +261,9 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	if out.CauseEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: causes: %w", err)
 	}
+	if out.Reviews, err = reviewEvents(ctx, tx, since, until, repo, reviews); err != nil {
+		return out, fmt.Errorf("store: records: reviews: %w", err)
+	}
 	if out.Releases, err = releaseRecords(ctx, tx, until, repo, taskTypes); err != nil {
 		return out, fmt.Errorf("store: records: releases: %w", err)
 	}
@@ -247,6 +272,44 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	return out, nil
 }
+
+// reviewEvents reads the events of Records.Reviews.
+func reviewEvents(ctx context.Context, tx pgx.Tx, since, until time.Time, repo string, q ReviewQuery) ([]ReviewEvent, error) {
+	rows, err := tx.Query(ctx, `
+		WITH reviewed AS (
+			SELECT DISTINCT e.item_repo, e.item_number
+			FROM events e JOIN river_job j ON j.id = (e.payload->>'job')::bigint
+			WHERE e.source = $4 AND e.type = $5 AND e.item_kind = 'issue' AND e.created_at >= $1 AND e.created_at < $2
+				AND ($3 = '' OR e.item_repo = $3) AND e.payload->>'outcome' = $6
+				AND e.payload->'result'->>'verdict' IS NOT NULL AND j.args->'session'->>'role' = $7
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at,
+			coalesce(j.args->'session'->>'role', '')
+		FROM events e
+		JOIN reviewed a ON a.item_repo = e.item_repo AND a.item_number = e.item_number
+		LEFT JOIN river_job j ON e.type = $5 AND j.id = (e.payload->>'job')::bigint
+		WHERE e.item_kind = 'issue' AND e.created_at < $2 AND (e.type = ANY($9) OR (e.source = $4 AND e.type = $5
+			AND e.payload->>'outcome' = $6 AND j.args->'session'->>'role' IN ($7, $8)))
+		ORDER BY e.position`, since, until, repo, SourceDispatcher, EventJobResult, protocol.OutcomeSucceeded,
+		q.Review, q.Implement, q.PullTypes)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReviewEvent, error) {
+		var r ReviewEvent
+		var err error
+		r.Event, err = scanEvent(extraColumn{row, &r.Role})
+		return r, err
+	})
+}
+
+// extraColumn scans one column after those of an event.
+type extraColumn struct {
+	pgx.CollectableRow
+	last any
+}
+
+func (e extraColumn) Scan(dest ...any) error { return e.CollectableRow.Scan(append(dest, e.last)...) }
 
 // releaseRecords reads the releases with an event of one of the types before
 // until.
