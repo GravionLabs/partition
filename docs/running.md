@@ -32,6 +32,11 @@ This is the one place that names what partition does not do yet, with the issue 
 | Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
+| A session that watches partition and proposes improvements | a person reads the state, the report and the logs and writes the issue | [#237](https://github.com/GravionLabs/partition/issues/237) |
+| Release candidates that are built and tested, with faults that come back as issues | nothing builds or tries a candidate | [#217](https://github.com/GravionLabs/partition/issues/217), [#218](https://github.com/GravionLabs/partition/issues/218), [#219](https://github.com/GravionLabs/partition/issues/219) |
+| Approving a release with one step | a person merges the base into the default branch | [#220](https://github.com/GravionLabs/partition/issues/220) |
+| One command that also exchanges the running dispatcher and workers | [`partition update`](#with-partition-update) installs; the processes are [stopped and started by hand](#update) | [#229](https://github.com/GravionLabs/partition/issues/229), [#230](https://github.com/GravionLabs/partition/issues/230), [#232](https://github.com/GravionLabs/partition/issues/232) |
+| Work on found faults without a release by a person, within limits | a person releases every issue | [#226](https://github.com/GravionLabs/partition/issues/226) |
 
 ## Install from a release
 

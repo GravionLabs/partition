@@ -258,6 +258,33 @@ go build -o partition ./cmd/partition
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
+## How partition develops itself
+
+partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is planned and not built, and a hexagon is where a person decides.
+
+```mermaid
+flowchart TD
+  O["Observe<br/>a person; a session is planned (#237)"]
+  I{{"Issue<br/>a person writes and releases it"}}
+  D["Delivery<br/>implement, review, fix, merge"]
+  C["Candidate and test<br/>planned (#217 to #219)"]
+  R{{"Release<br/>a person merges to publish"}}
+  N{{"Installation<br/>a person, on each machine"}}
+  M["Compare the figures<br/>a person runs the report"]
+
+  O --> I --> D
+  D -. "planned" .-> C
+  C -. "planned" .-> R
+  C -. "faults, planned" .-> I
+  D -- "today" --> R
+  R --> N --> M --> O
+
+  classDef planned stroke-dasharray: 5 5
+  class C planned
+```
+
+Goals, the rules of the merge, rights and limits, the approval of a release and the installation stay with a person. The aim is to work on found faults without a release by a person, within limits; today a person releases every issue. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does each step.
+
 ## License
 
 [Apache-2.0](LICENSE)
