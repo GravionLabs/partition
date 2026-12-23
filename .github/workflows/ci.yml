@@ -6,12 +6,18 @@ on:
     # A push to main runs the gate from release.yml.
     branches: [release/next]
   workflow_call:
+    inputs:
+      ref:
+        description: The commit to check, by default that of the run
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # With the commit: a merge into release/next must not cancel the gate of a candidate.
+  group: ci-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

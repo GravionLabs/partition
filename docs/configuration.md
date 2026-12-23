@@ -315,6 +315,8 @@ The [steps built so far](flow.md#releases) take a commit and have its candidate 
 
 The tag `candidate/…` must not match the version tags of the repository.
 
+[`candidate.yml`](../.github/workflows/candidate.yml) of partition, with [`scripts/candidate.sh`](../scripts/candidate.sh), is such a workflow. When releases are tagged on `main` only, the base does not hold the tag of the last one: that workflow takes the version from a merge of the commit into `main` which it makes for this and never pushes.
+
 ```yaml
 name: candidate
 run-name: candidate ${{ inputs.request }}
