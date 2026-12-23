@@ -59,6 +59,9 @@ type ReadState struct {
 	// Pauses are those that hold, of the instance and of the reader's
 	// repositories. A dispatcher of an older release sends none.
 	Pauses []ReadPause `json:"pauses,omitzero"`
+	// Tasks are no items, and their sessions are not in WaitingJobs and
+	// Leases (ADR 0006). A dispatcher of an older release sends none.
+	Tasks []ReadTask `json:"tasks,omitzero"`
 }
 
 // ReadPause is a pause: no new work starts in its scope.
@@ -68,6 +71,24 @@ type ReadPause struct {
 	Reason string    `json:"reason,omitempty"`
 	By     string    `json:"by"`
 	Since  time.Time `json:"since"`
+}
+
+// ReadTask is a task of the state.
+type ReadTask struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	// Kind is the kind of the task, the name of its flow.
+	Kind string `json:"kind"`
+	User string `json:"user"`
+	Step string `json:"step"`
+	// Reason says why the task failed.
+	Reason       string   `json:"reason,omitempty"`
+	SessionsUsed int      `json:"sessions_used"`
+	Budget       int      `json:"budget,omitempty"`
+	Flow         ReadFlow `json:"flow"`
+	// Waiting and Lease are its session that waits or runs.
+	Waiting *ReadWaitingJob `json:"waiting,omitempty"`
+	Lease   *ReadLease      `json:"lease,omitempty"`
 }
 
 // ReadBlockedIssue is an issue with the accept label that only open blockers

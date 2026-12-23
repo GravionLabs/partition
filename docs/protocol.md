@@ -351,6 +351,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - The exchanges `findings`, `item events` and `totals`.
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
+- `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 
@@ -384,7 +385,12 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
   }],
   "unread_repos": ["acme/site"],
-  "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }]
+  "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }],
+  "tasks": [{
+    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+  }]
 }
 ```
 

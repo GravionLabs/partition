@@ -1,0 +1,54 @@
+package config
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/flow"
+)
+
+func TestFlowsCannotNameAFlowOfATask(t *testing.T) {
+	path := writeFile(t, strings.Replace(validFile, "flow: default", "flow: answer", 1))
+	if _, err := Load(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "is the flow of a task") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
+	f, err := Load(writeFile(t, validFile), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.TaskPolicy("gravionlabs/other", flow.KindAnswer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.User != "second" || p.Base != "main" || p.Budget != flow.DefaultTaskBudget || p.Tier != flow.DefaultTier ||
+		p.Harness != flow.DefaultHarness || p.Prompts[flow.KindAnswer] == "" {
+		t.Errorf("policy %+v", p)
+	}
+	if _, err := f.TaskPolicy("a/b", flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
+		t.Errorf("unlisted: %v", err)
+	}
+
+	set := validFile + "tasks:\n  answer: {prompt: prompts/implement.md, tier: strong, harness: copilot, budget: 1}\n"
+	if f, err = Load(writeFile(t, set), flow.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	p, err = f.TaskPolicy("GravionLabs/other", flow.KindAnswer)
+	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompts[flow.KindAnswer] != "Do {repo}#{item}." {
+		t.Errorf("policy %+v, %v", p, err)
+	}
+	for entry, want := range map[string]string{
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer]`,
+		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
+		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
+		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
+	} {
+		_, err := Load(writeFile(t, validFile+"tasks:\n  "+entry+"\n"), flow.Builtin())
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", entry, err, want)
+		}
+	}
+}

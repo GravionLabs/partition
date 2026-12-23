@@ -23,7 +23,7 @@ func TestRecordsReadsACauseAboveTheRangeOfItemNumbers(t *testing.T) {
 		add(fmt.Sprint("defect/", i), EventDefectReported, nil,
 			fmt.Sprintf(`{"repo":%q,"issue":%d,"item":%d}`, repo, 20+i, cause))
 	}
-	records, err := e.store.Records(e.ctx, start.Add(-time.Hour), start.Add(time.Hour), "", []string{merged}, SourceGitHub, nil)
+	records, err := e.store.Records(e.ctx, start.Add(-time.Hour), start.Add(time.Hour), "", []string{merged}, SourceGitHub, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

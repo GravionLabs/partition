@@ -1,0 +1,122 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// NewTask is a task to start (ADR 0006).
+type NewTask struct {
+	Repo string
+	// Flow is the name of the task flow, which is the kind of the task, and
+	// Version the one it runs on.
+	Flow    string
+	Version int
+	// Cause names what the task is started for; the same cause starts one task.
+	// Without one the task of the kind and repository that has not ended is
+	// meant, else a new one with its number as the cause.
+	Cause string
+	// Input is what the prompt of the task says, Needs the tags its worker
+	// must have.
+	Input string
+	Needs []string
+	// Requested is the type of the event that starts it, StepNew the step it
+	// starts in and Ended the steps of a task that is over.
+	Requested string
+	StepNew   string
+	Ended     []string
+}
+
+// errCauseTaken says that the number of a new task is the cause of another one.
+var errCauseTaken = errors.New("store: the cause is taken")
+
+// StartTask starts a task in one transaction: it takes a number, appends the
+// event that requests it and writes its row. It returns the task and whether
+// it was started now; else it is the one the cause had already. The repository
+// is written as a user was granted it, if one was.
+func (s *Store) StartTask(ctx context.Context, task NewTask) (ItemRef, bool, error) {
+	if !repoPattern.MatchString(task.Repo) {
+		return ItemRef{}, false, fmt.Errorf("store: %q is not a repository (owner/name)", task.Repo)
+	}
+	if task.Flow == "" || task.Version < 1 || task.Requested == "" || task.StepNew == "" {
+		return ItemRef{}, false, errors.New("store: a task needs a flow, its version, an event and a first step")
+	}
+	for {
+		ref, started, err := s.startTask(ctx, task)
+		// Someone gave the number as a cause: the next one.
+		if errors.Is(err, errCauseTaken) {
+			continue
+		}
+		return ref, started, err
+	}
+}
+
+func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, started bool, err error) {
+	err = s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		ref, started = ItemRef{Kind: KindTask}, false
+		err := tx.QueryRow(ctx, `SELECT repo FROM user_repos WHERE lower(repo) = lower($1) ORDER BY repo = $1 DESC, repo LIMIT 1`,
+			task.Repo).Scan(&ref.Repo)
+		if errors.Is(err, pgx.ErrNoRows) {
+			ref.Repo = task.Repo
+		} else if err != nil {
+			return err
+		}
+		// One start of a kind and repository at a time, so the check below holds.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+			"task:"+ref.Repo+"/"+task.Flow); err != nil {
+			return err
+		}
+		key := func(cause string) string { return "task/" + ref.Repo + "/" + task.Flow + "/" + cause }
+		if task.Cause != "" {
+			err = tx.QueryRow(ctx, `SELECT item_number FROM events WHERE source = $1 AND key = $2`,
+				SourceDispatcher, key(task.Cause)).Scan(&ref.Number)
+		} else {
+			ended := task.Ended
+			if ended == nil {
+				ended = []string{}
+			}
+			err = tx.QueryRow(ctx, `
+				SELECT number FROM items WHERE repo = $1 AND kind = $2 AND flow_name = $3 AND step <> ALL($4)
+				ORDER BY number LIMIT 1`, ref.Repo, KindTask, task.Flow, ended).Scan(&ref.Number)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT nextval('task_numbers')`).Scan(&ref.Number); err != nil {
+			return err
+		}
+		cause := task.Cause
+		if cause == "" {
+			cause = strconv.Itoa(ref.Number)
+		}
+		payload, err := json.Marshal(struct {
+			Kind  string   `json:"kind"`
+			Cause string   `json:"cause"`
+			Input string   `json:"input,omitempty"`
+			Needs []string `json:"needs,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs})
+		if err != nil {
+			return err
+		}
+		_, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
+			Source: SourceDispatcher, Key: key(cause), Type: task.Requested, Item: &ref, Payload: payload,
+		})
+		if err != nil {
+			return err
+		}
+		if duplicate {
+			return errCauseTaken
+		}
+		started = true
+		return s.PutItem(ctx, tx, Item{Ref: ref, FlowName: task.Flow, FlowVersion: task.Version, Step: task.StepNew})
+	})
+	if err != nil {
+		return ItemRef{}, false, err
+	}
+	return ref, started, nil
+}
