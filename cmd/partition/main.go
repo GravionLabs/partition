@@ -105,11 +105,13 @@ Commands:
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
-      [--since <commit or time>]
+      [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
-                                 Kinds: answer, red-base, and acceptance, which tries
-                                 out what was merged since --since
+                                 Kinds: answer, red-base, acceptance, which tries
+                                 out what was merged since --since, and observe,
+                                 which reports what went wrong since --since
+  task show <owner/repo#task-n>  print the report of an ended task
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login

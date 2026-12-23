@@ -112,7 +112,7 @@ func TestDocumentedExamplesRoundTrip(t *testing.T) {
 	if want, got := slices.Sorted(maps.Keys(messages)), slices.Sorted(maps.Keys(seen)); !slices.Equal(want, got) {
 		t.Errorf("documented kinds %v, want %v", got, want)
 	}
-	if want, got := []string{"commits", "pull_request", "verdict"}, slices.Sorted(maps.Keys(shapes)); !slices.Equal(want, got) {
+	if want, got := []string{"commits", "pull_request", "report", "verdict"}, slices.Sorted(maps.Keys(shapes)); !slices.Equal(want, got) {
 		t.Errorf("documented result shapes %v, want %v", got, want)
 	}
 }

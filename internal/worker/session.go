@@ -28,6 +28,10 @@ var shapes = map[string]string{
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
+	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
+		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
+		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +
+		`and no other field than "summary"`,
 }
 
 func instructions(s protocol.Session, resultFile string) string {

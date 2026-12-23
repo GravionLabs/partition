@@ -151,6 +151,7 @@ const (
 const (
 	resultPullRequest = "pull_request"
 	resultVerdict     = "verdict"
+	resultReport      = "report"
 	resultCommits     = "commits"
 )
 

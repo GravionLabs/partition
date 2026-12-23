@@ -172,7 +172,7 @@ partition user grant alice acme/shop
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base` and `plan` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan` and `observe` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -250,7 +250,18 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base` and `plan` have the strong tier by default.
+The kinds `red-base`, `plan` and `observe` have the strong tier by default.
+
+The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
+
+```yaml
+tasks:
+  observe:
+    run_cost_usd: 5     # one run, the default
+    week_cost_usd: 20   # the runs of 7 days, the default
+```
+
+The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them.
 
 Routes are for issues and never choose a task flow.
 

@@ -53,6 +53,7 @@ const (
 	ResultPullRequest = "pull_request"
 	ResultVerdict     = "verdict"
 	ResultCommits     = "commits"
+	ResultReport      = "report"
 )
 
 // Message is a request or response of the protocol.
@@ -264,6 +265,24 @@ type Evidence struct {
 	Path      string `json:"path,omitempty"`
 	Symbol    string `json:"symbol,omitempty"`
 	Note      string `json:"note,omitempty"`
+}
+
+// ReportEntry is one point of a report.
+type ReportEntry struct {
+	// Kind is fault or improvement.
+	Kind    string `json:"kind"`
+	Subject string `json:"subject"`
+	// Events are the positions in the log the entry rests on.
+	Events    []int64 `json:"events"`
+	Figure    string  `json:"figure"`
+	Direction string  `json:"direction"`
+	Size      string  `json:"size"`
+	Text      string  `json:"text"`
+}
+
+// ReportResult is the result shape report. Its schema refuses unknown fields.
+type ReportResult struct {
+	Entries []ReportEntry `json:"entries"`
 }
 
 // CommitsResult is the result shape commits.

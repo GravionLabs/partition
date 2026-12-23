@@ -203,6 +203,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	run, week := settings.ObserveCostLimits()
+	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
 	repoUsers := map[string]string{}
 	for _, r := range settings.Repos {
 		repoUsers[r.Repo] = r.User

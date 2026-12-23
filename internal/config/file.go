@@ -103,6 +103,11 @@ type TaskSpec struct {
 	Harness string `yaml:"harness"`
 	// Budget is the number of sessions a task may use.
 	Budget *int `yaml:"budget"`
+	// RunCostUSD and WeekCostUSD are, of the kind observe only, the known cost
+	// of one task and of those of 7 days past which no further one starts
+	// until a person allows it.
+	RunCostUSD  *float64 `yaml:"run_cost_usd"`
+	WeekCostUSD *float64 `yaml:"week_cost_usd"`
 }
 
 // Repo is one entry of repos.
@@ -506,6 +511,18 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 			}
 			p.Budget = *b
 		}
+		for _, limit := range []struct {
+			name  string
+			value *float64
+		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
+			switch v := limit.value; {
+			case v == nil:
+			case kind != flow.KindObserve:
+				return fmt.Errorf("%s.%s: only the kind %s has this limit", key, limit.name, flow.KindObserve)
+			case !(*v > 0) || math.IsInf(*v, 1):
+				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
+			}
+		}
 		f.tasks[kind] = p
 	}
 	return nil
@@ -525,6 +542,20 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	}
 	p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 	return p, nil
+}
+
+// ObserveCostLimits returns the limits of the known cost of one observe task
+// and of those of 7 days.
+func (f *File) ObserveCostLimits() (run, week float64) {
+	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
+	spec := f.Tasks[flow.KindObserve]
+	if spec.RunCostUSD != nil {
+		run = *spec.RunCostUSD
+	}
+	if spec.WeekCostUSD != nil {
+		week = *spec.WeekCostUSD
+	}
+	return run, week
 }
 
 // abs is a path of the file, relative to its directory.
