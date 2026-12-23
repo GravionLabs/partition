@@ -54,6 +54,9 @@ const (
 	// ActionReadRun reads the run Run that builds the commit Head; the answer
 	// is the event EventRunRead.
 	ActionReadRun = "read_run"
+	// ActionReadReleaseRun reads the run of the release workflow for the merge
+	// commit Head; the answer is EventReleaseRunAnswered.
+	ActionReadReleaseRun = "read_release_run"
 	// ActionStartTest starts the task that tries the candidate of a release,
 	// commit Head, with the cause Name; the answer is the event
 	// EventTestStarted.
@@ -350,6 +353,8 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a start of a run needs a name and a commit")
 		case a.Kind == ActionReadRun && (a.Run <= 0 || a.Head == ""):
 			return errors.New("flow: a read of a run needs a run and a commit")
+		case a.Kind == ActionReadReleaseRun && a.Head == "":
+			return errors.New("flow: a read of a release run needs a commit")
 		case a.Kind == ActionStartTest && (a.Name == "" || a.Head == ""):
 			return errors.New("flow: a start of a test needs a cause and a commit")
 		case a.Kind == ActionDropTest && a.Task <= 0:
@@ -364,7 +369,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
 			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}

@@ -79,6 +79,9 @@ type ReleaseRead struct {
 	Refused string `json:"refused,omitempty"`
 	// Error says why nothing is known.
 	Error string `json:"error,omitempty"`
+	// MergeCommit and MergedAt are those of a merged pull request.
+	MergeCommit string    `json:"merge_commit,omitempty"`
+	MergedAt    time.Time `json:"merged_at,omitzero"`
 }
 
 // Name is what an approval names a candidate by: its version, or without one
@@ -212,7 +215,14 @@ func (r Release) observe(item Item, ev Event, policy Policy, st ReleaseState, re
 		return r.read(item, ev, st, step, "", ReleaseChecksWait)
 	case read.Merged && read.Head != st.Commit:
 		return stopped("a person merged the release pull request with another head than the candidate")
+	case read.Merged && read.MergeCommit == "" && policy.Release != nil && policy.Release.ReleaseWorkflow != "":
+		// Without its commit the run cannot be found: read again.
+		return r.read(item, ev, st, StepPreparing, "", ReleaseChecksWait)
 	case read.Merged:
+		st.Merge, st.MergedAt = read.MergeCommit, read.MergedAt
+		if st.MergedAt.IsZero() {
+			st.MergedAt = ev.Time.UTC()
+		}
 		return r.released(item, ev, policy, st)
 	case st.StopAsked && read.Refused != "":
 		// A merge call that failed may have merged all the same: read again.
@@ -267,13 +277,12 @@ func (r Release) released(item Item, ev Event, policy Policy, st ReleaseState) D
 	st.Asks, st.Next, st.StopAsked = "", time.Time{}, false
 	var d Decision
 	if policy.Release != nil && policy.Release.ReleaseWorkflow != "" {
-		st.Waiting = fmt.Sprintf("the run of %s, which is not followed yet; end the release with partition release stop %s",
-			policy.Release.ReleaseWorkflow, item.Repo)
-		d = r.to(item, ev, st, StepReleasing, "")
+		st.Waiting = "the run of " + policy.Release.ReleaseWorkflow
+		d = r.readRunLater(item, ev, st, StepReleasing, "")
 	} else {
 		d = r.end(item, ev, st, StepReleased, "merged into the default branch")
 	}
-	d.Actions = []Action{closeAction(st, "the release is merged")}
+	d.Actions = append([]Action{closeAction(st, "the release is merged")}, d.Actions...)
 	payload, err := json.Marshal(ReleaseMerged{Commit: st.Commit})
 	if err != nil {
 		panic(err)

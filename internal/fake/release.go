@@ -17,6 +17,7 @@ type releaseBranches struct {
 	changed, contained, workflows bool
 	refuseBranch                  string
 	failClose                     error
+	deploys                       map[string]flow.ReleaseRunRead // repo@commit
 }
 
 // ReleasePull is the pull request of a release candidate.
@@ -63,7 +64,11 @@ func (h *CodeHost) ReadRelease(_ context.Context, repo string, number int, _ str
 		return flow.ReleaseRead{}, fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
 	f := h.releases
-	return flow.ReleaseRead{Head: p.head, Checks: p.checks, Merged: p.merged, Closed: p.closed && !p.merged,
+	merge := ""
+	if p.merged {
+		merge = MergeCommit(p.head)
+	}
+	return flow.ReleaseRead{Head: p.head, Checks: p.checks, Merged: p.merged, MergeCommit: merge, Closed: p.closed && !p.merged,
 		Changed: f.changed, Contained: f.contained, Workflows: f.workflows}, nil
 }
 
@@ -155,4 +160,22 @@ func (h *CodeHost) FailCloses(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.releases.failClose = err
+}
+
+// ReadReleaseRun returns what SetReleaseRun holds for the commit, and no run
+// without it.
+func (h *CodeHost) ReadReleaseRun(_ context.Context, repo, _, commit string) (flow.ReleaseRunRead, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.releases.deploys[repo+"@"+commit], nil
+}
+
+// SetReleaseRun says what the release workflow shows for a commit.
+func (h *CodeHost) SetReleaseRun(repo, commit string, read flow.ReleaseRunRead) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.releases.deploys == nil {
+		h.releases.deploys = map[string]flow.ReleaseRunRead{}
+	}
+	h.releases.deploys[repo+"@"+commit] = read
 }

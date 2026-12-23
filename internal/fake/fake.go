@@ -572,7 +572,7 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	if fail != nil {
 		return "", fail
 	}
-	return "merge-of-" + head, nil
+	return MergeCommit(head), nil
 }
 
 // Merges returns the merge calls so far, in order.
@@ -745,3 +745,6 @@ func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (
 	defer h.mu.Unlock()
 	return h.candidates[commit], nil
 }
+
+// MergeCommit is the commit the fake host makes by merging the head.
+func MergeCommit(head string) string { return "merge-of-" + head }

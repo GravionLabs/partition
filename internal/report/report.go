@@ -39,8 +39,8 @@ var eventTypes = []string{
 	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
 
-// taskTypes are the events of a task a report reads.
-var taskTypes = []string{flow.EventTaskRequested, flow.EventStepChanged}
+// taskTypes are the events of a task and of a release a report reads.
+var taskTypes = []string{flow.EventTaskRequested, flow.EventReleaseRequested, flow.EventStepChanged}
 
 // Seconds is a duration, in JSON as whole seconds.
 type Seconds time.Duration
@@ -218,6 +218,8 @@ type Report struct {
 	// Tasks are apart from the items: no figure of Totals and Items counts
 	// them.
 	Tasks []TaskKind `json:"tasks"`
+	// Releases are those open at some time of the period.
+	Releases []Release `json:"releases"`
 	Measured
 }
 
@@ -392,6 +394,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Tasks, err = buildTasks(records.TaskEvents, itemSessions, period); err != nil {
+		return Report{}, err
+	}
+	if out.Releases, err = buildReleases(records, period); err != nil {
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)

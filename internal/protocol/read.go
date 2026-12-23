@@ -84,7 +84,8 @@ type ReadRelease struct {
 	Items  []int  `json:"items"`
 	// Candidate is absent before there is one.
 	Candidate *ReadCandidate `json:"candidate,omitempty"`
-	// RunURL links the run that builds or built the candidate.
+	// RunURL links the run that builds or built the candidate and, after the
+	// merge, the release run once one is seen.
 	RunURL string `json:"run_url,omitempty"`
 	// Waiting says what an open release waits for; NeedsPerson that only a
 	// person brings it on.
