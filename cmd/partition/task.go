@@ -18,7 +18,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--since <commit or time>]"
+const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -29,6 +29,9 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
 		fmt.Fprintln(stderr, "partition: usage: "+taskUsage)
 		return 2
+	}
+	if len(args) > 0 && args[0] == "show" {
+		return taskShowCommand(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "start" {
 		return usageError()
@@ -46,7 +49,8 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	})
-	sinceText := flags.String("since", "", "acceptance only: try the items merged since this commit or time")
+	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe: the start of the period")
+	allowCost := flags.Bool("allow-cost", false, "observe only: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
 	for rest := args[1:]; ; rest = flags.Args()[1:] {
@@ -62,16 +66,29 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return usageError()
 	}
 	kind, repo := names[0], names[1]
-	if *sinceText != "" && kind != flow.KindAcceptance {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+" takes --since")
+	observe := kind == flow.KindObserve
+	if *sinceText != "" && kind != flow.KindAcceptance && !observe {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+" or "+flow.KindObserve+" takes --since")
+		return 2
+	}
+	if *allowCost && !observe {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" takes --allow-cost")
+		return 2
+	}
+	if observe && *sinceText == "" {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindObserve+" needs --since <time>")
 		return 2
 	}
 	var since time.Time
-	sinceCommit := commitForm.MatchString(*sinceText)
+	sinceCommit := !observe && commitForm.MatchString(*sinceText)
 	if *sinceText != "" && !sinceCommit {
 		var err error
 		if since, err = parseTime(*sinceText); err != nil {
-			fmt.Fprintf(stderr, "partition: --since: %v, or a commit of at least 7 characters\n", err)
+			if observe {
+				fmt.Fprintf(stderr, "partition: --since: %v\n", err)
+			} else {
+				fmt.Fprintf(stderr, "partition: --since: %v, or a commit of at least 7 characters\n", err)
+			}
 			return 2
 		}
 	}
@@ -113,6 +130,12 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		request.Input = dispatcher.AcceptanceInput(since, merged)
 	}
+	if observe {
+		request.AllowCost = *allowCost
+		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
+			return fail(err)
+		}
+	}
 	ref, started, err := dispatcher.StartTask(ctx, s, flow.Builtin(), request)
 	if err != nil {
 		return fail(err)
@@ -130,6 +153,43 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		if !found {
 			fmt.Fprintf(stdout, "No worker for %s has the tags %s: the task waits until one does.\n", ref.Repo, strings.Join(needs, ", "))
 		}
+	}
+	return 0
+}
+
+// taskShowCommand runs partition task show: it prints what an ended task
+// reports.
+func taskShowCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "partition: usage: "+taskUsage)
+		return 2
+	}
+	ref, err := store.ParseItemRef(args[0])
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
+		return 1
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		return fail(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		return fail(err)
+	}
+	if err := dispatcher.ShowTask(ctx, s, ref, stdout); err != nil {
+		return fail(err)
 	}
 	return 0
 }

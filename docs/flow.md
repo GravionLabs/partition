@@ -223,15 +223,16 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | `answer` | gives one line about the repository | nothing |
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
+| [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
 An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, priority 4 |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, for `observe` `report`, priority 4 |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes` | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` a report | `done` |
 | `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -265,6 +266,15 @@ A task of the kind `plan` compares the text of an open issue with the code of th
 - **End.** When the task is `done`, the dispatcher removes the plan label and records `plan.closed`. It keeps the label when the title or text changed meanwhile, or when a newer request waits for its own task. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
 - **Failure.** A `failed` or `dropped` task leaves the label; why it failed is in the log. It is not started again by itself: change the title or text, or remove the label and set it anew.
 - **Tier.** `strong` unless [`tasks.plan`](configuration.md#tasks) says otherwise.
+
+### Observing a period
+
+A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub, and only a person [starts it](running.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
+
+- **Input.** The command that starts it reads the [report](running.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events. They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
+- **Result.** The shape [`report`](protocol.md#result): at most 3 entries, each with kind (`fault` or `improvement`), subject, positions of events, figure, direction, expected size and a short text. An unknown field, a fourth entry or a text over its limit is refused. An empty report is a good result.
+- **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](running.md#observe-a-period) prints both.
+- **Limits.** One at a time and one in 24 hours per repository. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](running.md#daily-cost-limit) and a [pause](running.md#pause) hold as for every session: no job is given out.
 
 ## The reaction loop
 

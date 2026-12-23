@@ -605,6 +605,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if err := flow.Check(in, policy, d); err != nil {
 		return err
 	}
+	if f.Name() == flow.KindObserve && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
+		if err := r.checkReport(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
 	out := flow.Apply(in, d)
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
 

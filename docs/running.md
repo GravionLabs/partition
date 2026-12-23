@@ -926,6 +926,17 @@ The running dispatcher goes on with it, and a worker of the repository's user ta
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
+### Observe a period
+
+```sh
+partition task start observe acme/website --since 2026-12-16
+partition task show 'acme/website#task-12'
+```
+
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. It writes nothing to GitHub. `task show` prints the report of an ended task, with the refused entries; for another kind it prints the verdict and findings.
+
+One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
+
 ### Try out the merged result
 
 Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:

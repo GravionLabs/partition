@@ -363,7 +363,8 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{}, Task{Kind: KindAnswer},
-		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance})
+		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
+		Task{Kind: KindObserve})
 	if err != nil {
 		panic(err)
 	}

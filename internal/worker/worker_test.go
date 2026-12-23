@@ -165,6 +165,33 @@ func TestTheEvidenceOfAReviewIsSent(t *testing.T) {
 	}
 }
 
+// The report of an observation is sent without its summary; one with a field
+// the shape does not have fails the session.
+func TestAReportIsSentAndAnUnknownFieldRefused(t *testing.T) {
+	for prompt, outcome := range map[string]protocol.Outcome{"report": protocol.OutcomeSucceeded, "badreport": protocol.OutcomeFailed} {
+		t.Run(prompt, func(t *testing.T) {
+			f := newFixture(t)
+			j := job(prompt)
+			j.Session.Role, j.Session.ResultSchema = "observe", protocol.ResultReport
+			j.Session.Ref = "agent/task-7"
+			f.run(j)
+			r := f.result()
+			if r.Outcome != outcome {
+				t.Fatalf("result %+v with %s", r, r.Result)
+			}
+			if outcome == protocol.OutcomeSucceeded {
+				if err := protocol.ValidateResult(protocol.ResultReport, r.Result); err != nil || r.Summary != "One." ||
+					strings.Contains(string(r.Result), "summary") {
+					t.Errorf("result %s, %q, %v", r.Result, r.Summary, err)
+				}
+			}
+			if args := f.traced("args"); !strings.Contains(args, `at most 3 entries`) {
+				t.Errorf("the session is not told the shape: %s", args)
+			}
+		})
+	}
+}
+
 func TestSessionFailures(t *testing.T) {
 	for prompt, summary := range map[string]string{
 		"noresult": "The session wrote no valid result file.",

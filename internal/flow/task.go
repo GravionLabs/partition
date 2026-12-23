@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // A task is a session that delivers no issue (ADR 0006). Its flow is named
@@ -26,7 +28,21 @@ const (
 	// KindAcceptance tries out the merged result at the head of the base and
 	// reports the faults as bug issues. Only a person starts it.
 	KindAcceptance = "acceptance"
+	// KindObserve looks at a period of the work and returns a report of what
+	// went wrong or cost too much (ADR 0009). It writes nothing. Only a person
+	// starts it.
+	KindObserve = "observe"
 )
+
+// The default limits of the known cost of the sessions of KindObserve, past
+// which no further task of it starts in a repository until a person allows one.
+const (
+	DefaultObserveRunCostUSD  = 5.0
+	DefaultObserveWeekCostUSD = 20.0
+)
+
+// MaxReportEntries bounds the entries of the report of an observe task.
+const MaxReportEntries = 3
 
 // Steps of a task flow besides StepNew.
 const (
@@ -82,7 +98,7 @@ func IsTask(f Flow) bool {
 }
 
 // Task is the flow of a kind of task, v1: one session with the role named
-// after the kind, whose verdict ends the task. A session that failed ends it
+// after the kind, whose verdict, for KindObserve its report, ends the task. A session that failed ends it
 // as failed, since it may have written already. A lost lease runs it again
 // within the budget, a cancelled session without counting, at most
 // MaxCancelled times in a row.
@@ -104,6 +120,14 @@ func (Task) Version() int { return 1 }
 
 // TaskKind implements TaskFlow.
 func (t Task) TaskKind() string { return t.Kind }
+
+// resultSchema is the shape of the result of the session.
+func (t Task) resultSchema() string {
+	if t.Kind == KindObserve {
+		return resultReport
+	}
+	return resultVerdict
+}
 
 // Roles implements Flow.
 func (t Task) Roles() []string { return []string{t.Kind} }
@@ -184,7 +208,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		// Origin has no such branch, so the worktree starts at the head of the
 		// base without touching the local base branch.
 		Ref: "agent/" + name, Base: policy.Base,
-		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: resultVerdict,
+		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: t.resultSchema(),
 		RequiredTags: request.Needs, User: policy.User, Counted: true, Priority: PriorityTask,
 	}
 	if o, ok := policy.Roles[t.Kind]; ok {
@@ -210,6 +234,13 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 	}
 	switch p.Outcome {
 	case "succeeded":
+		if t.Kind == KindObserve {
+			var r protocol.ReportResult
+			if err := json.Unmarshal(p.Result, &r); err != nil || r.Entries == nil || len(r.Entries) > MaxReportEntries {
+				return t.end(item, ev, st, StepFailed, "the session gave no report")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
 		var r sessionResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || (r.Verdict != "approve" && r.Verdict != "changes") {
 			return t.end(item, ev, st, StepFailed, "the session gave no verdict")
@@ -268,9 +299,9 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
 		p.Prompts[kind] = string(data)
 	}
-	// Judging a cause takes the strong tier, as a repair does, and a plan
-	// replaces planning by hand.
-	if kind == KindRedBase || kind == KindPlan {
+	// Judging a cause takes the strong tier, as a repair does, a plan replaces
+	// planning by hand, and an observation judges the system it is part of.
+	if kind == KindRedBase || kind == KindPlan || kind == KindObserve {
 		p.Tier = p.StrongTier
 	}
 	return p

@@ -30,6 +30,12 @@ type NewTask struct {
 	Requested string
 	StepNew   string
 	Ended     []string
+	// AllowCost records that a person allowed the start past a cost limit.
+	AllowCost bool
+	// Check, when set, runs in the transaction of the start before anything is
+	// looked up, one start of the kind and repository at a time; an error
+	// refuses the start.
+	Check func(ctx context.Context, tx Tx, repo string) error
 }
 
 // errCauseTaken says that the number of a new task is the cause of another one.
@@ -71,6 +77,11 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			"task:"+ref.Repo+"/"+task.Flow); err != nil {
 			return err
 		}
+		if task.Check != nil {
+			if err := task.Check(ctx, tx, ref.Repo); err != nil {
+				return err
+			}
+		}
 		key := func(cause string) string { return "task/" + ref.Repo + "/" + task.Flow + "/" + cause }
 		if task.Cause != "" {
 			err = tx.QueryRow(ctx, `SELECT item_number FROM events WHERE source = $1 AND key = $2`,
@@ -95,11 +106,12 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			cause = strconv.Itoa(ref.Number)
 		}
 		payload, err := json.Marshal(struct {
-			Kind  string   `json:"kind"`
-			Cause string   `json:"cause"`
-			Input string   `json:"input,omitempty"`
-			Needs []string `json:"needs,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs})
+			Kind      string   `json:"kind"`
+			Cause     string   `json:"cause"`
+			Input     string   `json:"input,omitempty"`
+			Needs     []string `json:"needs,omitempty"`
+			AllowCost bool     `json:"allow_cost,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.AllowCost})
 		if err != nil {
 			return err
 		}

@@ -214,3 +214,36 @@ func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskStartObserveAndShow(t *testing.T) {
+	database := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, database)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	cmd(0, "db", "migrate")
+	cmd(2, "task", "start", "observe", "o/r")
+	cmd(2, "task", "start", "observe", "o/r", "--since", "4f2a9c1")
+	cmd(2, "task", "start", "answer", "o/r", "--allow-cost")
+	if out := cmd(0, "task", "start", "observe", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "Started o/r#task-1 of kind observe") {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(1, "task", "start", "observe", "o/r", "--since", "2026-12-01", "--allow-cost"); !strings.Contains(out, "still observes") ||
+		!strings.Contains(out, "not before ") {
+		t.Errorf("second: %q", out)
+	}
+	if out := cmd(1, "task", "show", "o/r#task-1"); !strings.Contains(out, "has not ended") {
+		t.Errorf("running: %q", out)
+	}
+	if out := cmd(1, "task", "show", "o/r#task-9"); !strings.Contains(out, "there is no task") {
+		t.Errorf("missing: %q", out)
+	}
+	cmd(1, "task", "show", "o/r#1")
+	cmd(2, "task", "show", "nonsense")
+	cmd(2, "task", "show")
+}
