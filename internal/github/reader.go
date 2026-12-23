@@ -150,6 +150,14 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 			numbers[n] = true
 		}
 	}
+	// Issues to plan need no accept label; pinax is not asked for them.
+	if label := s.planLabel(repo); label != "" {
+		planned, err := s.listLabeled(ctx, repo, label)
+		if err != nil {
+			return err
+		}
+		maps.Copy(numbers, planned)
+	}
 	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		return s.ObserveItem(ctx, ViaReader, repo, n)
 	})
@@ -163,8 +171,13 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 // listCandidates reads the open issues with the accept label of the repository
 // with REST.
 func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
+	return s.listLabeled(ctx, repo, s.labels(repo).Accept)
+}
+
+// listLabeled reads the open issues of the repository with the label.
+func (s *Source) listLabeled(ctx context.Context, repo, label string) (map[int]bool, error) {
 	ready, err := list[issue](ctx, s.client, repo, "/issues",
-		"/issues?state=open&labels="+url.QueryEscape(s.labels(repo).Accept)+"&per_page=100")
+		"/issues?state=open&labels="+url.QueryEscape(label)+"&per_page=100")
 	if err != nil {
 		return nil, err
 	}

@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer red-base]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer plan red-base]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",

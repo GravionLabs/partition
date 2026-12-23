@@ -74,6 +74,7 @@ repos:
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
 | `github.skip_labels`, `repos[].skip_labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+| `repos[].plan_issues`, `repos[].plan_label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `agent:plan` |
 
 ## Events
 
@@ -82,6 +83,7 @@ Source `github` for both paths, so the same change is one event.
 | Type | Key | When |
 | :-- | :-- | :-- |
 | `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `plan.requested` | `<repo>#<n>/plan.requested/<text sha256>/<id of the labeled event>`; `/<position of the request before>` follows, unless it is the first | an open issue has [the plan label](#the-plan-label), with another text or label event than at the last request |
 | `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
 | `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
@@ -107,6 +109,14 @@ Source `github` for both paths, so the same change is one event.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
+
+## The plan label
+
+With `plan_issues: true` for a repository, the label `agent:plan` (or `plan_label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
+
+`plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
+
+Once the task is done, the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
 
 ## Flaky checks
 
