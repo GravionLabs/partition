@@ -126,6 +126,10 @@ export class Dispatcher {
   /** The parts of the events of an item, by the `after` they are asked with. */
   itemParts: Record<string, Answer> = {};
   findings: unknown = { version: 1, reviews: [] };
+  /** What GET /v1/me answers. */
+  me = { user: 'alice', roles: ['operator'] };
+  /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
+  readonly takeOvers: Answer[] = [];
   readonly streams: Stream[] = [];
   /** Every request with its token. */
   readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
@@ -156,6 +160,16 @@ export class Dispatcher {
     }
     if (url.pathname === '/v1/findings') {
       return json(this.findings);
+    }
+    if (url.pathname === '/v1/me') {
+      return json(this.me);
+    }
+    if (url.pathname === '/v1/take-over') {
+      const answer = this.takeOvers.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
     }
     if (url.pathname === '/v1/totals') {
       return json(this.figures);
