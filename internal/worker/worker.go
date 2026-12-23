@@ -23,6 +23,9 @@ type Options struct {
 	Token string
 	// Config is a loaded configuration, see LoadConfig.
 	Config Config
+	// Version is that of the running binary, sent with register. One that is
+	// not protocol.ValidVersion is left out.
+	Version string
 	// Logger receives the log of the worker; nil discards it.
 	Logger *slog.Logger
 }
@@ -58,11 +61,12 @@ var defaultTiming = timing{
 
 // Worker pulls and runs jobs.
 type Worker struct {
-	config Config
-	client *client
-	log    *slog.Logger
-	repos  *repositories
-	limits limits
+	config  Config
+	version string
+	client  *client
+	log     *slog.Logger
+	repos   *repositories
+	limits  limits
 	// pulling is held during a pull. A session that met the limit waits for it
 	// before it marks the account and reports, so no pull that still calls the
 	// account available can take the job its result frees.
@@ -85,7 +89,7 @@ func New(opts Options) (*Worker, error) {
 	// The name of the token replaces this once the worker is registered.
 	log = logs.Context(log, slog.String("worker", opts.Config.Name))
 	return &Worker{
-		config: opts.Config, client: c, log: log, timing: defaultTiming,
+		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		repos: &repositories{
 			pattern: opts.Config.Repositories, worktreeDir: opts.Config.WorktreeDir,
 			git: "git", gh: "gh", timeout: 2 * time.Minute, clone: 10 * time.Minute, log: log,
@@ -180,6 +184,9 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 func (w *Worker) register(ctx context.Context) error {
 	req := &protocol.RegisterRequest{
 		Header: header, Name: w.config.Name, Tags: w.config.Tags, Slots: w.config.Slots,
+	}
+	if protocol.ValidVersion(w.version) {
+		req.Version = w.version
 	}
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})

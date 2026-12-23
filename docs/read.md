@@ -38,6 +38,12 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 
+## Versions
+
+The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older release, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
+
+The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` once per start of a dispatcher, and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
@@ -86,6 +92,10 @@ The list is what the last read found, by the reader or a webhook of the issue. A
 `unread_repos` names the repositories whose issues the dispatcher has not read completely since it started: what waits there is unknown, not nothing. A dispatcher without a `github` section reads none.
 
 No event says that the list changed: read the state again.
+
+## Tasks
+
+`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older release does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
 
 ## Why a job waits
 

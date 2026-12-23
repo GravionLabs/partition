@@ -45,7 +45,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | :-- | :-- |
 | `users` | name, creation time |
 | `user_repos` | the repositories a user's workers may take jobs of |
-| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull |
+| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull, the version of the last registration and the number of its changes (migration `0009`) |
 | `events` | the append-only log: position, source, key, type, item with its [kind](#issues-and-tasks) or none, payload, time; unique on `(source, key)` |
 | `items` | repository, number and kind, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
 | `river_job` | the jobs, kind `partition_session`, with the user, the item (`item_kind` only for a task), the `needs` tags and the session |
@@ -59,10 +59,12 @@ Two branches built side by side can take the same number, and git sees no confli
 
 ## Issues and tasks
 
-Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). Nothing starts a task yet.
+Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
 
 - **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
-- **Issues only.** The read side and `partition status`, the items and totals of the report, the order by `Touches:`, the messages to the owner and `partition item resume` leave tasks out. A task takes a slot of its worker, so the figures per worker count its sessions.
+- **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`, the payload holds kind, cause, input and tags) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
+- **Order.** A task has priority 4, the last one. After an hour in the queue it is ordered as priority 3, by age, so it stays behind fixes and reviews and no newer implement session passes it.
+- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
 - **Jobs.** A job without `item_kind` is a job of an issue.
 - **Migration `0008`.** It adds `items.kind`, `leases.item_kind` and `events.item_kind`, all with the default `issue`, builds the primary key of `items` and the indexes `leases_live_item` and `events_item` anew with the kind, and creates `task_numbers`. No row of the log is rewritten and no queued job is changed; an item in work goes on. Stop the dispatcher and dump the database first ([running.md](running.md#update)).
 
@@ -72,6 +74,7 @@ Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-se
 - **Stream positions follow the commits.** A log position is given out before the commit, so a later one can become visible before an earlier one. A deferred trigger on `events` gives each event a stream position at the commit, under one advisory lock that is held until the commit ends, so a stream position becomes visible only after every smaller one. Only the commits that append events are serialized. `ReadState` and `ReadStream` serve the [read side](read.md) from it ([`read.go`](../internal/store/read.go)).
 - **The viewer follows the commits.** `ViewerEvents` returns the events after a stream position that are not older than a given time, and `SetViewerPosition` stores how far the viewer has taken them ([running.md](running.md#the-events-of-the-log)). The log stays the authority.
 - **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
+- **Versions are in the log.** `RegisterWorker` appends `worker.version` in the transaction that stores a changed version, under a lock of the worker, so a change is recorded once. The dispatcher appends `dispatcher.started` at each start ([read.md](read.md#versions)).
 - **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
 - **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
 - **One item at a time.** `LockItem` takes an advisory lock of the item until the caller's transaction ends. `HoldItem` takes the same lock on a connection of its own and holds it while a function runs outside any transaction, bounded by its context only, not by the query timeout; the reaction loop calls the tracker under it. The function runs its queries on the held connection (`Held.InTx`), never on a second one of the pool: the callers waiting in `LockItem` for the item each hold a pool connection, and with a small pool a second one would never come free. `GetItemTx` and `NextEventTx` read the item and its next event in that transaction; `ItemsBehind` lists the items with an event after their processed position, also those without state yet ([flow.md](flow.md)).

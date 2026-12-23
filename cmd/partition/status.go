@@ -146,6 +146,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
 	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
+	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	return state
 }
 
@@ -159,6 +160,14 @@ func clean(text string) string {
 		}
 		return r
 	}, text)
+}
+
+// versionText names a version for a person.
+func versionText(version string) string {
+	if version = clean(version); version == "" {
+		version = "unknown"
+	}
+	return "version " + version
 }
 
 // printStatus writes the state for a person: the items handed over, the running
@@ -251,8 +260,34 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 				seen += " until " + a.ResetsAt.UTC().Format("2006-01-02 15:04Z")
 			}
 		}
-		workers = append(workers, fmt.Sprintf("%s/%s\ttags %s\tslots %d used, %d free\t%s",
-			clean(worker.User), clean(worker.Name), tags, worker.Used, worker.Free, seen))
+		version := versionText(worker.Version)
+		if worker.VersionDiffers {
+			version += "  DIFFERS"
+		}
+		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\tslots %d used, %d free\t%s",
+			clean(worker.User), clean(worker.Name), version, tags, worker.Used, worker.Free, seen))
+	}
+
+	// A task is apart from the items; a done or dropped one is only counted.
+	var tasks []string
+	done, dropped := 0, 0
+	for _, t := range state.Tasks {
+		switch t.Step {
+		case flow.StepDone:
+			done++
+			continue
+		case flow.StepDropped:
+			dropped++
+			continue
+		}
+		what := clean(t.Reason)
+		if l := t.Lease; l != nil {
+			what = fmt.Sprintf("runs on %s/%s since %s", clean(l.User), clean(l.Worker), since(l.Since))
+		} else if t.Waiting != nil {
+			what = queued(*t.Waiting)
+		}
+		tasks = append(tasks, fmt.Sprintf("%s\t%s\t%s\t%s",
+			clean(fmt.Sprintf("%s#task-%d", t.Repo, t.Number)), clean(t.Kind), clean(t.Step), what))
 	}
 
 	var out bytes.Buffer
@@ -265,6 +300,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		_ = table.Flush() // a buffer takes every write
 		out.WriteByte('\n')
 	}
+	fmt.Fprintf(&out, "Dispatcher: %s\n\n", versionText(state.DispatcherVersion))
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)
@@ -274,6 +310,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	if len(unread) > 0 {
 		section("Blockers unknown, repository not read yet", unread)
+	}
+	// A dispatcher of an older release says nothing about tasks.
+	if len(state.Tasks) > 0 {
+		section("Tasks", tasks)
+		fmt.Fprintf(&out, "Done tasks: %d, dropped: %d\n\n", done, dropped)
 	}
 	section("Workers", workers)
 	fmt.Fprintf(&out, "Merged items: %d\n", merged)

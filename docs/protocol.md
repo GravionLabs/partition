@@ -30,7 +30,7 @@ A new optional field and a new result shape are additive and keep the version. A
 
 ## register
 
-The worker announces its name, its tags, its harnesses with their accounts and its number of slots.
+The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version.
 
 ```json register.request
 {
@@ -38,9 +38,12 @@ The worker announces its name, its tags, its harnesses with their accounts and i
   "name": "laptop",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
-  "slots": 2
+  "slots": 2,
+  "version": "0.3.0"
 }
 ```
+
+`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](running.md#update)).
 
 The answer names the user and the worker the token belongs to:
 
@@ -337,16 +340,18 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 
-The state snapshot. `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
+The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older release does not send them:
 
+- `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
 - The exchanges `findings`, `item events` and `totals`.
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
+- `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 
 
@@ -355,8 +360,9 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "version": 1,
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
+  "dispatcher_version": "0.3.0",
   "workers": [{
-    "user": "alice", "name": "laptop", "tags": ["macos"],
+    "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
@@ -377,7 +383,12 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
     "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
   }],
-  "unread_repos": ["acme/site"]
+  "unread_repos": ["acme/site"],
+  "tasks": [{
+    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+  }]
 }
 ```
 

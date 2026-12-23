@@ -214,7 +214,7 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 ### Update
 
-**Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. This is the one rule for the order; other pages link here.
+**Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
 
 1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
 2. Ctrl-C in the dispatcher terminal.
@@ -451,13 +451,13 @@ The token is shown once; a new one replaces the older one, and `partition token 
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers (step 2). It prints, in this order:
+The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then, in this order:
 
 - **Handed over:** the items that need a person, with the reason.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
-- **Workers:** tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
@@ -803,6 +803,17 @@ The issue is built again only after you released it (`partition issue ready`). T
 
 The report counts such an item as taken back, not as merged.
 
+## Start a task
+
+A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition task start answer acme/website
+partition task start answer acme/website --cause 4f2a9c1
+```
+
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that is not in `repos` ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
@@ -816,6 +827,7 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Flaky checks.** A table names each check that failed and later passed on the same commit in the period, with its repository, the number of commits and the fix sessions of the period that started for the item while such a head was red: work for a head that later passed unchanged. In JSON it is `flaky_checks`. No table means none was seen, not that no check is flaky: only a check that somebody ran again shows it ([github-app.md](github-app.md#flaky-checks)).
 - **Faults that got through.** Of the items merged in the period, by partition or by hand: the faults per merged item, the share of items with a fault and the median time from merge to the creation of the bug issue. A fault is one bug issue that [names](#name-the-cause-of-a-bug) one such item; it counts whenever the bug issue was created, also after the period, so **later periods can still get faults and a young period looks better than it is**. Bug issues created in the period without a cause, or with a number that is no merged item of the repository (*unknown*), are listed apart. Only what somebody wrote down is found. In JSON it is `defects`.
+- **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.

@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6 and `draft` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flow](#tasks) `answer` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -202,6 +202,27 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 | `implement` | an unreadable result or one without a pull request | `handover` |
 
 The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
+
+## Tasks
+
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). The only kind so far is `answer`: it asks the session for one line about the repository and writes nothing.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, priority 4 |
+| `new` | `task.requested` of a repository that is not configured | `failed` |
+| `running` | a verdict, `approve` or `changes` | `done` |
+| `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
+| `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
+| `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
+| `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
+
+`done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no issue is labeled.
+
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Policy.** User and base come from the entry of `repos`, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
+- **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
+- **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
 
 ## The reaction loop
 

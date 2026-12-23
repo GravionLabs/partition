@@ -45,6 +45,14 @@ const (
 	EventJobDropped       = "job.dropped"
 )
 
+// Types of the events that record versions, both of no item: every start of a
+// dispatcher and every change of the version of a worker, to read figures
+// against.
+const (
+	EventDispatcherStarted = "dispatcher.started"
+	EventWorkerVersion     = "worker.version"
+)
+
 // Types of the events of a timer. The dispatcher appends EventTimerSet with
 // the time ("at") and the key of its EventTimerFired ("fired_key") in the
 // payload, and EventTimerFired with that key once the time has passed.
