@@ -113,10 +113,55 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		if json.Unmarshal(result, &verdict) == nil && verdict.Verdict != "" {
 			fmt.Fprintf(&b, "Verdict: %s\n", oneLine(verdict.Verdict))
 			for _, f := range verdict.Findings {
-				fmt.Fprintf(&b, "- %s\n", oneLine(f.Text))
+				b.WriteString(findingLine(f))
 			}
 		}
 	}
 	_, err = io.WriteString(w, b.String())
 	return err
+}
+
+// ShowItem writes the step of an item and the findings of its reviews, the
+// oldest first.
+func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Writer) error {
+	item, err := s.GetItem(ctx, ref)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("there is no item %s", ref)
+	}
+	if err != nil {
+		return err
+	}
+	reviews, err := s.ReadReviews(ctx, store.Reader{All: true}, nil, ref, flow.RoleReview)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
+	if len(reviews) == 0 {
+		b.WriteString("\nThe item has no review.\n")
+	}
+	for _, r := range reviews {
+		fmt.Fprintf(&b, "\nReview job-%d of commit %s: %s\n", r.JobID, oneLine(r.Result.Commit), oneLine(r.Result.Verdict))
+		for _, f := range r.Result.Findings {
+			b.WriteString(findingLine(f))
+		}
+	}
+	_, err = io.WriteString(w, b.String())
+	return err
+}
+
+// findingLine is one finding with its kind and place, when it names them.
+func findingLine(f protocol.Finding) string {
+	line := "- "
+	if f.Kind != "" {
+		line += "[" + string(f.Kind) + "] "
+	}
+	if f.Path != "" {
+		line += oneLine(f.Path)
+		if f.Line > 0 {
+			line += ":" + strconv.Itoa(f.Line)
+		}
+		line += ": "
+	}
+	return line + oneLine(f.Text) + "\n"
 }

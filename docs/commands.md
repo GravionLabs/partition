@@ -40,6 +40,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
+| `partition item show` | print the step of an item and the findings of its reviews | [findings of an item](running.md#see-the-findings-of-an-item) |
 | `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
 | `partition unpause` | end that pause | [pause](running.md#pause) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |

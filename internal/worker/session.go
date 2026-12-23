@@ -25,7 +25,7 @@ const (
 var shapes = map[string]string{
 	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>"}`,
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
-		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional)}], ` +
+		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,

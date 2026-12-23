@@ -31,11 +31,12 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		"token revoke-read": "token revoke-read <user>",
 		"item resume":       "item resume <user> <owner/repo#n>",
 		"item take":         "item take <user> <owner/repo#n>",
+		"item show":         "item show <owner/repo#n>",
 	}
 	wantArgs := map[string]int{
 		"db migrate": 0, "db pending": 0, "user create": 1, "user grant": 2, "user link": 2, "user unlink": 2, "token create": 2, "token revoke": 2,
 		"token create-read": 1, "token revoke-read": 1,
-		"item resume": 2, "item take": 2,
+		"item resume": 2, "item take": 2, "item show": 1,
 	}
 	if len(args) < 2 {
 		fmt.Fprintf(stderr, "partition: %s needs a subcommand\n\n%s\n", args[0], usage)
@@ -128,6 +129,11 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		err = s.UnlinkAccount(ctx, rest[0], rest[1])
 		if err == nil {
 			fmt.Fprintf(stdout, "Unlinked account %s from user %s.\n", rest[1], rest[0])
+		}
+	case "item show":
+		var item store.ItemRef
+		if item, err = store.ParseItemRef(rest[0]); err == nil {
+			err = dispatcher.ShowItem(ctx, s, item, stdout)
 		}
 	case "item resume":
 		var item store.ItemRef

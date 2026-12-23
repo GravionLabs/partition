@@ -37,6 +37,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
 		{[]string{"item", "take", "owner"}, 2, "usage: partition item take <user> <owner/repo#n>"},
+		{[]string{"item", "show"}, 2, "usage: partition item show <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 	}
 	for _, tt := range tests {
@@ -125,6 +126,14 @@ func TestStoreCommands(t *testing.T) {
 	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
 		!strings.Contains(out, "up to 30 s") || !strings.Contains(out, "had not committed are lost") {
 		t.Errorf("item take printed %q", out)
+	}
+
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default:") ||
+		!strings.Contains(out, "The item has no review.") {
+		t.Errorf("item show printed %q", out)
+	}
+	if _, errOut := cmd(1, "item", "show", "GravionLabs/partition#99"); !strings.Contains(errOut, "there is no item") {
+		t.Errorf("item show of no item: stderr %q", errOut)
 	}
 
 	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {

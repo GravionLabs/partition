@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v7, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v8, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v7; v1 to v6 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v8; v1 to v7 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -125,6 +125,10 @@ An approval alone does not say what was looked at, so a criterion the review ove
 - **Once more, then a person.** The review runs again, like every review without counting against `budget`, and is told why the first did not count. The second such approval hands the item over, and the reason names what both lacked. A new head, a solved conflict, a cancelled session, a lost lease and a repair in between do not start this anew, so it cannot loop. Only a verdict that counts does: `changes`, or an approval with its evidence, also one of an older commit. An item given back or accepted again starts anew too.
 - **Only reviews.** The verdict of a repair session has the same shape and needs no evidence, since it approves no code.
 - **What it does not check.** The flow does not know the criteria of the issue, so it does not see that one is missing in the list, and it does not check that a named test exists or was run. The evidence is what a session says, for a person to check. It is in the log, in `result.evidence` of `job.result`.
+
+### Kind of a finding
+
+From v8 on a review is asked for the [kind](protocol.md#kind-of-a-finding) of each finding, so it can be counted which findings repeat. v8 adds [`kind.md`](../internal/flow/prompts/kind.md) to the review prompt of the policy, also to one of its own, as v6 does with the evidence: it lists each kind with one line and says to take the first that fits. The session that fixes is told the kind in brackets before the finding. Otherwise v8 decides like v7: the same results with and without kinds give the same decisions, and a missing or unknown kind keeps no result from counting. A repair session is not asked, and a handover names no kind.
 
 **Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. The rule is [the dispatcher first](running.md#update); v6 is the exception to it, and the workers go first:
 

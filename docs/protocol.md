@@ -257,7 +257,7 @@ A session that was stopped has no final figures. It then reports the duration an
   "result": {
     "verdict": "changes",
     "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
-    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40 }]
+    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }]
   },
   "summary": "One finding."
 }
@@ -358,7 +358,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit` |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`), optional `evidence` |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
@@ -380,6 +380,24 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `note` | what was run, whether a new test failed without the change, what could not be run |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
+
+### Kind of a finding
+
+`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` v8 do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
+
+| `kind` | A finding of it | Example |
+| :-- | :-- | :-- |
+| `criterion-missed` | an acceptance criterion of the issue is not met | "Criterion 2 asks for a `--json` flag, and there is none." |
+| `wrong-behavior` | the code does something wrong | "The total ignores the discount." |
+| `test-missing` | a change of behavior has no test | "Nothing tests the refusal of an empty name." |
+| `test-weak` | a test passes although what it is meant to test is broken | "The test passes with the fix taken back." |
+| `docs-outdated` | a document or comment does not say what the code does | "`docs/read.md` does not name the new field." |
+| `rule-broken` | a rule of the repository is not followed | "A key file is written with mode 0644." |
+| `design` | it works, but the way it is built will cause trouble | "The same list is kept in three places." |
+| `security` | a secret, data or access is not protected | "The token is logged." |
+| `other` | none of the above | "The commit holds a file of an editor." |
+
+The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and, like the shape of the evidence, is **not enforced**: a result with another value, also one that is no string, is taken and stored as it is, since a refused result would lose the review. Whoever reads such a finding, or one without a kind, gets no `kind` and counts it as `unknown`, not as `other`. The field is additive, and the protocol version stays 1. No decision of a flow depends on it.
 
 ## Read side
 
@@ -462,7 +480,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 }
 ```
 
-The findings of an item: the reviews, the oldest first. `path` and `line` are left out when a finding names none; `line` is that of the reviewed `commit`:
+The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`:
 
 ```js
 {
@@ -472,7 +490,7 @@ The findings of an item: the reviews, the oldest first. `path` and `line` are le
   "reviews": [{
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
-    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27 }]
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }]
   }]
 }
 ```
