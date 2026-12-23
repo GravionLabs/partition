@@ -87,6 +87,12 @@
           "limit_until": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },
+          "slots_by": {
+            "enum": ["maximum", "schedule", "by_hand"]
+          },
+          "slots_until": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
           "last_seen": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },

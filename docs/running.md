@@ -457,7 +457,7 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
-- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum and a [limit](#limit-the-slots-of-a-worker) with its end, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
+- **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
@@ -853,7 +853,21 @@ The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worke
 - `--until <time>`, a later time in the forms [`report`](#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
 - A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
 
-[`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, limit and maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
+For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) in `partition.yaml` instead, for example one slot by day and all at night:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
+A number set by hand comes before the schedule until it ends or is cleared; then the schedule counts again. `partition slots` knows only the number set by hand.
+
+[`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, what holds now, why (maximum, schedule or by hand), until when, and the maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
 
 ## Start a task
 

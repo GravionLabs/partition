@@ -145,8 +145,11 @@ type WorkerState struct {
 	Tags    []string
 	Slots   int
 	Used    int
-	// Limit is that of the slots, nil without one.
-	Limit    *SlotLimit
+	// Limit is what holds below the maximum, by hand or by the schedule; nil
+	// where the maximum counts.
+	Limit *SlotLimit
+	// Until is when what holds ends by itself; zero is never.
+	Until    time.Time
 	LastSeen *time.Time
 	// AtLimit holds the accounts of the last pull whose limit is not over.
 	AtLimit []protocol.Account
@@ -282,7 +285,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id); err != nil {
 				return w, err
 			}
-			w.Limit = limits[id]
+			w.Limit = s.holding(w.User, w.Name, limits[id], now)
+			w.Until = s.holdsUntil(w.User, w.Name, w.Limit, w.Slots, now)
 			var err error
 			if w.AtLimit, err = stillAtLimit(raw, now); err != nil {
 				return w, fmt.Errorf("worker %s: %w", w.Name, err)
@@ -353,7 +357,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		costReached := day != nil && day.Reached()
-		if err := waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, costReached, now); err != nil {
+		if err := s.waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, costReached, now); err != nil {
 			return err
 		}
 		// hidden says that a repository is none of the reader's.
@@ -398,7 +402,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		state.Tasks, err = readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
+		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
 		return err
 	})
 	if err != nil {
@@ -408,7 +412,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
-func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, costReached bool, now time.Time) ([]TaskState, error) {
+func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, costReached bool, now time.Time) ([]TaskState, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 			coalesce((SELECT e.payload->>'reason' FROM events e
@@ -456,7 +460,7 @@ func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pa
 	if err != nil {
 		return nil, err
 	}
-	if err := waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
+	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
 		return nil, err
 	}
 	for i, job := range jobs {

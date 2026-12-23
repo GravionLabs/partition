@@ -265,13 +265,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		if worker.VersionDiffers {
 			version += "  DIFFERS"
 		}
-		slots := fmt.Sprintf("slots %d used, %d free, maximum %d", worker.Used, worker.Free, worker.Slots)
-		if worker.Limit != nil {
-			slots = fmt.Sprintf("slots %d used, %d free, limit %d, maximum %d", worker.Used, worker.Free, *worker.Limit, worker.Slots)
-			if worker.LimitUntil != nil {
-				slots += ", limit until " + worker.LimitUntil.UTC().Format("2006-01-02 15:04Z")
-			}
-		}
+		slots := slotsText(worker)
 		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\t%s\t%s",
 			clean(worker.User), clean(worker.Name), version, tags, slots, seen))
 	}
@@ -364,4 +358,33 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	fmt.Fprintf(&out, "Merged items: %d\n", merged)
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// slotsText is the slots of a worker: what holds now, why and until when.
+func slotsText(worker protocol.ReadWorker) string {
+	text := fmt.Sprintf("slots %d used, %d free, ", worker.Used, worker.Free)
+	until := ""
+	if worker.SlotsUntil != nil {
+		until = " until " + worker.SlotsUntil.UTC().Format("2006-01-02 15:04Z")
+	}
+	if worker.Limit == nil {
+		text += fmt.Sprintf("maximum %d", worker.Slots)
+		if until != "" {
+			text += " holds" + until
+		}
+		return text
+	}
+	text += fmt.Sprintf("limit %d", *worker.Limit)
+	switch worker.SlotsBy {
+	case protocol.SlotsBySchedule:
+		text += " by schedule" + until
+	case protocol.SlotsByHand:
+		text += " by hand" + until
+	default:
+		// A dispatcher of an older release says only when a limit ends.
+		if worker.LimitUntil != nil {
+			text += " until " + worker.LimitUntil.UTC().Format("2006-01-02 15:04Z")
+		}
+	}
+	return text + fmt.Sprintf(", maximum %d", worker.Slots)
 }

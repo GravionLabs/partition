@@ -125,7 +125,7 @@ With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost
 
 ## Slot limits
 
-A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. While a [limit](running.md#limit-the-slots-of-a-worker) holds it also has `limit`, and `limit_until` when that ends by itself; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself appends no event. A dispatcher of an older release sends neither field.
+A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself and a change of the schedule append no event. A dispatcher of an older release sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
 
 ## How to follow
 

@@ -41,6 +41,18 @@ A harness has `harness`, `accounts` (exactly one: a job names none), `command` (
 
 `slots` is the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
 
+For times that repeat, `partition.yaml` on `server` has a [schedule of the slots](configuration.md#schedule-of-the-slots), for example one slot by day and all at night:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
 ## Shares
 
 Without `shares` a free slot takes the next job of any repository, so the busiest one gets all of them. `shares` divides the slots of this worker:

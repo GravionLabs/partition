@@ -39,6 +39,8 @@ type File struct {
 	// DailyCostLimit stops new sessions when the known cost of a day has
 	// reached it; nil is no limit.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
+	// Workers are the schedules of the slots of workers.
+	Workers []Worker `yaml:"workers"`
 	// Repos are the repositories the dispatcher works on.
 	Repos []Repo `yaml:"repos"`
 	// Flows are the named policies.
@@ -231,6 +233,9 @@ func (f *File) check(flows *flow.Registry) error {
 		if err := f.DailyCostLimit.check(); err != nil {
 			return err
 		}
+	}
+	if err := f.checkWorkers(); err != nil {
+		return err
 	}
 	if f.Web != nil {
 		if err := f.Web.check(f.path); err != nil {

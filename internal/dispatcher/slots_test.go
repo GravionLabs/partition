@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 func TestALimitOfTheSlotsHoldsFromTheNextPull(t *testing.T) {
@@ -41,5 +42,29 @@ func TestALimitOfTheSlotsHoldsFromTheNextPull(t *testing.T) {
 	e.clock.Advance(time.Hour)
 	if w := e.state(read).Workers[0]; w.Limit != nil || w.LimitUntil != nil || w.Free != 2 {
 		t.Errorf("after the end: %+v", w)
+	}
+}
+
+func TestTheStateSaysWhyANumberOfSlotsHolds(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	until := now.Add(time.Hour)
+	out := readState(store.State{Workers: []store.WorkerState{
+		{Name: "a", Slots: 2},
+		{Name: "b", Slots: 2, Until: until},
+		{Name: "c", Slots: 2, Limit: &store.SlotLimit{Slots: 9, Scheduled: true}, Until: until},
+		{Name: "d", Slots: 2, Limit: &store.SlotLimit{Slots: 0, By: "alice"}},
+	}}, now)
+	for i, want := range []struct {
+		by    string
+		free  int
+		until bool
+	}{{protocol.SlotsByMaximum, 2, false}, {protocol.SlotsByMaximum, 2, true}, {protocol.SlotsBySchedule, 2, true}, {protocol.SlotsByHand, 0, false}} {
+		w := out.Workers[i]
+		if w.SlotsBy != want.by || w.Free != want.free || (w.SlotsUntil != nil) != want.until {
+			t.Errorf("worker %s: %+v", w.Name, w)
+		}
+	}
+	if *out.Workers[2].Limit != 2 {
+		t.Errorf("a number above the maximum: %d", *out.Workers[2].Limit)
 	}
 }
