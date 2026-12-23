@@ -145,7 +145,13 @@ func TestEveryFlowKeepsTheContract(t *testing.T) {
 			s := loadSuite(t, f)
 			t.Run("every subscribed event has a sample", func(t *testing.T) { samples(t, f, s) })
 			t.Run("every subscribed event in every step gives a decision", func(t *testing.T) { everyStep(t, f, s) })
-			t.Run("a handover is final", func(t *testing.T) { final(t, f, s, "handover") })
+			if flow.IsTask(f) {
+				for _, step := range flow.TaskSteps() {
+					t.Run("the step "+step+" is final", func(t *testing.T) { final(t, f, s, step) })
+				}
+			} else {
+				t.Run("a handover is final", func(t *testing.T) { final(t, f, s, "handover") })
+			}
 			if f.Name() == "default" {
 				t.Run("a merge is final", func(t *testing.T) { final(t, f, s, flow.StepMerged) })
 			}

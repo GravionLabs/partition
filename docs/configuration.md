@@ -164,7 +164,9 @@ partition user grant alice acme/shop
 | `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
-| `flows.<name>.flow` | a registered flow, `default` or `draft` |
+| `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
+| `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -185,6 +187,19 @@ The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Tasks
+
+A [task](flow.md#tasks) takes its user and base from the entry of `repos` of its repository, and the rest from the built-in defaults of its kind. An entry of `tasks` changes them:
+
+```yaml
+tasks:
+  answer:
+    tier: strong
+    budget: 2
+```
+
+Routes are for issues and never choose a task flow.
 
 ## Web app
 

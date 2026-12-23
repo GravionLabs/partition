@@ -36,6 +36,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
+| `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
 

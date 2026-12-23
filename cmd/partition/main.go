@@ -32,6 +32,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "db", "user", "token", "item":
 		return storeCommand(args, stdout, stderr)
+	case "task":
+		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
 	case "status":
@@ -80,6 +82,9 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  task start <kind> <owner/repo> [--cause <text>]
+                                 start a task, a session that delivers no
+                                 issue; the same cause starts one task
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
@@ -114,5 +119,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, report and dispatch commands use the database of
+The db, user, token, item, task, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

@@ -207,7 +207,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		tracker, host, closed, issues = gh.client, gh.client, source.Wake, gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: s, Route: settings.Route, Tracker: tracker, CodeHost: host, Logger: logger,
+		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
 		Issues: issues, FlakyIssues: settings.FlakyIssues,
 	})

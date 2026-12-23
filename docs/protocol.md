@@ -351,6 +351,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - The exchanges `findings`, `item events` and `totals`.
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
+- `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 
 
@@ -382,7 +383,12 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
     "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
   }],
-  "unread_repos": ["acme/site"]
+  "unread_repos": ["acme/site"],
+  "tasks": [{
+    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
+  }]
 }
 ```
 
