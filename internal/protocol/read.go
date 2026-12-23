@@ -171,6 +171,15 @@ type LimitAccount struct {
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
 
+// Why an item is inactive.
+const (
+	// InactiveWithdrawn: its issue was closed or taken back, and nothing of it
+	// goes on: it is handed over or never started.
+	InactiveWithdrawn = "withdrawn"
+	// InactiveRepo: its repository is not in partition.yaml any more.
+	InactiveRepo = "repo_not_configured"
+)
+
 // ReadItem is an item of the state.
 type ReadItem struct {
 	Repo           string `json:"repo"`
@@ -179,7 +188,10 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
-	SessionsUsed   int    `json:"sessions_used"`
+	// Inactive says why nobody has to do anything for an item that is not
+	// merged, one of the Inactive codes; absent for every other item.
+	Inactive     string `json:"inactive,omitempty"`
+	SessionsUsed int    `json:"sessions_used"`
 	// Budget is the number of sessions the item may use; absent before it has
 	// a policy.
 	Budget int      `json:"budget,omitempty"`

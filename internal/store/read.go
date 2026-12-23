@@ -163,7 +163,9 @@ type ItemState struct {
 	User           string
 	Step           string
 	HandoverReason string
-	SessionsUsed   int
+	// Inactive is one of the protocol.Inactive codes, or empty.
+	Inactive     string
+	SessionsUsed int
 	// Budget is that of the policy of the item; zero before it has one.
 	Budget      int
 	Pull        int
@@ -310,17 +312,26 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				i.flow_name, i.flow_version,
 				coalesce((SELECT e.payload->>'title' FROM events e
 					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type = $6
-					ORDER BY e.position DESC LIMIT 1), '')
+					ORDER BY e.position DESC LIMIT 1), ''),
+				CASE
+					WHEN i.step = 'merged' THEN ''
+					WHEN $3::jsonb <> '{}' AND NOT $3::jsonb ? lower(i.repo) THEN $8
+					WHEN i.step IN ('handover', 'new') AND (SELECT e.type FROM events e
+						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
+						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
+					ELSE ''
+				END
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = 'issue' AND `+itemVisible+`
-			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted)
+			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
+			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn)
 		if err != nil {
 			return err
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
-				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title)
+				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
 			return i, err
 		})
 		if err != nil {

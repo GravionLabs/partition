@@ -245,7 +245,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	}
 	for _, i := range st.Items {
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
 	}

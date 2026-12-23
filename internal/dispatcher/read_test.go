@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -385,6 +386,44 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 	// The item has no owner yet: it is that of the repository's user.
 	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Version != 2 {
 		t.Errorf("item %+v", i)
+	}
+}
+
+func TestTheStateMarksItemsNobodyHasToActOn(t *testing.T) {
+	e := newEnv(t, readOptions())
+	e.token("owner", "mac", repo)
+	put := func(repo string, number int, step string) {
+		t.Helper()
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.PutItem(ctx, tx, store.Item{Ref: store.ItemRef{Repo: repo, Number: number}, FlowName: "default", FlowVersion: 1, Step: step})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	github := func(typ string, number int, key string) {
+		e.append(events.SourceGitHub, key, typ, repo, number, `{}`)
+	}
+	for number, step := range map[int]string{1: "handover", 2: "handover", 3: "handover", 4: "review", 5: "merged", 6: "new"} {
+		put(repo, number, step)
+		github(events.ItemAccepted, number, fmt.Sprintf("a%d", number))
+	}
+	for _, number := range []int{2, 3, 4, 5, 6} {
+		github(events.ItemWithdrawn, number, fmt.Sprintf("w%d", number))
+	}
+	github(events.ItemAccepted, 3, "again3")
+	put("o/archived", 7, "handover")
+	put("o/archived", 8, "merged")
+
+	got := map[int]string{}
+	for _, i := range e.state(e.readToken("owner", true)).Items {
+		got[i.Number] = i.Inactive
+	}
+	want := map[int]string{
+		1: "", 2: protocol.InactiveWithdrawn, 3: "", 4: "", 5: "", 6: protocol.InactiveWithdrawn,
+		7: protocol.InactiveRepo, 8: "",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("inactive %v, want %v", got, want)
 	}
 }
 

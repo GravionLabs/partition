@@ -182,7 +182,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	item := func(repo string, number int) string { return clean(fmt.Sprintf("%s#%d", repo, number)) }
 
 	var handedOver, running, waiting, workers []string
-	merged := 0
+	merged, inactive := 0, 0
 	// busy are the items that run or are listed as waiting.
 	busy := map[string]bool{}
 	titles := map[string]string{}
@@ -210,7 +210,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
 		switch {
-		case i.Step == flow.StepHandover:
+		case i.Inactive != "" && !busy[name] && len(jobs[name]) == 0:
+			inactive++
+		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := clean(i.HandoverReason)
 			if reason == "" {
 				reason = "no reason recorded"
@@ -356,6 +358,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	section("Workers", workers)
 	fmt.Fprintf(&out, "Merged items: %d\n", merged)
+	if inactive > 0 {
+		fmt.Fprintf(&out, "Closed or taken back: %d\n", inactive)
+	}
 	_, err := w.Write(out.Bytes())
 	return err
 }

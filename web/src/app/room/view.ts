@@ -93,7 +93,7 @@ export function room(state: ReadState, repo: string): Room {
 
   return {
     needs: state.items
-      .filter((i) => i.step === 'handover' && shown(i))
+      .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
       .map((i) =>
         row(i, `${i.repo}#${i.number}`, i.handover_reason || 'No reason was recorded.'),
       ),
@@ -130,6 +130,8 @@ export interface Board {
   columns: Column[];
   /** Merged items are done: they are counted and get no card. */
   merged: number;
+  /** So are the items whose issue was closed or taken back. */
+  inactive: number;
 }
 
 /**
@@ -150,12 +152,17 @@ function rank(step: string): number {
 export function board(state: ReadState, repo: string): Board {
   const columns = new Map<string, Row[]>();
   let merged = 0;
+  let inactive = 0;
   const items = state.items
     .filter((i) => !repo || i.repo === repo)
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   for (const i of items) {
     if (i.step === 'merged') {
       merged++;
+      continue;
+    }
+    if (i.inactive) {
+      inactive++;
       continue;
     }
     const key = `${i.repo}#${i.number}`;
@@ -176,6 +183,7 @@ export function board(state: ReadState, repo: string): Board {
       .map(([step, cards]) => ({ step, cards }))
       .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
     merged,
+    inactive,
   };
 }
 

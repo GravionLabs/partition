@@ -125,10 +125,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		[...document.querySelectorAll('app-control-room, app-control-room *:not(.read)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
 
-	// Tab reaches a row.
+	// Tab reaches the heading that closes the list, then a row.
+	tab := func() {
+		b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+		b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+	}
 	b.eval(`document.querySelector('select').focus()`)
-	b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
-	b.call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
+	tab()
+	b.expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
+	tab()
 	b.expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
 
 	// A person reads far down; then a worker takes a job.
@@ -164,6 +169,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.until("the lists again", `document.querySelectorAll('app-rows a').length === 199`, 5*time.Second)
+	// The workers stay in view at the end of the lists.
+	b.eval(`(() => { const main = document.querySelector('.layout-main'); main.scrollTop = main.scrollHeight; })()`)
+	b.expect("the workers stay in view", `(() => {
+		const main = document.querySelector('.layout-main');
+		const box = document.querySelector('app-control-room aside').getBoundingClientRect();
+		const page = main.getBoundingClientRect();
+		return main.scrollTop > 1000 && box.top >= page.top && box.bottom <= page.bottom;
+	})()`)
+	b.screenshot("control-room-end.png")
+	b.eval(`document.querySelector('#waiting button').click()`)
+	b.until("the closed list", `document.querySelector('#waiting-list').getBoundingClientRect().height === 0`, 5*time.Second)
+	b.screenshot("control-room-closed.png")
+	b.eval(`document.querySelector('#waiting button').click()`)
 	b.eval(`document.querySelector('app-control-room h2').scrollIntoView({ block: 'center' })`)
 	b.screenshot("control-room.png")
 	b.eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
@@ -193,6 +211,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
 	}
+
+	// With one card the columns still reach the end of the page, without scrolling it.
+	b.call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
+	b.until("the board of one card", `document.querySelectorAll('app-board a').length === 1`, 30*time.Second)
+	b.expect("the columns are as high as the page", `(() => {
+		const main = document.querySelector('.layout-main');
+		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section').getBoundingClientRect().bottom;
+		return gap >= 0 && gap < 40 && main.scrollHeight <= main.clientHeight;
+	})()`)
+	b.screenshot("board-one-card.png")
 
 	// The address of an item opens it, also after a reload that signs in anew.
 	b.call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})

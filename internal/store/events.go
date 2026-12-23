@@ -23,6 +23,8 @@ const SourceDispatcher = "dispatcher"
 const (
 	SourceGitHub      = "github"
 	EventItemAccepted = "item.accepted"
+	// EventItemWithdrawn takes the acceptance before it back.
+	EventItemWithdrawn = "item.withdrawn"
 )
 
 // EventDefectReported and EventDefectWithdrawn name the events of a bug issue,
