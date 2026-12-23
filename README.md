@@ -258,6 +258,42 @@ go build -o partition ./cmd/partition
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
+## How partition develops itself
+
+partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is planned and not built, and a hexagon is where a person decides.
+
+```mermaid
+flowchart TD
+  O["Observe<br/>a session, started by a person with partition task start observe"]
+  I{{"Issue<br/>proposed by partition or written by a person, released by a person"}}
+  A["Release within limits<br/>planned (#226, #297)"]
+  D["Delivery<br/>implement, review, fix, merge"]
+  F["Learn from findings<br/>planned (#152, #153)"]
+  C["Candidate and test<br/>workflows build, a session tries"]
+  R{{"Release<br/>a person approves, partition merges"}}
+  N{{"Installation<br/>a person, on each machine"}}
+  M["Compare the figures<br/>a person runs the report"]
+
+  O -- "proposals" --> I --> D
+  I -.-> A -.-> D
+  D -. "findings that come back" .-> F
+  F -. "accepted lessons" .-> D
+  D --> C
+  C --> R
+  C -- "faults" --> I
+  R --> N --> M --> O
+
+  classDef planned stroke-dasharray: 5 5
+  class A,F planned
+```
+
+- **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
+- **Issue.** In a repository with `proposals: true` partition writes each entry of that report as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
+- **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person releases too.
+- **Learning** is planned: findings that come back become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
+
+partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person releases every issue. Later partition releases issues of some kinds within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
+
 ## License
 
 [Apache-2.0](LICENSE)

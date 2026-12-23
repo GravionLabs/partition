@@ -17,8 +17,11 @@ const SourceGitHub = store.SourceGitHub
 
 // Types of the events of GitHub.
 const (
-	ItemAccepted    = store.EventItemAccepted
-	ItemWithdrawn   = "item.withdrawn"
+	ItemAccepted  = store.EventItemAccepted
+	ItemWithdrawn = "item.withdrawn"
+	// ItemClosed says that the issue of an accepted or withdrawn item is
+	// closed, once per close.
+	ItemClosed      = store.EventItemClosed
 	PullOpened      = "pull_request.opened"
 	PullHeadChanged = "pull_request.head_changed"
 	PullMerged      = "pull_request.merged"
@@ -37,6 +40,34 @@ const (
 	DefectReported  = store.EventDefectReported
 	DefectWithdrawn = store.EventDefectWithdrawn
 )
+
+// PlanRequested is an event of a repository, not of an item, so it wakes no
+// flow: an open issue has the plan label of its repository. The dispatcher
+// starts a task for it.
+const PlanRequested = "plan.requested"
+
+// Plan is the payload of PlanRequested.
+type Plan struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Label is the plan label as configured.
+	Label string `json:"label"`
+	// TextSHA256 is the hash of the title and text of the issue.
+	TextSHA256 string `json:"text_sha256"`
+	// LabelEvent is the id of the latest event that set the label, so that a
+	// label set anew asks again.
+	LabelEvent int64 `json:"label_event"`
+}
+
+// PlanKey is the key of PlanRequested. after is the position of the request of
+// the issue before it, 0 for the first: a text can change and change back.
+func PlanKey(repo string, issue int, textSHA256 string, labelEvent, after int64) string {
+	key := subject(repo, issue) + PlanRequested + "/" + textSHA256 + "/" + strconv.FormatInt(labelEvent, 10)
+	if after != 0 {
+		key += "/" + strconv.FormatInt(after, 10)
+	}
+	return key
+}
 
 // ItemReverted is the event of a merge a person took back. The dispatcher's
 // command writes it, with the source of the dispatcher; the item starts anew
@@ -101,6 +132,19 @@ type Item struct {
 	// Paths are those of the Touches: line of the issue at acceptance, the
 	// files it plans to change; absent counts as no overlap with any item.
 	Paths []string `json:"paths,omitempty"`
+}
+
+// Closed is the payload of ItemClosed.
+type Closed struct {
+	Number int `json:"number"`
+	// Reason is the one GitHub gives: completed, not_planned or duplicate.
+	Reason   string    `json:"reason"`
+	ClosedAt time.Time `json:"closed_at"`
+}
+
+// IssueClosedKey is the key of ItemClosed: once per close of the issue.
+func IssueClosedKey(repo string, number int, closedAt time.Time) string {
+	return subject(repo, number) + "issue_closed/" + strconv.FormatInt(closedAt.Unix(), 10)
 }
 
 // Pull is the payload of the pull request events.

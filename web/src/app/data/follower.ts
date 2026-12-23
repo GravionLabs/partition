@@ -103,6 +103,11 @@ export class Follower {
     this.run.abort();
   }
 
+  /** Reads the state anew, as after a write. */
+  reread(): Promise<void> {
+    return this.run.signal.aborted ? Promise.resolve() : this.refresh();
+  }
+
   private restart(): AbortSignal {
     this.stop();
     this.run = new AbortController();

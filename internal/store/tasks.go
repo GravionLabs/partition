@@ -25,11 +25,21 @@ type NewTask struct {
 	// must have.
 	Input string
 	Needs []string
+	// Ref is the commit the session starts at, Given what it is given beside
+	// its input; both may be empty.
+	Ref   string
+	Given json.RawMessage
 	// Requested is the type of the event that starts it, StepNew the step it
 	// starts in and Ended the steps of a task that is over.
 	Requested string
 	StepNew   string
 	Ended     []string
+	// AllowCost records that a person allowed the start past a cost limit.
+	AllowCost bool
+	// Check, when set, runs in the transaction of the start before anything is
+	// looked up, one start of the kind and repository at a time; an error
+	// refuses the start.
+	Check func(ctx context.Context, tx Tx, repo string) error
 }
 
 // errCauseTaken says that the number of a new task is the cause of another one.
@@ -71,6 +81,11 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			"task:"+ref.Repo+"/"+task.Flow); err != nil {
 			return err
 		}
+		if task.Check != nil {
+			if err := task.Check(ctx, tx, ref.Repo); err != nil {
+				return err
+			}
+		}
 		key := func(cause string) string { return "task/" + ref.Repo + "/" + task.Flow + "/" + cause }
 		if task.Cause != "" {
 			err = tx.QueryRow(ctx, `SELECT item_number FROM events WHERE source = $1 AND key = $2`,
@@ -95,11 +110,14 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			cause = strconv.Itoa(ref.Number)
 		}
 		payload, err := json.Marshal(struct {
-			Kind  string   `json:"kind"`
-			Cause string   `json:"cause"`
-			Input string   `json:"input,omitempty"`
-			Needs []string `json:"needs,omitempty"`
-		}{task.Flow, cause, task.Input, task.Needs})
+			Kind      string          `json:"kind"`
+			Cause     string          `json:"cause"`
+			Input     string          `json:"input,omitempty"`
+			Needs     []string        `json:"needs,omitempty"`
+			Ref       string          `json:"ref,omitempty"`
+			Given     json.RawMessage `json:"given,omitempty"`
+			AllowCost bool            `json:"allow_cost,omitempty"`
+		}{task.Flow, cause, task.Input, task.Needs, task.Ref, task.Given, task.AllowCost})
 		if err != nil {
 			return err
 		}
@@ -119,4 +137,35 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 		return ItemRef{}, false, err
 	}
 	return ref, started, nil
+}
+
+// OpenTask is a task that has not ended.
+type OpenTask struct {
+	Ref ItemRef
+	// Cause is that of its request.
+	Cause string
+}
+
+// OpenTasks returns the tasks of a flow in a repository that are in none of
+// the ended steps, the oldest first. requested is the type of the event that
+// started them.
+func (s *Store) OpenTasks(ctx context.Context, repo, flowName, requested string, ended []string) ([]OpenTask, error) {
+	var tasks []OpenTask
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT i.repo, i.number, coalesce(e.payload->>'cause', '') FROM items i
+			JOIN events e ON e.item_repo = i.repo AND e.item_kind = i.kind AND e.item_number = i.number AND e.type = $4
+			WHERE lower(i.repo) = lower($1) AND i.kind = $2 AND i.flow_name = $3 AND i.step <> ALL($5)
+			ORDER BY i.number`, repo, KindTask, flowName, requested, ended)
+		if err != nil {
+			return err
+		}
+		tasks, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (OpenTask, error) {
+			t := OpenTask{Ref: ItemRef{Kind: KindTask}}
+			err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Cause)
+			return t, err
+		})
+		return err
+	})
+	return tasks, err
 }

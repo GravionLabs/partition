@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
+import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
@@ -28,6 +29,17 @@ import { Workers } from './workers';
       .columns {
         grid-template-columns: minmax(0, 1fr) 18rem;
       }
+      /* The workers stay in view while the lists scroll; more than fit scroll by themselves. */
+      aside {
+        position: sticky;
+        top: var(--helix-layout-gap, 1rem);
+        align-self: start;
+        max-height: calc(
+          100dvh - var(--helix-topbar-height, 3rem) - var(--helix-status-bar-height, 28px) - 2 *
+            var(--helix-layout-gap, 1rem) - 1rem
+        );
+        overflow-y: auto;
+      }
     }
     .lists {
       container-type: inline-size;
@@ -41,6 +53,29 @@ import { Workers } from './workers';
       margin-left: 0.5rem;
       font-weight: 400;
       opacity: 0.8;
+    }
+    h2 button {
+      display: flex;
+      align-items: baseline;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+    h2 button:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
+    }
+    h2 i {
+      margin-right: 0.5rem;
+      font-size: 0.75rem;
+    }
+    [aria-expanded='false'] i {
+      transform: rotate(-90deg);
     }
     section:first-child h2,
     aside h2 {
@@ -77,42 +112,72 @@ import { Workers } from './workers';
           <div class="lists" appKeepFocus>
             <section class="needs" aria-labelledby="needs">
               <h2 id="needs">
-                Needs you <span>{{ lists.needs.length }}</span>
+                <button
+                  type="button"
+                  aria-controls="needs-list"
+                  [attr.aria-expanded]="!folds.closed('needs')"
+                  (click)="folds.toggle('needs')"
+                >
+                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                  Needs you <span>{{ lists.needs.length }}</span>
+                </button>
               </h2>
-              <app-rows
-                [rows]="lists.needs"
-                empty="Nothing needs you."
-                [now]="now()"
-                [repos]="filter.named()"
-              />
+              <div id="needs-list" [hidden]="folds.closed('needs')">
+                <app-rows
+                  [rows]="lists.needs"
+                  empty="Nothing needs you."
+                  [now]="now()"
+                  [repos]="filter.named()"
+                />
+              </div>
             </section>
             <section aria-labelledby="running">
               <h2 id="running">
-                Running <span>{{ lists.running.length }}</span>
+                <button
+                  type="button"
+                  aria-controls="running-list"
+                  [attr.aria-expanded]="!folds.closed('running')"
+                  (click)="folds.toggle('running')"
+                >
+                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                  Running <span>{{ lists.running.length }}</span>
+                </button>
               </h2>
-              <app-rows
-                [rows]="lists.running"
-                empty="Nothing is running."
-                [now]="now()"
-                [repos]="filter.named()"
-              />
+              <div id="running-list" [hidden]="folds.closed('running')">
+                <app-rows
+                  [rows]="lists.running"
+                  empty="Nothing is running."
+                  [now]="now()"
+                  [repos]="filter.named()"
+                />
+              </div>
             </section>
             <section aria-labelledby="waiting">
               <h2 id="waiting">
-                Waiting <span>{{ lists.waiting.length }}</span>
+                <button
+                  type="button"
+                  aria-controls="waiting-list"
+                  [attr.aria-expanded]="!folds.closed('waiting')"
+                  (click)="folds.toggle('waiting')"
+                >
+                  <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                  Waiting <span>{{ lists.waiting.length }}</span>
+                </button>
               </h2>
-              <app-rows
-                [rows]="lists.waiting"
-                empty="Nothing is waiting."
-                [now]="now()"
-                [repos]="filter.named()"
-              />
-              @if (unread().length) {
-                <p>
-                  Not read yet, so what waits there is unknown:
-                  {{ unread().join(', ') }}.
-                </p>
-              }
+              <div id="waiting-list" [hidden]="folds.closed('waiting')">
+                <app-rows
+                  [rows]="lists.waiting"
+                  empty="Nothing is waiting."
+                  [now]="now()"
+                  [repos]="filter.named()"
+                />
+                @if (unread().length) {
+                  <p>
+                    Not read yet, so what waits there is unknown:
+                    {{ unread().join(', ') }}.
+                  </p>
+                }
+              </div>
             </section>
           </div>
           <aside>
@@ -133,6 +198,7 @@ export class ControlRoom {
   protected readonly store = inject(DashboardStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
+  protected readonly folds = injectFolds();
   protected readonly nothing = computed(
     () => this.store.empty() && !this.store.state()?.blocked_issues?.length,
   );

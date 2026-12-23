@@ -20,6 +20,7 @@ import (
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
 )
@@ -52,12 +53,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	webListen := flags.String("web-listen", "", "the LAN address of the web app, host:port")
 	webCert := flags.String("web-cert", "", "the TLS certificate of the web app in PEM")
 	webKey := flags.String("web-key", "", "the key of --web-cert in PEM")
+	pidFile := flags.String("pid-file", "", "write the process id here, for partition restart")
 	viewer := addLogFlags(flags)
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *listen == "" || *configPath == "" || *certPath == "" || *keyPath == "" {
-		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file> [--web-listen <addr> --web-cert <file> --web-key <file>] "+logUsage)
+		fmt.Fprintln(stderr, "partition: usage: partition dispatch --listen <addr> --config <file> --cert <file> --key <file> [--web-listen <addr> --web-cert <file> --web-key <file>] [--pid-file <file>] "+logUsage)
 		return 2
 	}
 	reconcileSet := false
@@ -89,6 +91,29 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if err := viewer.check(); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
+	}
+	// Set by the process before an exchange, for the time without service.
+	stoppedAt := exchangeStopped()
+	requests := make(chan os.Signal, 1)
+	var binary string
+	if *pidFile != "" {
+		signal.Notify(requests, restart.Signal)
+		defer signal.Stop(requests)
+		if err := restart.CheckPIDFile(*pidFile); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		// Resolved now: after an update the running file has no name.
+		var err error
+		if binary, err = os.Executable(); err != nil {
+			fmt.Fprintf(stderr, "partition: cannot find this binary: %v\n", err)
+			return 1
+		}
+		defer func() {
+			if err := restart.RemovePIDFile(*pidFile); err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+			}
+		}()
 	}
 	logger, shipper, err := viewer.logger(stderr, "dispatcher")
 	if err != nil {
@@ -156,6 +181,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
+	if err := checkMigrations(ctx, pool, logger); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
 	options := store.Options{}
 	if l := settings.DailyCostLimit; l != nil {
 		options.CostLimit = &store.CostLimit{USD: l.USD, Location: l.Location}
@@ -174,6 +203,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
+	run, week := settings.ObserveCostLimits()
+	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
 	repoUsers := map[string]string{}
 	for _, r := range settings.Repos {
 		repoUsers[r.Repo] = r.User
@@ -186,6 +220,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseLabels(settings.Labels)
 		source.UseBases(settings.Base)
+		source.UsePlanLabels(settings.PlanLabel)
+		source.UseItems(s.WatchedItems)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -197,122 +233,194 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	if source != nil {
 		blocked = source.Blocked
 	}
-	server, err := dispatcher.New(dispatcher.Options{
-		Store: s, Version: version, RequestTimeout: time.Duration(settings.RequestTimeout), Logger: logger, RepoUsers: repoUsers,
-		Blocked: blocked, Web: webOptions,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
-	}
-	if gh != nil && gh.secret != nil {
-		server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
-	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
+	var plans dispatcher.PlanTracker
+	var proposals dispatcher.ProposalTracker
+	var releases dispatcher.ReleaseHost
 	if gh != nil {
-		tracker, host, closed, issues = gh.client, gh.client, source.Wake, gh.client
+		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
+		proposals = gh.client
+		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
-		Issues: issues, FlakyIssues: settings.FlakyIssues,
+		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
+		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
+		ProposalRepos: settings.ProposalRepositories(), Proposals: proposals,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	var notifier *dispatcher.Notifier
-	if sender != nil {
-		if notifier, err = dispatcher.NewNotifier(dispatcher.NotifierOptions{Store: s, Sender: sender, Logger: logger}); err != nil {
+	exchange := &dispatcherExchange{
+		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, logger: logger,
+	}
+	if settings.Backup != nil {
+		exchange.backup = settings.Backup.Command
+	}
+	// serve serves until ctx ends, or until a request for the exchange passed
+	// its checks: then it returns what is to do.
+	serve := func(resumed bool) (*exchangePlan, error) {
+		server, err := dispatcher.New(dispatcher.Options{
+			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
+			Logger: logger, RepoUsers: repoUsers, ReleaseRepos: settings.ReleaseRepositories(), Blocked: blocked, Web: webOptions,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if gh != nil && gh.secret != nil {
+			server.Mount("POST "+github.WebhookPath, source.Webhook(gh.secret))
+		}
+		var notifier *dispatcher.Notifier
+		if sender != nil {
+			if notifier, err = dispatcher.NewNotifier(dispatcher.NotifierOptions{Store: s, Sender: sender, Logger: logger}); err != nil {
+				return nil, err
+			}
+		}
+		ln, err := net.Listen("tcp", *listen)
+		if err != nil {
+			return nil, err
+		}
+		var webLn net.Listener
+		if webOptions != nil {
+			if webLn, err = net.Listen("tcp", *webListen); err != nil {
+				ln.Close()
+				return nil, err
+			}
+		}
+		if *pidFile != "" && !resumed {
+			// Before the pid file: who reads the new version there finds this.
+			exchange.report(restart.State{Phase: restart.PhaseRunning})
+			if err := restart.WritePIDFile(*pidFile, version); err != nil {
+				ln.Close()
+				if webLn != nil {
+					webLn.Close()
+				}
+				return nil, err
+			}
+		}
+		if !stoppedAt.IsZero() {
+			logger.Info("serving again after the exchange", "version", version,
+				"without_service", time.Since(stoppedAt).Round(time.Millisecond))
+			stoppedAt = time.Time{}
+		}
+		fmt.Fprintf(stdout, "Dispatching on https://%s; stop with Ctrl-C.\n", ln.Addr())
+		if webLn != nil {
+			fmt.Fprintf(stdout, "Serving the web app on https://%s.\n", webLn.Addr())
+		}
+		stopReader := func() {}
+		if source != nil {
+			readerCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				source.Run(readerCtx, gh.interval)
+			}()
+			stopReader = func() { cancel(); <-done }
+			ingress := "reader only"
+			if gh.secret != nil {
+				ingress = "webhooks on " + github.WebhookPath + " and the reader"
+			}
+			fmt.Fprintf(stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
+		}
+		reactorCtx, stopReacting := context.WithCancel(ctx)
+		reacted := make(chan struct{})
+		go func() {
+			defer close(reacted)
+			reactor.Run(reactorCtx)
+		}()
+		fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
+			strings.Join(settings.Repositories(), ", "), *configPath)
+		printStarts(stdout, settings)
+		viewerCtx, stopViewer := context.WithCancel(ctx)
+		viewed := make(chan struct{})
+		go func() {
+			defer close(viewed)
+			if shipper != nil {
+				server.RunViewer(viewerCtx, shipper)
+			}
+		}()
+		notifyCtx, stopNotifying := context.WithCancel(ctx)
+		notified := make(chan struct{})
+		go func() {
+			defer close(notified)
+			if notifier != nil {
+				notifier.Run(notifyCtx)
+			}
+		}()
+		// A listener that fails stops the other one.
+		serveCtx, stopServing := context.WithCancel(ctx)
+		defer stopServing()
+		var plan *exchangePlan
+		waited := make(chan struct{})
+		go func() {
+			defer close(waited)
+			// Without --pid-file nothing is ever sent.
+			if plan = exchange.wait(serveCtx, requests); plan != nil {
+				plan.stopped = time.Now()
+				stopServing()
+			}
+		}()
+		webServed := make(chan error, 1)
+		if webLn != nil {
+			go func() {
+				defer stopServing()
+				webServed <- server.ServeWeb(serveCtx, webLn, &tls.Config{Certificates: []tls.Certificate{webPair}, MinVersion: tls.VersionTLS13})
+			}()
+		} else {
+			webServed <- nil
+		}
+		err = server.Serve(serveCtx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
+		stopServing()
+		<-waited
+		err = errors.Join(err, <-webServed)
+		stopReacting()
+		<-reacted
+		stopReader()
+		stopViewer()
+		<-viewed
+		stopNotifying()
+		<-notified
+		return plan, err
+	}
+
+	for resumed := false; ; resumed = true {
+		plan, err := serve(resumed)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-	}
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
-	}
-	var webLn net.Listener
-	if webOptions != nil {
-		if webLn, err = net.Listen("tcp", *webListen); err != nil {
-			ln.Close()
-			fmt.Fprintf(stderr, "partition: %v\n", err)
+		if plan == nil || ctx.Err() != nil {
+			break
+		}
+		migrated, err := exchange.prepare(ctx, plan)
+		if ctx.Err() != nil {
+			break
+		}
+		if err == nil {
+			// What is buffered for the viewer would go with the process.
+			if shipper != nil {
+				shipper.Close()
+			}
+			state := restart.State{Phase: restart.PhaseExchanging}
+			if migrated {
+				state.Migrations, state.RunsOn = plan.missing, exchange.runsOn(ctx)
+			}
+			exchange.report(state)
+			err = exchange.exec(requests, plan.stopped)
+		}
+		if migrated && exchange.runsOn(ctx) == "" {
+			// This version does not run on the schema any more.
+			fmt.Fprintf(stderr, "partition: the database is migrated for partition %s, which did not start: %v; start it by hand\n", plan.version, err)
 			return 1
 		}
-	}
-	fmt.Fprintf(stdout, "Dispatching on https://%s; stop with Ctrl-C.\n", ln.Addr())
-	if webLn != nil {
-		fmt.Fprintf(stdout, "Serving the web app on https://%s.\n", webLn.Addr())
-	}
-	stopReader := func() {}
-	if source != nil {
-		readerCtx, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			source.Run(readerCtx, gh.interval)
-		}()
-		stopReader = func() { cancel(); <-done }
-		ingress := "reader only"
-		if gh.secret != nil {
-			ingress = "webhooks on " + github.WebhookPath + " and the reader"
-		}
-		fmt.Fprintf(stdout, "Reading GitHub every %s (%s).\n", gh.interval, ingress)
-	}
-	reactorCtx, stopReacting := context.WithCancel(ctx)
-	reacted := make(chan struct{})
-	go func() {
-		defer close(reacted)
-		reactor.Run(reactorCtx)
-	}()
-	fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
-		strings.Join(settings.Repositories(), ", "), *configPath)
-	printStarts(stdout, settings)
-	viewerCtx, stopViewer := context.WithCancel(ctx)
-	viewed := make(chan struct{})
-	go func() {
-		defer close(viewed)
-		if shipper != nil {
-			server.RunViewer(viewerCtx, shipper)
-		}
-	}()
-	notifyCtx, stopNotifying := context.WithCancel(ctx)
-	notified := make(chan struct{})
-	go func() {
-		defer close(notified)
-		if notifier != nil {
-			notifier.Run(notifyCtx)
-		}
-	}()
-	// A listener that fails stops the other one.
-	serveCtx, stopServing := context.WithCancel(ctx)
-	defer stopServing()
-	webServed := make(chan error, 1)
-	if webLn != nil {
-		go func() {
-			defer stopServing()
-			webServed <- server.ServeWeb(serveCtx, webLn, &tls.Config{Certificates: []tls.Certificate{webPair}, MinVersion: tls.VersionTLS13})
-		}()
-	} else {
-		webServed <- nil
-	}
-	err = server.Serve(serveCtx, ln, &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13})
-	stopServing()
-	err = errors.Join(err, <-webServed)
-	stopReacting()
-	<-reacted
-	stopReader()
-	stopViewer()
-	<-viewed
-	stopNotifying()
-	<-notified
-	if err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
+		logger.Error("not exchanged, goes on as before", "version", version, "error", err)
+		exchange.report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
+		stoppedAt = plan.stopped
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0

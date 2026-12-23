@@ -119,7 +119,7 @@ func (s *Source) handler(event, repo string, d delivery) func(context.Context) e
 		return func(ctx context.Context) error { return s.ObserveItem(ctx, ViaWebhook, repo, d.Issue.Number) }
 	}
 	switch {
-	case event == "issues" && is("labeled", "unlabeled", "edited", "closed"),
+	case event == "issues" && is("labeled", "unlabeled", "edited", "closed", "reopened"),
 		event == "issue_comment" && is("created", "edited"):
 		return item()
 	case event == "pull_request" && d.PullRequest != nil && is("opened", "synchronize"):

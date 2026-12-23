@@ -181,6 +181,12 @@ func (c *Client) issue(ctx context.Context, repo string, number int) (issue, err
 	return i, err
 }
 
+// IssueText returns the title and body of an issue.
+func (c *Client) IssueText(ctx context.Context, repo string, number int) (title, body string, err error) {
+	i, err := c.issue(ctx, repo, number)
+	return i.Title, i.Body, err
+}
+
 // openBlockers returns the open issues of the blocked-by links of the item.
 func (c *Client) openBlockers(ctx context.Context, repo string, number int) ([]issue, error) {
 	blockers, err := list[issue](ctx, c, repo, "/issues/{n}/dependencies/blocked_by",

@@ -194,6 +194,26 @@ func (s *Store) ItemsBehind(ctx context.Context) ([]ItemRef, error) {
 	return pgx.CollectRows(rows, scanRef)
 }
 
+// WatchedItems returns the numbers of the items of a repository whose issue a
+// reader still watches for its close: those neither merged nor closed, and the
+// merged ones that may still have the label of a handover.
+func (s *Store) WatchedItems(ctx context.Context, repo string) ([]int, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT i.number FROM items i
+		WHERE i.kind = 'issue' AND i.repo = $1 AND (i.step NOT IN ('merged', 'closed') OR (i.step = 'merged' AND
+			(SELECT e.payload->'action'->>'kind' FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $2
+					AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' IN ('handover', 'resume', 'unmark')
+				ORDER BY e.position DESC LIMIT 1) = 'handover'))
+		ORDER BY i.number`, repo, SourceDispatcher)
+	if err != nil {
+		return nil, fmt.Errorf("store: watched items: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int])
+}
+
 // MarkProcessed advances the processed position of an item in the caller's
 // transaction, the one that stores the flow's decision. A position behind the
 // stored one is ErrPositionBehind; an unknown item is ErrNotFound.

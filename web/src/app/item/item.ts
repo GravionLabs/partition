@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
 import { exact, span } from '../room/time';
+import { poimenLink } from '../room/view';
+import { HandOver } from './hand-over';
 import { ItemEvents } from './item-events';
 import { steps, timeline, type Session } from './timeline';
 
@@ -18,7 +20,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HelixPageHeader, RouterLink],
+  imports: [HandOver, HelixPageHeader, RouterLink],
   providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -125,6 +127,17 @@ const outcomes: Record<Session['outcome'], string> = {
         <p class="needs">
           <strong>Needs you.</strong> {{ item()?.handover_reason || 'No reason was recorded.' }}
         </p>
+        @if (poimen(); as link) {
+          <p>
+            <a [href]="link" [attr.aria-label]="'Open in poimen: ' + ref().repo + ' #' + ref().number"
+              >Open in poimen</a
+            >
+            <span class="more">
+              poimen has to be installed on this computer: a browser does not say when nothing
+              opens.
+            </span>
+          </p>
+        }
       } @else if (bar().length) {
         <ol class="steps" aria-label="Steps">
           @for (step of bar(); track step.name) {
@@ -137,6 +150,9 @@ const outcomes: Record<Session['outcome'], string> = {
             </li>
           }
         </ol>
+      }
+      @for (key of [ref().repo + '#' + ref().number]; track key) {
+        <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
       }
       <p>
         <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer">Open on GitHub</a>
@@ -199,9 +215,23 @@ export class ItemPage {
     }),
     { equal: (a, b) => a.repo === b.repo && a.number === b.number },
   );
-  protected readonly item = computed(() => {
+  /** The item as the state has it. */
+  protected readonly stored = computed(() => {
     const { repo, number } = this.ref();
     return this.store.state()?.items.find((i) => i.repo === repo && i.number === number);
+  });
+  /** The item the person took over here, until the state shows its handover. */
+  protected readonly taken = signal('');
+  /** The item as the page shows it: in handover from the answer of a take-over on. */
+  protected readonly item = computed(() => {
+    const item = this.stored();
+    return item && item.step !== 'handover' && this.taken() === `${item.repo}#${item.number}`
+      ? { ...item, step: 'handover', handover_reason: 'You took it over.' }
+      : item;
+  });
+  protected readonly poimen = computed(() => {
+    const item = this.item();
+    return item && poimenLink(item);
   });
   protected readonly entries = computed(() =>
     timeline(this.history.events(), this.history.findings()),
@@ -217,6 +247,13 @@ export class ItemPage {
     effect(() => {
       const { repo, number } = this.ref();
       untracked(() => this.history.open(repo, number));
+    });
+    // What the state says counts again once it has followed the take-over.
+    effect(() => {
+      const item = this.stored();
+      if (item?.step === 'handover') {
+        untracked(() => this.taken.set(''));
+      }
     });
     // An item that appears after the page said there is none is read again.
     effect(() => {

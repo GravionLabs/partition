@@ -36,6 +36,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"report", "--since", "2026-12-22", "--compare", "before"}, 2, "is not a time"},
 		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
+		{[]string{"item", "take", "owner"}, 2, "usage: partition item take <user> <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 	}
 	for _, tt := range tests {
@@ -63,7 +64,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -101,6 +102,29 @@ func TestStoreCommands(t *testing.T) {
 		if _, errOut := cmd(1, "item", "resume", "owner", item); !strings.Contains(errOut, want) {
 			t.Errorf("item resume %s: stderr %q, want %q", item, errOut, want)
 		}
+	}
+
+	for item, want := range map[string]string{
+		"GravionLabs/partition#7": "not found", "GravionLabs/other#7": "is not granted",
+		"GravionLabs/partition#task-7": "is a task",
+	} {
+		if _, errOut := cmd(1, "item", "take", "owner", item); !strings.Contains(errOut, want) {
+			t.Errorf("item take %s: stderr %q, want %q", item, errOut, want)
+		}
+	}
+	// An item in work is taken over.
+	pool2, err := store.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool2.Close()
+	if _, err := pool2.Exec(context.Background(), `INSERT INTO items (repo, number, flow_name, flow_version, step)
+		VALUES ('GravionLabs/partition', 8, 'default', 7, 'implement')`); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := cmd(0, "item", "take", "owner", "GravionLabs/partition#8"); !strings.Contains(out, "Took GravionLabs/partition#8 over for user owner") ||
+		!strings.Contains(out, "up to 30 s") || !strings.Contains(out, "had not committed are lost") {
+		t.Errorf("item take printed %q", out)
 	}
 
 	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {

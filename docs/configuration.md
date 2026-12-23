@@ -106,8 +106,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v6 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v6).
+New items of acme/shop: flow default v7 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v7).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -139,6 +139,7 @@ partition user grant alice acme/shop
 | Key | Meaning |
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
+| `backup.command` | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
 | `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
 | `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
@@ -164,11 +165,16 @@ partition user grant alice acme/shop
 | `repos[].repo` | `owner/repo` |
 | `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
 | `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
+| `repos[].red_base_issues` | `true` makes a base that turns red start a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
+| `repos[].proposals` | `true` makes the dispatcher write an issue with the label `agent:proposal` for each entry of the report of an observation, without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label and the plan label may not be `agent:proposal` |
+| `repos[].plan_issues` | `true` makes the [plan label](github-app.md#the-plan-label) on an open issue start a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
+| `repos[].plan_label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `plan_issues: true` are refused |
+| `repos[].release` | the section of [releases](#releases) of the repository; without it `partition release start` is refused |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
 | `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan` and `observe` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -189,6 +195,15 @@ The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Backup
+
+```yaml
+backup:
+  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+```
+
+`/bin/sh -c` runs the command in the directory of `partition.yaml`, with the environment of the dispatcher, only in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after the dispatcher stopped serving. It has 60 s; after that its processes are killed. It has to end with a status other than 0 when the backup fails. Its output is dropped, and the end of what it writes to stderr is logged when it fails. Put no password in the file. Like the rest of the file it is read at start.
 
 ## Daily cost limit
 
@@ -237,7 +252,83 @@ tasks:
     budget: 2
 ```
 
+The kinds `red-base`, `plan` and `observe` have the strong tier by default.
+
+The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
+
+```yaml
+tasks:
+  observe:
+    run_cost_usd: 5     # one run, the default
+    week_cost_usd: 20   # the runs of 7 days, the default
+```
+
+The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them.
+
 Routes are for issues and never choose a task flow.
+
+The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that switches it on:
+
+```yaml
+repos:
+  - repo: acme/shop
+    base: release/next
+    user: alice
+    plan_issues: true
+    plan_label: agent:plan   # the default
+```
+
+## Releases
+
+```yaml
+repos:
+  - repo: acme/shop
+    base: release/next
+    user: owner
+    release:
+      candidate_workflow: candidate.yml   # absent: the commit is the candidate
+      release_workflow: release.yml       # absent: the merge ends the release
+      test: true                          # default
+      test_needs: [browser]               # tags of the worker that tries a candidate
+      faults: propose                     # default
+```
+
+| Key | Meaning |
+| :-- | :-- |
+| `release.candidate_workflow` | the name of the workflow file that builds a candidate |
+| `release.release_workflow` | the name of the workflow file that is followed after the merge |
+| `release.test` | `false` when nothing can be tried; default `true` |
+| `release.test_needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
+| `release.faults` | who releases the issues of faults; only `propose`: a person releases each. `release` is refused: it is not built yet |
+
+The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change takes effect at the next start of the dispatcher.
+
+### The candidate workflow
+
+`candidate_workflow` names a file in `.github/workflows/` that is on the default branch. The app needs [Actions: write](github-app.md#settings-of-the-app) to start it. partition starts it by `workflow_dispatch` with the base as `ref`, so the workflow that runs is the one on the base. It has to:
+
+- take the inputs `commit` (a full commit id) and `request` (a name of the release and candidate),
+- have `run-name` contain `request`: partition finds a run by it,
+- refuse a commit that is not on the base,
+- run the gate, build the commit and publish a pre-release that is never the latest one, with the tag `candidate/<version>` on that commit, each file with a `.sha256` file beside it,
+- publish no pre-release and no tag for a commit that adds or changes a file below `.github/workflows/` against the default branch, and upload the files, each with its `.sha256`, as the artifact `candidate-<version>` of the run instead,
+- succeed when a pre-release of that commit exists already, without a second one,
+- keep the job that runs the code of the commit apart from the job that may write the release,
+- finish within 60 minutes.
+
+The tag `candidate/…` must not match the version tags of the repository.
+
+[`candidate.yml`](../.github/workflows/candidate.yml) of partition, with [`scripts/candidate.sh`](../scripts/candidate.sh), is such a workflow. When releases are tagged on `main` only, the base does not hold the tag of the last one: that workflow takes the version from a merge of the commit into `main` which it makes for this and never pushes.
+
+```yaml
+name: candidate
+run-name: candidate ${{ inputs.request }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit: { required: true, type: string }
+      request: { required: true, type: string }
+```
 
 ## Web app
 
@@ -310,6 +401,6 @@ At start the dispatcher checks the file and exits with the file, the key and the
 
 ## Changes
 
-The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues` and `flaky_issues` are no policy: they apply after the start to every merge and to every flaky check. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues`, `flaky_issues`, `red_base_issues` and `proposals` are no policy: they apply after the start to every merge, every flaky check, every red base and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

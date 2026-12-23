@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [answer]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate observe plan red-base]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -49,6 +49,49 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		_, err := Load(writeFile(t, validFile+"tasks:\n  "+entry+"\n"), flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", entry, err, want)
+		}
+	}
+}
+
+func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
+	f, err := Load(writeFile(t, validFile), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.RedBaseRepositories(); len(got) != 0 {
+		t.Errorf("by default %v", got)
+	}
+	set := strings.Replace(validFile, "user: owner}", "user: owner, red_base_issues: true}", 1)
+	if f, err = Load(writeFile(t, set), flow.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.RedBaseRepositories(); len(got) != 1 || got[0] != f.Repos[0].Repo {
+		t.Errorf("set: %v", got)
+	}
+}
+
+func TestTheCostLimitsOfAnObservation(t *testing.T) {
+	load := func(tasks string) (*File, error) { return Load(writeFile(t, validFile+tasks), flow.Builtin()) }
+	f, err := load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run, week := f.ObserveCostLimits(); run != 5 || week != 20 {
+		t.Errorf("by default %v, %v", run, week)
+	}
+	if f, err = load("tasks:\n  observe: {run_cost_usd: 1.5, week_cost_usd: 8}\n"); err != nil {
+		t.Fatal(err)
+	}
+	if run, week := f.ObserveCostLimits(); run != 1.5 || week != 8 {
+		t.Errorf("set %v, %v", run, week)
+	}
+	for entry, want := range map[string]string{
+		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
+		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
+		"answer: {run_cost_usd: 1}":      "only the kind observe",
+	} {
+		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", entry, err, want)
 		}
 	}
 }

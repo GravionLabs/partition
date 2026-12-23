@@ -62,6 +62,8 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeTotals(w, r, reader)
 			}
 		})
+		// The one write.
+		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 	}
 	// Nothing else under /v1/ is a page of the app.
 	mux.Handle("/v1/", http.NotFoundHandler())

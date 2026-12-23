@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/take-over-response.schema.json",
+  "title": "take-over response",
+  "type": "object",
+  "required": ["version", "repo", "number", "step"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "number": { "type": "integer", "minimum": 1 },
+    "step": { "$ref": "common.schema.json#/$defs/name" }
+  },
+  "additionalProperties": false
+}

@@ -150,8 +150,26 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 			numbers[n] = true
 		}
 	}
+	reopened, err := s.closable(ctx, repo, all, numbers)
+	if err != nil {
+		return err
+	}
+	// Issues to plan need no accept label; pinax is not asked for them.
+	if label := s.planLabel(repo); label != "" {
+		planned, err := s.listLabeled(ctx, repo, label)
+		if err != nil {
+			return err
+		}
+		maps.Copy(numbers, planned)
+	}
 	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
-		return s.ObserveItem(ctx, ViaReader, repo, n)
+		err := s.ObserveItem(ctx, ViaReader, repo, n)
+		if err == nil && reopened[n] {
+			s.mu.Lock()
+			delete(s.reopened[repo], n)
+			s.mu.Unlock()
+		}
+		return err
 	})
 	var limit *RateLimitError
 	if ctx.Err() == nil && !errors.As(err, &limit) {
@@ -160,11 +178,79 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 	return err
 }
 
+// closable adds to numbers the issues that may have been closed without being
+// a candidate or a standing acceptance: those of the items of UseItems that no
+// list of open issues holds and no close is logged for since their withdrawal,
+// and those seen open after a close that are gone from the list again, which it
+// also returns. It takes one list of the open issues.
+func (s *Source) closable(ctx context.Context, repo string, all map[int]acceptance, numbers map[int]bool) (map[int]bool, error) {
+	if s.items == nil {
+		return nil, nil
+	}
+	items, err := s.items(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	closed, err := s.log.LatestPerSubject(ctx, events.SourceGitHub, repo, events.ItemClosed)
+	if err != nil {
+		return nil, err
+	}
+	items = slices.DeleteFunc(items, func(n int) bool {
+		ev, logged := closed[n]
+		return numbers[n] || (logged && ev.Position > all[n].withdrawal)
+	})
+	if len(items) == 0 && len(closed) == 0 {
+		return nil, nil
+	}
+	open, err := s.listOpen(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range items {
+		if !open[n] {
+			numbers[n] = true
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reopened[repo] == nil {
+		s.reopened[repo] = map[int]bool{}
+	}
+	again := map[int]bool{}
+	for n := range closed {
+		switch {
+		case open[n]:
+			s.reopened[repo][n] = true
+		case s.reopened[repo][n]:
+			numbers[n], again[n] = true, true
+		}
+	}
+	return again, nil
+}
+
+// listOpen reads the numbers of all open issues of the repository.
+func (s *Source) listOpen(ctx context.Context, repo string) (map[int]bool, error) {
+	issues, err := list[issue](ctx, s.client, repo, "/issues", "/issues?state=open&per_page=100")
+	if err != nil {
+		return nil, err
+	}
+	numbers := map[int]bool{}
+	for _, i := range issues {
+		numbers[i.Number] = true
+	}
+	return numbers, nil
+}
+
 // listCandidates reads the open issues with the accept label of the repository
 // with REST.
 func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
+	return s.listLabeled(ctx, repo, s.labels(repo).Accept)
+}
+
+// listLabeled reads the open issues of the repository with the label.
+func (s *Source) listLabeled(ctx context.Context, repo, label string) (map[int]bool, error) {
 	ready, err := list[issue](ctx, s.client, repo, "/issues",
-		"/issues?state=open&labels="+url.QueryEscape(s.labels(repo).Accept)+"&per_page=100")
+		"/issues?state=open&labels="+url.QueryEscape(label)+"&per_page=100")
 	if err != nil {
 		return nil, err
 	}

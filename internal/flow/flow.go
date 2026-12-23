@@ -44,6 +44,48 @@ const (
 	// ActionRelease ends the claim of the item on a name at At. It has no answer,
 	// and does nothing when another item has the claim.
 	ActionRelease = "release"
+	// ActionReadBase asks for the commits of the base a release may take; the
+	// answer is the event EventBaseRead.
+	ActionReadBase = "read_base"
+	// ActionStartRun starts the candidate workflow of a release for the commit
+	// Head, under the name Name; the answer is the event EventRunStarted. A
+	// run of that name that exists is taken instead.
+	ActionStartRun = "start_run"
+	// ActionReadRun reads the run Run that builds the commit Head; the answer
+	// is the event EventRunRead.
+	ActionReadRun = "read_run"
+	// ActionReadReleaseRun reads the run of the release workflow for the merge
+	// commit Head; the answer is EventReleaseRunAnswered.
+	ActionReadReleaseRun = "read_release_run"
+	// ActionStartTest starts the task that tries the candidate of a release,
+	// commit Head, with the cause Name; the answer is the event
+	// EventTestStarted.
+	ActionStartTest = "start_test"
+	// ActionDropTest takes back the task Task, the test of a release that was
+	// stopped, unless a worker has it.
+	ActionDropTest = "drop_test"
+	// ActionWriteFaults writes the faults of the report of a release as issues
+	// or comments; its outcome is EventFaultsWritten.
+	ActionWriteFaults = "write_faults"
+	// ActionReadFaults reads the fault issues of a release; its outcome is
+	// EventFaultsRead.
+	ActionReadFaults = "read_faults"
+	// ActionOpenRelease creates the branch Name at the commit Head, unless it
+	// is there, and the pull request from it into the default branch; its
+	// outcome is EventReleaseOpened.
+	ActionOpenRelease = "open_release"
+	// ActionReadRelease reads the release pull request Pull of the commit Head
+	// and how the default branch differs from it; its outcome is
+	// EventReleaseRead.
+	ActionReadRelease = "read_release"
+	// ActionMergeRelease reads the same once more and merges the pull request
+	// with a merge commit when a person approved Head and nothing stands
+	// against it; its outcome is EventReleaseMergeAnswered.
+	ActionMergeRelease = "merge_release"
+	// ActionCloseRelease closes the open pull request of the branch Name with
+	// the Reason and deletes the branch. It has no answer and is tried until
+	// it is done.
+	ActionCloseRelease = "close_release"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -142,6 +184,9 @@ type Policy struct {
 	Gates []string `json:"gates,omitempty"`
 	// StepsOff are the optional steps of the flow that are switched off.
 	StepsOff []string `json:"steps_off,omitempty"`
+	// Release is the section release of the repository; only the flow of a
+	// release has it.
+	Release *ReleaseSettings `json:"release,omitempty"`
 }
 
 // RoleOverride is what a policy sets for the sessions of one role; an empty
@@ -216,6 +261,10 @@ type Action struct {
 	// have the name of the claim and its end.
 	Name string    `json:"name,omitempty"`
 	At   time.Time `json:"at,omitzero"`
+	// Run is the id of the run of a workflow that is read.
+	Run int64 `json:"run,omitempty"`
+	// Task is the number of a task.
+	Task int `json:"task,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -300,11 +349,28 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a timer needs a name and a time")
 		case (a.Kind == ActionClaim || a.Kind == ActionRelease) && (a.Name == "" || a.At.IsZero()):
 			return errors.New("flow: a claim and its release need a name and a time")
+		case a.Kind == ActionStartRun && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a run needs a name and a commit")
+		case a.Kind == ActionReadRun && (a.Run <= 0 || a.Head == ""):
+			return errors.New("flow: a read of a run needs a run and a commit")
+		case a.Kind == ActionReadReleaseRun && a.Head == "":
+			return errors.New("flow: a read of a release run needs a commit")
+		case a.Kind == ActionStartTest && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a test needs a cause and a commit")
+		case a.Kind == ActionDropTest && a.Task <= 0:
+			return errors.New("flow: a drop of a test needs a task")
+		case a.Kind == ActionOpenRelease && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a release pull request needs a branch and a commit")
+		case (a.Kind == ActionReadRelease || a.Kind == ActionMergeRelease) && (a.Pull <= 0 || a.Head == ""):
+			return errors.New("flow: a read or merge of a release needs a pull request and a commit")
+		case a.Kind == ActionCloseRelease && (a.Name == "" || a.Reason == ""):
+			return errors.New("flow: a close of a release needs a branch and a reason")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
+			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -362,7 +428,9 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{}, Task{Kind: KindAnswer})
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, Draft{}, Task{Kind: KindAnswer},
+		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
+		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Release{})
 	if err != nil {
 		panic(err)
 	}

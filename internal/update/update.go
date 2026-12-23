@@ -1,7 +1,8 @@
 // Package update replaces a partition binary by one of a public release and
 // keeps the one before beside it. It needs no token. The SHA-256 file of a
 // release comes from the same place as its archive: it shows that a download
-// is complete, not who built it. Nothing is restarted.
+// is complete, not who built it. Install and Back restart nothing; Rollout
+// exchanges the running processes.
 package update
 
 import (
@@ -25,6 +26,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/restart"
 )
 
 // DefaultReleases is the releases of partition in the API of GitHub.
@@ -71,7 +74,11 @@ type Updater struct {
 // Release is a release on the server.
 type Release struct {
 	Version string
-	assets  map[string]string // name to download URL
+	// Withdrawn says that the release is marked as faulty, Reason why; see
+	// Withdrawal.
+	Withdrawn bool
+	Reason    string
+	assets    map[string]string // name to download URL
 }
 
 // ParseVersion returns a version without the "v" of its tag.
@@ -103,6 +110,7 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 	}
 	var answer struct {
 		Tag    string `json:"tag_name"`
+		Body   string `json:"body"`
 		Assets []struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`
@@ -116,6 +124,7 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 		return Release{}, fmt.Errorf("asking for %s: the answer names the tag %q", what, answer.Tag)
 	}
 	release := Release{Version: found, assets: map[string]string{}}
+	release.Reason, release.Withdrawn = Withdrawal(answer.Body)
 	for _, a := range answer.Assets {
 		release.assets[a.Name] = a.URL
 	}
@@ -124,8 +133,12 @@ func (u *Updater) Find(ctx context.Context, version string) (Release, error) {
 
 // Install puts the binary of a release in the place of the one of u.Path and
 // keeps that one beside it. It returns the path it replaced. On an error
-// nothing is changed. force replaces a build of its own.
+// nothing is changed. force replaces a build of its own; nothing installs a
+// withdrawn release.
 func (u *Updater) Install(ctx context.Context, release Release, force bool) (string, error) {
+	if release.Withdrawn {
+		return "", fmt.Errorf("release v%s is withdrawn", release.Version)
+	}
 	path, err := resolve(u.Path)
 	if err != nil {
 		return "", err
@@ -189,16 +202,7 @@ func (u *Updater) Install(ctx context.Context, release Release, force bool) (str
 // the version that is now there. u.Path may also name the kept one, for when
 // the version installed does not know this command.
 func (u *Updater) Back(ctx context.Context) (path, version string, err error) {
-	path, err = resolve(u.Path)
-	if err != nil {
-		return "", "", err
-	}
-	path = strings.TrimSuffix(path, previousSuffix)
-	previous := path + previousSuffix
-	info, err := os.Lstat(previous)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
-		return "", "", fmt.Errorf("there is no version before: %s is missing", previous)
-	}
+	path, previous, err := u.kept()
 	if err != nil {
 		return "", "", err
 	}
@@ -218,6 +222,49 @@ func (u *Updater) Back(ctx context.Context) (path, version string, err error) {
 		return "", "", fmt.Errorf("%s is back, but the one it replaced is left at %s: %w", path, kept, err)
 	}
 	return path, version, nil
+}
+
+// kept returns the binary and the one kept beside it, which has to be there.
+func (u *Updater) kept() (path, previous string, err error) {
+	path, err = resolve(u.Path)
+	if err != nil {
+		return "", "", err
+	}
+	path = strings.TrimSuffix(path, previousSuffix)
+	previous = path + previousSuffix
+	info, err := os.Lstat(previous)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return "", "", fmt.Errorf("there is no version before: %s is missing", previous)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return path, previous, nil
+}
+
+// Unrunnable asks the kept binary which migrations of the database it cannot
+// run on: those it does not know and that are not marked compatible with it. It needs a
+// database in the environment and changes nothing.
+func (u *Updater) Unrunnable(ctx context.Context) ([]string, error) {
+	_, previous, err := u.kept()
+	if err != nil {
+		return nil, err
+	}
+	out, err := restart.Call(ctx, trialTimeout, previous, "db", "pending")
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot tell whether it runs on the database: %w", previous, err)
+	}
+	var unknown []string
+	for line := range strings.Lines(out) {
+		switch kind, migration, _ := strings.Cut(strings.TrimSpace(line), " "); kind {
+		case "unknown":
+			unknown = append(unknown, migration)
+		case "missing":
+		default:
+			return nil, fmt.Errorf("%s cannot tell whether it runs on the database: its answer to db pending is not the one of partition", previous)
+		}
+	}
+	return unknown, nil
 }
 
 // resolve returns the file a path stands for.

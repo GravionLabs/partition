@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
@@ -28,14 +29,33 @@ var shapes = map[string]string{
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
+	protocol.ResultReport: `{"entries": [{"kind": "fault" or "improvement", "subject": "at most 200 characters", ` +
+		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
+		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +
+		`and no other field than "summary"`,
+	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +
+		`[{"criterion": <number in the given list>, "result": "works", "fails" or "untried", "done": "what was done"}]}], ` +
+		`"faults": [{"title": "...", "steps": "...", "expected": "...", "observed": "...", "item": <optional>, ` +
+		`"criterion": <optional>, "issue": <optional>}]} and no other field than "summary"`,
 }
 
-func instructions(s protocol.Session, resultFile string) string {
+// stopNotice tells a session when it is stopped, and one that may write to a
+// branch what that costs it.
+func stopNotice(role string, deadline time.Time) string {
+	notice := "You are stopped at " + deadline.UTC().Format(time.RFC3339) + " (UTC)"
+	switch role {
+	case flow.RoleImplement, flow.RoleFix, flow.RoleRepair:
+		notice += "; what is not pushed by then is lost to the next session"
+	}
+	return notice + "."
+}
+
+func instructions(s protocol.Session, resultFile string, deadline time.Time) string {
 	return fmt.Sprintf("You are a session of a partition worker: role %s, item %s of %s, base branch %s. "+
 		"Before you end, write your result as one JSON object to the file %s (environment variable PARTITION_RESULT), "+
 		"in this shape: %s. Add a field \"summary\" with at most three sentences and no secrets. "+
-		"Without a valid result file the session counts as failed.",
-		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema])
+		"Without a valid result file the session counts as failed. %s",
+		s.Role, s.Item, s.Repo, s.Base, resultFile, shapes[s.ResultSchema], stopNotice(s.Role, deadline))
 }
 
 // harnessRun is one run of the harness.
@@ -47,8 +67,12 @@ type harnessRun struct {
 	resultFile string
 	eventsDir  string
 	killAfter  time.Duration
+	// deadline is when the session is stopped for its time limit.
+	deadline time.Time
 	// onTool is called for each tool the session uses.
 	onTool func(name string)
+	// course sends the course of the session to the viewer; nil does not.
+	course *course
 }
 
 // harnessEnd is how a run of the harness ended.
@@ -68,7 +92,7 @@ func (h harnessRun) command() *exec.Cmd {
 		model = tier.Model
 	}
 	args := []string{"-p", "--output-format", "stream-json", "--verbose",
-		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile)}
+		"--add-dir", h.temp, "--append-system-prompt", instructions(h.session, h.resultFile, h.deadline)}
 	if model != "" {
 		args = append(args, "--model", model)
 	}
@@ -156,6 +180,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 		return
 	}
 	end.usage.read(msg.Type, line)
+	h.course.read(line)
 	switch msg.Type {
 	case "assistant":
 		var content []struct {

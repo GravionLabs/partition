@@ -49,7 +49,28 @@ const (
 	// EventItemResumed is appended when a person gives a handed-over item
 	// back; its payload is a Resumed. It counts only from the dispatcher.
 	EventItemResumed = "item.resumed"
+	// EventItemTakenOver is appended when a person takes over an item in work;
+	// its payload is a TakenOver. It counts only from the dispatcher.
+	EventItemTakenOver = "item.taken_over"
 )
+
+// ViaWeb is the Via of a TakenOver from the web app.
+const ViaWeb = "web"
+
+// TakenOver is the payload of EventItemTakenOver.
+type TakenOver struct {
+	// By is the user who took the item over.
+	By string `json:"by"`
+	// Owner is the user of the item, when it is not the one who took it over.
+	Owner string `json:"owner,omitempty"`
+	// Via says where the take-over came from, ViaWeb for the web app; empty
+	// for the command line.
+	Via string `json:"via,omitempty"`
+}
+
+// TakenOverReason starts the reason of the handover of a taken-over item; the
+// user follows.
+const TakenOverReason = "taken over by "
 
 // Resumed is the payload of EventItemResumed.
 type Resumed struct {
@@ -137,6 +158,9 @@ const (
 	StepChecks   = "checks"
 	StepMerged   = "merged"
 	StepHandover = "handover"
+	// StepClosed is the end of a handed-over item whose issue was closed. No
+	// flow moves an item there: the dispatcher does, for every version.
+	StepClosed = "closed"
 )
 
 // Roles of the sessions of the default flow; the prompts are keyed by them.
@@ -151,6 +175,7 @@ const (
 const (
 	resultPullRequest = "pull_request"
 	resultVerdict     = "verdict"
+	resultReport      = "report"
 	resultCommits     = "commits"
 )
 
@@ -187,7 +212,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV6{}).Roles() {
+	for _, role := range (DefaultV7{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -464,7 +489,7 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
-			if item.Step == StepHandover {
+			if item.Step == StepHandover || item.Step == StepClosed {
 				return d.stay()
 			}
 			return d.handover("the state of the item cannot be read: " + err.Error())
@@ -523,6 +548,12 @@ func (d *decider) keepExtended(dec Decision) Decision {
 // next follows the event from the step and the state of the item.
 func (d *decider) next() Decision {
 	version, item, ev := d.version, d.item, d.ev
+	if item.Step == StepClosed {
+		return d.ended()
+	}
+	if version >= 7 && ev.Type == EventItemTakenOver && item.Step != StepNew {
+		return d.takenOver()
+	}
 	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()
 	}
@@ -979,8 +1010,8 @@ func (d *decider) waitForBase(o MergeOutcome) Decision {
 			return d.to(StepMerge, nil, d.claimBase())
 		}
 		if o.BaseChecks == "" {
-			return d.repair(causeBase, fmt.Sprintf("the checks of %s failed, and the checks of the base %s were red too and have not turned green",
-				d.st.Head, d.policy.Base))
+			return d.repair(causeBase, fmt.Sprintf("the checks of %s failed, and the checks of the base %s %s",
+				d.st.Head, d.policy.Base, baseStayingRed))
 		}
 		return d.repair(causeBase, d.redBase())
 	}
@@ -998,7 +1029,21 @@ func (d *decider) waitForBase(o MergeOutcome) Decision {
 
 // redBase is the reason of a handover for a red head on a red base.
 func (d *decider) redBase() string {
-	return fmt.Sprintf("the checks of %s failed, and the checks of the base %s are red too", d.st.Head, d.policy.Base)
+	return fmt.Sprintf("the checks of %s failed, and the checks of the base %s %s", d.st.Head, d.policy.Base, baseRedToo)
+}
+
+// The ends of the reasons for a red head on a base that is, or was, red.
+const (
+	baseRedToo     = "are red too"
+	baseStayingRed = "were red too and have not turned green"
+)
+
+// ForRedBase reports whether the reason of a handover is a red base. What a
+// flow adds to such a reason follows a semicolon.
+func ForRedBase(reason string) bool {
+	reason, _, _ = strings.Cut(reason, ";")
+	return strings.HasPrefix(reason, "the checks of ") &&
+		(strings.HasSuffix(reason, " "+baseRedToo) || strings.HasSuffix(reason, " "+baseStayingRed))
 }
 
 // askAgainForBase sets the timer that asks for the merge again, at the latest
@@ -1368,6 +1413,33 @@ func (d *decider) handedOver() Decision {
 		}
 	}
 	return d.pullEvent()
+}
+
+// ended follows an item whose issue was closed. An acceptance of the reopened
+// issue starts it anew, with new budgets; from v3 on an open pull request is
+// reviewed first, and until then it is followed as after a handover. A result
+// of an old session changes nothing.
+func (d *decider) ended() Decision {
+	if d.ev.Type == EventItemAccepted {
+		var p acceptedPayload
+		if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
+			return d.stay()
+		}
+		if d.version < 3 {
+			d.reset, d.item.SessionsUsed = true, 0
+			return d.accepted()
+		}
+		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
+		return d.resumed()
+	}
+	if d.version < 3 {
+		return d.stay()
+	}
+	switch d.ev.Type {
+	case EventPullOpened, EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged, EventMergeDone:
+		return d.handedOver()
+	}
+	return d.stay()
 }
 
 // withdrawn follows an issue that was taken back: the item is handed over, and

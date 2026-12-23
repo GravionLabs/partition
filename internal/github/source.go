@@ -43,10 +43,16 @@ type Source struct {
 	// base gives the base branch of a repository, see UseBases; nil lets a
 	// pull request into any branch deliver an item.
 	base func(repo string) string
+	// planLabel gives the plan label of a repository, see UsePlanLabels.
+	planLabel func(repo string) string
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	counts map[Via]*SourceCount
+	// items gives the items a close of the issue still matters for, see
+	// UseItems; reopened holds those closed before whose issue was seen open.
+	items    func(ctx context.Context, repo string) ([]int, error)
+	reopened map[string]map[int]bool
 	// open holds the pull requests of the last list of each repository.
 	open map[string]map[int]bool
 	// due holds the repositories Wake named that no read has begun for since.
@@ -82,10 +88,11 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 	s := &Source{
 		client: client, log: log, logger: logger, list: repositories,
 		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
-		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{},
+		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
-		labels: func(string) config.Labels { return config.DefaultLabels() },
+		labels:    func(string) config.Labels { return config.DefaultLabels() },
+		planLabel: func(string) string { return "" },
 	}
 	for _, repo := range repositories {
 		s.repos[strings.ToLower(repo)] = repo
@@ -104,6 +111,20 @@ func (s *Source) UseLabels(of func(repo string) config.Labels) {
 // repository deliver an item. It is called before the first observation.
 func (s *Source) UseBases(of func(repo string) string) {
 	s.base = of
+}
+
+// UsePlanLabels makes an open issue with the label of returns for its
+// repository ask for a plan; an empty label asks for none. It is called before
+// the first observation.
+func (s *Source) UsePlanLabels(of func(repo string) string) {
+	s.planLabel = of
+}
+
+// UseItems makes the reader watch the issues of the items of returns for a
+// repository until it has seen them closed, also those whose acceptance was
+// withdrawn before. It is called before the first read.
+func (s *Source) UseItems(of func(ctx context.Context, repo string) ([]int, error)) {
+	s.items = of
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -204,7 +225,8 @@ func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptan
 
 // ObserveItem reads an issue and appends what follows: item.withdrawn when a
 // standing acceptance no longer holds (closed, accept label gone, a skip label,
-// mark no longer for the body), item.accepted when the mark holds and nothing holds it back. A
+// mark no longer for the body), item.closed when the issue of an accepted or
+// withdrawn item is closed, item.accepted when the mark holds and nothing holds it back. A
 // blocker that appears after the acceptance does not withdraw it. An issue that
 // only open blockers hold back appends nothing and is listed by Blocked.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
@@ -218,6 +240,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	gone = gone || (i.repo() != "" && !strings.EqualFold(i.repo(), repo))
 	if !gone && i.PullRequest != nil {
 		return nil
+	}
+	if !gone {
+		if err := s.observePlan(ctx, via, repo, number, i); err != nil {
+			return err
+		}
 	}
 	all, err := s.acceptances(ctx, repo)
 	if err != nil {
@@ -237,6 +264,12 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		last.withdrawal, err = s.emitAt(ctx, via, events.ItemWithdrawn, events.WithdrawalOf(last.key), item,
 			events.Item{Number: number, BodySHA256: last.hash})
 		if err != nil {
+			return err
+		}
+	}
+	if !gone && i.State == "closed" && i.ClosedAt != nil && (last.standing || last.withdrawal != 0) {
+		if err := s.emit(ctx, via, events.ItemClosed, events.IssueClosedKey(repo, number, *i.ClosedAt), item,
+			events.Closed{Number: number, Reason: i.StateReason, ClosedAt: i.ClosedAt.UTC()}); err != nil {
 			return err
 		}
 	}

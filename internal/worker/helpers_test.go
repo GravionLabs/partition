@@ -228,6 +228,9 @@ usagehang)
   usage_messages
   echo started > "$TRACE/started"
   exec sleep 30 ;;
+report)
+  echo '{"entries":[{"kind":"fault","subject":"verify","events":[4],"figure":"faults","direction":"down","size":"1","text":"It failed."}],"summary":"One."}' > "$PARTITION_RESULT" ;;
+badreport) echo '{"entries":[],"labels":["ready"]}' > "$PARTITION_RESULT" ;;
 noresult) ;;
 invalid) echo '{"branch":"b"}' > "$PARTITION_RESULT" ;;
 exit) result; exit 1 ;;
@@ -248,6 +251,7 @@ release)
   echo started > "$TRACE/running-$repo-$$"
   while [ ! -e "$TRACE/go-$repo-$$" ]; do sleep 0.02; done
   result ;;
+course) cat "$COURSE"; result ;;
 slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
 esac
 `

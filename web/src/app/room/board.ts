@@ -12,12 +12,17 @@ import { board } from './view';
   imports: [HelixPageHeader, KeepFocus, RepoFilter],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    /* At least as high as the page, so the columns reach its end. */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
       min-width: 0;
+      min-height: 100%;
     }
     /* Many columns scroll inside the board, not the page. */
     .columns {
+      flex: 1 0 auto;
       display: grid;
       grid-auto-flow: column;
       grid-auto-columns: minmax(13rem, 1fr);
@@ -76,7 +81,12 @@ import { board } from './view';
     <helix-page-header title="Board" subtitle="Where is every item?" />
     @if (view(); as view) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
-      <p>Merged items: {{ view.merged }}</p>
+      <p>
+        Merged items: {{ view.merged }}
+        @if (view.inactive) {
+          · Closed or taken back: {{ view.inactive }}
+        }
+      </p>
       @if (view.columns.length) {
         <div class="columns" appKeepFocus>
           @for (column of view.columns; track column.step) {

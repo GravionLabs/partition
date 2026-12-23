@@ -17,11 +17,23 @@ export interface ReadItem {
   user: string;
   step: string;
   handover_reason?: string;
+  /** Why nobody has to act on it: its issue is closed or taken back, or its repository is gone. */
+  inactive?: string;
   sessions_used: number;
   /** Absent before the item has a policy, and from an older dispatcher. */
   budget?: number;
   pull?: number;
   flow: { name: string; version: number };
+  /** What the flow of the item knows; a dispatcher of an older release sends neither. */
+  can_take_over?: boolean;
+  can_give_back?: boolean;
+}
+
+/** The answer of GET /v1/me: who the person is to the dispatcher. */
+export interface ReadMe {
+  user: string;
+  /** `admin` and `operator`, whatever the provider calls them. */
+  roles: string[];
 }
 
 export interface ReadWaitingJob {

@@ -79,6 +79,8 @@ The protocol and the workers stay as they are.
 
 **Decision:** `verdict`. Both values end the task as `done`.
 
+**Note of 2026-12-23** (#237, [ADR 0009](0009-what-partition-may-change-about-itself.md)): the kind `observe` returns the new shape `report` instead, at most 3 entries with fixed fields, since the dispatcher later writes issues from them and a verdict cannot carry them. The other kinds keep `verdict`. A worker of an earlier version does not know the shape and ends such a session as `failed` with that reason.
+
 ### Rights
 
 A task pushes nothing and merges nothing.
@@ -95,6 +97,8 @@ Each kind of task names what it may write, in its flow and its prompt:
 | acceptance (#141) | bug issues, or comments on open ones |
 | learn (#152) | at most 5 issues with proposals |
 | plan (#154) | one comment on the planned issue, replaced on a further run; the dispatcher, not the session, removes the label that asked for it |
+| observe (#237) | nothing; it returns a report |
+| candidate (#294) | nothing; it returns a report of what works |
 
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
 

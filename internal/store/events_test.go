@@ -205,7 +205,8 @@ func TestTheEventLogIsAppendOnly(t *testing.T) {
 			continue
 		}
 		if !strings.HasPrefix(name, "Append") && name != "EventsAfter" && name != "EventsAfterTx" && name != "NextEventTx" &&
-			name != "EventByKey" && name != "RepoEventsSince" && name != "ViewerEvents" && name != "ReadItemEvents" {
+			name != "EventByKey" && name != "RepoEventsSince" && name != "ViewerEvents" && name != "ReadItemEvents" && name != "IssueEvents" &&
+			name != "TaskEventsSince" {
 			t.Errorf("method %s touches events and neither appends nor reads", name)
 		}
 	}

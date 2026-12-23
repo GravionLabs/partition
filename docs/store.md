@@ -20,6 +20,7 @@ partition db migrate
 | Command | Does |
 | :-- | :-- |
 | `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
+| `partition db pending` | prints the migrations the database is missing or this version does not know |
 | `partition user create <name>` | adds a user |
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
@@ -28,6 +29,7 @@ partition db migrate
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
 | `partition token revoke-read <user>` | revokes the user's read token |
+| `partition item take <user> <owner/repo#n>` | takes over an item in work: ends its lease and job and hands it over ([flow.md](flow.md)) |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
 | `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
 | `partition unpause [--repo <owner/repo>]` | ends that pause |
@@ -35,6 +37,44 @@ partition db migrate
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
+
+## Migrations and the dispatcher
+
+`partition dispatch` compares the database with the migrations of its version, River's and the store's, before it serves. Missing ones, and ones it does not know because a newer version applied them, end the start with an error that names them, such as `store 12`, and `partition db migrate`. `partition db pending` prints them, one a line, as `missing store 12` or `unknown river 7`. An unknown one that is [marked compatible](#compatible-migrations) with its version is no reason to refuse: the dispatcher starts with one log line that names them, and `db pending` does not print them.
+
+A running dispatcher [exchanges itself](running.md#exchange-the-running-dispatcher) with `backup.command` and `db migrate` of the installed binary. `db migrate` applies everything in one transaction, so a migration that fails leaves the old schema. There is no migration down: the way back from a migration the old version cannot run on is the backup.
+
+## Compatible migrations
+
+A migration says in its first line whether the version before still runs on the schema with it, and if so from which release on:
+
+```sql
+-- compatible: yes, from 0.2.0
+```
+
+```sql
+-- compatible: no, the version before writes the column that is removed
+```
+
+The rule is **compatible unless there is a reason, and what is removed goes one release later**. A test without a database fails when a migration after `0011` has no such line, and `partition_migrations` stores the release, or nothing for `no`. Migrations up to `0011` have none and count as not compatible, as do River's.
+
+The release after `from` is the oldest one that runs on the schema, normally the last release at the time the migration is written. A version older than it is refused as for `no`, so an update that skipped a release does not count as the version before. A pre-release counts as older than its release, and a build of its own without a version runs on no migration it does not know.
+
+Example: a column `workers.tags` becomes a table. In one step, renaming or dropping the column, the version before fails on its first registration, so that migration would be `no`. In two steps:
+
+1. Release 1.1.0 adds the table and keeps the column, with `-- compatible: yes, from 1.0.0`. The new version writes both and reads the table. The version before goes on with the column.
+2. Release 1.2.0, the one after, drops the column, with `-- compatible: yes, from 1.1.0`: 1.1.0, the version before, does not read it any more. 1.0.0 still does: after an update from 1.0.0 straight to 1.2.0, the way back needs the backup.
+
+What the old version wrote to the column while it ran again after release 1.1.0 is not in the table. A migration is compatible only when the new version copes with that, for example because it fills the table from the column when the row is missing. A new column needs a default or allows `NULL`, so that the inserts of the version before still hold.
+
+The mark is a promise of its author. Before a migration is marked `yes`, run [`scripts/check-previous.sh`](../scripts/check-previous.sh) and name the run in the pull request. It starts the last release against the schema of the working tree on a throwaway Postgres and does `register`, `pull`, `heartbeat` and `result`. It needs Docker and downloads the release; it covers these four exchanges and no more, so read the statements of the older version too.
+
+A way back without the backup is taken only when the old version itself finds that it runs:
+
+- A dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) checks after the migration. If it runs on the schema and the new binary does not start, it goes on as before, and `partition update --restart` puts it back.
+- [`partition update --back`](running.md#the-way-back) asks the kept binary with `db pending`.
+
+A version from before this rule checks nothing of it: going back to one needs the backup.
 
 ## Numbering migrations
 
@@ -72,14 +112,25 @@ A limit of the slots of a worker is, like a pause, two events of the dispatcher 
 
 ## Issues and tasks
 
-Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
+Every key of an item carries its kind, `issue`, `task` or [`release`](#releases) ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
 
 - **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
 - **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`, the payload holds kind, cause, input and tags) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
 - **Order.** A task has priority 4, the last one. After an hour in the queue it is ordered as priority 3, by age, so it stays behind fixes and reviews and no newer implement session passes it.
-- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
+- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
 - **Jobs.** A job without `item_kind` is a job of an issue.
 - **Migration `0008`.** It adds `items.kind`, `leases.item_kind` and `events.item_kind`, all with the default `issue`, builds the primary key of `items` and the indexes `leases_live_item` and `events_item` anew with the kind, and creates `task_numbers`. No row of the log is rewritten and no queued job is changed; an item in work goes on. Stop the dispatcher and dump the database first ([running.md](running.md#update)).
+
+## Releases
+
+A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md](flow.md#releases)) is the third kind: a row of `items` with the flow `release`.
+
+- **Identity.** It is written `owner/repo#release-3`. Releases take their numbers from the sequence `release_numbers`, one for all repositories, so a release, a task and an issue of one number never share state or events.
+- **Start.** `StartRelease` takes a number, appends `release.requested` (key `release/<repo>/<number>`) and writes the row, in one transaction. While a release of the repository is in none of the steps `released`, `failed`, `stopped` and `empty`, it returns that one. A lock on the repository holds it, and the unique index `items_open_release` guards it.
+- **Configured.** `dispatcher.started` names the repositories with a `release` section (`release_repos`); `partition release start` refuses any other.
+- **The last merged release** is the last `release.merged` of the repository; no step built so far writes it.
+- **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave releases out. A release has no jobs and no leases.
+- **Migration `0013`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
 
 ## Guarantees
 
@@ -98,6 +149,7 @@ Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-se
 - **Fencing.** Every lease gets a token from one growing sequence, so a new lease of a job has a larger token than every earlier one. `Heartbeat`, `Complete` and `AppendSessionEvents` refuse a lease of another worker, an old token, a released lease or an expired one with `ErrLeaseLost`. `Lease` returns the job, item and session of a lease of the worker whether it still holds or not, so the dispatcher can check a late result's shape and log its job.
 - **A result and its event are one.** `Complete` releases the lease, finalizes the River job and appends `job.result` with the outcome, result, summary and, when the worker reports it, usage in one transaction. A result on a lease that no longer holds is `ErrLeaseLost` and is appended as `job.result_refused` (on the lease's item when the lease exists); a resent refusal is stored once.
 - **Session events name their worker.** `AppendSessionEvents` stores each event with the source `worker:<user>/<worker>` and the key `<lease>/<id>`.
+- **A job can be taken back.** `CancelJobsTx` ends the jobs of an item, waiting or running, in the caller's transaction: the lease is released as `expired`, so every later call of its worker is `ErrLeaseLost` and its result is kept as `job.result_refused`, the job is cancelled and `job.dropped` is appended. It waits for a claim that is under way and ends that lease too. No `job.lease_lost` follows, and the report does not count the lease as lost. `partition item take` uses it with `item.taken_over` in one transaction under the lock of the item.
 - **Expiry.** `ExpireLeases(now)` releases every expired lease, discards its job and appends `job.lease_lost`; the flow of the item decides whether the session runs again. It and `Complete` lock the lease row, so exactly one of them wins a race.
 - **Timeouts.** Every call is bounded by `Options.QueryTimeout`. A lost connection is an error, and the transaction leaves no lease behind.
 - **A fake clock.** All times come from `Options.Now` or the `now` argument of `ExpireLeases`, never from the database.

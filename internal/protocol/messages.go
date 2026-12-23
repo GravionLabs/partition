@@ -53,6 +53,10 @@ const (
 	ResultPullRequest = "pull_request"
 	ResultVerdict     = "verdict"
 	ResultCommits     = "commits"
+	ResultReport      = "report"
+	// ResultCandidateReport is what the test of a release candidate reports
+	// (ADR 0008).
+	ResultCandidateReport = "candidate_report"
 )
 
 // Message is a request or response of the protocol.
@@ -264,6 +268,66 @@ type Evidence struct {
 	Path      string `json:"path,omitempty"`
 	Symbol    string `json:"symbol,omitempty"`
 	Note      string `json:"note,omitempty"`
+}
+
+// ReportEntry is one point of a report.
+type ReportEntry struct {
+	// Kind is fault or improvement.
+	Kind    string `json:"kind"`
+	Subject string `json:"subject"`
+	// Events are the positions in the log the entry rests on.
+	Events    []int64 `json:"events"`
+	Figure    string  `json:"figure"`
+	Direction string  `json:"direction"`
+	Size      string  `json:"size"`
+	Text      string  `json:"text"`
+}
+
+// ReportResult is the result shape report. Its schema refuses unknown fields.
+type ReportResult struct {
+	Entries []ReportEntry `json:"entries"`
+}
+
+// Results of a criterion in a candidate report.
+const (
+	CriterionWorks   = "works"
+	CriterionFails   = "fails"
+	CriterionUntried = "untried"
+)
+
+// CandidateCriterion is what was found for one acceptance criterion, counted
+// from 1 in the list the session was given.
+type CandidateCriterion struct {
+	Criterion int    `json:"criterion"`
+	Result    string `json:"result"`
+	// Done says what was done, or why it was not tried.
+	Done string `json:"done"`
+}
+
+// CandidateItem is what was found for one item of a release.
+type CandidateItem struct {
+	Item     int                  `json:"item"`
+	Criteria []CandidateCriterion `json:"criteria"`
+}
+
+// CandidateFault is a fault the test saw. Item, Criterion and Issue are zero
+// when they are not known.
+type CandidateFault struct {
+	Title     string `json:"title"`
+	Steps     string `json:"steps"`
+	Expected  string `json:"expected"`
+	Observed  string `json:"observed"`
+	Item      int    `json:"item,omitempty"`
+	Criterion int    `json:"criterion,omitempty"`
+	Issue     int    `json:"issue,omitempty"`
+}
+
+// CandidateReportResult is the result shape candidate_report. Its schema
+// refuses unknown fields.
+type CandidateReportResult struct {
+	Commit string           `json:"commit"`
+	Items  []CandidateItem  `json:"items"`
+	Faults []CandidateFault `json:"faults"`
 }
 
 // CommitsResult is the result shape commits.

@@ -17,6 +17,41 @@ The token file must have mode 0600, or the worker refuses to start. The token is
 
 With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([running.md](running.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.
 
+## Exchange for the installed binary
+
+After an [update](running.md#with-partition-update) a worker started with `--pid-file` goes on as the new version without being stopped:
+
+```sh
+partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml --pid-file worker.pid
+partition restart --pid-file worker.pid         # in another terminal
+```
+
+`--pid-file` writes the process id and the version, one a line, once the worker is registered, and removes the file at the end. The start is refused while the file names a process that still runs, and when it holds something else; the file of a process that ended is replaced. Give every worker a file of its own. Without the flag nothing changes.
+
+`partition restart` sends SIGUSR1, only to a process of the same user that is a partition started with `--pid-file`. Then the worker:
+
+1. pulls no more jobs and waits for its running sessions, each at most its `time_limit`; `grace` does not apply. Leases are renewed and results are sent as usual.
+2. runs the installed binary, the file it was started from, with `version` and with `worker --check` and its own arguments, which checks the flags and the files they name and contacts nobody. When one fails, the worker says why, goes on as the old version and pulls jobs again.
+3. replaces itself with it (`exec`), with the same arguments and environment. Process id and terminal stay; it registers and pulls jobs. What it knew of an [account at its limit](#account-limits) is gone.
+
+The terminal shows, shortened:
+
+```text
+level=INFO msg="exchange asked for, no more jobs are pulled" sessions=1
+level=INFO msg="result sent" job=job-17 outcome=succeeded
+level=INFO msg="exchanging for the installed binary" version=0.3.0
+Working for https://server.lan:8443; stop with Ctrl-C, twice to end the sessions at once.
+level=INFO msg=registered user=alice worker=laptop
+```
+
+or, when the installed binary does not pass:
+
+```text
+level=ERROR msg="not exchanged, the worker goes on as before" version=0.2.0 error="partition 0.3.0 in /home/alice/.local/bin/partition refuses the configuration: …"
+```
+
+SIGINT, SIGTERM and SIGHUP work as [below](#stop) also while the worker waits: it stops, and is not exchanged.
+
 ## Configuration
 
 A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`](../deploy/worker.example.yaml).
@@ -31,9 +66,11 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
 | `worktree_dir` | worktree directory inside a clone | `.worktrees` |
 | `dispatcher_fingerprint` | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted | required |
-| `time_limit` | a longer session is stopped and reported `failed`; the protocol carries no limit per job | `1h` |
+| `time_limit` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job | `1h` |
 | `grace` | time running sessions get after SIGINT | `10m` |
 | `harnesses` | see below; only `claude` | required |
+| `session_logs` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer | `on` |
+| `session_logs_except` | repositories, `owner/repo`, whose sessions are not sent; compared without case | none |
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
 
@@ -79,7 +116,7 @@ Two workers on one machine need `repositories` folders of their own: each remove
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` of this worker. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository.
 
@@ -112,9 +149,43 @@ While a session runs, the worker reads `gh api rate_limit`, a call that uses no 
 
 A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
 
+## The course of a session
+
+With a log viewer (the three `--logs-` flags) the worker also sends what a session did, so one can read why it decided something. These lines carry `repo`, `item`, `job`, `lease` and `role` and go to the viewer only: not to the terminal, not to the dispatcher, not into the event log, not to GitHub. Without a viewer nothing of this happens. `session_logs: off` switches it off, `session_logs_except` leaves repositories out. `item = '<owner/repo>#<n>' and @m like 'session%'` shows the course.
+
+### What is sent
+
+| Line | Holds |
+| :-- | :-- |
+| `session text` | a text of the assistant, also of a subagent |
+| `session tool call` | the name of the tool and its input |
+| `session tool result` | whether the call failed, and the beginning of its output |
+| `session end` | the outcome, the summary and the last text of the session |
+
+- A text is cut at 4,000 characters, also an input and the last text; a tool result at 1,000. A cut one ends with `[cut]`. Of an output longer than 64 KiB only the beginning is looked at.
+- Prompts and thinking are not sent. A field `prompt` of a tool call, such as the task of a subagent, is left out.
+- Contents of files are left out, only their paths are sent; what remains is named below. Of `Read`, `Write`, `Edit` and the notebook tools only the path of the input goes out, and no output. No output goes out either of `Grep` when it shows the matching lines, of a shell command that prints files (such as `cat`, `head`, `sed` or `grep` with a file, `git diff`, `git show` or `gh pr diff`, also within `$(…)` or run by `xargs`, `find -exec`, `timeout` or `bash -c`, in a here-document that a shell runs or whose delimiter is unquoted and expands `$(…)`, or a loop or another group of commands that reads a file), or of an MCP tool that reads or writes files. The output of a command in the background or of a subagent, fetched later with `TaskOutput` or `BashOutput`, is never sent, whatever the command was. A very long command, or one with very many substitutions, counts as one that prints files. The text of a here-document in a command is left out, and so are here-strings and the arguments of `echo` and `printf` when their output goes to a file by a redirection or `tee`.
+- Shell commands are recognized by their form, so contents of files can remain in them: in a script given to an interpreter (`python -c`, `perl -e`, `sed -i`), in a variable that is written later, in what is piped to another program that writes it (`patch`, `git apply`), and in the output of a program that prints files and is not known as such. The assistant may also quote a file in its texts.
+- A line of the harness that cannot be read is dropped. A result whose call was not seen goes without its output.
+- The viewer takes lines from a bounded buffer: what it does not take is lost. It never holds up a session, its result or its lease. It keeps the lines as long as it keeps the others ([running.md](running.md#logs-seq-on-server)).
+
+### What is filtered
+
+Each of these is replaced by `[redacted]`, before a text is cut, also when a line break splits it:
+
+- the token of the worker and the key of the viewer;
+- the values of environment variables of the worker whose names contain `TOKEN`, `KEY`, `SECRET` or `PASSWORD`, when they have at least 6 characters;
+- GitHub tokens, Anthropic keys, partition tokens, JSON web tokens;
+- private key blocks, `Authorization` and API key headers, `Bearer` and `Basic` credentials;
+- users and passwords in URLs.
+
+The value of a header and a `Bearer` or `Basic` credential may go on in the next lines: the first word of a following line is replaced with it, unless it names a header. That can replace a word that was no part of it.
+
+**A secret in an unknown form can get through.** The filter knows the values and shapes above, not every secret: a password in a command line or a configuration, a key of another service that is in no environment variable, or one that is encoded passes. Telling which command prints a file is a guess too: a script of its own that prints one is not recognized. Who may read the viewer may read what the sessions did. When a secret got through, delete the lines in the viewer and replace the secret; where that risk is not acceptable, use `session_logs: off` or `session_logs_except`.
+
 ## Lease
 
-A heartbeat every 30 s. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
+A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
 
 ## Account limits
 
@@ -124,4 +195,4 @@ The session is reported `cancelled` with a summary that names the limit: nothing
 
 ## Stop
 
-SIGINT, SIGTERM or SIGHUP: no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). The next session does not go on from what a stopped one had not pushed; its commits and changes stay on the machine only when it had [unpushed commits](#kept-branches).
+SIGINT, SIGTERM or SIGHUP, also while the worker waits for an [exchange](#exchange-for-the-installed-binary): no more jobs are pulled, running sessions may finish within `grace`, then they are stopped and reported `cancelled`. A second signal ends the grace time at once. A cancelled session runs again on the next free worker and does not count against the budget of its item; the third in a row hands the item over ([flow.md](flow.md)). The next session does not go on from what a stopped one had not pushed; its commits and changes stay on the machine only when it had [unpushed commits](#kept-branches).

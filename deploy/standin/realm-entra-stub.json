@@ -1,0 +1,127 @@
+{
+  "realm": "entra-stub",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "partition-broker",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${STANDIN_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:${STANDIN_PORT}/realms/partition/broker/oidc/endpoint"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "groups",
+            "claim.name": "groups",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"unmanagedAttributePolicy\": \"ENABLED\", \"attributes\": [{\"name\": \"username\"}, {\"name\": \"email\"}, {\"name\": \"firstName\"}, {\"name\": \"lastName\"}]}"
+          ]
+        }
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "erika",
+      "email": "erika@entra.invalid",
+      "emailVerified": true,
+      "firstName": "Erika",
+      "lastName": "Muster",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "erika",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "groups": [
+          "11111111-1111-4111-8111-111111111111",
+          "22222222-2222-4222-8222-222222222222"
+        ]
+      }
+    },
+    {
+      "username": "emil",
+      "email": "emil@entra.invalid",
+      "emailVerified": true,
+      "firstName": "Emil",
+      "lastName": "Beispiel",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "emil",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "groups": [
+          "22222222-2222-4222-8222-222222222222"
+        ]
+      }
+    },
+    {
+      "username": "nora",
+      "email": "nora@entra.invalid",
+      "emailVerified": true,
+      "firstName": "Nora",
+      "lastName": "Niemand",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nora",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "doris",
+      "email": "doris@entra.invalid",
+      "emailVerified": true,
+      "firstName": "Doris",
+      "lastName": "Doppel",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "doris",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "groups": [
+          "11111111-1111-4111-8111-111111111111"
+        ]
+      }
+    }
+  ]
+}

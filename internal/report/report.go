@@ -23,6 +23,8 @@ const (
 	MergedByHand = "merged by hand"
 	HandedOver   = "handed over"
 	Open         = "open"
+	// Closed is a handed-over item whose issue was closed.
+	Closed = "closed"
 	// Reverted is a merge a person took back.
 	Reverted = "reverted"
 )
@@ -37,8 +39,8 @@ var eventTypes = []string{
 	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
 
-// taskTypes are the events of a task a report reads.
-var taskTypes = []string{flow.EventTaskRequested, flow.EventStepChanged}
+// taskTypes are the events of a task and of a release a report reads.
+var taskTypes = []string{flow.EventTaskRequested, flow.EventReleaseRequested, flow.EventStepChanged}
 
 // Seconds is a duration, in JSON as whole seconds.
 type Seconds time.Duration
@@ -149,6 +151,7 @@ type Totals struct {
 	// went on or was merged since.
 	Handovers  int `json:"handovers"`
 	HandedOver int `json:"handed_over"`
+	Closed     int `json:"closed"`
 	Open       int `json:"open"`
 	// MedianLead is of the items partition merged in the period.
 	MedianLead *Seconds       `json:"median_lead_seconds"`
@@ -215,6 +218,8 @@ type Report struct {
 	// Tasks are apart from the items: no figure of Totals and Items counts
 	// them.
 	Tasks []TaskKind `json:"tasks"`
+	// Releases are those open at some time of the period.
+	Releases []Release `json:"releases"`
 	Measured
 }
 
@@ -367,6 +372,8 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		case item.Outcome == Reverted:
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
+		case item.Outcome == Closed:
+			out.Totals.Closed++
 		case item.Outcome == Open:
 			out.Totals.Open++
 		case !item.inPeriod:
@@ -387,6 +394,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Tasks, err = buildTasks(records.TaskEvents, itemSessions, period); err != nil {
+		return Report{}, err
+	}
+	if out.Releases, err = buildReleases(records, period); err != nil {
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)
@@ -533,7 +543,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				item.AcceptedAt, since = &at, &at
 			}
 		case flow.EventStepChanged:
-			if item.Step == flow.StepMerged {
+			if item.Step == flow.StepMerged && (p.From != flow.StepClosed || p.To == flow.StepMerged) {
 				// v3 follows a merge by hand with a step change of its own.
 				continue
 			}
@@ -546,6 +556,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				if in {
 					item.handovers++
 				}
+			case flow.StepClosed:
+				stop(at)
 			default:
 				if since == nil {
 					since = &at
@@ -558,7 +570,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		case events.PullMerged:
 			// The flows before default v3 leave a handed-over item where it is
 			// when a person merges its pull request.
-			if item.Step == flow.StepHandover {
+			if item.Step == flow.StepHandover || item.Step == flow.StepClosed {
 				merged()
 			}
 		case flow.EventMergeDone:
@@ -593,6 +605,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
+	case flow.StepClosed:
+		item.Outcome = Closed
 	}
 	if reverted {
 		item.Outcome = Reverted

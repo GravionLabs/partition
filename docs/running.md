@@ -27,11 +27,10 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| The page of an item and the figures of the day in the web app | a row or card opens the issue on GitHub | [#172](https://github.com/GravionLabs/partition/issues/172), [#174](https://github.com/GravionLabs/partition/issues/174) |
-| Sign-in with Entra ID or another provider, described and tested | only Keycloak of `deploy/` is described | [#185](https://github.com/GravionLabs/partition/issues/185) |
-| Handing an item over to poimen | a person takes over from the comment on the issue | [#175](https://github.com/GravionLabs/partition/issues/175) |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
+| Work on found faults, and later improvements, without a release by a person, within limits | a person releases every issue, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
+| Learning from findings: findings that come back become a proposed rule, test or lesson, and accepted lessons reach later sessions | a person reads the findings and changes the rules of the repository or the prompts by hand | [#104](https://github.com/GravionLabs/partition/issues/104), [#152](https://github.com/GravionLabs/partition/issues/152), [#153](https://github.com/GravionLabs/partition/issues/153) |
 
 ## Install from a release
 
@@ -57,9 +56,11 @@ partition update --back              # the version before
 
 It downloads the archive of this system, checks it against its SHA-256 file, unpacks it, runs the new binary once with `version` and only then puts it in the place of the one you started. The one before stays beside it as `partition.previous`; `--back` exchanges the two, so a second `--back` returns. If the version installed is too old to know `update`, run `partition.previous update --back` with its path. The same version again changes nothing.
 
+`update` reads the mark of a [withdrawn release](#withdraw-a-release): it installs none, also with `--version` and `--force`, and says so, with the reason, when the installed version is withdrawn. Without `--version` it installs no version older than the installed one; `--back` or `--version` do that.
+
 On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
 
-It restarts nothing: running processes keep the old version until you [stop](#stop) them and start them again; [update](#update) has the order and the steps.
+Without `--restart` it restarts nothing: running processes keep the old version. [Update with one command](#update-with-one-command) installs and exchanges them; [update](#update) has the order and the steps by hand.
 
 ### By hand
 
@@ -78,6 +79,32 @@ partition version
 The check has to print `OK`; do not install an archive that fails it. It shows that the download is complete and matches the release, not who built it. The binaries are not signed or notarized: macOS blocks one downloaded with a browser, not one downloaded with `gh` as above.
 
 A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. To update a running setup, see [update](#update).
+
+### A release candidate
+
+A candidate is one commit of `release/next`, built like a release before it is one: a pre-release with the tag `candidate/<version>`, such as `candidate/0.3.0-rc017`, and the same archives. The version is that of the next release with the number of commits since the last one. It is never the latest release, so `partition update` does not install it. [`candidate.yml`](../.github/workflows/candidate.yml) builds it, started by a [release](#releases) or by a person in a clone of the repository:
+
+```sh
+gh workflow run candidate.yml --ref release/next -f commit=<full commit id> -f request=<a name for the run>
+```
+
+GitHub starts it only once the file is on `main`. The last 5 candidates stay; older ones are removed with their tags.
+
+The [releases](https://github.com/GravionLabs/partition/releases) list the candidates as pre-releases. To install one, name its tag in the download of the steps [by hand](#by-hand); `--version` of `partition update` does not find it:
+
+```sh
+gh release download --repo GravionLabs/partition candidate/0.3.0-rc017 --pattern "*-$platform.tar.gz*"
+```
+
+A candidate of a commit that changes workflow files against `main` has no pre-release. Its files are the artifact `candidate-<version>` of the run, for as long as GitHub keeps artifacts. In a clone:
+
+```sh
+gh run download <run id> --name candidate-0.3.0-rc017
+```
+
+For the [files of `deploy/`](#the-files-of-deploy) take the source of the commit, `candidate/<version>` in place of `v$version`.
+
+**Back to a release:** `partition update` installs the latest one, `partition update --version 0.2.0` that one. A candidate can hold migrations like a release: back up before it, and see [the way back](#the-way-back) for the database.
 
 ### The files of deploy
 
@@ -107,7 +134,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing.
+Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing. A dispatcher does not start while migrations are missing, or on a database with migrations it does not know and that are not [marked compatible](store.md#compatible-migrations) with its version; it names them ([store.md](store.md#migrations-and-the-dispatcher)).
 
 ## 2. Certificate on server
 
@@ -214,6 +241,8 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 ### Update
 
+With processes started with `--pid-file`, [one command](#update-with-one-command) updates a machine. A running dispatcher can also [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5.
+
 **Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
 
 1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
@@ -222,6 +251,8 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 4. `partition db migrate`, then `partition config check partition.yaml`.
 5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
 6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
+
+A worker started with `--pid-file` need not be stopped in step 1 when the new version replaces its binary in place and it stays in its directory, and the update needs no other order (see the exceptions): after the dispatcher runs again, install on its machine and run `partition restart --pid-file worker.pid`. It lets its sessions end and goes on in the same terminal ([what you see](worker.md#exchange-for-the-installed-binary)). Such a worker goes on running during step 2, and a session whose heartbeat is not answered for 90 s is stopped: before step 2, [`pause`](#pause) and wait until [`partition status`](#read-the-state) shows no running session, and `unpause` after step 5.
 
 Exceptions:
 
@@ -232,8 +263,96 @@ Exceptions:
     pg_dump -U partition --format=custom partition > partition.dump)
   ```
 
-- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
+- **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6 or later.
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Update with one command
+
+`partition update --restart <pid file>...` installs the release and then has the processes of the pid files go on as it, one after the other in the order of the arguments. It asks the next one only when the pid file of the one before names the new version. **The default order is the dispatcher first, then the workers**, as under [update](#update); where the notes of a release or an exception there ask for another one, give the files in that order.
+
+It needs, on each machine:
+
+- `partition` installed [from a release](#with-partition-update), and every process started from that binary with `--pid-file`;
+- on `server`, [`backup.command`](configuration.md#backup) in `partition.yaml`, for a release with migrations.
+
+It acts on the processes of the machine it runs on only. A process of a version that cannot do this yet (no `<pid file>.state` beside its pid file) is exchanged too, but the command knows less about it: it cannot show what it waits for or see a refusal (its terminal does), applies no limit, and, when the process ends, puts nothing back. The command itself is that of the installed binary: to get `--restart` the first time, run `partition update` alone, then `partition update --restart …`.
+
+**`server`**, with its dispatcher and its worker, each in its own terminal, started as in steps [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers) with one flag more:
+
+```sh
+partition dispatch … --pid-file dispatcher.pid        # terminal of the dispatcher
+partition worker … --pid-file worker.pid              # terminal of the worker
+```
+
+In a third terminal, in the same directory:
+
+```sh
+partition update --check                                        # what is installed and what is there
+partition update --restart dispatcher.pid worker.pid            # or with --version 0.2.0
+partition status --dispatcher https://<server name>:8443 …      # all have the new version
+```
+
+The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals with their process ids.
+
+**A second machine**, after `server`, with its worker started with `--pid-file worker.pid`; name the version `server` got:
+
+```sh
+partition update --version 0.2.0 --restart worker.pid
+```
+
+**While it waits** it says for what, such as `waiting for 2 sessions to end`. Ctrl-C ends the command and nothing else: the sessions go on, the new binary stays installed, a process already asked still goes on as it when it is ready, and the command lists which process has which version. Run it again to go on; processes that have the version are left alone.
+
+**Going back.** `--limit` (3 minutes by default) is the time a process has to come up once it left the old version; waiting for sessions does not count.
+
+| What happens | What the command does |
+| :-- | :-- |
+| The checks of a process refuse the new version, or its backup or migration fails | the process goes on as before; the version before is put back; nothing after it is asked |
+| A process ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
+| The same after a migration ran that the version before runs on ([marked compatible](store.md#compatible-migrations) with it) | as in the two rows above; no backup is restored, the database stays migrated |
+| The same after another migration, whichever process fails | nothing is put back or started; it names the migrations, the backup command and the steps of [the way back](#the-way-back) |
+
+Processes exchanged before the one that failed keep the new version until you ask them with `partition restart`; the command names them. It never starts a process that did not run when it was called, and a pid file without a running process is refused before anything is installed. On Linux the process is started with the environment it had; on macOS with that of the command, so set there what the process needs.
+
+The [files of `deploy/`](#the-files-of-deploy) stay as they are: the command replaces the binary only. When a release changes them, or for an exception under [update](#update), take the steps there.
+
+### Exchange the running dispatcher
+
+Start the dispatcher with `--pid-file`, as a worker, and name a command that backs up the database in `partition.yaml` ([configuration.md](configuration.md#backup)):
+
+```yaml
+backup:
+  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition-before-update.dump
+```
+
+```sh
+partition dispatch … --pid-file dispatcher.pid     # step 5, one flag more
+partition update                                   # or install by hand
+partition restart --pid-file dispatcher.pid        # in another terminal
+```
+
+The pid file is written once the listeners are open. The new version must replace the file the dispatcher was started from, and it runs in the same directory with the same flags, `partition.yaml` and environment. Then:
+
+1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know and that are not [marked compatible](store.md#compatible-migrations) with it, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
+2. **It stops serving.** Workers keep their sessions and try again.
+3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, nothing is migrated, and it serves again as the old version on the old schema.
+4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
+
+A worker gives a session up after 90 s without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s. A time without service below a minute costs no session; a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
+
+The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
+
+#### The way back
+
+When every migration since the old version is [marked compatible](store.md#compatible-migrations) with it, which an update that skipped a release usually is not, it runs on the new schema: `partition update --back` and a restart are all, and nothing is lost. With `PARTITION_DATABASE_URL` set, as on `server`, `update --back` asks the kept binary first, and changes nothing when it cannot run on the database; it names the migrations and `backup.command`, read from `partition.yaml` of the current directory. Without the variable, as on a worker machine, it goes back unchecked and says so. A kept version from before `db pending` cannot be asked: unset the variable after the database is restored.
+
+Otherwise the old binary does not run any more, and does not start on a schema with migrations it does not know. Stop the dispatcher, restore the dump of before the migration, which loses what happened since, and put the old binary back (`partition update --back`):
+
+```sh
+docker compose --file deploy/compose.yaml exec -T postgres \
+  pg_restore -U partition --dbname=partition --clean --if-exists --single-transaction < partition-before-update.dump
+```
+
+`--clean` drops what the dump holds before it creates it. A migration may have added objects the dump does not know; then drop and create the database first (`dropdb`, `createdb` in the same container) and restore without `--clean`.
 
 ### Move a worker
 
@@ -376,7 +495,7 @@ partition worker --dispatcher https://server.lan:8443 --token-file worker.token 
 
 Only the certificate with that fingerprint is trusted, so `seq.crt` need not be copied to a machine that only sends, and after a new certificate every command needs the new value. No flag turns the check off.
 
-The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line.
+The terminal shows what it shows without the flags. The lines go out in batches from a bounded buffer. A viewer that is slow, down or refuses never holds up a request, a lease or a session: lines are dropped, and once a minute the terminal says how many, with the last cause (`log lines not sent to the viewer`). At a stop the command sends what is left for at most 5 seconds. Tokens, keys and `Authorization` headers are removed from every line. A worker with these flags also sends the [course of its sessions](worker.md#the-course-of-a-session), filtered, unless `worker.yaml` says `session_logs: off`.
 
 ### The events of the log
 
@@ -416,6 +535,44 @@ docker compose -f deploy/compose.logs.yaml down --volumes    # also the volume: 
 ```
 
 Compose needs the values of `deploy/.env` for these too, so delete that file afterwards. After removal also delete `~/partition-seq` and the key files, and take the trust for `seq.crt` back on each machine. After a reboot Seq stays stopped until you start it again.
+
+## Try a candidate
+
+Before you install a new version, [`scripts/try-candidate.sh`](../scripts/try-candidate.sh) runs it in an instance of its own, beside the one in operation, has it deliver three issues of a test repository and says whether that worked. Run it from the source of the candidate:
+
+```sh
+go build -o /tmp/candidate/partition ./cmd/partition
+export PARTITION_GITHUB_APP_ID=<app id> PARTITION_GITHUB_APP_KEY_FILE=<key file>
+scripts/try-candidate.sh /tmp/candidate/partition
+```
+
+It needs Docker with Compose, `jq`, `git`, `gh` and `claude` logged in, and the [app](github-app.md#create-your-app) installed on the test repository, whose name is at the top of the script. Its workflow has to run on pull requests into any base. The sessions use your `claude` login and cost what they cost.
+
+**A run costs money and writes to GitHub.** `--minutes` (60) and `--usd` (10) lower when it ends; neither can be raised. Once the known cost reaches the limit, no new session starts and the run ends. Running sessions are then stopped, so the cost can go beyond the limit, and a session without a known cost counts nothing. The script says both figures at the end.
+
+The instance has a throwaway database, a dispatcher on a port of loopback, a certificate, a token, clones and a worker name of its own, all in a temporary directory. It reads no file of the instance in operation and refuses to start while `PARTITION_DATABASE_URL` is set. It also refuses while the test repository has open issues with the label `agent:debug`, as two runs would take each other's work. An instance in operation that reads the test repository must use another accept label and another base.
+
+First it makes a database with the last release, which it downloads, and migrates it with the candidate. `--dump <file>` restores a [dump](#exchange-the-running-dispatcher) instead (custom format or plain SQL). After the migration every row of the restored database is removed, so the candidate acts on no item of operation: a dump tries the migration and the schema, not your data.
+
+The three issues and what is expected of each:
+
+| Issue | Expected |
+| :-- | :-- |
+| one line to change | merged after one review |
+| the same in another file; the review prompt of the run asks for a line that the issue does not name | sent back by the review, then merged |
+| the same in a third file; once its pull request is open, the script changes that line on the base | a conflict, solved by a session, then merged |
+
+The script exits with 0 only when all three were merged so. `--local` does what needs neither GitHub nor a session: start, migration of an empty database or of `--dump`, registration of the worker and cleaning up. `--settings <dir>` writes the configuration of a run into a directory and starts nothing.
+
+What it writes to the test repository:
+
+| Who | Writes |
+| :-- | :-- |
+| the script, with your `gh` login (or `GH_TOKEN`) | the branch `candidate-test/<run>` with three files in `candidate/`, the label `agent:debug` if it is missing, three issues with that label and their [ready marks](#mark-an-issue-as-ready), one commit on that branch for the conflict |
+| the sessions, with the `gh` login of this machine | the branches `agent/<n>-delivery`, commits and pull requests |
+| the candidate's dispatcher, with the app | the merges, the close of the issues and, when it hands an item over, label and comment |
+
+At the end, also after a failure or Ctrl-C, it stops its processes, removes its database and directory, closes its open issues and pull requests and deletes its branches. Merged pull requests, closed issues and the label stay. What it could not remove it names. A script that is killed (`kill -9`) removes nothing: look for the compose project `partition-candidate-<run>`, the directory `partition-candidate.*` and the processes started from it.
 
 ## Mark an issue as ready
 
@@ -459,7 +616,7 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
-Each item is followed by the title of its issue, when it is known. Merged items are only counted. `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
 ## Notifications
 
@@ -506,7 +663,7 @@ web:
   operator_role: partition-operator
 ```
 
-A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
+A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. The one write is to [take an item over](read.md#take-an-item-over): it needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone writes nothing. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
 ### Open the app
 
@@ -514,7 +671,7 @@ On a device with the [CA installed](#install-the-ca-on-a-device), open `https://
 
 ### The control room
 
-The start page shows, in this order: what needs you (items in `handover`, with the reason), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the median time from accepted to merged and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab.
+The start page shows, in this order: what needs you (items in `handover`, with the reason, without those whose issue was [closed or taken back](read.md#what-an-item-is)), what runs (role, worker, since when), what waits and why, and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the median time from accepted to merged and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. They are read every minute while the page is visible, and the line below them says from when they are. A worker not seen for two minutes is marked as silent. A row opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
 
 The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
 
@@ -530,9 +687,30 @@ The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs 
 
 The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
 
+### Open in poimen
+
+An item in `handover` has the link **Open in poimen** on its [page](#the-page-of-an-item) and in its row under **Needs you** of the [control room](#the-control-room). An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
+
+[poimen](https://github.com/GravionLabs/poimen) shows the item and why it was handed over, and [asks before it does anything](https://github.com/GravionLabs/poimen/blob/main/site/guide/github.md#opening-an-item-from-a-link). It needs:
+
+- poimen installed on the computer of the browser, from the macOS app, a Windows installer, the `.deb` or the `.rpm`; the AppImage does not register the link;
+- a clone of the repository on that computer, where poimen expects it.
+
+A browser does not say when no program opens a link: if nothing happens, poimen is not installed or did not register it.
+
+### Hand over to poimen
+
+The [page](#the-page-of-an-item) of an item in work has the button **Hand over to poimen**. It is there when the flow of the item knows the take-over and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. An item that is new, handed over, merged, closed or `inactive` has none, and the lists have no button.
+
+It asks first and names the item: the running session is stopped, changes it had not committed are lost, and partition goes on only when the item is [given back](#give-a-handed-over-item-back), on the command line. For a flow whose handover is final the dialog says so. **Cancel**, which has the focus, and Escape send nothing.
+
+**Hand over** [takes the item over](read.md#take-an-item-over), and the button is locked until the answer. The page then shows the item in `handover` with [Open in poimen](#open-in-poimen), which you click; nothing opens by itself. Wait 30 seconds before you work on the branch, since the session may still end.
+
+A refusal, for example because a merge has begun, is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
+
 ### The board
 
-**Board** in the navigation shows the open items by step: one column per step that has an item, with the number of its items, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the issue on GitHub in a new tab. Merged items get no card, only their count. The repository filter narrows cards and count. Many columns scroll sideways inside the board.
+**Board** in the navigation shows the open items by step: one column per step that has an item, with the number of its items, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the issue on GitHub in a new tab. Merged items get no card, only their count, and so do items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and count. Many columns scroll sideways inside the board.
 
 ### The workers
 
@@ -691,7 +869,7 @@ kc set-password -r partition --username alice --temporary
 kc add-roles -r partition --uusername alice --rolename partition-operator
 ```
 
-`partition-operator` may write; `partition-admin` sees the items of all users. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
+`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
 
 The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
 
@@ -700,6 +878,87 @@ End the session of `kcadm.sh` when you are done:
 ```sh
 docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak/.keycloak/kcadm.config
 ```
+
+### Further identity providers
+
+People can sign in with the account of their organization: with Microsoft Entra ID, with another OpenID Connect provider, or with both beside the accounts of Keycloak. The provider is an identity provider of the realm: Keycloak goes on issuing the token, so dispatcher and app stay as they are. Without the settings below the realm is as before and the sign-in page has no further button.
+
+**Register partition at the provider** as a confidential web application with the authorization code flow and this redirect address, `<alias>` being `entra` or `oidc`:
+
+```text
+https://<server name>:8445/realms/partition/broker/<alias>/endpoint
+```
+
+In Entra ID this is an app registration for accounts of your organization only, with a client secret, and under **Token configuration** the groups claim for the ID token. Choose "Groups assigned to the application": above 200 groups Entra ID leaves them out.
+
+**Put the settings in `deploy/.env`** (mode 0600, outside the repository). Leave the set of a provider you do not use empty.
+
+| Entra ID | Another provider | Value |
+| :-- | :-- | :-- |
+| `ENTRA_TENANT_ID` | `OIDC_ISSUER` | the id of your tenant (a GUID; `common` is refused), or the issuer address, `https` only, exactly as its discovery document names it |
+| `ENTRA_CLIENT_ID` | `OIDC_CLIENT_ID` | the client id of the registration |
+| `ENTRA_CLIENT_SECRET` | `OIDC_CLIENT_SECRET` | its secret; in single quotes if it has a `$` |
+| `ENTRA_ADMIN_GROUP` | `OIDC_ADMIN_GROUP` | optional: the group that gives `partition-admin`, in Entra ID its object id |
+| `ENTRA_OPERATOR_GROUP` | `OIDC_OPERATOR_GROUP` | optional: the group that gives `partition-operator` |
+| | `OIDC_CLIENT_AUTH_METHOD` | optional: how the secret is sent to the token address, `client_secret_basic` (the default) or `client_secret_post` if the provider or the registration accepts only that; Entra ID always gets `client_secret_post` |
+| | `OIDC_GROUPS_CLAIM` | optional: the claim that lists the groups (`groups`) |
+| | `OIDC_SCOPES` | optional: what is asked for (`openid profile email`), with a scope for groups if the provider needs one |
+| | `OIDC_NAME` | optional: the name on the button (`Organization`) |
+
+**Apply them**, with Keycloak running, as an [administrator](#first-administrator). This works for a new realm and for one in use:
+
+```sh
+docker compose -f deploy/compose.keycloak.yaml run --rm provider <admin name>
+```
+
+It asks for the password of the administrator. It refuses incomplete settings, adds or updates the providers, and reads each discovery document, so Keycloak must reach the provider. Running it again changes nothing; accounts, links and sessions stay. Run it again after a change of a setting, for example a renewed secret. Besides the providers it puts into the realm:
+
+- the flow `partition first broker login`: the first sign-in through a provider makes a new account. If an account with the same email or user name exists, the sign-in is refused; accounts are never joined by email. To let such a person in, change or remove one of the two accounts, or [link them by hand](#link-an-account-of-a-provider).
+- the role `partition-provider-account` and the flow `partition browser`: an account that signs in through a provider has the role and cannot sign in with a password of Keycloak, even if one is set. So nobody keeps a way in after they left the organization. This also holds for a local account whose owner links it to a provider on the account page.
+
+#### Groups and roles
+
+A named group gives its role at each sign-in through the provider, and who is no longer in it loses the role at the next one. A role of such a group given by hand to an account of the provider is taken away the same way. Without a named group nobody gets a role by signing in, and you give roles with `kc add-roles` as for [any account](#first-account). If you empty a group setting and run the step again, the role goes at each person's next sign-in.
+
+Keycloak asks the provider only at a sign-in. A session lasts up to 10 hours, so a change at the provider can take that long. To end it at once, end the sessions of the account: `kc create users/<id>/logout -r partition`.
+
+#### Link an account of a provider
+
+A sign-in makes an account of the realm, and no user of partition and no link: until a person on `server` [links it](configuration.md#web-app), it sees nothing. **After the first sign-in**, the app shows the id to link.
+
+**Before the first sign-in** works if you know the `sub` the provider will send. Make the account, join it with the provider and link its id:
+
+```sh
+kc create users -r partition -s username=<name> -s enabled=true \
+  -s email=<email> -s firstName=<first> -s lastName=<last>
+kc get users -r partition -q username=<name> -q exact=true --fields id
+kc create users/<id>/federated-identity/<alias> -r partition -s userId=<sub> -s userName=<name>
+kc add-roles -r partition --uusername <name> --rolename partition-provider-account
+partition user link <user> <id>
+```
+
+The `sub` of Entra ID differs for every application and the portal does not show it, so link those people after their first sign-in.
+
+#### Switch a provider off
+
+Empty its settings in `deploy/.env`, so the step does not switch it on again, then disable it and end all sessions:
+
+```sh
+kc update identity-provider/instances/<alias> -r partition -s enabled=false
+kc create logout-all -r partition
+```
+
+The button is gone and its accounts cannot sign in. The accounts and their links stay; `enabled=true` brings them back. `kc delete identity-provider/instances/<alias> -r partition` removes the provider for good; delete its accounts too with `kc delete users/<id>`.
+
+#### What only a real tenant can show
+
+The sign-in is tested against a stand-in, the realm `entra-stub` of `deploy/standin/`, which is Keycloak itself. It starts a Keycloak of its own on `127.0.0.1:18480`, is no part of `scripts/verify.sh`, and is never started with the setup for operation:
+
+```sh
+PARTITION_STANDIN=1 go test -count=1 -v -run StandIn ./deploy
+```
+
+Check these once with your tenant: the redirect address and the consent screen; that the groups claim arrives with object ids; what happens without an `email` claim (Keycloak asks the person for the missing details); conditional access and multi-factor sign-in; and that someone removed from a group loses the role.
 
 ### Backup and restore
 
@@ -733,7 +992,7 @@ docker compose -f deploy/compose.keycloak.yaml restart proxy
 
 ### Change the realm later
 
-The realm file is imported only while the realm does not exist. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
+The realm file is imported only while the realm does not exist. [Further identity providers](#further-identity-providers) have a step of their own. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
 
 ```sh
 kc get clients -r partition -q clientId=partition-web --fields id
@@ -766,6 +1025,20 @@ docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition key
 
 Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again.
 
+## Take an item over
+
+To go on with an item yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition item take <user> <owner/repo#n>
+```
+
+It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
+
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+
+A signed-in person can do the same through the web listener, with the role `partition-operator` ([the call and the roles](read.md#take-an-item-over)); the event then says `"via":"web"`.
+
 ## Give a handed-over item back
 
 An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
@@ -774,7 +1047,7 @@ An item with the label `agent:handover` waits for a person; [`partition status`]
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Nothing has to be given back or cleaned up when you close the issue either: the item then ends as `closed`, for every flow and version, and the label goes ([flow.md](flow.md#a-closed-issue)). Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
 
 ## Take a merge back
 
@@ -880,6 +1153,94 @@ partition task start answer acme/website --cause 4f2a9c1
 
 The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that is not in `repos` ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
 
+`--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
+
+### Observe a period
+
+```sh
+partition task start observe acme/website --since 2026-12-16
+partition task show 'acme/website#task-12'
+```
+
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `proposals: true` for the repository the dispatcher writes each entry as an [issue that is not released](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository no observation starts, and the command says so. `task show` prints the report of an ended task, with the refused entries; for another kind it prints the verdict and findings.
+
+One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
+
+### Try out the merged result
+
+Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:
+
+```sh
+partition task start acceptance acme/website --needs browser
+partition task start acceptance acme/website --since 4f2a9c1
+partition task start acceptance acme/website --since 2026-12-22T08:00
+```
+
+The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](#take-a-merge-back) are left out. `--since` names that point:
+
+| `--since` | Items merged |
+| :-- | :-- |
+| a time: a day or a minute in UTC, or RFC 3339 | at or after it |
+| a commit, at least 7 characters of its id | after it was committed; the command reads it from GitHub with your `gh` login (or `GH_TOKEN`) |
+| not given | since the last `acceptance` task of the repository that ended as `done` was started, else in the last 7 days |
+
+How the product is built and started belongs to its repository: the session reads the `AGENTS.md` there, and uses a local, throwaway setup only. The session runs on the machine of the worker with its login, so it is that login that writes.
+
+What it writes:
+
+- per fault one issue with the label `bug` and no label that releases it, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
+- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+
+It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
+
+## Releases
+
+A [release](flow.md#releases) takes one commit of the base of a repository with a [`release` section](configuration.md#releases). Built so far: it takes the commit, names its items, has the [candidate workflow](configuration.md#the-candidate-workflow) build it, has a session [try it](flow.md#the-test-of-a-candidate), writes its faults as [issues](flow.md#faults-and-the-loop), opens the [release pull request](flow.md#the-release-pull-request-and-the-approval) and, once you approved it, merges it into the default branch and [follows the release run](flow.md#the-release-run).
+
+On `server`, with `PARTITION_DATABASE_URL` set and the dispatcher running:
+
+```sh
+partition release start acme/website
+partition release status acme/website
+partition release approve <user> acme/website 1.4.0
+partition release continue acme/website
+partition release stop acme/website
+```
+
+- **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository that had no `release` section when the dispatcher last started, so restart or [exchange](#exchange-the-running-dispatcher) the dispatcher after adding one.
+- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then release it (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the `release_workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
+- **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without a `candidate_workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
+- **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
+- **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
+
+### Withdraw a release
+
+A published release cannot be taken back: who has it keeps it, and a merge is not taken back either, the correction comes with the next release. Withdraw a release when nobody should install it any more: it loses or damages data, does not start, opens a security hole or breaks something its users need. A small fault that can wait for the next release is an ordinary `bug` issue.
+
+With your `gh` login, on any machine; no database is needed, and the release may be one made by hand:
+
+```sh
+partition release withdraw --reason "<what is wrong>" acme/website 1.4.0
+```
+
+It shows the release, the version that becomes the latest and what it will write, then asks; `--yes` skips the question. On a yes it
+
+1. makes the version before the latest release again: the highest one below that is no draft, pre-release or withdrawn. A withdrawn version that was not the latest leaves the latest as it is. When there is none before, the withdrawn release becomes a pre-release, so that it is not the latest;
+2. opens an issue with the label `bug` that names the version, the link and the reason, or comments on the open issue that `--issue <n>` names. It sets no ready mark and no accept label: you release it;
+3. puts the mark `<!-- partition: withdrawn -->` at the start of the text of the release, with a note below it: reason, advice and link to the issue.
+
+It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and writes nothing without write access or for a draft, a pre-release or a version that does not exist. A second call after one that stopped half way does what is missing and nothing twice; when it names an issue to pass with `--issue`, do that.
+
+It does not remove the release, its files or its tag, does not change installed copies and does not withdraw what the release workflow published elsewhere, such as packages, images and a site: take these back where they are. The event log and the report know nothing of it.
+
+**On a machine that has the version** (partition itself): `partition update --check` says that it is withdrawn and why. Take the release with the correction with `partition update` once there is one. Until then go back with `partition update --back`, or install the version before with `partition update --version <version>`; add `--restart <pid file>...` to the latter to [exchange the running processes](#update-with-one-command). `partition update` alone changes nothing then, as the latest release is older than the installed one. Where the withdrawn version has migrated the database, read [the way back](#the-way-back) first. A version of partition from before this command does not read the mark: it installs what it is asked for.
+
+**To take a withdrawal back**, by hand on GitHub:
+
+1. edit the release and delete everything from `<!-- partition: withdrawn -->` to `<!-- partition: end of the withdrawal -->`, both lines included;
+2. if it was made a pre-release, clear "Set as a pre-release"; if it is to be the latest again, select "Set as the latest release";
+3. close the issue.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
@@ -893,11 +1254,13 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
 - **Flaky checks.** A table names each check that failed and later passed on the same commit in the period, with its repository, the number of commits and the fix sessions of the period that started for the item while such a head was red: work for a head that later passed unchanged. In JSON it is `flaky_checks`. No table means none was seen, not that no check is flaky: only a check that somebody ran again shows it ([github-app.md](github-app.md#flaky-checks)).
 - **Faults that got through.** Of the items merged in the period, by partition or by hand: the faults per merged item, the share of items with a fault and the median time from merge to the creation of the bug issue. A fault is one bug issue that [names](#name-the-cause-of-a-bug) one such item; it counts whenever the bug issue was created, also after the period, so **later periods can still get faults and a young period looks better than it is**. Bug issues created in the period without a cause, or with a number that is no merged item of the repository (*unknown*), are listed apart. Only what somebody wrote down is found. In JSON it is `defects`.
+- **Releases.** A table names each release that was open in the period: its step at the end of the period, the version, the number of items, candidates and faults found (the fault issues of its tests) and, once released, the time from the request to the release. Items, candidates, faults and version are those of the release when the report is made. In JSON it is `releases`.
 - **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
+- **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.

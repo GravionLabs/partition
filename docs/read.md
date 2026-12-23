@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, [one write](#take-an-item-over) for a signed-in person. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -20,6 +20,8 @@ A user sees their own workers and items. The user of an item is its stored owner
 - the items of its user, and their waiting jobs and leases;
 - the events of those items, except one that names a worker of another user;
 - no event without an item.
+
+The [releases](#releases) and their events are those of the repositories of its user, by the rule of the items.
 
 ## Exchanges
 
@@ -55,6 +57,7 @@ The answer names a `position`. While `more` is true, ask again with `after=<posi
 The figures are those of [`partition report`](running.md#report), worked out by the same code, of the items the reader sees in the state only:
 
 - `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
+- `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
@@ -77,11 +80,58 @@ The reader then opens a new stream with a new token after the last `id` it handl
 
 A person may have 8 streams open at once, over all their accounts; another one is refused with 429.
 
+## Take an item over
+
+`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. It is the only write of a person, and the listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
+  -d '{"repo":"owner/name","number":7}' https://<server name>:<port>/v1/take-over
+```
+
+The access token is read from the header `Authorization` only: a token in a cookie, the address or the body signs nobody in. It needs a role:
+
+| Roles of the person | May take over |
+| :-- | :-- |
+| `partition-operator` | their own items, of repositories granted to their user |
+| `partition-operator` and `partition-admin` | every item |
+| `partition-admin` alone, or none | nothing |
+
+The body is a JSON object with `repo` and `number` and nothing else, at most 4 KiB, sent as `application/json`. The answer is `{"version":1,"repo":"owner/name","number":7,"step":"handover"}`: the step the item goes to, which the state shows as soon as the dispatcher has followed the take-over.
+
+A refusal changes nothing and is `{"error":"<code>"}`:
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's |
+| 403 | `account_not_linked` | the account is linked to no user |
+| 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
+| 409 | `taken_over_already` | the item is taken over already |
+| 409 | `handed_over_or_ended` | the item is handed over, merged or closed |
+| 409 | `not_in_work` | no session of the item was started yet |
+| 409 | `not_decided_yet` | the item was given back or accepted again, and the dispatcher has not taken that yet: ask again |
+| 409 | `flow_without_take_over` | the flow version of the item does not know the take-over |
+
+An item the person may not see is answered like one that does not exist, with 404. No valid access token is 401, and a request of another shape is 400, 413 (too large) or 415 (another content type), each with a message instead of a code.
+
+The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for the item of another user, names that one in `owner`. No token is logged or stored.
+
 ## What an item is
+
+`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older release has neither: take both as false.
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 
 `budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.
+
+`inactive` marks an item that is not merged and that nobody has to act on; a display leaves it out of what needs a person. Every other item, and every item of a dispatcher of an older release, has none.
+
+| `inactive` | Means |
+| :-- | :-- |
+| `withdrawn` | the item is in `closed`; or it is in `handover` and its issue is closed ([github-app.md](github-app.md)), with a session or merge still in flight; or it is in `new` and the last word of GitHub on the issue is `item.withdrawn`. A new acceptance ends it. A handed-over item whose issue is open has none, also when its text was changed: it needs a person |
+| `repo_not_configured` | its repository is not in `partition.yaml` any more, so the dispatcher reads nothing of it |
+
+A handed-over item whose issue is closed moves to the step `closed` ([flow.md](flow.md#a-closed-issue)).
 
 ## Issues that wait for a blocker
 
@@ -96,6 +146,16 @@ No event says that the list changed: read the state again.
 ## Tasks
 
 `tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older release does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+
+## Releases
+
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older release does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended.
+
+A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
+
+A change of a release is followed as one of an item: its events are in the stream. Such an event has `item` `null` and names the release in `release` (`repo` and `number`); read the state again after it. `GET /v1/item-events` answers for issues only. A reader of an older release ignores `release` and takes the event for one without an item.
+
+`partition status` lists the open releases and says when one waits for a person; `partition release status` shows an ended one too.
 
 ## Why a job waits
 

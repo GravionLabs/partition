@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge |
+| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -38,7 +38,9 @@ partition has no app of its own and no default: each instance uses the app of th
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else; a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
+
+**Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `candidate_workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -74,6 +76,7 @@ repos:
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
 | `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
 | `github.skip_labels`, `repos[].skip_labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+| `repos[].plan_issues`, `repos[].plan_label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `agent:plan` |
 
 ## Events
 
@@ -82,11 +85,13 @@ Source `github` for both paths, so the same change is one event.
 | Type | Key | When |
 | :-- | :-- | :-- |
 | `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `plan.requested` | `<repo>#<n>/plan.requested/<text sha256>/<id of the labeled event>`; `/<position of the request before>` follows, unless it is the first | an open issue has [the plan label](#the-plan-label), with another text or label event than at the last request |
 | `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
 | `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
+| `item.closed` | `<repo>#<n>/issue_closed/<time of the close>` | the issue of an accepted or withdrawn item is closed, also after a withdrawal; with the `reason` of GitHub: `completed`, `not_planned` or `duplicate` |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
 | `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
@@ -103,10 +108,19 @@ Source `github` for both paths, so the same change is one event.
 - **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
+- **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
+
+## The plan label
+
+With `plan_issues: true` for a repository, the label `agent:plan` (or `plan_label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
+
+`plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
+
+Once the task is done, the dispatcher removes the label with `DELETE /repos/{repo}/issues/{n}/labels/{name}`, after it has read the issue once more and found the same title and text. The comment is written by the session, not by the app.
 
 ## Flaky checks
 
@@ -132,6 +146,22 @@ With `flaky_issues: true` for a repository ([configuration.md](configuration.md)
 - A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
+
+## Proposals
+
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
+
+The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
+
+## Release pull requests
+
+For a [release](flow.md#the-release-pull-request-and-the-approval) the dispatcher creates the branch `partition/release-<n>-<k>` at the commit of a candidate and a pull request from it into the default branch, and never pushes to the branch. It merges it with a merge commit, with the commit of the candidate as `sha`, only after a person approved that commit. A release that changes workflow files is merged by a person. The app does not ask for `workflows`: GitHub may refuse even the branch of such a commit, and then the release names the command for a person. The pull request is closed with a comment that starts with `<!-- partition:release-closed -->` when a newer candidate replaces it or the release is stopped, and the branch is deleted when the release ends. The pull request belongs to no item: its head is no branch of an issue and its base is not the `base` of the repository. A ruleset of the default branch holds for the merge, since the app is no bypass actor; when it refuses, the release asks a person.
+
+## Faults of releases
+
+For a [release](flow.md#faults-and-the-loop) the dispatcher writes each fault as an issue of the app with the label `bug` and no label that releases it, or as a comment on the open issue that has it. The first line of the body or comment is a mark, `<!-- partition:fault release=<n> fault=<candidate>/<number> -->`. Only a text of an app with the mark in its first line counts.
+
+The calls are `GET /repos/{repo}/issues?state=all&since=…` before a write, `GET /repos/{repo}/issues/{n}` for the known fault issues, `POST /repos/{repo}/issues`, and the comments of an issue (`GET` and `POST`). They use the token that writes issues.
 
 ## The ready mark
 
@@ -165,7 +195,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ## The base
 
-The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. Nothing acts on them yet; `partition report` counts them ([running.md](running.md)). Webhooks do not read the base.
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `red_base_issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
 
 `base.red` has:
 
@@ -231,7 +261,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The handover
 
-`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back or the item ends because its issue is closed; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
 
 ## The close
 

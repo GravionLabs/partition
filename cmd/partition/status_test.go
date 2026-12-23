@@ -136,6 +136,9 @@ func TestPrintStatus(t *testing.T) {
 			{Repo: "o/r", Number: 3, Step: "review", Title: "Name the other"},
 			{Repo: "o/r", Number: 4, Step: "checks"},
 			{Repo: "o/r", Number: 5, Step: "merged"},
+			{Repo: "o/r", Number: 6, Step: "handover", HandoverReason: "was stuck", Inactive: protocol.InactiveWithdrawn},
+			{Repo: "o/old", Number: 7, Step: "new", Inactive: protocol.InactiveRepo},
+			{Repo: "o/r", Number: 8, Step: "closed"},
 		},
 		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute),
 			Reason: protocol.WaitNoFreeSlot}},
@@ -153,7 +156,10 @@ func TestPrintStatus(t *testing.T) {
 		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
 		"owner/mac", "version 0.3.0", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
 		"owner/new", "version unknown", "never seen  SILENT",
-		"Merged items: 1")
+		"Merged items: 1", "Closed or taken back: 3")
+	if strings.Contains(out.String(), "o/r#6") || strings.Contains(out.String(), "o/r#8") || strings.Contains(out.String(), "o/old#7") {
+		t.Errorf("an inactive item is listed:\n%s", out.String())
+	}
 	if strings.Count(out.String(), "DIFFERS") != 1 || strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {
 		t.Errorf("output:\n%s", out.String())
 	}
@@ -335,5 +341,29 @@ func TestPrintStatusNamesBlockedIssuesAndUnreadRepositories(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "blocker") || strings.Contains(out.String(), "not read yet") {
 		t.Errorf("status:\n%s", out.String())
+	}
+}
+
+func TestPrintStatusNamesOpenReleases(t *testing.T) {
+	state := protocol.ReadState{Releases: []protocol.ReadRelease{
+		{Repo: "o/r", Number: 2, Step: "testing", Open: true, Waiting: "a person\x1b[31m", NeedsPerson: true},
+		{Repo: "o/r", Number: 1, Step: "stopped", Reason: "a person stopped it"},
+		{Repo: "o/s", Number: 3, Step: "building", Open: true, Waiting: "the run"},
+	}}
+	var out bytes.Buffer
+	if err := printStatus(&out, state); err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{"Releases (2)", "o/r#release-2 testing WAITS FOR A PERSON: a person[31m", "o/s#release-3 building waits for the run"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(text, "release-1") {
+		t.Errorf("an ended release is named:\n%s", out.String())
+	}
+	if got := onlyRepo(state, "O/S").Releases; len(got) != 1 || got[0].Number != 3 {
+		t.Errorf("of one repository: %+v", got)
 	}
 }

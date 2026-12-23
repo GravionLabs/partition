@@ -23,6 +23,10 @@ const SourceDispatcher = "dispatcher"
 const (
 	SourceGitHub      = "github"
 	EventItemAccepted = "item.accepted"
+	// EventItemWithdrawn takes the acceptance before it back.
+	EventItemWithdrawn = "item.withdrawn"
+	// EventItemClosed says that the issue of an item is closed.
+	EventItemClosed = "item.closed"
 )
 
 // EventDefectReported and EventDefectWithdrawn name the events of a bug issue,
@@ -52,6 +56,14 @@ const (
 	EventDispatcherStarted = "dispatcher.started"
 	EventWorkerVersion     = "worker.version"
 )
+
+// DispatcherStart is the payload of EventDispatcherStarted.
+type DispatcherStart struct {
+	Version string `json:"version"`
+	// ReleaseRepos are the repositories with a release section; partition
+	// release start reads them.
+	ReleaseRepos []string `json:"release_repos,omitempty"`
+}
 
 // Types of the events of a timer. The dispatcher appends EventTimerSet with
 // the time ("at") and the key of its EventTimerFired ("fired_key") in the

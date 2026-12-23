@@ -2,11 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
@@ -77,4 +86,164 @@ func TestStatusListsTasksApartFromTheItems(t *testing.T) {
 	if strings.Contains(out.String(), "other/repo") {
 		t.Errorf("output:\n%s", out.String())
 	}
+}
+
+func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
+	database := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, database)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	cmd(0, "db", "migrate")
+	cmd(0, "user", "create", "owner")
+	cmd(0, "user", "grant", "owner", "o/r")
+	cmd(0, "token", "create", "owner", "mac")
+
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	// appendAt writes the merge of an item, days before now.
+	appendAt := func(days, number int, title, commit string) {
+		t.Helper()
+		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		s, err := store.New(pool, store.Options{Now: func() time.Time { return at }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref := store.ItemRef{Repo: "o/r", Number: number}
+		for typ, payload := range map[string]string{
+			events.ItemAccepted: fmt.Sprintf(`{"number":%d,"title":%q}`, number, title),
+			flow.EventMergeDone: fmt.Sprintf(`{"pull":%d,"commit":%q}`, number+100, commit),
+		} {
+			if _, _, err := s.AppendEvent(ctx, store.NewEvent{
+				Source: store.SourceDispatcher, Key: fmt.Sprintf("%s/%d", typ, number), Type: typ, Item: &ref,
+				Payload: json.RawMessage(payload),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	commit := strings.Repeat("ab", 20)
+	appendAt(30, 1, "ancient", strings.Repeat("1", 40))
+	appendAt(3, 2, "recent", commit)
+	appendAt(1, 3, "newest", strings.Repeat("3", 40))
+
+	// input is what the last task was given.
+	input := func() (string, []string) {
+		t.Helper()
+		var text string
+		var needs []string
+		if err := pool.QueryRow(ctx, `SELECT coalesce(payload->>'input', ''),
+			ARRAY(SELECT jsonb_array_elements_text(coalesce(payload->'needs', '[]')))
+			FROM events WHERE type = 'task.requested' ORDER BY position DESC LIMIT 1`).Scan(&text, &needs); err != nil {
+			t.Fatal(err)
+		}
+		return text, needs
+	}
+	has := func(text string, titles ...string) {
+		t.Helper()
+		for _, title := range []string{"ancient", "recent", "newest"} {
+			if strings.Contains(text, title) != slices.Contains(titles, title) {
+				t.Errorf("items of %q: want %v", text, titles)
+				return
+			}
+		}
+	}
+
+	out := cmd(0, "task", "start", "acceptance", "o/r", "--needs", "browser", "--needs=browser", "--needs", "gpu")
+	if !strings.Contains(out, "of kind acceptance") || !strings.Contains(out, "has the tags browser, gpu: the task waits") {
+		t.Errorf("without a matching worker: %q", out)
+	}
+	text, needs := input()
+	has(text, "recent", "newest")
+	if !slices.Equal(needs, []string{"browser", "gpu"}) || !strings.Contains(text, `#2 "recent" (pull request #102)`) {
+		t.Errorf("needs %v, input %q", needs, text)
+	}
+
+	cmd(0, "task", "start", "acceptance", "o/r", "--cause", "a", "--since", time.Now().Add(-40*24*time.Hour).UTC().Format(time.RFC3339))
+	text, _ = input()
+	has(text, "ancient", "recent", "newest")
+
+	if _, err := pool.Exec(ctx, `UPDATE workers SET tags = '{browser,gpu}'`); err != nil {
+		t.Fatal(err)
+	}
+	out = cmd(0, "task", "start", "acceptance", "o/r", "--cause", "b", "--needs", "browser")
+	if strings.Contains(out, "waits") {
+		t.Errorf("with a matching worker: %q", out)
+	}
+
+	t.Setenv("GH_TOKEN", "gho_secret")
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/o/r/commits/abababa" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		fmt.Fprintf(w, `{"sha":%q,"commit":{"committer":{"date":%q}}}`, commit,
+			time.Now().Add(-4*24*time.Hour).UTC().Format(time.RFC3339))
+	}))
+	defer hub.Close()
+	old := githubAPIURL
+	githubAPIURL = hub.URL
+	defer func() { githubAPIURL = old }()
+	cmd(0, "task", "start", "acceptance", "o/r", "--cause", "c", "--since", "abababa")
+	text, _ = input()
+	has(text, "newest")
+	if out := cmd(1, "task", "start", "acceptance", "o/r", "--since", "fffffff"); !strings.Contains(out, "--since fffffff") ||
+		strings.Contains(out, "gho_secret") {
+		t.Errorf("unknown commit: %q", out)
+	}
+}
+
+func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
+	for _, args := range [][]string{
+		{"task", "start", "answer", "o/r", "--since", "2026-12-01"},
+		{"task", "start", "acceptance", "o/r", "--since", "yesterday"},
+		{"task", "start", "acceptance", "o/r", "--needs", " "},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != 2 || stderr.Len() == 0 {
+			t.Errorf("partition %v = %d, %q", args, code, stderr.String())
+		}
+	}
+}
+
+func TestTaskStartObserveAndShow(t *testing.T) {
+	database := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, database)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	cmd(0, "db", "migrate")
+	cmd(2, "task", "start", "observe", "o/r")
+	cmd(2, "task", "start", "observe", "o/r", "--since", "4f2a9c1")
+	cmd(2, "task", "start", "answer", "o/r", "--allow-cost")
+	if out := cmd(0, "task", "start", "observe", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "Started o/r#task-1 of kind observe") {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(1, "task", "start", "observe", "o/r", "--since", "2026-12-01", "--allow-cost"); !strings.Contains(out, "still observes") ||
+		!strings.Contains(out, "not before ") {
+		t.Errorf("second: %q", out)
+	}
+	if out := cmd(1, "task", "show", "o/r#task-1"); !strings.Contains(out, "has not ended") {
+		t.Errorf("running: %q", out)
+	}
+	if out := cmd(1, "task", "show", "o/r#task-9"); !strings.Contains(out, "there is no task") {
+		t.Errorf("missing: %q", out)
+	}
+	cmd(1, "task", "show", "o/r#1")
+	cmd(2, "task", "show", "nonsense")
+	cmd(2, "task", "show")
 }

@@ -2,17 +2,26 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>]"
+const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
+
+// commitForm is what --since takes for a commit; no time has this form.
+var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
 // taskCommand runs partition task start: it writes the task to the database,
 // and the running dispatcher goes on with it.
@@ -21,12 +30,27 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: usage: "+taskUsage)
 		return 2
 	}
+	if len(args) > 0 && args[0] == "show" {
+		return taskShowCommand(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "start" {
 		return usageError()
 	}
 	flags := flag.NewFlagSet("task start", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	cause := flags.String("cause", "", "what the task is for; the same cause starts one task")
+	var needs []string
+	flags.Func("needs", "a tag the worker must have; may be given more than once", func(tag string) error {
+		if tag = strings.TrimSpace(tag); tag == "" {
+			return errors.New("a tag is not empty")
+		}
+		if !slices.Contains(needs, tag) {
+			needs = append(needs, tag)
+		}
+		return nil
+	})
+	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe: the start of the period")
+	allowCost := flags.Bool("allow-cost", false, "observe only: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
 	for rest := args[1:]; ; rest = flags.Args()[1:] {
@@ -40,6 +64,37 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(names) != 2 || !repoForm.MatchString(names[1]) {
 		return usageError()
+	}
+	kind, repo := names[0], names[1]
+	observe := kind == flow.KindObserve
+	if kind == flow.KindCandidate {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
+		return 2
+	}
+	if *sinceText != "" && kind != flow.KindAcceptance && !observe {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+" or "+flow.KindObserve+" takes --since")
+		return 2
+	}
+	if *allowCost && !observe {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" takes --allow-cost")
+		return 2
+	}
+	if observe && *sinceText == "" {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindObserve+" needs --since <time>")
+		return 2
+	}
+	var since time.Time
+	sinceCommit := !observe && commitForm.MatchString(*sinceText)
+	if *sinceText != "" && !sinceCommit {
+		var err error
+		if since, err = parseTime(*sinceText); err != nil {
+			if observe {
+				fmt.Fprintf(stderr, "partition: --since: %v\n", err)
+			} else {
+				fmt.Fprintf(stderr, "partition: --since: %v, or a commit of at least 7 characters\n", err)
+			}
+			return 2
+		}
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
@@ -60,9 +115,32 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	ref, started, err := dispatcher.StartTask(ctx, s, flow.Builtin(), dispatcher.TaskRequest{
-		Kind: names[0], Repo: names[1], Cause: *cause,
-	})
+	request := dispatcher.TaskRequest{Kind: kind, Repo: repo, Cause: *cause, Needs: needs}
+	if kind == flow.KindAcceptance {
+		var commit string
+		switch {
+		case sinceCommit:
+			if commit, since, err = commitTime(ctx, repo, *sinceText); err != nil {
+				return fail(fmt.Errorf("--since %s: %w", *sinceText, err))
+			}
+		case *sinceText == "":
+			if since, err = dispatcher.AcceptanceSince(ctx, s, repo, time.Now()); err != nil {
+				return fail(err)
+			}
+		}
+		merged, err := dispatcher.MergedItems(ctx, s, repo, since, commit)
+		if err != nil {
+			return fail(err)
+		}
+		request.Input = dispatcher.AcceptanceInput(since, merged)
+	}
+	if observe {
+		request.AllowCost = *allowCost
+		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
+			return fail(err)
+		}
+	}
+	ref, started, err := dispatcher.StartTask(ctx, s, flow.Builtin(), request)
 	if err != nil {
 		return fail(err)
 	}
@@ -70,6 +148,67 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s is that task already; nothing was started.\n", ref)
 		return 0
 	}
-	fmt.Fprintf(stdout, "Started %s of kind %s. The running dispatcher goes on with it.\n", ref, names[0])
+	fmt.Fprintf(stdout, "Started %s of kind %s. The running dispatcher goes on with it.\n", ref, kind)
+	if len(needs) > 0 {
+		found, err := s.HasWorkerWithTags(ctx, ref.Repo, needs)
+		if err != nil {
+			return fail(err)
+		}
+		if !found {
+			fmt.Fprintf(stdout, "No worker for %s has the tags %s: the task waits until one does.\n", ref.Repo, strings.Join(needs, ", "))
+		}
+	}
 	return 0
+}
+
+// taskShowCommand runs partition task show: it prints what an ended task
+// reports.
+func taskShowCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "partition: usage: "+taskUsage)
+		return 2
+	}
+	ref, err := store.ParseItemRef(args[0])
+	if err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
+	url := os.Getenv(envDatabaseURL)
+	if url == "" {
+		fmt.Fprintf(stderr, "partition: %s is not set\n", envDatabaseURL)
+		return 1
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		return fail(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		return fail(err)
+	}
+	if err := dispatcher.ShowTask(ctx, s, ref, stdout); err != nil {
+		return fail(err)
+	}
+	return 0
+}
+
+// commitTime reads a commit with the login of the person, as issue ready does.
+func commitTime(ctx context.Context, repo, commit string) (string, time.Time, error) {
+	ctx, cancel := context.WithTimeout(ctx, issueTimeout)
+	defer cancel()
+	token, err := personToken(ctx)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return client.Commit(ctx, repo, commit)
 }

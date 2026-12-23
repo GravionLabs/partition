@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/GravionLabs/partition/internal/update"
 )
 
 // fakeBinary is a script that answers version as a partition of that version.
@@ -51,6 +53,7 @@ type fakeRelease struct {
 	archive []byte
 	sum     string // of the archive when empty
 	noFiles bool
+	body    string // the text of the release
 }
 
 // releaseServer serves releases as the API of GitHub does and points update at
@@ -76,7 +79,7 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 				assets = append(assets, map[string]string{"name": n, "browser_download_url": server.URL + "/files/" + n})
 			}
 		}
-		answer, err := json.Marshal(map[string]any{"tag_name": "v" + v, "assets": assets})
+		answer, err := json.Marshal(map[string]any{"tag_name": "v" + v, "assets": assets, "body": r.body})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,6 +99,8 @@ func releaseServer(t *testing.T, installed, latest string, releases map[string]f
 	t.Cleanup(func() { releasesURL, executable, version = oldURL, oldExecutable, oldVersion })
 	releasesURL, version = server.URL+"/releases", installed
 	executable = func() (string, error) { return path, nil }
+	// --back asks a database only when a test names one.
+	t.Setenv(envDatabaseURL, "")
 	return path
 }
 
@@ -247,7 +252,7 @@ func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
 }
 
 func TestUpdateVersionAndCheck(t *testing.T) {
-	releases := map[string]fakeRelease{"1.1.0": good(t, "1.1.0"), "1.2.0-rc.1": good(t, "1.2.0-rc.1")}
+	releases := map[string]fakeRelease{"1.0.0": good(t, "1.0.0"), "1.1.0": good(t, "1.1.0"), "1.2.0-rc.1": good(t, "1.2.0-rc.1")}
 	path := releaseServer(t, "1.0.0", "1.1.0", releases)
 
 	code, out, errOut := updateRun("--check")
@@ -351,4 +356,107 @@ func TestUpdateInstallsAReleaseArchive(t *testing.T) {
 	if err != nil || string(out) != "partition 9.8.7\n" {
 		t.Errorf("version = %q, %v", out, err)
 	}
+}
+
+func TestUpdateBackAsksTheVersionBefore(t *testing.T) {
+	path := releaseServer(t, "1.1.0", "1.1.0", nil)
+	// The version before answers db pending with what it cannot run on.
+	before := "#!/bin/sh\ncase $1 in\nversion) echo 'partition 1.0.0' ;;\n*) echo 'unknown store 13' ;;\nesac\n"
+	if err := os.WriteFile(path+".previous", []byte(before), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv(envDatabaseURL, "postgres://unused")
+	code, _, errOut := updateRun("--back")
+	for _, want := range []string{"store 13", "nothing is changed", "backup.command of partition.yaml", "pg_restore"} {
+		if code != 1 || !strings.Contains(errOut, want) {
+			t.Errorf("exit %d, stderr %q, want %q", code, errOut, want)
+		}
+	}
+	wantVersion(t, path, "1.1.0")
+
+	if err := os.WriteFile(path+".previous", []byte(fakeBinary("1.0.0")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// It does not answer as partition does: nothing is changed.
+	if code, _, errOut := updateRun("--back"); code != 1 || !strings.Contains(errOut, "cannot tell") {
+		t.Errorf("exit %d, stderr %q", code, errOut)
+	}
+	runs := "#!/bin/sh\n[ \"$1\" = version ] && echo 'partition 1.0.0'\nexit 0\n"
+	if err := os.WriteFile(path+".previous", []byte(runs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := updateRun("--back"); code != 0 || !strings.Contains(out, "partition 1.0.0 is back") {
+		t.Errorf("exit %d, %q %q", code, out, errOut)
+	}
+	wantVersion(t, path, "1.0.0")
+}
+
+func withdrawn(t *testing.T, v, reason string) fakeRelease {
+	r := good(t, v)
+	r.body = update.WithdrawnMark + "\nText.\n\nReason:\n\n```\n" + reason + "\n```\n\n" + update.WithdrawnEnd + "\n"
+	return r
+}
+
+func TestUpdateRefusesAWithdrawnRelease(t *testing.T) {
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{
+		"1.0.0": good(t, "1.0.0"), "1.1.0": withdrawn(t, "1.1.0", "rows \x1b[2Jget lost"),
+	})
+	for _, args := range [][]string{{}, {"--version", "1.1.0"}, {"--version", "1.1.0", "--force"},
+		{"--version", "1.1.0", "--restart", "no.pid"}} {
+		code, _, errOut := updateRun(args...)
+		if code != 1 || !strings.Contains(errOut, "v1.1.0 is withdrawn") || !strings.Contains(errOut, `rows \u{001B}[2Jget lost`) {
+			t.Errorf("%q: %d %q", args, code, errOut)
+		}
+	}
+	code, out, _ := updateRun("--check")
+	if code != 0 || !strings.Contains(out, "1.1.0 is withdrawn: rows") || strings.ContainsRune(out, '\x1b') {
+		t.Errorf("--check: %d %q", code, out)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
+}
+
+func TestUpdateSaysThatTheInstalledVersionIsWithdrawn(t *testing.T) {
+	// A newer release is there.
+	releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.0.0": withdrawn(t, "1.0.0", "broken"), "1.1.0": good(t, "1.1.0")})
+	for _, args := range [][]string{{"--check"}, {}} {
+		if code, out, errOut := updateRun(args...); code != 0 || !strings.Contains(out, "installed 1.0.0 is withdrawn: broken") {
+			t.Errorf("%q: %d %q %q", args, code, out, errOut)
+		}
+	}
+	// None is newer.
+	releaseServer(t, "1.0.0", "1.0.0", map[string]fakeRelease{"1.0.0": withdrawn(t, "1.0.0", "broken")})
+	if code, out, _ := updateRun("--check"); code != 0 || !strings.Contains(out, "installed 1.0.0 is withdrawn: broken") {
+		t.Errorf("--check: %d %q", code, out)
+	}
+	if code, out, errOut := updateRun(); code != 1 || !strings.Contains(out, "installed 1.0.0 is withdrawn") || !strings.Contains(errOut, "withdrawn") {
+		t.Errorf("update: %d %q %q", code, out, errOut)
+	}
+}
+
+func TestUpdateGoesOnWhenTheInstalledVersionCannotBeRead(t *testing.T) {
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+	for _, args := range [][]string{{"--check"}, {}} {
+		code, out, errOut := updateRun(args...)
+		if code != 0 || !strings.Contains(out, "Whether the installed 1.0.0 is withdrawn cannot be read") {
+			t.Errorf("%q: %d %q %q", args, code, out, errOut)
+		}
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
+}
+
+func TestUpdateGoesToNoOlderVersionByItself(t *testing.T) {
+	path := releaseServer(t, "1.1.0", "1.0.0", map[string]fakeRelease{"1.0.0": good(t, "1.0.0")})
+	for _, args := range [][]string{{}, {"--force"}, {"--restart", "no.pid"}} {
+		code, _, errOut := updateRun(args...)
+		if code != 1 || !strings.Contains(errOut, "older than the installed 1.1.0") ||
+			!strings.Contains(errOut, "partition update --back") || !strings.Contains(errOut, "partition update --version 1.0.0") {
+			t.Errorf("%q: %d %q", args, code, errOut)
+		}
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0"})
+	if code, _, errOut := updateRun("--version", "1.0.0"); code != 0 {
+		t.Fatalf("--version: %s", errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0", "partition.previous": "1.1.0"})
 }

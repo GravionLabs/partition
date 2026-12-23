@@ -36,6 +36,9 @@ type File struct {
 	Web *Web `yaml:"web"`
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
+	// Backup is run before the dispatcher migrates its database in an exchange;
+	// without it the dispatcher does not migrate by itself.
+	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit stops new sessions when the known cost of a day has
 	// reached it; nil is no limit.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
@@ -56,6 +59,15 @@ type File struct {
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
 }
+
+// Backup is backup of partition.yaml.
+type Backup struct {
+	// Command is run by /bin/sh in the directory of partition.yaml.
+	Command string `yaml:"command"`
+}
+
+// Dir is the directory of the file.
+func (f *File) Dir() string { return filepath.Dir(f.path) }
 
 // DailyCostLimit is daily_cost_limit of partition.yaml.
 type DailyCostLimit struct {
@@ -91,6 +103,11 @@ type TaskSpec struct {
 	Harness string `yaml:"harness"`
 	// Budget is the number of sessions a task may use.
 	Budget *int `yaml:"budget"`
+	// RunCostUSD and WeekCostUSD are, of the kind observe only, the known cost
+	// of one task and of those of 7 days past which no further one starts
+	// until a person allows it.
+	RunCostUSD  *float64 `yaml:"run_cost_usd"`
+	WeekCostUSD *float64 `yaml:"week_cost_usd"`
 }
 
 // Repo is one entry of repos.
@@ -111,7 +128,91 @@ type Repo struct {
 	CloseIssues bool `yaml:"close_issues"`
 	// FlakyIssues makes the dispatcher create an issue for a flaky check.
 	FlakyIssues bool `yaml:"flaky_issues"`
+	// RedBaseIssues makes a base that turns red start a task whose session
+	// looks for the cause and writes a bug issue.
+	RedBaseIssues bool `yaml:"red_base_issues"`
+	// PlanIssues makes the plan label start a planning session.
+	PlanIssues bool `yaml:"plan_issues"`
+	// PlanLabel is that label; nil is DefaultPlanLabel.
+	PlanLabel *string `yaml:"plan_label"`
+	// Proposals makes the dispatcher write an issue for each entry of the
+	// report of a watching session, without releasing it.
+	Proposals bool `yaml:"proposals"`
+	// Release is the section release (ADR 0008); nil makes no releases.
+	Release *ReleaseSpec `yaml:"release"`
 }
+
+// ReleaseSpec is the section release of a repository.
+type ReleaseSpec struct {
+	// CandidateWorkflow builds a candidate; empty takes the commit as one.
+	CandidateWorkflow string `yaml:"candidate_workflow"`
+	// ReleaseWorkflow is followed after the merge; empty ends there.
+	ReleaseWorkflow string `yaml:"release_workflow"`
+	// Test says that a session tries the candidate; nil is true.
+	Test *bool `yaml:"test"`
+	// TestNeeds are the tags a worker that tries a candidate must have.
+	TestNeeds []string `yaml:"test_needs"`
+	// Faults says who releases the issues of faults; only propose so far.
+	Faults string `yaml:"faults"`
+}
+
+// FaultsPropose leaves the release of the issue of a fault to a person.
+const FaultsPropose = "propose"
+
+func (r *ReleaseSpec) check(key string) error {
+	for _, w := range []struct{ name, file string }{
+		{"candidate_workflow", r.CandidateWorkflow}, {"release_workflow", r.ReleaseWorkflow},
+	} {
+		if w.file != "" && (strings.ContainsAny(w.file, "/\\ ") ||
+			!(strings.HasSuffix(w.file, ".yml") || strings.HasSuffix(w.file, ".yaml"))) {
+			return fmt.Errorf("%s.%s: %q is not the name of a workflow file, such as release.yml", key, w.name, w.file)
+		}
+	}
+	switch r.Faults {
+	case "", FaultsPropose:
+		return nil
+	case "release":
+		return fmt.Errorf("%s.faults: release is not built yet: partition does not release the issues of faults by itself; set %s",
+			key, FaultsPropose)
+	}
+	return fmt.Errorf("%s.faults: %q is not %s", key, r.Faults, FaultsPropose)
+}
+
+// ReleasePolicy returns the policy of a release of a repository;
+// flow.ErrRepoNotConfigured for one without a release section.
+func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || f.Repos[i].Release == nil {
+		return flow.Policy{}, fmt.Errorf("config %s: %s has no release section: %w", f.path, repo, flow.ErrRepoNotConfigured)
+	}
+	r := f.Repos[i]
+	p := flow.DefaultPolicy(r.User, r.Base)
+	p.Prompts = map[string]string{}
+	p.Release = &flow.ReleaseSettings{
+		CandidateWorkflow: r.Release.CandidateWorkflow, ReleaseWorkflow: r.Release.ReleaseWorkflow,
+		Test: r.Release.Test == nil || *r.Release.Test, TestNeeds: r.Release.TestNeeds, Faults: FaultsPropose,
+	}
+	return p, nil
+}
+
+// ReleaseRepositories returns the names of the repositories with a release
+// section.
+func (f *File) ReleaseRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.Release != nil {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
+}
+
+// ProposalLabel is the only label of a proposal of the dispatcher. It releases
+// nothing.
+const ProposalLabel = "agent:proposal"
+
+// DefaultPlanLabel is the plan label when a repository names none.
+const DefaultPlanLabel = "agent:plan"
 
 // FlowSpec is one named policy of flows.
 type FlowSpec struct {
@@ -229,6 +330,9 @@ func (f *File) check(flows *flow.Registry) error {
 	if !hasDefault {
 		return errors.New("routes: a default, a route without repo or label, is required")
 	}
+	if f.Backup != nil && strings.TrimSpace(f.Backup.Command) == "" {
+		return errors.New("backup.command: is required")
+	}
 	if f.DailyCostLimit != nil {
 		if err := f.DailyCostLimit.check(); err != nil {
 			return err
@@ -293,6 +397,23 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if slices.ContainsFunc(labels.Skip, func(l string) bool { return strings.EqualFold(l, labels.Accept) }) {
 			return nil, fmt.Errorf("%s: the accept label %q is also a skip label", key, labels.Accept)
 		}
+		switch {
+		case emptyLabel(r.PlanLabel):
+			return nil, fmt.Errorf("%s.plan_label: is empty", key)
+		case r.PlanLabel != nil && !r.PlanIssues:
+			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
+		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
+			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
+		case r.Proposals && strings.EqualFold(labels.Accept, ProposalLabel):
+			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
+		case r.Proposals && r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
+			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
+		}
+		if r.Release != nil {
+			if err := r.Release.check(key + ".release"); err != nil {
+				return nil, err
+			}
+		}
 		listed[strings.ToLower(r.Repo)] = true
 	}
 	return listed, nil
@@ -339,6 +460,9 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	}
 	if flow.IsTask(fl) {
 		return none, fmt.Errorf("%s.flow: %q is the flow of a task, which no route gives to an issue; set it in tasks", key, spec.Flow)
+	}
+	if spec.Flow == flow.NameRelease {
+		return none, fmt.Errorf("%s.flow: %q is the flow of releases, which no route gives to an issue", key, spec.Flow)
 	}
 	// named is the flow as the errors below name it: with the version when the
 	// entry sets one, since its roles and steps are those of that version.
@@ -473,6 +597,18 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 			}
 			p.Budget = *b
 		}
+		for _, limit := range []struct {
+			name  string
+			value *float64
+		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
+			switch v := limit.value; {
+			case v == nil:
+			case kind != flow.KindObserve:
+				return fmt.Errorf("%s.%s: only the kind %s has this limit", key, limit.name, flow.KindObserve)
+			case !(*v > 0) || math.IsInf(*v, 1):
+				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
+			}
+		}
 		f.tasks[kind] = p
 	}
 	return nil
@@ -492,6 +628,20 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	}
 	p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 	return p, nil
+}
+
+// ObserveCostLimits returns the limits of the known cost of one observe task
+// and of those of 7 days.
+func (f *File) ObserveCostLimits() (run, week float64) {
+	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
+	spec := f.Tasks[flow.KindObserve]
+	if spec.RunCostUSD != nil {
+		run = *spec.RunCostUSD
+	}
+	if spec.WeekCostUSD != nil {
+		week = *spec.WeekCostUSD
+	}
+	return run, week
 }
 
 // abs is a path of the file, relative to its directory.
@@ -548,6 +698,46 @@ func (f *File) CloseIssues(repo string) bool {
 func (f *File) FlakyIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].FlakyIssues
+}
+
+// RedBaseRepositories returns the names of the repositories with
+// red_base_issues.
+func (f *File) RedBaseRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.RedBaseIssues {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
+}
+
+// ProposalRepositories returns the names of the repositories with proposals.
+func (f *File) ProposalRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.Proposals {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
+}
+
+func (r Repo) planLabel() string {
+	if r.PlanLabel != nil {
+		return *r.PlanLabel
+	}
+	return DefaultPlanLabel
+}
+
+// PlanLabel returns the plan label of a repository, empty when it has no
+// planning sessions or is not listed.
+func (f *File) PlanLabel(repo string) string {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].PlanIssues {
+		return ""
+	}
+	return f.Repos[i].planLabel()
 }
 
 // Route returns the flow and the policy of an item of a repository, whose issue

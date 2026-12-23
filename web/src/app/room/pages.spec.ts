@@ -121,6 +121,18 @@ describe('Board', () => {
     expect(element.querySelector('app-board')!.textContent).not.toContain('Done');
   });
 
+  it('counts an item whose issue is closed, and gives it no card', async () => {
+    const items = [
+      item(1, 'handover'),
+      { ...item(2, 'handover'), inactive: 'withdrawn' },
+      item(3, 'closed'),
+    ];
+    await render(state(1, { items }), '/board');
+
+    expect(columns()).toEqual([{ heading: 'handover 1', cards: ['#1 No title'] }]);
+    expect(clean(element.querySelector('app-board')!)).toContain('Closed or taken back: 2');
+  });
+
   it('gives a step it does not know a column under its name', async () => {
     await render(state(1, { items: [{ ...item(3, 'moon_phase'), title: 'T <b>x</b>' }] }), '/board');
 

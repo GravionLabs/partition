@@ -117,7 +117,7 @@ type Tracker interface {
 func InWork() store.InWork {
 	return store.InWork{
 		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
-		Ended: []string{flow.StepMerged, flow.StepHandover},
+		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed},
 	}
 }
 
@@ -136,6 +136,12 @@ type ReactorOptions struct {
 	// flow.ErrRepoNotConfigured for one that is not configured; nil
 	// configures none. It is asked until the task has one.
 	TaskPolicy func(repo, kind string) (flow.Policy, error)
+	// ReleasePolicy gives the policy of a release of a repository,
+	// flow.ErrRepoNotConfigured for one without a release section; nil
+	// configures none. It is asked until the release has one.
+	ReleasePolicy func(repo string) (flow.Policy, error)
+	// Releases is what a release asks of the code host; nil fails each call.
+	Releases ReleaseHost
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -152,6 +158,16 @@ type ReactorOptions struct {
 	// which Issues writes; nil, of either, creates none.
 	FlakyIssues func(repo string) bool
 	Issues      IssueTracker
+	// RedBaseRepos are the repositories whose base, when it turns red, gets
+	// a task of the kind flow.KindRedBase.
+	RedBaseRepos []string
+	// ProposalRepos are the repositories for which the report of a watching
+	// session is written as issues, which Proposals does; nil writes none.
+	ProposalRepos []string
+	Proposals     ProposalTracker
+	// Plans takes the plan label off an issue whose planning task is done; nil
+	// leaves it.
+	Plans PlanTracker
 	// Now is the clock of the timers; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
@@ -173,10 +189,13 @@ type Reactor struct {
 	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
-	now     func() time.Time
-	sweep   time.Duration
-	pause   time.Duration
-	log     *slog.Logger
+
+	releases    func(repo string) (flow.Policy, error)
+	releaseHost ReleaseHost
+	now         func() time.Time
+	sweep       time.Duration
+	pause       time.Duration
+	log         *slog.Logger
 
 	closeIssues func(repo string) bool
 	closed      func(repo string)
@@ -186,9 +205,20 @@ type Reactor struct {
 	retries map[store.ItemRef]retry
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
-	flakyRetries map[flakyCheck]retry
-	flakyIssues  func(repo string) bool
-	issues       IssueTracker
+	flakyRetries  map[flakyCheck]retry
+	flakyIssues   func(repo string) bool
+	issues        IssueTracker
+	redBaseRepos  []string
+	plans         PlanTracker
+	proposalRepos []string
+	proposer      ProposalTracker
+	// proposalRetries holds the wait of each repository whose proposals could
+	// not be read or written, proposalRead when its states were last read.
+	proposalRetries map[string]retry
+	proposalRead    map[string]time.Time
+	// planRetries holds the removals of a plan label that failed, by the key
+	// of their request.
+	planRetries map[string]retry
 
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
@@ -211,12 +241,20 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
+		redBaseRepos: opts.RedBaseRepos,
+		releases:     opts.ReleasePolicy, releaseHost: opts.Releases,
+		plans: opts.Plans, planRetries: map[string]retry{},
+		proposalRepos: opts.ProposalRepos, proposer: opts.Proposals,
+		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
 	}
 	if r.tasks == nil {
 		r.tasks = func(string, string) (flow.Policy, error) { return flow.Policy{}, flow.ErrRepoNotConfigured }
+	}
+	if r.releases == nil {
+		r.releases = func(string) (flow.Policy, error) { return flow.Policy{}, flow.ErrRepoNotConfigured }
 	}
 	if r.now == nil {
 		r.now = time.Now
@@ -278,12 +316,14 @@ func (r *Reactor) Run(ctx context.Context) {
 	}
 }
 
-// ProcessAll fires the timers that are due and reports the flaky checks, then
+// ProcessAll fires the timers that are due, reports the flaky checks and
+// starts or drops the tasks of red bases, starts the planning tasks that are
+// asked for and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -302,12 +342,62 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	bases, err := r.store.OpenRequests(ctx, EventReleaseReadRequested, keyBaseRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	starts, err := r.store.OpenRequests(ctx, EventReleaseStartRequested, keyRunStarted)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	runs, err := r.store.OpenRequests(ctx, EventReleaseRunRequested, keyRunRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	follows, err := r.store.OpenRequests(ctx, EventReleaseFollowRequested, keyFollowRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	runs = append(runs, follows...)
+	tests, err := r.store.OpenRequests(ctx, EventReleaseTestRequested, keyTestStarted)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	faultWrites, err := r.store.OpenRequests(ctx, EventReleaseFaultsWriteRequested, keyFaultsWritten)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	faultReads, err := r.store.OpenRequests(ctx, EventReleaseFaultsReadRequested, keyFaultsRead)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	var pulls []store.ItemRef
+	for typ, prefix := range map[string]string{
+		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
+		EventReleaseMergeRequested: keyReleaseMerged,
+	} {
+		refs, err := r.store.OpenRequests(ctx, typ, prefix)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		pulls = append(pulls, refs...)
+	}
+	drops, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionCloseRelease, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
 	closes, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeClose, keyWriteDone)
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	unmarks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeUnmark, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = append(closes, unmarks...)
+	closes = append(closes, drops...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
-	for _, ref := range slices.Concat(open, held, reads, closes) {
+	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
 			items = append(items, ref)
 		}
@@ -318,7 +408,7 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return failed
+	return errors.Join(failed, r.finishPlans(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,
@@ -411,10 +501,21 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		if !ok {
 			return fmt.Errorf("item %s is on flow %s v%d, which is not registered", ref, item.FlowName, item.FlowVersion)
 		}
-		if flow.Subscribed(f, ev.Type) {
-			if err := r.decide(ctx, tx, f, policy, &item, ev); err != nil {
-				return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepHandover {
+			if err := r.noteRestart(ctx, tx, item.Ref, ev.Position); err != nil {
+				return err
 			}
+		}
+		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepClosed {
+			err = r.restart(ctx, tx, f, policy, &item, ev)
+		} else if flow.Subscribed(f, ev.Type) {
+			err = r.decide(ctx, tx, f, policy, &item, ev)
+		}
+		if err == nil && item.Ref.Kind == store.KindIssue {
+			err = r.settleClosed(ctx, tx, f, policy, &item, ev)
+		}
+		if err != nil {
+			return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
 		}
 		if err := r.store.PutItem(ctx, tx, item); err != nil {
 			return err
@@ -477,8 +578,11 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 		}
 		return policy, nil
 	}
-	if item.Ref.Kind == store.KindTask {
+	switch item.Ref.Kind {
+	case store.KindTask:
 		return r.taskPolicy(item)
+	case store.KindRelease:
+		return r.releasePolicy(item)
 	}
 	name, version, policy, err := r.route(item.Ref.Repo, labels)
 	if err != nil {
@@ -535,13 +639,15 @@ func (r *Reactor) taskPolicy(item *store.Item) (flow.Policy, error) {
 	return policy, nil
 }
 
-// refuseTaskWrites refuses a decision of a task that would merge, hand over or
-// write to a tracker or code host: a task only runs sessions (ADR 0006).
-func refuseTaskWrites(d flow.Decision) error {
+// refuseWrites refuses a decision of a task or release that would merge, hand
+// over or write to a tracker or code host: a task only runs sessions (ADR
+// 0006), and the writes of a release built so far, the start of the run of its
+// candidate and the issues of its faults (ADR 0008), are actions of their own.
+func refuseWrites(kind store.Kind, d flow.Decision) error {
 	for _, a := range d.Actions {
 		switch a.Kind {
 		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose:
-			return fmt.Errorf("a task may not %s", a.Kind)
+			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
 	return nil
@@ -566,13 +672,31 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Time: ev.Time, Payload: payload,
 		PausedSeconds: int64(paused / time.Second),
 	}, policy)
-	if flow.IsTask(f) || item.Ref.Kind == store.KindTask {
-		if err := refuseTaskWrites(d); err != nil {
+	kind := item.Ref.Kind
+	if flow.IsTask(f) {
+		kind = store.KindTask
+	}
+	if kind != store.KindIssue {
+		if err := refuseWrites(kind, d); err != nil {
 			return err
 		}
 	}
 	if err := flow.Check(in, policy, d); err != nil {
 		return err
+	}
+	if f.Name() == flow.KindObserve && ev.Type == store.EventJobResult && d.Step == flow.StepDone {
+		if err := r.checkReport(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
+	if flow.Subscribed(f, flow.EventItemTakenOver) && ev.Type != flow.EventItemTakenOver {
+		taken, err := r.takenOverAfter(ctx, tx, item.Ref, ev.Position)
+		if err != nil {
+			return err
+		}
+		if taken {
+			startsNothing(&d)
+		}
 	}
 	out := flow.Apply(in, d)
 	item.Step, item.State, item.SessionsUsed = out.Step, out.State, out.SessionsUsed
@@ -641,11 +765,34 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 				return merr
 			}
 			err = r.appendTx(ctx, tx, item.Ref, store.EventTimerSet, fmt.Sprintf("timer/%s/%s/%s", item.Ref, a.Name, at), payload)
+		case flow.ActionReadBase:
+			if item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
+			err = r.requestBaseRead(ctx, tx, item.Ref, ev.Position)
+		case flow.ActionStartRun, flow.ActionReadRun, flow.ActionReadReleaseRun, flow.ActionWriteFaults, flow.ActionReadFaults,
+			flow.ActionOpenRelease, flow.ActionReadRelease, flow.ActionMergeRelease:
+			if item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
+			err = r.requestRun(ctx, tx, item.Ref, ev.Position, a)
+		case flow.ActionStartTest, flow.ActionDropTest:
+			if item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
+			if a.Kind == flow.ActionDropTest {
+				err = r.dropTest(ctx, tx, item.Ref, a.Task)
+			} else {
+				err = r.requestTest(ctx, tx, item.Ref, ev.Position, a)
+			}
 		case flow.ActionDropJob:
 			err = r.store.DropJobTx(ctx, tx, item.Ref)
 		case flow.ActionClaim, flow.ActionRelease:
 			err = r.claim(ctx, tx, item.Ref, ev, a, i)
 		default:
+			if a.Kind == flow.ActionCloseRelease && item.Ref.Kind != store.KindRelease {
+				return fmt.Errorf("only a release may %s", a.Kind)
+			}
 			id := fmt.Sprintf("write/%s/%d/%d", item.Ref, ev.Position, i)
 			body, merr := json.Marshal(map[string]any{"id": id, "action": json.RawMessage(action)})
 			if merr != nil {
@@ -659,6 +806,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	}
 	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && r.closeIssues(item.Ref.Repo) {
 		if err := r.closeForPerson(ctx, tx, item.Ref, ev); err != nil {
+			return err
+		}
+	}
+	if f.Name() == flow.KindCandidate && d.Step != in.Step && slices.Contains(flow.TaskSteps(), d.Step) {
+		if err := r.tellRelease(ctx, tx, item.Ref, ev, d); err != nil {
 			return err
 		}
 	}
@@ -808,10 +960,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		var writes []write
 		var merges []pendingMerge
 		var reads []pendingRead
+		var bases []pendingBaseRead
+		var runs []pendingRun
+		var tests []pendingTest
 		err := held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 			var holds []pendingMerge
 			var err error
-			writes, merges, holds, reads, err = r.pending(ctx, tx, ref)
+			writes, merges, holds, reads, bases, runs, tests, err = r.pending(ctx, tx, ref)
 			if err != nil {
 				return err
 			}
@@ -823,6 +978,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			}
 			if _, paused := pauses.Covering(ref.Repo); paused {
 				merges = nil
+				// Nor is a workflow started, or a release merged or opened.
+				runs = slices.DeleteFunc(runs, func(q pendingRun) bool {
+					return q.typ == EventReleaseStartRequested || q.typ == EventReleaseOpenRequested ||
+						q.typ == EventReleaseMergeRequested
+				})
 				return nil
 			}
 			for _, h := range holds {
@@ -841,10 +1001,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		if err != nil {
 			return err
 		}
+		// A pass by time does the writes that are tried by time, and a
+		// handover that a removal of its label waits for.
+		unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
 		writes = slices.DeleteFunc(writes, func(w write) bool {
-			return !writesDue && (!closeDue || w.Action.Kind != writeClose)
+			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
 		})
-		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0
+		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0 || len(runs) > 0 || len(tests) > 0
 		// An outcome that ran out of time is recorded all the same, in one
 		// transaction with the writes that follow from it.
 		record := func(typ, key string, payload any, follow ...write) error {
@@ -910,11 +1073,97 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				return fmt.Errorf("recording the read of #%d: %w", q.Pull, err)
 			}
 		}
+		for _, q := range bases {
+			answer := r.readBase(ctx, held, ref, q.baseReadRequest)
+			if err := ctx.Err(); err != nil {
+				// A stop is no answer: the request is done again after the
+				// restart.
+				return err
+			}
+			r.log.Info("base read", "item", ref.String(), "commits", len(answer.Commits), "error", answer.Error)
+			if err := record(flow.EventBaseRead, keyBaseRead+q.key, answer); err != nil {
+				return fmt.Errorf("recording the read of the base: %w", err)
+			}
+		}
+		for _, q := range runs {
+			var typ, key string
+			var answer any
+			switch q.typ {
+			case EventReleaseOpenRequested:
+				opened := r.openRelease(ctx, held, ref, q.runRequest)
+				r.log.Info("release pull request", "item", ref.String(), "pull", opened.Pull,
+					"refused", opened.Refused, "error", opened.Error)
+				typ, key, answer = flow.EventReleaseOpened, keyReleaseOpened+q.key, opened
+			case EventReleasePullRequested:
+				read := r.readRelease(ctx, ref, q.runRequest)
+				r.log.Info("release pull request read", "item", ref.String(), "pull", q.Pull, "merged", read.Merged,
+					"checks", read.Checks, "changed", read.Changed, "error", read.Error)
+				typ, key, answer = flow.EventReleaseRead, keyReleaseRead+q.key, read
+			case EventReleaseMergeRequested:
+				read, paused := r.mergeRelease(ctx, held, ref, q.runRequest)
+				if paused {
+					// The request stays open.
+					continue
+				}
+				r.log.Info("release merge", "item", ref.String(), "pull", q.Pull, "head", q.Commit, "merged", read.Merged,
+					"refused", read.Refused, "error", read.Error)
+				typ, key, answer = flow.EventReleaseMergeAnswered, keyReleaseMerged+q.key, read
+			case EventReleaseFollowRequested:
+				read := r.readReleaseRun(ctx, held, ref, q.runRequest)
+				r.log.Info("release run read", "item", ref.String(), "status", read.Status,
+					"conclusion", read.Conclusion, "error", read.Error)
+				typ, key, answer = flow.EventReleaseRunAnswered, keyFollowRead+q.key, read
+			case EventReleaseStartRequested:
+				started := r.startRun(ctx, held, ref, q.runRequest)
+				r.log.Info("run started", "item", ref.String(), "name", q.Name, "found", started.Run != nil, "error", started.Error)
+				typ, key, answer = flow.EventRunStarted, keyRunStarted+q.key, started
+			case EventReleaseFaultsWriteRequested:
+				written := r.writeFaults(ctx, held, ref, q.runRequest)
+				r.log.Info("faults written", "item", ref.String(), "faults", len(written.Faults), "error", written.Error)
+				typ, key, answer = flow.EventFaultsWritten, keyFaultsWritten+q.key, written
+			case EventReleaseFaultsReadRequested:
+				read := r.readFaults(ctx, held, ref, q.runRequest)
+				r.log.Info("fault issues read", "item", ref.String(), "issues", len(read.Issues), "error", read.Error)
+				typ, key, answer = flow.EventFaultsRead, keyFaultsRead+q.key, read
+			default:
+				read := r.readRun(ctx, held, ref, q.runRequest)
+				r.log.Info("run read", "item", ref.String(), "run", q.Run, "status", read.Status,
+					"conclusion", read.Conclusion, "error", read.Error)
+				typ, key, answer = flow.EventRunRead, keyRunRead+q.key, read
+			}
+			if err := ctx.Err(); err != nil {
+				// A stop is no answer: after the restart a started run is
+				// found by its name.
+				return err
+			}
+			if err := record(typ, key, answer); err != nil {
+				return fmt.Errorf("recording the run of the candidate: %w", err)
+			}
+		}
+		for _, q := range tests {
+			started := r.startTest(ctx, held, ref, q.testRequest)
+			if err := ctx.Err(); err != nil {
+				// A stop is no answer: after the restart a started task is
+				// found by its cause.
+				return err
+			}
+			r.log.Info("test started", "item", ref.String(), "cause", q.Name, "task", started.Task, "error", started.Error)
+			if err := record(flow.EventTestStarted, keyTestStarted+q.key, started); err != nil {
+				return fmt.Errorf("recording the start of the test: %w", err)
+			}
+		}
+		unlabeled := false
 		for _, w := range writes {
+			// A handover that is still to be written would set the label
+			// again: its removal waits for it.
+			if w.Action.Kind == writeUnmark && unlabeled {
+				continue
+			}
 			failure := r.write(ctx, ref, w.Action)
 			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
-			if w.Action.Kind == writeClose {
+			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
+			if timed(w.Action.Kind) {
 				r.closeTried(ref, failure)
 			}
 			if failure != nil {
@@ -1025,15 +1274,18 @@ type timerSet struct {
 // that are not asked for yet and its read
 // requests without an answer, each in order. The caller holds the item's lock; whatever an earlier holder
 // appended is committed.
-func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, []pendingMerge, []pendingRead, error) {
+func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) ([]write, []pendingMerge, []pendingMerge, []pendingRead, []pendingBaseRead, []pendingRun, []pendingTest, error) {
 	all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, err
 	}
 	done := map[string]bool{}
 	var requested []write
 	var merges, holds []pendingMerge
 	var reads []pendingRead
+	var bases []pendingBaseRead
+	var runs []pendingRun
+	var tests []pendingTest
 	for _, ev := range all {
 		var w write
 		switch ev.Type {
@@ -1043,7 +1295,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 		case EventTrackerWrite:
 			if err := json.Unmarshal(ev.Payload, &w); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			requested = append(requested, w)
 		case EventMergeHeld:
@@ -1052,7 +1304,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			h := pendingMerge{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &h.mergeRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			holds = append(holds, h)
 		case EventMergeRequested:
@@ -1062,7 +1314,7 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			done[ev.Key] = true // the held merge it releases
 			m := pendingMerge{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &m.mergeRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			merges = append(merges, m)
 		case EventPullReadRequested:
@@ -1071,10 +1323,42 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 			}
 			q := pendingRead{key: ev.Key}
 			if err := json.Unmarshal(ev.Payload, &q.readRequest); err != nil {
-				return nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			reads = append(reads, q)
-		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead:
+		case EventReleaseReadRequested:
+			if ev.Source != store.SourceDispatcher {
+				continue
+			}
+			q := pendingBaseRead{key: ev.Key}
+			if err := json.Unmarshal(ev.Payload, &q.baseReadRequest); err != nil {
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			bases = append(bases, q)
+		case EventReleaseStartRequested, EventReleaseRunRequested, EventReleaseFollowRequested,
+			EventReleaseFaultsWriteRequested, EventReleaseFaultsReadRequested,
+			EventReleaseOpenRequested, EventReleasePullRequested, EventReleaseMergeRequested:
+			if ev.Source != store.SourceDispatcher {
+				continue
+			}
+			q := pendingRun{typ: ev.Type, key: ev.Key}
+			if err := json.Unmarshal(ev.Payload, &q.runRequest); err != nil {
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			runs = append(runs, q)
+		case EventReleaseTestRequested:
+			if ev.Source != store.SourceDispatcher {
+				continue
+			}
+			q := pendingTest{key: ev.Key}
+			if err := json.Unmarshal(ev.Payload, &q.testRequest); err != nil {
+				return nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			tests = append(tests, q)
+		case flow.EventMergeDone, flow.EventMergeRefused, flow.EventMergeFailed, flow.EventPullRead, flow.EventBaseRead,
+			flow.EventRunStarted, flow.EventRunRead, flow.EventTestStarted, flow.EventFaultsWritten, flow.EventFaultsRead,
+			flow.EventReleaseOpened, flow.EventReleaseRead, flow.EventReleaseMergeAnswered,
+			flow.EventReleaseRunAnswered:
 			if ev.Source == store.SourceDispatcher {
 				done[ev.Key] = true
 			}
@@ -1082,9 +1366,31 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	}
 	var writes []write
 	for _, w := range requested {
-		if !done[w.ID] {
-			writes = append(writes, w)
+		if done[w.ID] {
+			continue
 		}
+		// A later handover sets the label anew: its removal asked for before
+		// it is over.
+		if w.Action.Kind == flow.ActionHandover {
+			var over []write
+			writes = slices.DeleteFunc(writes, func(o write) bool {
+				if o.Action.Kind != writeUnmark {
+					return false
+				}
+				over = append(over, o)
+				return true
+			})
+			for _, o := range over {
+				body, err := json.Marshal(map[string]any{"id": o.ID, "kind": o.Action.Kind})
+				if err != nil {
+					return nil, nil, nil, nil, nil, nil, nil, err
+				}
+				if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+o.ID, body); err != nil {
+					return nil, nil, nil, nil, nil, nil, nil, err
+				}
+			}
+		}
+		writes = append(writes, w)
 	}
 	var open []pendingMerge
 	for _, m := range merges {
@@ -1094,7 +1400,16 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	}
 	unanswered := slices.DeleteFunc(reads, func(q pendingRead) bool { return done[keyPullRead+q.key] })
 	holds = slices.DeleteFunc(holds, func(h pendingMerge) bool { return done[keyReleased+h.key] })
-	return writes, open, holds, unanswered, nil
+	bases = slices.DeleteFunc(bases, func(q pendingBaseRead) bool { return done[keyBaseRead+q.key] })
+	answers := map[string]string{
+		EventReleaseStartRequested: keyRunStarted, EventReleaseRunRequested: keyRunRead,
+		EventReleaseFaultsWriteRequested: keyFaultsWritten, EventReleaseFaultsReadRequested: keyFaultsRead,
+		EventReleaseOpenRequested: keyReleaseOpened, EventReleasePullRequested: keyReleaseRead,
+		EventReleaseMergeRequested: keyReleaseMerged, EventReleaseFollowRequested: keyFollowRead,
+	}
+	runs = slices.DeleteFunc(runs, func(q pendingRun) bool { return done[answers[q.typ]+q.key] })
+	tests = slices.DeleteFunc(tests, func(q pendingTest) bool { return done[keyTestStarted+q.key] })
+	return writes, open, holds, unanswered, bases, runs, tests, nil
 }
 
 var errNoCodeHost = errors.New("no code host is configured")
@@ -1309,13 +1624,19 @@ func (r *Reactor) fireTimers(ctx context.Context) error {
 var errNoTracker = errors.New("no tracker is configured")
 
 func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) error {
+	if a.Kind == flow.ActionCloseRelease {
+		if r.releaseHost == nil {
+			return errNoCodeHost
+		}
+		return r.releaseHost.CloseRelease(ctx, ref.Repo, a.Name, a.Reason)
+	}
 	if r.tracker == nil {
 		return errNoTracker
 	}
 	switch a.Kind {
 	case flow.ActionHandover:
 		return r.tracker.Handover(ctx, ref, a.Reason)
-	case flow.ActionResume:
+	case flow.ActionResume, writeUnmark:
 		return r.tracker.Resume(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)

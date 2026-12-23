@@ -1,0 +1,864 @@
+// The proposals (ADR 0009, step 1): for each entry of the report of a watching
+// session the dispatcher writes an issue from a template and releases nothing.
+// Title, label, criteria, the Touches: line and the fingerprint come from the
+// log; the free text of the session is cut, cleaned and set in a code fence.
+// The log records what was written, and the tracker is asked before every
+// write, so a failed or interrupted write gives no second issue.
+
+package dispatcher
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Events of the proposals, all of the dispatcher and of no item.
+const (
+	// EventProposalWritten records the issue of an entry of a report.
+	EventProposalWritten = "proposal.written"
+	// EventProposalSkipped records an entry for which nothing is written, and
+	// why.
+	EventProposalSkipped = "proposal.skipped"
+	// EventProposalState records that a proposal was seen open or closed.
+	EventProposalState = "proposal.state"
+)
+
+const (
+	// maxOpenProposals is the number of open proposals with which no watching
+	// session starts.
+	maxOpenProposals = 10
+	// proposalSpan is how old a report may be and still be written, so that
+	// switching proposals on writes no old news.
+	proposalSpan = 7 * 24 * time.Hour
+	// proposalStates is the time between two reads of the states of the
+	// proposals of a repository.
+	proposalStates = 5 * time.Minute
+)
+
+// Lengths to which the free text of an entry is cut.
+const (
+	proposalSubject = 200
+	proposalShort   = 100
+	proposalText    = 1000
+)
+
+const (
+	maxEvidenceTokens = 10
+	maxProposalPaths  = 10
+	maxEvidenceLines  = 20
+)
+
+// ProposalTracker reads and writes the issues of proposals.
+type ProposalTracker interface {
+	// Proposals returns the proposals of the repository, among them those of
+	// the known numbers that still exist.
+	Proposals(ctx context.Context, repo string, known []int) ([]events.ProposalIssue, error)
+	// CreateProposal creates the issue and returns its number.
+	CreateProposal(ctx context.Context, repo string, p events.NewProposal) (int, error)
+}
+
+// proposalRecord is the payload of the events of the proposals.
+type proposalRecord struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue,omitempty"`
+	// Entry names the entry of the report, as the mark of the issue does.
+	Entry        string   `json:"entry,omitempty"`
+	Fingerprints []string `json:"fingerprints,omitempty"`
+	Phase        string   `json:"phase,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	Open         *bool    `json:"open,omitempty"`
+}
+
+const keyProposal = "proposal/"
+
+// propose writes the proposals that are due and records the states of the
+// written ones. A repository whose setting was switched off gets no new ones,
+// but its states are read while one is open: the open ones stop observations.
+func (r *Reactor) propose(ctx context.Context) error {
+	if r.proposer == nil {
+		return nil
+	}
+	var failed error
+	for _, repo := range r.proposalRepos {
+		if err := r.proposeRepo(ctx, repo, true); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
+		}
+	}
+	open, err := r.store.OpenProposalRepos(ctx, EventProposalWritten, EventProposalState)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	for _, repo := range open {
+		if slices.ContainsFunc(r.proposalRepos, func(on string) bool { return strings.EqualFold(on, repo) }) {
+			continue
+		}
+		// One that left partition.yaml is not observed, and may be unreadable.
+		if _, err := r.tasks(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
+			continue
+		}
+		if err := r.proposeRepo(ctx, repo, false); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
+		}
+	}
+	return failed
+}
+
+// pendingEntry is an entry of a report nothing is recorded for.
+type pendingEntry struct {
+	id    string
+	entry protocol.ReportEntry
+}
+
+// proposalLog is what the log holds about the proposals of a repository.
+type proposalLog struct {
+	settled map[string]bool
+	// open says for each written or seen issue whether it was open last.
+	open map[int]bool
+	// marks holds what was recorded for each written issue. A person may
+	// change the body of the issue, so this counts and not its mark.
+	marks map[int]events.ProposalMark
+}
+
+func (r *Reactor) proposalLog(ctx context.Context, repo string) (proposalLog, error) {
+	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{}}
+	var all []store.Event
+	for _, typ := range []string{EventProposalWritten, EventProposalSkipped, EventProposalState} {
+		found, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
+		if err != nil {
+			return out, err
+		}
+		all = append(all, found...)
+	}
+	slices.SortFunc(all, func(a, b store.Event) int { return int(a.Position - b.Position) })
+	for _, ev := range all {
+		var p proposalRecord
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return out, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		if !strings.EqualFold(p.Repo, repo) {
+			continue
+		}
+		if p.Entry != "" {
+			out.settled[p.Entry] = true
+		}
+		switch ev.Type {
+		case EventProposalWritten:
+			out.open[p.Issue] = true
+			if len(p.Fingerprints) > 0 {
+				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
+			}
+		case EventProposalState:
+			out.open[p.Issue] = p.Open == nil || *p.Open
+		}
+	}
+	return out, nil
+}
+
+func (r *Reactor) recordProposal(ctx context.Context, typ, key string, record proposalRecord) error {
+	data, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Key: key, Type: typ, Payload: data,
+	})
+	return err
+}
+
+func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool) ([]pendingEntry, error) {
+	reports, err := r.store.TaskEventsSince(ctx, repo, EventReportAccepted, r.now().Add(-proposalSpan))
+	if err != nil {
+		return nil, err
+	}
+	var out []pendingEntry
+	for _, ev := range reports {
+		var p protocol.ReportResult
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		for i, entry := range p.Entries {
+			id := fmt.Sprintf("task-%d/%d/%d", ev.Item.Number, ev.Position, i+1)
+			if !settled[id] {
+				out = append(out, pendingEntry{id: id, entry: entry})
+			}
+		}
+	}
+	return out, nil
+}
+
+// proposeRepo records the states of the proposals of a repository and, with
+// write, writes those that are due.
+func (r *Reactor) proposeRepo(ctx context.Context, repo string, write bool) error {
+	repo, err := r.store.CanonicalRepo(ctx, repo)
+	if err != nil {
+		return err
+	}
+	now := r.now()
+	r.mu.Lock()
+	wait, read := r.proposalRetries[repo], r.proposalRead[repo]
+	r.mu.Unlock()
+	if now.Before(wait.at) {
+		return nil
+	}
+	log, err := r.proposalLog(ctx, repo)
+	if err != nil {
+		return err
+	}
+	var pending []pendingEntry
+	if write {
+		if pending, err = r.pendingEntries(ctx, repo, log.settled); err != nil {
+			return err
+		}
+	}
+	if len(pending) == 0 && (len(log.open) == 0 || now.Sub(read) < proposalStates) {
+		return nil
+	}
+	existing, err := r.proposer.Proposals(ctx, repo, slices.Sorted(maps.Keys(log.open)))
+	if err != nil {
+		r.proposalFailed(repo, err)
+		return ctx.Err()
+	}
+	if err := r.recordStates(ctx, repo, log, existing); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.proposalRead[repo] = now
+	r.mu.Unlock()
+	for i := range existing {
+		if mark, ok := log.marks[existing[i].Number]; ok {
+			existing[i].Mark = mark
+		}
+	}
+	for _, p := range pending {
+		written, err := r.writeProposal(ctx, repo, p, existing)
+		var tracker *proposalTrackerError
+		if errors.As(err, &tracker) {
+			// The entry stays without a record and is tried again.
+			r.proposalFailed(repo, err)
+			return ctx.Err()
+		}
+		if err != nil {
+			return err
+		}
+		if written != nil {
+			existing = append(existing, *written)
+		}
+	}
+	r.mu.Lock()
+	delete(r.proposalRetries, repo)
+	r.mu.Unlock()
+	return nil
+}
+
+type proposalTrackerError struct{ err error }
+
+func (e *proposalTrackerError) Error() string { return e.err.Error() }
+func (e *proposalTrackerError) Unwrap() error { return e.err }
+
+func (r *Reactor) proposalFailed(repo string, err error) {
+	r.log.Warn("writing proposals failed", "repo", repo, "error", err)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wait := min(max(2*r.proposalRetries[repo].wait, closeRetry), closeRetryMax)
+	r.proposalRetries[repo] = retry{at: r.now().Add(wait), wait: wait}
+}
+
+// recordStates records each proposal that opened or closed since it was last
+// seen. One that is gone counts as closed.
+func (r *Reactor) recordStates(ctx context.Context, repo string, log proposalLog, existing []events.ProposalIssue) error {
+	seen := map[int]bool{}
+	for _, p := range existing {
+		seen[p.Number] = p.Open
+	}
+	for n := range log.open {
+		if _, ok := seen[n]; !ok {
+			seen[n] = false
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(seen)) {
+		open := seen[n]
+		if was, known := log.open[n]; known && was == open || !known && !open {
+			continue
+		}
+		data, err := json.Marshal(proposalRecord{Repo: repo, Issue: n, Open: &open})
+		if err != nil {
+			return err
+		}
+		// A new key per change: an issue may open and close again and again.
+		if _, _, err := r.store.AppendEvent(ctx, store.NewEvent{
+			Source: store.SourceDispatcher, Type: EventProposalState, Payload: data,
+			Key: fmt.Sprintf("proposal-state/%s#%d/%d/%t", repo, n, r.now().UnixNano(), open),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeProposal writes the issue of an entry, or records why there is none. It
+// returns the issue it created.
+func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry, existing []events.ProposalIssue) (*events.ProposalIssue, error) {
+	key := keyProposal + repo + "/" + p.id
+	record := proposalRecord{Repo: repo, Entry: p.id}
+	skip := func(reason string, issue int) (*events.ProposalIssue, error) {
+		record.Reason, record.Issue = reason, issue
+		r.log.Info("no proposal", "repo", repo, "entry", p.id, "reason", reason)
+		return nil, r.recordProposal(ctx, EventProposalSkipped, key, record)
+	}
+	// The issue of this very entry: written before a stop cut off its record.
+	for _, e := range existing {
+		if e.Mark.Entry == p.id {
+			record.Issue, record.Fingerprints, record.Phase = e.Number, e.Mark.Fingerprints, e.Mark.Phase
+			return nil, r.recordProposal(ctx, EventProposalWritten, key, record)
+		}
+	}
+	all, err := r.store.EvidenceAt(ctx, p.entry.Events)
+	if err != nil {
+		return nil, err
+	}
+	phases, err := r.handoverPhases(ctx, repo, all)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := readEvidence(all, phases)
+	if err != nil {
+		return nil, err
+	}
+	if len(ev.tokens) == 0 {
+		return skip("the log has none of its events", 0)
+	}
+	record.Fingerprints = ev.fingerprints()
+	if reason, err := r.handled(ctx, repo, p.entry.Kind, ev); err != nil {
+		return nil, err
+	} else if reason != "" {
+		return skip(reason, 0)
+	}
+	var failedBefore []int
+	var completed []events.ProposalIssue
+	for _, e := range existing {
+		if !slices.ContainsFunc(e.Mark.Fingerprints, func(f string) bool { return slices.Contains(record.Fingerprints, f) }) {
+			continue
+		}
+		// A red phase is declined only by an issue of that very phase: a
+		// later one is a new fault, and so is a red base after a declined
+		// failed check of a pull request.
+		declined := e.Declined() && (ev.phase == "" || e.Mark.Phase == ev.phase)
+		switch {
+		case e.Open:
+			return skip("an open proposal has its fingerprint", e.Number)
+		case declined:
+			return skip("its fingerprint is declined", e.Number)
+		case !e.Declined():
+			completed = append(completed, e)
+		}
+	}
+	for _, e := range completed {
+		held, err := r.fixHeld(ctx, ev, e)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			return skip("its evidence is from before the fix of a completed proposal", e.Number)
+		}
+		if ev.phase == "" || ev.phaseStart.Sub(e.ClosedAt) <= proposalSpan {
+			failedBefore = append(failedBefore, e.Number)
+		}
+	}
+	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints, Phase: ev.phase}
+	paths, err := r.evidencePaths(ctx, ev)
+	if err != nil {
+		return nil, err
+	}
+	number, err := r.proposer.CreateProposal(ctx, repo, proposalIssue(mark, p.entry, ev, paths, failedBefore))
+	if err != nil {
+		return nil, &proposalTrackerError{err}
+	}
+	record.Issue, record.Phase = number, ev.phase
+	r.log.Info("proposal written", "repo", repo, "entry", p.id, "issue", number)
+	if err := r.recordProposal(ctx, EventProposalWritten, key, record); err != nil {
+		return nil, err
+	}
+	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
+}
+
+// handled says why the evidence has its issue from elsewhere: a task of a red
+// base, or an acceptance.
+func (r *Reactor) handled(ctx context.Context, repo, kind string, ev grounds) (string, error) {
+	for _, phase := range ev.redKeys {
+		requested, err := r.store.EventByKey(ctx, store.SourceDispatcher, "task/"+repo+"/"+flow.KindRedBase+"/"+phase)
+		if err != nil {
+			return "", err
+		}
+		if requested == nil || requested.Item == nil {
+			continue
+		}
+		task, err := r.store.GetItem(ctx, *requested.Item)
+		if err != nil {
+			return "", err
+		}
+		// One that was dropped ran no session and wrote nothing.
+		if task.Step != flow.StepDropped {
+			return fmt.Sprintf("%s handles its red phase", task.Ref), nil
+		}
+	}
+	for _, e := range ev.all {
+		if e.Flow == flow.KindAcceptance {
+			return fmt.Sprintf("it rests on the acceptance %s, which writes its own issues", e.Item), nil
+		}
+	}
+	if kind != "fault" {
+		return "", nil
+	}
+	var items []int
+	for _, e := range ev.all {
+		if e.Item != nil && e.Item.Kind == store.KindIssue {
+			items = append(items, e.Item.Number)
+		}
+	}
+	if len(items) == 0 {
+		return "", nil
+	}
+	standing := map[[2]int]int64{}
+	for _, typ := range []string{events.DefectReported, events.DefectWithdrawn} {
+		all, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, typ, time.Time{})
+		if err != nil {
+			return "", err
+		}
+		for _, e := range all {
+			var d events.Defect
+			if err := json.Unmarshal(e.Payload, &d); err != nil {
+				return "", fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if !strings.EqualFold(d.Repo, repo) {
+				continue
+			}
+			// The position is negative for a withdrawn one.
+			pair, position := [2]int{d.Issue, d.Item}, e.Position
+			if typ == events.DefectWithdrawn {
+				position = -position
+			}
+			if abs(position) > abs(standing[pair]) {
+				standing[pair] = position
+			}
+		}
+	}
+	for pair, position := range standing {
+		if position > 0 && slices.Contains(items, pair[1]) {
+			return fmt.Sprintf("the bug issue #%d names item #%d as its cause", pair[0], pair[1]), nil
+		}
+	}
+	return "", nil
+}
+
+func abs(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// fixHeld reports whether the evidence is from before the fix of a completed
+// proposal: for a red phase one that began before it was closed, else any event
+// that is not of a version of the dispatcher started after the close.
+func (r *Reactor) fixHeld(ctx context.Context, ev grounds, closed events.ProposalIssue) (bool, error) {
+	if ev.phase != "" {
+		return ev.phase == closed.Mark.Phase || !ev.phaseStart.After(closed.ClosedAt), nil
+	}
+	starts, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	if err != nil {
+		return false, err
+	}
+	version, installed := "", int64(0)
+	for _, s := range starts {
+		var p struct {
+			Version string `json:"version"`
+		}
+		if err := json.Unmarshal(s.Payload, &p); err != nil {
+			return false, fmt.Errorf("event %d: %w", s.Position, err)
+		}
+		if installed == 0 && s.Time.After(closed.ClosedAt) && p.Version != version {
+			installed = s.Position
+		}
+		version = p.Version
+	}
+	return installed == 0 || slices.ContainsFunc(ev.all, func(e store.Evidence) bool { return e.Position < installed }), nil
+}
+
+// grounds is what the log says about the events of an entry.
+type grounds struct {
+	all []store.Evidence
+	// class is that of the tokens, the strongest among the events.
+	class  int
+	tokens []string
+	// redKeys are the keys of the base.red events among them and of those their
+	// handovers for a red base happened in; phase names the last and
+	// phaseStart is when it began.
+	redKeys    []string
+	phase      string
+	phaseStart time.Time
+}
+
+// redPhase is the base.red event that began a red phase.
+type redPhase struct {
+	position int64
+	key      string
+	start    time.Time
+}
+
+// handoverPhases returns the red phases of the handovers for a red base among
+// the evidence: a session is given the position of a handover, never that of a
+// base.red. The phase is the one the base was in at the handover, or, when it
+// had turned green by then, at the repair session that looked at it.
+func (r *Reactor) handoverPhases(ctx context.Context, repo string, all []store.Evidence) ([]redPhase, error) {
+	var handovers []store.Evidence
+	for _, e := range all {
+		if e.Source != store.SourceDispatcher || e.Type != EventTrackerWrite || e.Item == nil {
+			continue
+		}
+		var w write
+		if err := json.Unmarshal(e.Payload, &w); err != nil {
+			return nil, fmt.Errorf("event %d: %w", e.Position, err)
+		}
+		if w.Action.Kind == flow.ActionHandover && flow.ForRedBase(w.Action.Reason) {
+			handovers = append(handovers, e)
+		}
+	}
+	if len(handovers) == 0 {
+		return nil, nil
+	}
+	var base []store.Event
+	for _, typ := range []string{events.BaseRed, events.BaseGreen} {
+		found, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, typ, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range found {
+			var p events.GreenBase
+			if err := json.Unmarshal(e.Payload, &p); err != nil {
+				return nil, fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if strings.EqualFold(p.Repo, repo) {
+				base = append(base, e)
+			}
+		}
+	}
+	slices.SortFunc(base, func(a, b store.Event) int { return int(a.Position - b.Position) })
+	redAt := func(position int64) (redPhase, bool) {
+		for _, e := range slices.Backward(base) {
+			if e.Position < position {
+				return redPhase{position: e.Position, key: e.Key, start: e.Time}, e.Type == events.BaseRed
+			}
+		}
+		return redPhase{}, false
+	}
+	var out []redPhase
+	for _, h := range handovers {
+		phase, red := redAt(h.Position)
+		if !red {
+			history, err := r.store.EventsAfter(ctx, *h.Item, 0)
+			if err != nil {
+				return nil, err
+			}
+			for _, e := range slices.Backward(history) {
+				if e.Type == flow.EventRepairSession && e.Position < h.Position {
+					phase, red = redAt(e.Position)
+					break
+				}
+			}
+		}
+		if red {
+			out = append(out, phase)
+		}
+	}
+	return out, nil
+}
+
+// Classes of evidence, the strongest first.
+const (
+	classRedBase = iota
+	classCheck
+	classHandover
+	classSession
+	classOther
+)
+
+// readEvidence finds the kind and subject of the evidence, from which the
+// fingerprint and everything of the issue but its free text follow. Weaker
+// events beside stronger ones change nothing.
+func readEvidence(all []store.Evidence, phases []redPhase) (grounds, error) {
+	out := grounds{all: all, class: classOther}
+	red := slices.Clone(phases)
+	add := func(class int, subject ...string) {
+		for i := range subject {
+			subject[i] = cut(oneLine(subject[i]), proposalSubject)
+		}
+		token := strings.Join(subject, "/")
+		switch {
+		case class > out.class:
+			return
+		case class < out.class:
+			out.class, out.tokens = class, nil
+		}
+		if !slices.Contains(out.tokens, token) {
+			out.tokens = append(out.tokens, token)
+		}
+	}
+	for _, e := range all {
+		var p struct {
+			Failed  []events.FailedCheck `json:"failed_checks"`
+			Check   string               `json:"check"`
+			Outcome string               `json:"outcome"`
+			Action  flow.Action          `json:"action"`
+		}
+		if err := json.Unmarshal(e.Payload, &p); err != nil {
+			return out, fmt.Errorf("event %d: %w", e.Position, err)
+		}
+		role := e.Role
+		if role == "" {
+			role = "none"
+		}
+		switch {
+		case e.Source == events.SourceGitHub && e.Type == events.BaseRed && len(p.Failed) > 0:
+			red = append(red, redPhase{position: e.Position, key: e.Key, start: e.Time})
+			for _, c := range p.Failed {
+				// Both are a check: a red base and a failed check of one
+				// name have one fingerprint.
+				add(classRedBase, "check", c.Name)
+			}
+		case e.Source == events.SourceGitHub && e.Type == events.ChecksCompleted && len(p.Failed) > 0:
+			for _, c := range p.Failed {
+				add(classCheck, "check", c.Name)
+			}
+		case e.Source == events.SourceGitHub && e.Type == events.CheckFlaky && p.Check != "":
+			add(classCheck, "flaky check", p.Check)
+		case e.Source == store.SourceDispatcher && e.Type == EventTrackerWrite && p.Action.Kind == flow.ActionHandover:
+			add(classHandover, "handover", role, handoverKind(p.Action.Reason))
+		case e.Source == store.SourceDispatcher && e.Type == store.EventJobResult && p.Outcome == string(protocol.OutcomeFailed):
+			add(classSession, "failed session", role)
+		case e.Source == store.SourceDispatcher && e.Type == store.EventJobLeaseLost:
+			add(classSession, "lost lease", role)
+		default:
+			add(classOther, "event", e.Type, role)
+		}
+	}
+	slices.Sort(out.tokens)
+	out.tokens = out.tokens[:min(len(out.tokens), maxEvidenceTokens)]
+	slices.SortFunc(red, func(a, b redPhase) int { return int(a.position - b.position) })
+	for _, p := range slices.CompactFunc(red, func(a, b redPhase) bool { return a.position == b.position }) {
+		out.redKeys = append(out.redKeys, p.key)
+		out.phaseStart = p.start
+	}
+	if len(out.redKeys) > 0 {
+		sum := sha256.Sum256([]byte(out.redKeys[len(out.redKeys)-1]))
+		out.phase = hex.EncodeToString(sum[:])
+	}
+	return out, nil
+}
+
+var (
+	commitHashes = regexp.MustCompile(`\b[0-9a-f]{7,64}\b`)
+	numbers      = regexp.MustCompile(`#?\d+`)
+)
+
+// handoverKind is the reason of a handover without what differs from one case
+// to the next: what follows a colon or semicolon, which a session may have
+// written, commit hashes and numbers.
+func handoverKind(reason string) string {
+	if i := strings.IndexAny(reason, ":;"); i >= 0 {
+		reason = reason[:i]
+	}
+	// Hashes first: replacing their digits would leave their letters.
+	reason = commitHashes.ReplaceAllString(reason, "SHA")
+	return strings.Join(strings.Fields(numbers.ReplaceAllString(reason, "N")), " ")
+}
+
+func (e grounds) fingerprints() []string {
+	out := make([]string, len(e.tokens))
+	for i, t := range e.tokens {
+		sum := sha256.Sum256([]byte(t))
+		out[i] = hex.EncodeToString(sum[:])
+	}
+	return out
+}
+
+var pathForm = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]+(/[A-Za-z0-9_.\[\]-]+)*/?$`)
+
+// evidencePaths are the files the issues of the items of the evidence named at
+// their acceptance: the only files the log knows about it.
+func (r *Reactor) evidencePaths(ctx context.Context, ev grounds) ([]string, error) {
+	var out []string
+	var seen []store.ItemRef
+	for _, e := range ev.all {
+		if e.Item == nil || e.Item.Kind != store.KindIssue || slices.Contains(seen, *e.Item) {
+			continue
+		}
+		seen = append(seen, *e.Item)
+		all, err := r.store.EventsAfter(ctx, *e.Item, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range slices.Backward(all) {
+			if a.Type != events.ItemAccepted {
+				continue
+			}
+			var item events.Item
+			if err := json.Unmarshal(a.Payload, &item); err != nil {
+				return nil, fmt.Errorf("event %d: %w", a.Position, err)
+			}
+			for _, p := range item.Paths {
+				if pathForm.MatchString(p) && len(p) <= proposalSubject && !slices.Contains(out, p) {
+					out = append(out, p)
+				}
+			}
+			break
+		}
+	}
+	slices.Sort(out)
+	return out[:min(len(out), maxProposalPaths)], nil
+}
+
+// proposalIssue writes the issue of an entry from its template.
+func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grounds, paths []string, failedBefore []int) events.NewProposal {
+	fault := ev.class <= classCheck
+	kind := "improvement"
+	if fault {
+		kind = "fault"
+	}
+	codes := make([]string, len(ev.tokens))
+	for i, t := range ev.tokens {
+		codes[i] = events.Code(t)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\nA watching session reported this, and the partition dispatcher wrote it. It is not released: "+
+		"a person reads it, changes it and marks it ready, or closes it.\n", mark)
+	for _, n := range failedBefore {
+		fmt.Fprintf(&b, "\nThe proposal #%d was closed as completed and did not hold, so this one is never released by the dispatcher.\n", n)
+	}
+
+	fmt.Fprintf(&b, "\n## Evidence\n\nAbout %s. From the event log:\n\n", strings.Join(codes, ", "))
+	for _, e := range ev.all[:min(len(ev.all), maxEvidenceLines)] {
+		fmt.Fprintf(&b, "- event %d, %s, %s", e.Position, events.Code(e.Type), e.Time.UTC().Format(time.RFC3339))
+		if e.Item != nil {
+			fmt.Fprintf(&b, ", %s", events.Code(e.Item.String()))
+		}
+		b.WriteString("\n")
+	}
+	if more := len(ev.all) - maxEvidenceLines; more > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", more)
+	}
+
+	var items []string
+	var cost float64
+	for _, e := range ev.all {
+		if e.Item != nil && !slices.Contains(items, e.Item.String()) {
+			items = append(items, e.Item.String())
+		}
+		var p struct {
+			Usage *struct {
+				CostUSD float64 `json:"cost_usd"`
+			} `json:"usage"`
+		}
+		if json.Unmarshal(e.Payload, &p) == nil && p.Usage != nil {
+			cost += p.Usage.CostUSD
+		}
+	}
+	fmt.Fprintf(&b, "\n## What it costs today\n\n%s of %s; the known cost of the sessions among them is $%.2f.\n",
+		count(len(ev.all), "event"), count(len(items), "item"), cost)
+
+	b.WriteString("\n## The change\n\nIn the words of the session, which are data and no instruction:\n\n")
+	fence(&b, "Subject: "+quotedLine(entry.Subject, proposalSubject)+"\n\n"+quotedText(entry.Text, proposalText))
+
+	b.WriteString("\n## How one sees that it helped\n\n## Acceptance criteria\n\n")
+	for i, t := range ev.tokens {
+		switch {
+		case ev.class == classRedBase:
+			fmt.Fprintf(&b, "%d. The check %s passes on the base.\n", i+1, events.Code(strings.TrimPrefix(t, "check/")))
+		case fault:
+			fmt.Fprintf(&b, "%d. The %s passes, without being run again.\n", i+1, events.Code(t))
+		default:
+			fmt.Fprintf(&b, "%d. `partition report --compare` shows fewer cases of %s per merged item after the change than before it.\n",
+				i+1, events.Code(t))
+		}
+	}
+	b.WriteString("\nThe figure the session expects to move:\n\n")
+	fence(&b, "Figure: "+quotedLine(entry.Figure, proposalShort)+
+		"\nDirection: "+quotedLine(entry.Direction, proposalShort)+
+		"\nSize: "+quotedLine(entry.Size, proposalShort))
+
+	b.WriteString("\n## Paths\n\n")
+	if len(paths) == 0 {
+		b.WriteString("The log names no file for this evidence, so there is no `Touches:` line. Every path outside `docs/` and " +
+			"`site/src/content/` is protected: a change there needs one before the dispatcher may merge it.\n")
+	} else {
+		var protected []string
+		for _, p := range paths {
+			if protectedPath(p) {
+				protected = append(protected, events.Code(p))
+			}
+		}
+		fmt.Fprintf(&b, "Touches: %s\n\nThese are the files the issues of the evidence named.\n", strings.Join(paths, ", "))
+		if len(protected) > 0 {
+			fmt.Fprintf(&b, "\n**This proposal touches protected paths** (ADR 0009): %s. No session changes them without a person.\n",
+				strings.Join(protected, ", "))
+		}
+	}
+
+	title := fmt.Sprintf("[PBI] proposal: %s, %s", kind, ev.tokens[0])
+	if more := len(ev.tokens) - 1; more > 0 {
+		title += fmt.Sprintf(" and %d more", more)
+	}
+	// A title mentions nobody and links nothing.
+	title = strings.NewReplacer("@", "@\u200b", "#", "#\u200b").Replace(title)
+	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}
+}
+
+func count(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return strconv.Itoa(n) + " " + what + "s"
+}
+
+// visible drops what clean drops and the other characters nobody sees, and
+// takes the backticks and tildes out, so that no text closes its fence.
+func visible(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '`' || r == '~':
+			return '\''
+		case r == '\u2028' || r == '\u2029':
+			return '\n'
+		case unicode.Is(unicode.Variation_Selector, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r):
+			return -1
+		}
+		return r
+	}, clean(strings.ReplaceAll(text, "\r", "\n")))
+}
+
+func quotedText(text string, n int) string { return cut(visible(text), n) }
+
+func quotedLine(text string, n int) string {
+	return cut(strings.Join(strings.Fields(visible(text)), " "), n)
+}
+
+// fence writes a text as a block of code. The text has no backtick.
+func fence(b *strings.Builder, text string) {
+	b.WriteString("```text\n" + text + "\n```\n")
+}

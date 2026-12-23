@@ -39,6 +39,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return pauseCommand(args, stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
+	case "release":
+		if len(args) > 1 && args[1] == "withdraw" {
+			return withdrawCommand(args[2:], os.Stdin, stdout, stderr)
+		}
+		return releaseCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
@@ -55,6 +60,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
 		return workerCommand(args[1:], stdout, stderr)
+	case "restart":
+		return restartCommand(args[1:], stdout, stderr)
 	case "notify":
 		return notifyCommand(args[1:], stdout, stderr)
 	case "cert":
@@ -73,8 +80,13 @@ Commands:
   update [--version <v>]         install the latest or a given release in the
     [--check] [--force]          place of this binary, or with --check only
                                  compare; the binary before is kept
+  update [--version <v>]         install, then exchange the processes of these
+    [--force] [--limit <d>]      pid files one after the other; a version that
+    --restart <pid file>...      does not come up is put back
   update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
+  db pending                     name the migrations the database is missing
+                                 or this version does not know
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   user link <user> <account>     link an account of the identity provider, by
@@ -86,6 +98,9 @@ Commands:
                                  print a new read token of a user once; with
                                  --all it reads what belongs to every user
   token revoke-read <user>       stop the read token of a user
+  item take <user> <owner/repo#n>
+                                 stop the delivery of an item in work and hand
+                                 it over to you
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
@@ -100,9 +115,28 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
-  task start <kind> <owner/repo> [--cause <text>]
+  release start <owner/repo>     start a release of a repository with a release
+                                 section; one that runs is returned
+  release status <owner/repo>    show step, commit, items and what the release
+                                 waits for
+  release approve <user> <owner/repo> <candidate>
+                                 approve the candidate that waits, its version
+                                 or commit: partition merges it into the
+                                 default branch
+  release continue <owner/repo>  let a release that asks a person go on
+  release stop <owner/repo>      end the running release as stopped
+  release withdraw --reason <text> [--issue <n>] [--yes] <owner/repo> <version>
+                                 mark a release as faulty, make the one before
+                                 the latest and open an issue, with your own
+                                 gh login
+  task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
+      [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
-                                 issue; the same cause starts one task
+                                 issue; the same cause starts one task.
+                                 Kinds: answer, red-base, acceptance, which tries
+                                 out what was merged since --since, and observe,
+                                 which reports what went wrong since --since
+  task show <owner/repo#task-n>  print the report of an ended task
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
@@ -132,10 +166,14 @@ Commands:
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>
-                                 run the jobs of the dispatcher until SIGINT
+    [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
+    [--check]                    with --check only check flags and files
+  restart --pid-file <file>      have the worker or dispatcher of that file go
+                                 on as the installed binary; a worker once its
+                                 sessions ended
 
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, task, pause, unpause, slots, report and dispatch commands use the database of
-PARTITION_DATABASE_URL; config check uses it for the users when it is set.`
+The db, user, token, item, release, task, pause, unpause, slots, report and dispatch commands use the database of
+PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

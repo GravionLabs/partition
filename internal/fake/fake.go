@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -26,12 +27,33 @@ func appendEvent(ctx context.Context, log events.Log, typ, key string, item *sto
 	return err
 }
 
+// RequestPlan appends plan.requested for an issue with the plan label: text
+// stands for its title and text, labelEvent for the event that set the label.
+// The same pair is one request.
+func (t *Tracker) RequestPlan(ctx context.Context, item store.ItemRef, text string, labelEvent int64) error {
+	return appendEvent(ctx, t.log, events.PlanRequested, events.PlanKey(item.Repo, item.Number, text, labelEvent, 0), nil,
+		events.Plan{Repo: item.Repo, Issue: item.Number, Label: "agent:plan", TextSHA256: text, LabelEvent: labelEvent})
+}
+
+// RemovePlanLabel records the removal of a plan label.
+func (t *Tracker) RemovePlanLabel(_ context.Context, item store.ItemRef, label, _ string) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return false, t.fail
+	}
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteUnplan, Text: label})
+	return true, nil
+}
+
 // Kinds of a Write.
 const (
 	WriteHandover = "handover"
 	WriteMirror   = "mirror"
 	WriteResume   = "resume"
 	WriteClose    = "close"
+	// WriteUnplan is the removal of a plan label; the text is the label.
+	WriteUnplan = "unplan"
 	// WriteFlakyIssue and WriteFlakyComment are those of a flaky check; the
 	// item is the issue, the text the check and its commits.
 	WriteFlakyIssue   = "flaky_issue"
@@ -61,6 +83,7 @@ type Tracker struct {
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
 	flakyWait time.Time
+	proposals []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
 	accepted   map[store.ItemRef]string
@@ -319,15 +342,35 @@ type CodeHost struct {
 	unknown    int
 	// failFiles, when set, fails NeedsPerson.
 	failFiles error
+	// commits are those of the base a release may take, by repository;
+	// failCommits, when set, fails their read.
+	commits     map[string][]flow.ReleaseCommit
+	issues      map[string][2]string
+	failCommits error
+	// runs are the runs of workflows, started holds each call that started
+	// one; candidates holds what a run built, by commit.
+	runs       []*fakeRun
+	started    []Start
+	candidates map[string]*flow.Candidate
+	failStart  error
+	onStart    func()
 	// failMerge, when set, fails the next merge calls; mergeAnyway merges
 	// first.
 	failMerge   error
 	mergeAnyway bool
+	// faults are the issues of the faults of releases; failFaults, when set,
+	// fails their writes, and lose lets a create succeed and fail after.
+	faults     []*FaultIssue
+	failFaults error
+	lose       bool
+	// releases holds the branches and pull requests of release candidates.
+	releases releaseBranches
 }
 
 // NewCodeHost returns a code host that appends to the log.
 func NewCodeHost(log events.Log) *CodeHost {
-	return &CodeHost{log: log, pulls: map[string]*pull{}}
+	return &CodeHost{log: log, pulls: map[string]*pull{}, commits: map[string][]flow.ReleaseCommit{},
+		candidates: map[string]*flow.Candidate{}}
 }
 
 func pullKey(repo string, number int) string { return repo + "#" + strconv.Itoa(number) }
@@ -519,14 +562,17 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	fail := h.failMerge
 	item, branch := p.item, p.branch
 	h.mu.Unlock()
-	if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
-		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
-		return "", err
+	// The pull request of a release belongs to no item.
+	if item != (store.ItemRef{}) {
+		if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
+			events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
+			return "", err
+		}
 	}
 	if fail != nil {
 		return "", fail
 	}
-	return "merge-of-" + head, nil
+	return MergeCommit(head), nil
 }
 
 // Merges returns the merge calls so far, in order.
@@ -542,3 +588,163 @@ func (h *CodeHost) Reads() int {
 	defer h.mu.Unlock()
 	return h.reads
 }
+
+// SetReleaseCommits sets the commits of the base of a repository that the
+// default branch does not have, the newest first.
+func (h *CodeHost) SetReleaseCommits(repo string, commits ...flow.ReleaseCommit) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.commits[repo] = commits
+}
+
+// FailReleaseCommits makes ReleaseCommits fail with err until it is called
+// with nil.
+func (h *CodeHost) FailReleaseCommits(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failCommits = err
+}
+
+// ReleaseCommits returns the commits SetReleaseCommits set, up to since.
+func (h *CodeHost) ReleaseCommits(_ context.Context, repo, _, since string) ([]flow.ReleaseCommit, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failCommits != nil {
+		return nil, h.failCommits
+	}
+	commits := h.commits[repo]
+	if i := slices.IndexFunc(commits, func(c flow.ReleaseCommit) bool { return c.Commit == since }); i >= 0 {
+		commits = commits[:i]
+	}
+	return slices.Clone(commits), nil
+}
+
+// SetIssue sets the title and body of an issue.
+func (h *CodeHost) SetIssue(repo string, number int, title, body string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.issues == nil {
+		h.issues = map[string][2]string{}
+	}
+	h.issues[repo+"#"+strconv.Itoa(number)] = [2]string{title, body}
+}
+
+// IssueText returns what SetIssue set.
+func (h *CodeHost) IssueText(_ context.Context, repo string, number int) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	text, ok := h.issues[repo+"#"+strconv.Itoa(number)]
+	if !ok {
+		return "", "", fmt.Errorf("fake: no issue %d of %s", number, repo)
+	}
+	return text[0], text[1], nil
+}
+
+// Start is one call that started a workflow.
+type Start struct {
+	Repo, Workflow, Ref string
+	Inputs              map[string]string
+}
+
+type fakeRun struct {
+	flow.ReleaseRun
+	repo, workflow, title string
+	state                 flow.RunRead
+}
+
+// FailStarts makes StartRun fail with err until it is called with nil.
+func (h *CodeHost) FailStarts(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failStart = err
+}
+
+// OnStart is called after StartRun started a run, before it returns.
+func (h *CodeHost) OnStart(f func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.onStart = f
+}
+
+// Starts returns the calls that started a workflow, in order.
+func (h *CodeHost) Starts() []Start {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.started)
+}
+
+// FinishRun completes a run with a conclusion at the time.
+func (h *CodeHost) FinishRun(id int64, conclusion string, at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.runs {
+		if r.ID == id {
+			r.state = flow.RunRead{Status: "completed", Conclusion: conclusion, Updated: at}
+		}
+	}
+}
+
+// SetCandidate sets what was built from a commit.
+func (h *CodeHost) SetCandidate(c flow.Candidate) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.candidates[c.Commit] = &c
+}
+
+// StartRun starts a run named "Candidate <request>".
+func (h *CodeHost) StartRun(_ context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error) {
+	h.mu.Lock()
+	if h.failStart != nil {
+		defer h.mu.Unlock()
+		return nil, h.failStart
+	}
+	h.started = append(h.started, Start{Repo: repo, Workflow: workflow, Ref: ref, Inputs: inputs})
+	id := int64(len(h.runs) + 1)
+	run := &fakeRun{
+		ReleaseRun: flow.ReleaseRun{ID: id, URL: "https://github.example/" + repo + "/actions/runs/" + strconv.FormatInt(id, 10)},
+		repo:       repo, workflow: workflow, title: "Candidate " + inputs["request"],
+		state: flow.RunRead{Status: "in_progress"},
+	}
+	h.runs = append(h.runs, run)
+	hook, out := h.onStart, run.ReleaseRun
+	h.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return &out, nil
+}
+
+// FindRun returns the newest run whose name holds request.
+func (h *CodeHost) FindRun(_ context.Context, repo, workflow, request string, _ time.Time) (*flow.ReleaseRun, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range slices.Backward(h.runs) {
+		if r.repo == repo && r.workflow == workflow && strings.HasSuffix(r.title, " "+request) {
+			out := r.ReleaseRun
+			return &out, nil
+		}
+	}
+	return nil, nil
+}
+
+// ReadRun returns how far a run is.
+func (h *CodeHost) ReadRun(_ context.Context, repo string, id int64) (flow.RunRead, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, r := range h.runs {
+		if r.repo == repo && r.ID == id {
+			return r.state, nil
+		}
+	}
+	return flow.RunRead{}, fmt.Errorf("fake: no run %d of %s", id, repo)
+}
+
+// FindCandidate returns what SetCandidate set for the commit.
+func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (*flow.Candidate, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.candidates[commit], nil
+}
+
+// MergeCommit is the commit the fake host makes by merging the head.
+func MergeCommit(head string) string { return "merge-of-" + head }

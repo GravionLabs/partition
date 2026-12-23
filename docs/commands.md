@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary. `partition help` prints them with their arguments.
 
-`db`, `user`, `token`, `item`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL`, and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 ## The programs that run
 
@@ -10,12 +10,14 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+| `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
 
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
 | `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
+| `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
@@ -35,12 +37,20 @@ Every command of the `partition` binary. `partition help` prints them with their
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
 | `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
+| `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
 | `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
 | `partition unpause` | end that pause | [pause](running.md#pause) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
+| `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](running.md#releases) |
+| `partition release status` | show step, commit and items of the release and what it waits for | [releases](running.md#releases) |
+| `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
+| `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
+| `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
+| `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
 | `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
+| `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
 
@@ -50,4 +60,4 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition version` | print the version | [install](running.md#install-from-a-release) |
 | `partition help` | print the usage | [running](running.md) |
-| `partition update` | install a release in the place of the binary, compare with `--check`, or with `--back` return to the one before | [partition update](running.md#with-partition-update) |
+| `partition update` | install a release in the place of the binary, compare with `--check`, with `--restart` exchange the running processes and go back from a bad version, or with `--back` return to the one before | [partition update](running.md#with-partition-update), [one command](running.md#update-with-one-command) |

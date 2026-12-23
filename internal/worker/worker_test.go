@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -165,6 +166,33 @@ func TestTheEvidenceOfAReviewIsSent(t *testing.T) {
 	}
 }
 
+// The report of an observation is sent without its summary; one with a field
+// the shape does not have fails the session.
+func TestAReportIsSentAndAnUnknownFieldRefused(t *testing.T) {
+	for prompt, outcome := range map[string]protocol.Outcome{"report": protocol.OutcomeSucceeded, "badreport": protocol.OutcomeFailed} {
+		t.Run(prompt, func(t *testing.T) {
+			f := newFixture(t)
+			j := job(prompt)
+			j.Session.Role, j.Session.ResultSchema = "observe", protocol.ResultReport
+			j.Session.Ref = "agent/task-7"
+			f.run(j)
+			r := f.result()
+			if r.Outcome != outcome {
+				t.Fatalf("result %+v with %s", r, r.Result)
+			}
+			if outcome == protocol.OutcomeSucceeded {
+				if err := protocol.ValidateResult(protocol.ResultReport, r.Result); err != nil || r.Summary != "One." ||
+					strings.Contains(string(r.Result), "summary") {
+					t.Errorf("result %s, %q, %v", r.Result, r.Summary, err)
+				}
+			}
+			if args := f.traced("args"); !strings.Contains(args, `at most 3 entries`) {
+				t.Errorf("the session is not told the shape: %s", args)
+			}
+		})
+	}
+}
+
 func TestSessionFailures(t *testing.T) {
 	for prompt, summary := range map[string]string{
 		"noresult": "The session wrote no valid result file.",
@@ -201,8 +229,42 @@ func TestJobsTheWorkerCannotRunFail(t *testing.T) {
 			if r := f.result(); r.Outcome != protocol.OutcomeFailed {
 				t.Errorf("result: %+v", r)
 			}
+			// A person reads why, for one of a shape the worker does not know.
+			if name == "result schema" && !strings.Contains(f.result().Summary, "does not know the result schema") {
+				t.Errorf("summary: %q", f.result().Summary)
+			}
 			if exists(filepath.Join(f.trace, "args")) {
 				t.Error("the harness ran")
+			}
+		})
+	}
+}
+
+// Every session is told when it is stopped, from its start and the time limit
+// of the worker; one that may push is also told what that costs.
+func TestASessionIsToldWhenItIsStopped(t *testing.T) {
+	const lost = "what is not pushed by then is lost to the next session"
+	stopped := regexp.MustCompile(`You are stopped at (\S+Z) \(UTC\)`)
+	for role, writes := range map[string]bool{"implement": true, "fix": true, "repair": true, "review": false, "observe": false} {
+		t.Run(role, func(t *testing.T) {
+			f := newFixture(t)
+			const limit = 3 * time.Hour
+			f.worker.config.TimeLimit = Duration(limit)
+			j := job("ok")
+			j.Session.Role = role
+			before := time.Now().Add(limit).Truncate(time.Second)
+			f.run(j)
+			after := time.Now().Add(limit)
+			args := f.traced("args")
+			m := stopped.FindStringSubmatch(args)
+			if m == nil {
+				t.Fatalf("no time to stop at: %s", args)
+			}
+			if at, err := time.Parse(time.RFC3339, m[1]); err != nil || at.Before(before) || at.After(after) {
+				t.Errorf("stopped at %s, want from %s to %s, %v", m[1], before.UTC(), after.UTC(), err)
+			}
+			if strings.Contains(args, lost) != writes {
+				t.Errorf("told of the loss: %v, want %v: %s", !writes, writes, args)
 			}
 		})
 	}

@@ -20,6 +20,7 @@ const envDatabaseURL = "PARTITION_DATABASE_URL"
 func storeCommand(args []string, stdout, stderr io.Writer) int {
 	usageOf := map[string]string{
 		"db migrate":        "db migrate",
+		"db pending":        "db pending",
 		"user create":       "user create <name>",
 		"user grant":        "user grant <name> <owner/repo>",
 		"user link":         "user link <user> <account>",
@@ -29,11 +30,12 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		"token create-read": "token create-read <user> [--all]",
 		"token revoke-read": "token revoke-read <user>",
 		"item resume":       "item resume <user> <owner/repo#n>",
+		"item take":         "item take <user> <owner/repo#n>",
 	}
 	wantArgs := map[string]int{
-		"db migrate": 0, "user create": 1, "user grant": 2, "user link": 2, "user unlink": 2, "token create": 2, "token revoke": 2,
+		"db migrate": 0, "db pending": 0, "user create": 1, "user grant": 2, "user link": 2, "user unlink": 2, "token create": 2, "token revoke": 2,
 		"token create-read": 1, "token revoke-read": 1,
-		"item resume": 2,
+		"item resume": 2, "item take": 2,
 	}
 	if len(args) < 2 {
 		fmt.Fprintf(stderr, "partition: %s needs a subcommand\n\n%s\n", args[0], usage)
@@ -70,6 +72,22 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	defer pool.Close()
 
+	if name == "db pending" {
+		p, err := store.PendingMigrations(ctx, pool, version)
+		if err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		printPending(func(line string) { fmt.Fprintln(stdout, line) }, p)
+		if len(p.Missing)+len(p.Unknown) == 0 {
+			fmt.Fprintln(stderr, "The database is up to date.")
+		}
+		if len(p.Compatible) != 0 {
+			// Not on stdout: an older dispatcher reads the lines there.
+			fmt.Fprintf(stderr, "Of a newer version, marked compatible: %s\n", strings.Join(p.Compatible, ", "))
+		}
+		return 0
+	}
 	if name == "db migrate" {
 		applied, err := store.Migrate(ctx, pool)
 		if err != nil {
@@ -118,6 +136,15 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		if err == nil {
 			fmt.Fprintf(stdout, "Gave %s back for user %s. The running dispatcher goes on with it.\n", item, rest[0])
+		}
+	case "item take":
+		var item store.ItemRef
+		if item, err = store.ParseItemRef(rest[1]); err == nil {
+			err = dispatcher.Take(ctx, s, flow.Builtin(), item, rest[0])
+		}
+		if err == nil {
+			fmt.Fprintf(stdout, "Took %s over for user %s. The running dispatcher hands it over.\n"+
+				"A session of it may still run for up to 30 s, until its worker asks again; changes it had not committed are lost.\n", item, rest[0])
 		}
 	case "token create":
 		var token string

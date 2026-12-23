@@ -22,6 +22,68 @@ const (
 	PathTotals = "/v1/totals"
 )
 
+// PathTakeOver is the one write of a signed-in person, a POST on the web
+// listener only (docs/read.md). Its body is a TakeOverRequest.
+const PathTakeOver = "/v1/take-over"
+
+// MaxTakeOverBytes is the largest body of a TakeOverRequest.
+const MaxTakeOverBytes = 4 << 10
+
+// Why a take-over is refused: the value of "error" in the refusal.
+const (
+	// RefusedNoRight: the role or the grant of the repository is missing.
+	RefusedNoRight = "no_right"
+	// RefusedMergeAsked: a merge was asked for, and it is not stopped.
+	RefusedMergeAsked = "merge_asked"
+	// RefusedTakenOver: the item is taken over already.
+	RefusedTakenOver = "taken_over_already"
+	// RefusedEnded: the item is handed over, merged or closed.
+	RefusedEnded = "handed_over_or_ended"
+	// RefusedNotInWork: no session of the item was started yet.
+	RefusedNotInWork = "not_in_work"
+	// RefusedNotDecided: the item goes on again, and the dispatcher has not
+	// taken that yet; ask again.
+	RefusedNotDecided = "not_decided_yet"
+	// RefusedFlow: the flow of the item does not know the take-over.
+	RefusedFlow = "flow_without_take_over"
+)
+
+// TakeOverRequest asks to take an item over.
+type TakeOverRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// TakeOverResponse is the answer of a take-over: the step the item goes to.
+type TakeOverResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Step    string `json:"step"`
+}
+
+// DecodeTakeOver reads the body of a take-over. An unknown field is refused,
+// unlike in the messages of workers.
+func DecodeTakeOver(data []byte) (TakeOverRequest, error) {
+	var request TakeOverRequest
+	_, err := check("take-over.schema.json", data)
+	if err == nil {
+		err = json.Unmarshal(data, &request)
+	}
+	if err != nil {
+		return TakeOverRequest{}, fmt.Errorf("take-over: %w", err)
+	}
+	return request, nil
+}
+
+// ValidateTakeOverResponse checks the answer of a take-over against its schema.
+func ValidateTakeOverResponse(data []byte) error {
+	if _, err := check("take-over-response.schema.json", data); err != nil {
+		return fmt.Errorf("take-over response: %w", err)
+	}
+	return nil
+}
+
 // MaxTotalsPeriod is the longest period of a ReadTotals.
 const MaxTotalsPeriod = 31 * 24 * time.Hour
 
@@ -66,6 +128,40 @@ type ReadState struct {
 	// Tasks are no items, and their sessions are not in WaitingJobs and
 	// Leases (ADR 0006). A dispatcher of an older release sends none.
 	Tasks []ReadTask `json:"tasks,omitzero"`
+	// Releases are, of each repository, the open release and the last ended
+	// one (ADR 0008). A dispatcher of an older release sends none.
+	Releases []ReadRelease `json:"releases,omitzero"`
+}
+
+// ReadRelease is a release of the state.
+type ReadRelease struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	User   string `json:"user"`
+	Step   string `json:"step"`
+	// Open says that the release has not ended.
+	Open bool `json:"open"`
+	// Commit is the one the release took, Items are the issues it holds.
+	Commit string `json:"commit,omitempty"`
+	Items  []int  `json:"items"`
+	// Candidate is absent before there is one.
+	Candidate *ReadCandidate `json:"candidate,omitempty"`
+	// RunURL links the run that builds or built the candidate and, after the
+	// merge, the release run once one is seen.
+	RunURL string `json:"run_url,omitempty"`
+	// Waiting says what an open release waits for; NeedsPerson that only a
+	// person brings it on.
+	Waiting     string `json:"waiting,omitempty"`
+	NeedsPerson bool   `json:"needs_person,omitempty"`
+	// Reason says why an ended release ended.
+	Reason string `json:"reason,omitempty"`
+}
+
+// ReadCandidate is what a release tries and releases.
+type ReadCandidate struct {
+	Commit  string `json:"commit"`
+	Version string `json:"version,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // The states of a ReadCostLimit.
@@ -171,6 +267,15 @@ type LimitAccount struct {
 	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
 
+// Why an item is inactive.
+const (
+	// InactiveWithdrawn: its issue was closed or taken back, and nothing of it
+	// goes on: it is closed, handed over with a closed issue or never started.
+	InactiveWithdrawn = "withdrawn"
+	// InactiveRepo: its repository is not in partition.yaml any more.
+	InactiveRepo = "repo_not_configured"
+)
+
 // ReadItem is an item of the state.
 type ReadItem struct {
 	Repo           string `json:"repo"`
@@ -179,12 +284,21 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
-	SessionsUsed   int    `json:"sessions_used"`
+	// Inactive says why nobody has to do anything for an item that is not
+	// merged, one of the Inactive codes; absent for every other item.
+	Inactive     string `json:"inactive,omitempty"`
+	SessionsUsed int    `json:"sessions_used"`
 	// Budget is the number of sessions the item may use; absent before it has
 	// a policy.
 	Budget int      `json:"budget,omitempty"`
 	Pull   int      `json:"pull,omitempty"`
 	Flow   ReadFlow `json:"flow"`
+	// CanTakeOver says that the flow of the item knows the take-over, and
+	// CanGiveBack that it goes on when a handed-over item is given back. Both
+	// say nothing about the step of the item or the rights of the reader. A
+	// dispatcher of an older release sends neither.
+	CanTakeOver bool `json:"can_take_over"`
+	CanGiveBack bool `json:"can_give_back"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -294,6 +408,8 @@ type ReadEvent struct {
 	Type     string    `json:"type"`
 	// Item is null for an event of no item.
 	Item *ReadItemRef `json:"item"`
+	// Release names the release of an event of one; its Item is null.
+	Release *ReadItemRef `json:"release,omitempty"`
 	// Worker is present for a session event only.
 	Worker *ReadWorkerRef  `json:"worker,omitempty"`
 	Data   json.RawMessage `json:"data"`

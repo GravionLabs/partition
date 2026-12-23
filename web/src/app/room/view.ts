@@ -1,4 +1,4 @@
-import type { ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import type { ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
 
 /** A worker not seen for this long is silent, as on the read side. */
 export const silentAfter = 2 * 60_000;
@@ -17,6 +17,8 @@ export interface Row {
   route?: string[];
   /** For what is no item yet: the issue on GitHub. */
   href?: string;
+  /** Opens the handed-over item in poimen. */
+  poimen?: string;
 }
 
 export interface Room {
@@ -67,6 +69,21 @@ export function repositories(state: ReadState, selected: string): string[] {
 
 export const issue = (repo: string, number: number) => `https://github.com/${repo}/issues/${number}`;
 
+/** `owner/name` as poimen accepts it, without what stands for a directory. */
+const onGitHub = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
+
+/**
+ * The link that opens a handed-over item in poimen (GravionLabs/poimen, "Open
+ * Item from Link…"); none for another item. poimen refuses other parameters.
+ */
+export function poimenLink(item: ReadItem): string | undefined {
+  if (item.step !== 'handover' || item.inactive || !onGitHub.test(item.repo)) {
+    return undefined;
+  }
+  const pull = item.pull ? `&pr=${item.pull}` : '';
+  return `poimen://task?repo=${item.repo}&issue=${item.number}${pull}`;
+}
+
 /** The lists of the control room; `repo` narrows them, "" is every repository. */
 export function room(state: ReadState, repo: string): Room {
   const titles = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i.title ?? '']));
@@ -93,10 +110,11 @@ export function room(state: ReadState, repo: string): Room {
 
   return {
     needs: state.items
-      .filter((i) => i.step === 'handover' && shown(i))
-      .map((i) =>
-        row(i, `${i.repo}#${i.number}`, i.handover_reason || 'No reason was recorded.'),
-      ),
+      .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
+      .map((i) => ({
+        ...row(i, `${i.repo}#${i.number}`, i.handover_reason || 'No reason was recorded.'),
+        poimen: poimenLink(i),
+      })),
     running: bySince(state.leases.filter(shown)).map((l) =>
       row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
     ),
@@ -130,6 +148,8 @@ export interface Board {
   columns: Column[];
   /** Merged items are done: they are counted and get no card. */
   merged: number;
+  /** So are the items whose issue was closed or taken back. */
+  inactive: number;
 }
 
 /**
@@ -150,12 +170,17 @@ function rank(step: string): number {
 export function board(state: ReadState, repo: string): Board {
   const columns = new Map<string, Row[]>();
   let merged = 0;
+  let inactive = 0;
   const items = state.items
     .filter((i) => !repo || i.repo === repo)
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   for (const i of items) {
     if (i.step === 'merged') {
       merged++;
+      continue;
+    }
+    if (i.inactive || i.step === 'closed') {
+      inactive++;
       continue;
     }
     const key = `${i.repo}#${i.number}`;
@@ -176,6 +201,7 @@ export function board(state: ReadState, repo: string): Board {
       .map(([step, cards]) => ({ step, cards }))
       .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
     merged,
+    inactive,
   };
 }
 

@@ -75,7 +75,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 	stop := make(chan struct{})
 	var keeper sync.WaitGroup
 	keeper.Go(func() {
-		l.keep(stop, w.timing.heartbeat, w.timing.leaseTimeout, note.get, func() { events.flush() })
+		l.keep(stop, w.timing.heartbeat, w.timing.retry, w.timing.leaseTimeout, note.get, func() { events.flush() })
 	})
 	defer func() {
 		close(stop)
@@ -180,11 +180,16 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, events *eventLog
 		events.emit("step.started", "info", map[string]any{"step": map[string]any{"name": name, "n": tools}})
 		note.set(fmt.Sprintf("tool call %d: %s", tools, name))
 	}
+	run.course = w.course(job)
+	// The named result is what the job reports, however the session ended.
+	defer func() { run.course.end(result) }()
 	note.set("session running")
 	events.emit("progress", "info", map[string]any{"done": 1, "total": 2, "label": "session running"})
 	events.flush()
 
-	limited, stop := context.WithTimeoutCause(ctx, time.Duration(w.config.TimeLimit), errTimeLimit)
+	// The session is told the very time it is stopped at.
+	run.deadline = time.Now().Add(time.Duration(w.config.TimeLimit))
+	limited, stop := context.WithDeadlineCause(ctx, run.deadline, errTimeLimit)
 	defer stop()
 	readLast := w.watchQuota(log, events)
 	end := run.run(limited)

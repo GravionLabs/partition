@@ -4,6 +4,15 @@
 
 request_timeout: 30s
 
+# Needed to update a dispatcher that runs with --pid-file when the new version
+# has migrations: partition restart then has it stop serving, run this command
+# (/bin/sh, in the directory of this file, at most 60 s), migrate and go on as
+# the new version. It has to write the backup itself and fail when it fails.
+# The way back after a migration is this backup; see
+# docs/running.md#exchange-the-running-dispatcher.
+# backup:
+#   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+
 # No new session starts once the known cost of the day has reached usd; the day
 # is one of time_zone, UTC by default. With a subscription the cost is a figure
 # and not a bill. Without this section there is no limit.
@@ -78,6 +87,9 @@ repos:
     # on the same commit, from the second commit within 14 days on. Only a
     # check that somebody ran again shows this.
     # flaky_issues: true
+    # Write an issue, labeled agent:proposal and not released, for each entry
+    # of the report of an observation (partition task start observe).
+    # proposals: true
 
 flows:
   standard:
