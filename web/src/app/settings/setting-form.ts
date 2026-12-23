@@ -18,7 +18,7 @@ import type { Refusal } from './setting-save';
 export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unknown) => D) {
   const host = inject<ElementRef<HTMLElement>>(ElementRef);
   const injector = inject(Injector);
-  const edited = signal<{ draft: D; revision: number } | null>(null);
+  const edited = signal<{ draft: D; revision: number; from: unknown } | null>(null);
   const draft = computed(() => edited()?.draft ?? fromValue(setting().value));
   /** The errors belong to what was sent; typing takes them away. */
   const errors = linkedSignal({ source: edited, computation: (): FieldErrors => ({}) });
@@ -34,6 +34,8 @@ export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unk
   return {
     draft,
     errors,
+    /** The value the person began to type at; that of the setting before. */
+    from: computed(() => (edited() ? edited()!.from : setting().value)),
     /** Whether the setting changed since the person began to type. */
     stale: computed(() => {
       const e = edited();
@@ -43,6 +45,7 @@ export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unk
       edited.set({
         draft: { ...draft(), ...change },
         revision: edited()?.revision ?? setting().revision,
+        from: edited() ? edited()!.from : setting().value,
       });
     },
     reset: () => edited.set(null),

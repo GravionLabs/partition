@@ -828,7 +828,15 @@ The limit is an amount in USD written with a point, such as `12.50`, and the tim
 
 Before anything is sent the app shows the current and the new value and asks. A value the dispatcher refuses is said at its field, and your input stays. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. When no answer comes within 30 s, it sends nothing again by itself and reads the settings anew.
 
-The settings of the repositories are not part of the page; change them [on `server`](commands.md).
+**Repositories** lists those you may see, with user, base, whether each is on or off, and what is switched on; [rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who releases the issues of faults, are not offered ([configuration](configuration.md#settings-in-the-store)). The labels of the instance are changed [on `server`](commands.md).
+
+To add a repository from the web app:
+
+1. Under **Add a repository**, give `owner/name`, the base branch and the user whose workers take the jobs; that user has to exist ([step 3](#3-the-user-the-repository-and-the-tokens)). The repository starts switched off.
+2. On `server`, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
+3. Change its labels, switches and release section under **Change the settings**, and **Switch on**.
+
+Before a change of user or base, and before switching on or off, the app says what follows and asks. When someone else changed another key meanwhile, your change keeps theirs.
 
 ### The board
 

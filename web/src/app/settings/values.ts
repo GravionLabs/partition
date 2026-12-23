@@ -1,4 +1,6 @@
 /** The values of the settings: what the dispatcher sends, what a person types, and both as text. */
+import type { ReadSetting } from '../data/read';
+import { describeRepository, type Repository } from './repository';
 
 export interface CostLimit {
   usd: number;
@@ -98,7 +100,10 @@ export function refusedField(message: string): string {
 }
 
 /** A value of a setting as lines of text. */
-export function describe(name: 'daily_cost_limit' | 'schedule', value: unknown): string[] {
+export function describe(name: ReadSetting['name'], value: unknown): string[] {
+  if (name === 'repository') {
+    return describeRepository(value as Repository | null);
+  }
   if (name === 'daily_cost_limit') {
     const limit = value as CostLimit | null;
     return limit ? [`${limit.usd} USD a day`, `Time zone ${limit.time_zone}`] : ['No limit'];

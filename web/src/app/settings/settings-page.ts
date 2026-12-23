@@ -14,11 +14,14 @@ import type { ReadMe, ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
+import { RepositoryAddForm } from './repository-add-form';
+import { RepositoryCard } from './repository-card';
+import type { Repository } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { describe } from './values';
 
-const keyOf = (s: { name: string; user?: string; worker?: string }) =>
-  `${s.name} ${s.user ?? ''} ${s.worker ?? ''}`;
+const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
+  `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
 
 interface Card {
   id: string;
@@ -30,10 +33,13 @@ interface Card {
   why: string;
 }
 
-/** The cost limit of the day and the schedules of the workers, to read and to change. */
+/**
+ * The cost limit of the day, the schedules of the workers and the repositories, to read and to
+ * change.
+ */
 @Component({
   selector: 'app-settings-page',
-  imports: [Ago, CostLimitForm, HelixPageHeader, ScheduleForm],
+  imports: [Ago, CostLimitForm, HelixPageHeader, RepositoryCard, RepositoryAddForm, ScheduleForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -131,6 +137,33 @@ interface Card {
           <p>There is no worker whose schedule you may see.</p>
         }
       </section>
+      <section aria-labelledby="repositories">
+        <h2 id="repositories">Repositories</h2>
+        <p>
+          Settings that stay in the file, such as routes, flows and who releases the issues of
+          faults, are not offered here: see
+          <code>docs/configuration.md</code>.
+        </p>
+        @for (card of cards.repositories; track card.id) {
+          <app-repository-card
+            [setting]="card.setting"
+            [admin]="cards.admin"
+            [mayChange]="card.mayChange"
+            [instanceAccept]="cards.instanceAccept"
+            [now]="now()"
+            (answered)="take($event)"
+          />
+        } @empty {
+          <p>There is no repository you may see.</p>
+        }
+        @if (cards.admin) {
+          <app-repository-add-form
+            [repositories]="cards.repositories"
+            [instanceAccept]="cards.instanceAccept"
+            (answered)="take($event)"
+          />
+        }
+      </section>
     } @else if (!failed()) {
       <p role="status">Reading the settings …</p>
     }
@@ -189,11 +222,23 @@ export class SettingsPage {
         workers.set(`${s.user} / ${s.worker}`, [s.user, s.worker]);
       }
     }
+    // Only an admin is shown the label of the instance.
+    const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
     return {
+      admin,
+      instanceAccept: admin ? ((accept as string | null | undefined) ?? 'ready') : null,
+      repositories: settings
+        .filter((s) => s.name === 'repository' && s.repo && s.value)
+        .filter((s) => admin || (s.value as Repository).user === me.user)
+        .sort((a, b) => a.repo!.localeCompare(b.repo!))
+        .map((setting) => ({
+          id: keyOf(setting),
+          repo: setting.repo!,
+          setting,
+          mayChange: hasRole && (admin || (setting.value as Repository).user === me.user),
+        })),
       cost: admin ? card('daily_cost_limit') : null,
-      schedules: [...workers.keys()]
-        .sort()
-        .map((key) => card('schedule', ...workers.get(key)!)),
+      schedules: [...workers.keys()].sort().map((key) => card('schedule', ...workers.get(key)!)),
     };
   });
 
@@ -228,7 +273,14 @@ export class SettingsPage {
       }
       this.me.set((await me.json()) as ReadMe);
       const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
-      this.settings.update((all) => newest(all ?? [], read));
+      // A repository that is not listed any more is not the person's to see.
+      const listed = new Set(read.map(keyOf));
+      this.settings.update((all) =>
+        newest(
+          (all ?? []).filter((s) => s.name !== 'repository' || listed.has(keyOf(s))),
+          read,
+        ),
+      );
       this.failed.set(false);
     } catch {
       this.failed.set(true);
