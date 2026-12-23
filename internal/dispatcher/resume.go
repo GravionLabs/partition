@@ -20,7 +20,7 @@ import (
 // would be taken for that of the next session.
 func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
 	if ref.Kind != store.KindIssue {
-		return fmt.Errorf("%s is a task; only the item of an issue is handed over and given back", ref)
+		return fmt.Errorf("%s is a %s; only the item of an issue is handed over and given back", ref, ref.Kind)
 	}
 	return s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := s.LockItem(ctx, tx, ref); err != nil {

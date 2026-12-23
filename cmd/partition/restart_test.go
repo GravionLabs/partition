@@ -154,15 +154,7 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 	if err := os.WriteFile(harness, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	w.config = filepath.Join(dir, "worker.yaml")
-	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
-		dir, sha256.Sum256(server.Certificate().Raw), harness)
-	token := filepath.Join(dir, "token")
-	for path, content := range map[string]string{w.config: config, token: "a-token-of-the-test"} {
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	token := w.configure(server, harness)
 	if session {
 		origin, clone := filepath.Join(dir, "origin.git"), filepath.Join(dir, "Source", "owner", "repo")
 		command(t, dir, "git", "init", "-q", "--bare", "-b", "main", origin)
@@ -176,11 +168,19 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 		}}
 	}
 
+	w.launch(server.URL, token)
+	return w
+}
+
+// launch starts the built worker in w.dir and waits for its pid file.
+func (w *startedWorker) launch(dispatcher, token string) {
+	t, dir := w.t, w.dir
+	t.Helper()
 	temp := filepath.Join(dir, "tmp")
 	if err := os.Mkdir(temp, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w.args = []string{"worker", "--dispatcher", server.URL, "--token-file", token, "--config", w.config, "--pid-file", w.pidFile}
+	w.args = []string{"worker", "--dispatcher", dispatcher, "--token-file", token, "--config", w.config, "--pid-file", w.pidFile}
 	w.cmd = exec.Command(w.binary, w.args...)
 	w.cmd.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.cmd.Stdout, w.cmd.Stderr = w.out, w.out
@@ -193,7 +193,22 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 		_ = w.cmd.Process.Kill()
 	})
 	w.waitFor("pid file", func() bool { _, err := os.Stat(w.pidFile); return err == nil })
-	return w
+}
+
+// configure writes worker.yaml and the token file of a worker in w.dir for the
+// dispatcher server, and returns the token file.
+func (w *startedWorker) configure(server *httptest.Server, harness string) string {
+	w.t.Helper()
+	w.config = filepath.Join(w.dir, "worker.yaml")
+	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: sha256:%x\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
+		w.dir, sha256.Sum256(server.Certificate().Raw), harness)
+	token := filepath.Join(w.dir, "token")
+	for path, content := range map[string]string{w.config: config, token: "a-token-of-the-test"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	return token
 }
 
 // install puts a binary of version v in the place of the running one, as

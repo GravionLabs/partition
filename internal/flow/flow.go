@@ -44,6 +44,9 @@ const (
 	// ActionRelease ends the claim of the item on a name at At. It has no answer,
 	// and does nothing when another item has the claim.
 	ActionRelease = "release"
+	// ActionReadBase asks for the commits of the base a release may take; the
+	// answer is the event EventBaseRead.
+	ActionReadBase = "read_base"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -142,6 +145,9 @@ type Policy struct {
 	Gates []string `json:"gates,omitempty"`
 	// StepsOff are the optional steps of the flow that are switched off.
 	StepsOff []string `json:"steps_off,omitempty"`
+	// Release is the section release of the repository; only the flow of a
+	// release has it.
+	Release *ReleaseSettings `json:"release,omitempty"`
 }
 
 // RoleOverride is what a policy sets for the sessions of one role; an empty
@@ -304,7 +310,7 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -364,7 +370,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 func Builtin() *Registry {
 	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
-		Task{Kind: KindObserve})
+		Task{Kind: KindObserve}, Release{})
 	if err != nil {
 		panic(err)
 	}

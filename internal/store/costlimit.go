@@ -44,12 +44,9 @@ type UncostedSession struct {
 	Kind   Kind   `json:"kind"`
 }
 
-// Name is owner/repo#n, or owner/repo#task-n for a task.
+// Name is the item as ItemRef writes it.
 func (u UncostedSession) Name() string {
-	if u.Kind == KindTask {
-		return fmt.Sprintf("%s#task-%d", u.Repo, u.Number)
-	}
-	return fmt.Sprintf("%s#%d", u.Repo, u.Number)
+	return ItemRef{Repo: u.Repo, Number: u.Number, Kind: u.Kind}.String()
 }
 
 // Reached says that the known cost has reached the limit.

@@ -181,7 +181,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
-	if err := checkMigrations(ctx, pool); err != nil {
+	if err := checkMigrations(ctx, pool, logger); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
@@ -239,13 +239,16 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var issues dispatcher.IssueTracker
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
+	var releases dispatcher.ReleaseHost
 	if gh != nil {
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		proposals = gh.client
+		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
 		CloseIssues: settings.CloseIssues, Closed: closed,
+		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
 		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
 		ProposalRepos: settings.ProposalRepositories(), Proposals: proposals,
 	})
@@ -254,7 +257,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	exchange := &dispatcherExchange{
-		path: binary, config: *configPath, dir: settings.Dir(), pool: pool, logger: logger,
+		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, logger: logger,
 	}
 	if settings.Backup != nil {
 		exchange.backup = settings.Backup.Command
@@ -264,7 +267,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	serve := func(resumed bool) (*exchangePlan, error) {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-			Logger: logger, RepoUsers: repoUsers, Blocked: blocked, Web: webOptions,
+			Logger: logger, RepoUsers: repoUsers, ReleaseRepos: settings.ReleaseRepositories(), Blocked: blocked, Web: webOptions,
 		})
 		if err != nil {
 			return nil, err
@@ -290,6 +293,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		if *pidFile != "" && !resumed {
+			// Before the pid file: who reads the new version there finds this.
+			exchange.report(restart.State{Phase: restart.PhaseRunning})
 			if err := restart.WritePIDFile(*pidFile, version); err != nil {
 				ln.Close()
 				if webLn != nil {
@@ -401,14 +406,20 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			if shipper != nil {
 				shipper.Close()
 			}
+			state := restart.State{Phase: restart.PhaseExchanging}
+			if migrated {
+				state.Migrations, state.RunsOn = plan.missing, exchange.runsOn(ctx)
+			}
+			exchange.report(state)
 			err = exchange.exec(requests, plan.stopped)
 		}
-		if migrated {
-			// This version does not know the schema any more.
+		if migrated && exchange.runsOn(ctx) == "" {
+			// This version does not run on the schema any more.
 			fmt.Fprintf(stderr, "partition: the database is migrated for partition %s, which did not start: %v; start it by hand\n", plan.version, err)
 			return 1
 		}
 		logger.Error("not exchanged, goes on as before", "version", version, "error", err)
+		exchange.report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
 		stoppedAt = plan.stopped
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")

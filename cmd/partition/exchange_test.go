@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -24,7 +25,7 @@ import (
 
 // buildMigrating builds version v with one migration more than this source
 // has.
-func buildMigrating(t *testing.T, path, v, sql string) {
+func buildMigrating(t *testing.T, path, v, sql string, ldflags ...string) {
 	t.Helper()
 	migrations, err := filepath.Abs("../../internal/store/migrations")
 	if err != nil {
@@ -47,7 +48,7 @@ func buildMigrating(t *testing.T, path, v, sql string) {
 			t.Fatal(err)
 		}
 	}
-	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", "-X main.version="+v, "-o", path, ".")
+	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", strings.Join(append([]string{"-X main.version=" + v}, ldflags...), " "), "-o", path, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
@@ -200,6 +201,16 @@ func (d *startedDispatcher) stop() {
 // startSession starts a built worker on the dispatcher with one job, whose
 // session runs until the file "go" is there.
 func (d *startedDispatcher) startSession() *lines {
+	d.t.Helper()
+	// A binary of its own: the one of the dispatcher is exchanged.
+	binary := filepath.Join(d.dir, "partition-worker")
+	build(d.t, binary, "1.0.0")
+	_, out := d.startSessionOf(binary)
+	return out
+}
+
+// startSessionOf is startSession with the worker of binary and more flags.
+func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exec.Cmd, *lines) {
 	t := d.t
 	t.Helper()
 	var token bytes.Buffer
@@ -244,15 +255,12 @@ func (d *startedDispatcher) startSession() *lines {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A binary of its own: the one of the dispatcher is exchanged.
-	workerBinary := filepath.Join(d.dir, "partition-worker")
-	build(t, workerBinary, "1.0.0")
 	temp := filepath.Join(d.dir, "tmp")
 	if err := os.Mkdir(temp, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	out := &lines{}
-	w := exec.Command(workerBinary, "worker", "--dispatcher", "https://"+d.addr, "--token-file", tokenFile, "--config", workerConfig)
+	w := exec.Command(binary, append([]string{"worker", "--dispatcher", "https://" + d.addr, "--token-file", tokenFile, "--config", workerConfig}, flags...)...)
 	w.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.Stdout, w.Stderr = out, out
 	if err := w.Start(); err != nil {
@@ -264,7 +272,7 @@ func (d *startedDispatcher) startSession() *lines {
 		_ = w.Wait()
 	})
 	d.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(d.dir, "started")); return err == nil })
-	return out
+	return w, out
 }
 
 func TestExchangeOfABuiltDispatcher(t *testing.T) {
@@ -275,8 +283,8 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 	next := t.TempDir()
 	same, failing, good := filepath.Join(next, "same"), filepath.Join(next, "failing"), filepath.Join(next, "good")
 	build(t, same, "1.1.0")
-	buildMigrating(t, failing, "1.2.0", "CREATE TABLE exchange_test (); SELECT 1/0;")
-	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+	buildMigrating(t, failing, "1.2.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test (); SELECT 1/0;")
+	buildMigrating(t, good, "1.3.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();")
 
 	// A configuration the installed binary refuses: it does not stop serving.
 	if err := os.WriteFile(d.config, []byte(exchangeConfig+"unknown: 1\n"), 0o600); err != nil {
@@ -345,7 +353,7 @@ func TestNoMigrationWithoutABackupCommand(t *testing.T) {
 	d := startDispatcher(t, "")
 	d.serves(1)
 	good := filepath.Join(t.TempDir(), "good")
-	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+	buildMigrating(t, good, "1.3.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();")
 	d.ask(good)
 	d.says("not exchanged", "no backup.command")
 	d.serves(1)
@@ -421,5 +429,39 @@ func TestBackupIsBounded(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "dump")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "1.0.0"
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := store.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+	if _, err := pool.Exec(ctx, `INSERT INTO partition_migrations (version, compatible_from) VALUES (998, '1.0.0'), (999, '1.0.0')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMigrations(ctx, pool, logger); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "store 998, store 999") {
+		t.Errorf("log %q, want one line that names both", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE partition_migrations SET compatible_from = NULL WHERE version = 999`); err != nil {
+		t.Fatal(err)
+	}
+	err = checkMigrations(ctx, pool, logger)
+	if err == nil || !strings.Contains(err.Error(), "store 999") || strings.Contains(err.Error(), "store 998") {
+		t.Errorf("%v, want a refusal that names store 999 only", err)
 	}
 }

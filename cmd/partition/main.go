@@ -39,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return pauseCommand(args, stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
+	case "release":
+		return releaseCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
@@ -75,6 +77,9 @@ Commands:
   update [--version <v>]         install the latest or a given release in the
     [--check] [--force]          place of this binary, or with --check only
                                  compare; the binary before is kept
+  update [--version <v>]         install, then exchange the processes of these
+    [--force] [--limit <d>]      pid files one after the other; a version that
+    --restart <pid file>...      does not come up is put back
   update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
   db pending                     name the migrations the database is missing
@@ -104,6 +109,11 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
+  release start <owner/repo>     start a release of a repository with a release
+                                 section; one that runs is returned
+  release status <owner/repo>    show step, commit, items and what the release
+                                 waits for
+  release stop <owner/repo>      end the running release as stopped
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
       [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
@@ -150,5 +160,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, task, pause, unpause, slots, report and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, slots, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

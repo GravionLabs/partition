@@ -48,7 +48,7 @@ The way of an issue is one part of a loop: what goes wrong or costs too much bec
 | Delivery | partition, as in [the way of an issue](#the-way-of-an-issue) | |
 | Candidate and test | nobody: there is no candidate | the workflows of a repository build a candidate and a session tries it ([#217](https://github.com/GravionLabs/partition/issues/217), [#218](https://github.com/GravionLabs/partition/issues/218), [#219](https://github.com/GravionLabs/partition/issues/219)); its faults lead back to an issue |
 | Release | a person merges the base into the default branch; the workflows of the repository publish | a person approves with one step and partition does the merge ([#220](https://github.com/GravionLabs/partition/issues/220)) |
-| Installation | a person runs [`partition update`](/running#with-partition-update) on each machine and [starts the processes again](/running#update) | one command also exchanges the running processes ([#229](https://github.com/GravionLabs/partition/issues/229), [#230](https://github.com/GravionLabs/partition/issues/230), [#232](https://github.com/GravionLabs/partition/issues/232)) |
+| Installation | a person runs [`partition update --restart`](/running#update-with-one-command) on each machine, which exchanges the running processes and puts a bad version back | |
 | Compare the figures | a person runs the report on [two periods](/running#compare-two-periods) and judges | |
 
 The loop is not for partition alone. Candidates and releases are planned for every repository partition delivers; watching and comparing as steps of the loop are planned for the repository of partition itself.

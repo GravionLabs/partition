@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -341,6 +342,10 @@ type CodeHost struct {
 	unknown    int
 	// failFiles, when set, fails NeedsPerson.
 	failFiles error
+	// commits are those of the base a release may take, by repository;
+	// failCommits, when set, fails their read.
+	commits     map[string][]flow.ReleaseCommit
+	failCommits error
 	// failMerge, when set, fails the next merge calls; mergeAnyway merges
 	// first.
 	failMerge   error
@@ -349,7 +354,7 @@ type CodeHost struct {
 
 // NewCodeHost returns a code host that appends to the log.
 func NewCodeHost(log events.Log) *CodeHost {
-	return &CodeHost{log: log, pulls: map[string]*pull{}}
+	return &CodeHost{log: log, pulls: map[string]*pull{}, commits: map[string][]flow.ReleaseCommit{}}
 }
 
 func pullKey(repo string, number int) string { return repo + "#" + strconv.Itoa(number) }
@@ -563,4 +568,34 @@ func (h *CodeHost) Reads() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.reads
+}
+
+// SetReleaseCommits sets the commits of the base of a repository that the
+// default branch does not have, the newest first.
+func (h *CodeHost) SetReleaseCommits(repo string, commits ...flow.ReleaseCommit) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.commits[repo] = commits
+}
+
+// FailReleaseCommits makes ReleaseCommits fail with err until it is called
+// with nil.
+func (h *CodeHost) FailReleaseCommits(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failCommits = err
+}
+
+// ReleaseCommits returns the commits SetReleaseCommits set, up to since.
+func (h *CodeHost) ReleaseCommits(_ context.Context, repo, _, since string) ([]flow.ReleaseCommit, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failCommits != nil {
+		return nil, h.failCommits
+	}
+	commits := h.commits[repo]
+	if i := slices.IndexFunc(commits, func(c flow.ReleaseCommit) bool { return c.Commit == since }); i >= 0 {
+		commits = commits[:i]
+	}
+	return slices.Clone(commits), nil
 }

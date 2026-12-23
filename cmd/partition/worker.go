@@ -80,9 +80,25 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
 			}
 		}()
-		options.Registered = func() error { return restart.WritePIDFile(*pidFile, version) }
+		report := func(s restart.State) {
+			s.Path = path
+			if err := restart.Report(*pidFile, s); err != nil {
+				logger.Warn("partition update cannot see the state", "error", err)
+			}
+		}
+		options.Registered = func() error {
+			// Before the pid file: who reads the new version there finds this.
+			report(restart.State{Phase: restart.PhaseRunning})
+			return restart.WritePIDFile(*pidFile, version)
+		}
 		options.Exchange = worker.Exchange{
 			Requests: requests,
+			Waiting: func(sessions int) {
+				report(restart.State{Phase: restart.PhaseWaiting, Sessions: sessions})
+			},
+			Failed: func(err error) {
+				report(restart.State{Phase: restart.PhaseRefused, Why: err.Error()})
+			},
 			Check: func(ctx context.Context) (string, error) {
 				return restart.Try(ctx, path, append([]string{"worker", "--check"}, args...))
 			},
@@ -97,6 +113,7 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 				// Ignored stays so across the exec, until the new process
 				// waits for it.
 				signal.Ignore(restart.Signal)
+				report(restart.State{Phase: restart.PhaseExchanging})
 				err := syscall.Exec(path, os.Args, os.Environ())
 				signal.Notify(requests, restart.Signal)
 				return fmt.Errorf("exec %s: %w", path, err)

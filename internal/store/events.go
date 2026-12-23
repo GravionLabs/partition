@@ -57,6 +57,14 @@ const (
 	EventWorkerVersion     = "worker.version"
 )
 
+// DispatcherStart is the payload of EventDispatcherStarted.
+type DispatcherStart struct {
+	Version string `json:"version"`
+	// ReleaseRepos are the repositories with a release section; partition
+	// release start reads them.
+	ReleaseRepos []string `json:"release_repos,omitempty"`
+}
+
 // Types of the events of a timer. The dispatcher appends EventTimerSet with
 // the time ("at") and the key of its EventTimerFired ("fired_key") in the
 // payload, and EventTimerFired with that key once the time has passed.

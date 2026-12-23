@@ -72,7 +72,7 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	defer pool.Close()
 
 	if name == "db pending" {
-		p, err := store.PendingMigrations(ctx, pool)
+		p, err := store.PendingMigrations(ctx, pool, version)
 		if err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
@@ -80,6 +80,10 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		printPending(func(line string) { fmt.Fprintln(stdout, line) }, p)
 		if len(p.Missing)+len(p.Unknown) == 0 {
 			fmt.Fprintln(stderr, "The database is up to date.")
+		}
+		if len(p.Compatible) != 0 {
+			// Not on stdout: an older dispatcher reads the lines there.
+			fmt.Fprintf(stderr, "Of a newer version, marked compatible: %s\n", strings.Join(p.Compatible, ", "))
 		}
 		return 0
 	}
