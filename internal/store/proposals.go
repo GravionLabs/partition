@@ -108,3 +108,26 @@ func (s *Store) OpenProposalsTx(ctx context.Context, tx Tx, repo, written, state
 	}
 	return n, nil
 }
+
+// OpenProposalRepos returns the repositories with a proposal that is open, as
+// OpenProposalsTx counts them, each once whatever its case.
+func (s *Store) OpenProposalRepos(ctx context.Context, written, state string) ([]string, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT min(repo) FROM (
+			SELECT DISTINCT ON (lower(payload->>'repo'), payload->>'issue') payload->>'repo' AS repo, payload->>'open' AS open
+			FROM events
+			WHERE source = $1 AND item_repo IS NULL AND type IN ($2, $3)
+			ORDER BY lower(payload->>'repo'), payload->>'issue', position DESC
+		) latest WHERE open IS DISTINCT FROM 'false'
+		GROUP BY lower(repo) ORDER BY lower(repo)`, SourceDispatcher, written, state)
+	if err != nil {
+		return nil, fmt.Errorf("store: repositories with open proposals: %w", err)
+	}
+	repos, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("store: repositories with open proposals: %w", err)
+	}
+	return repos, nil
+}

@@ -89,14 +89,31 @@ type proposalRecord struct {
 const keyProposal = "proposal/"
 
 // propose writes the proposals that are due and records the states of the
-// written ones.
+// written ones. A repository whose setting was switched off gets no new ones,
+// but its states are read while one is open: the open ones stop observations.
 func (r *Reactor) propose(ctx context.Context) error {
 	if r.proposer == nil {
 		return nil
 	}
 	var failed error
 	for _, repo := range r.proposalRepos {
-		if err := r.proposeRepo(ctx, repo); err != nil {
+		if err := r.proposeRepo(ctx, repo, true); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
+		}
+	}
+	open, err := r.store.OpenProposalRepos(ctx, EventProposalWritten, EventProposalState)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	for _, repo := range open {
+		if slices.ContainsFunc(r.proposalRepos, func(on string) bool { return strings.EqualFold(on, repo) }) {
+			continue
+		}
+		// One that left partition.yaml is not observed, and may be unreadable.
+		if _, err := r.tasks(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
+			continue
+		}
+		if err := r.proposeRepo(ctx, repo, false); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
 		}
 	}
@@ -186,7 +203,9 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 	return out, nil
 }
 
-func (r *Reactor) proposeRepo(ctx context.Context, repo string) error {
+// proposeRepo records the states of the proposals of a repository and, with
+// write, writes those that are due.
+func (r *Reactor) proposeRepo(ctx context.Context, repo string, write bool) error {
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return err
@@ -202,9 +221,11 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string) error {
 	if err != nil {
 		return err
 	}
-	pending, err := r.pendingEntries(ctx, repo, log.settled)
-	if err != nil {
-		return err
+	var pending []pendingEntry
+	if write {
+		if pending, err = r.pendingEntries(ctx, repo, log.settled); err != nil {
+			return err
+		}
 	}
 	if len(pending) == 0 && (len(log.open) == 0 || now.Sub(read) < proposalStates) {
 		return nil

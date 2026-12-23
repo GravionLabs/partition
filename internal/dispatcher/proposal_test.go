@@ -426,6 +426,35 @@ func TestWithTenOpenProposalsNoObservationStarts(t *testing.T) {
 	}
 }
 
+func TestWithTheSettingOffClosedProposalsLetAnObservationStart(t *testing.T) {
+	e := newProposeEnv(t, ReactorOptions{ProposalRepos: []string{"acme/other"}})
+	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
+	// Written while the setting was on; one repository is no longer configured.
+	for range maxOpenProposals {
+		n, err := e.tracker.CreateProposal(e.ctx, repo, events.NewProposal{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.event(store.SourceDispatcher, EventProposalWritten, nil, proposalRecord{Repo: repo, Issue: n})
+	}
+	e.event(store.SourceDispatcher, EventProposalWritten, nil, proposalRecord{Repo: "acme/gone", Issue: 1})
+	later := start.Add(100 * time.Hour)
+	first := e.created(maxOpenProposals)[0]
+	if _, err := e.observe(true, later); err == nil || !strings.Contains(err.Error(), "10 proposals of "+repo+" are open") {
+		t.Fatalf("start: %v", err)
+	}
+	e.issues.CloseProposal(first.Number, "completed", e.clock.Now())
+	e.clock.Advance(proposalStates)
+	// The entry of the report is still not written.
+	e.created(maxOpenProposals)
+	if _, err := e.observe(true, later); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(`SELECT count(*) FROM events WHERE type = $1`, EventProposalState); n != 1 {
+		t.Errorf("%d states", n)
+	}
+}
+
 func TestAClosedProposalIsRecorded(t *testing.T) {
 	e := newProposeEnv(t, ReactorOptions{})
 	e.report(entryJSON("fault", "a", "t", e.handedOver(7, "stuck")))
