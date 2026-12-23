@@ -1,0 +1,121 @@
+# ADR 0010: Which settings live in the file and which in the store
+
+- Status: Proposed
+- Date: 2026-12-23
+- Issues: #313, #199
+- Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md), [ADR 0009](0009-what-partition-may-change-about-itself.md)
+
+## Context
+
+The configuration of the dispatcher is one file, `partition.yaml`, read at start ([configuration](../configuration.md)). The store already holds which user may take jobs of which repository (`partition user grant`) and the limit of slots set by hand.
+
+A new repository, another accept label or another cost limit takes an edit on the machine of the dispatcher and a restart. An exchange (`partition restart`) keeps the running sessions, but it still needs a shell on that machine. A second user cannot add a repository of their own.
+
+## Decision
+
+A setting is in one of two places:
+
+- **The file** holds what decides what is merged or released without a person, and what belongs to the machine or is needed before the store is read. The file is kept in Git, so a change is reviewed like code and has a history.
+- **The store** holds what changes in operation, at short notice, and may later be changed from the web app.
+
+The owner decided on 2026-12-23 that this split is right. The rows of the table that go beyond it, such as the single switches of a repository, are proposed by this ADR.
+
+### Every section of `partition.yaml`
+
+| Section or key | Place | Why |
+| :-- | :-- | :-- |
+| `request_timeout` | file | belongs to the machine |
+| `github.app_id`, `app_key_file`, `app_config`, `webhook_secret_file` | file | the identity of the instance and paths of key files |
+| `github.reconcile`, `github.reader` | file | how this machine reads; `reader` needs a program on it |
+| `github.accept_label`, `github.skip_labels` | store | the defaults of the repositories, and in the same place as their overrides |
+| `repos[]`: `repo`, `base`, `user`, `accept_label`, `skip_labels`, `close_issues`, and a new switch on or off | store | change in operation; a user could manage their own |
+| `repos[]`: `flaky_issues`, `red_base_issues`, `proposals`, `plan_issues`, `plan_label` | store | switch on sessions and issues; none of them merges or releases anything |
+| `repos[].release`: `candidate_workflow`, `release_workflow`, `test`, `test_needs` | store | describe the repository; a release is merged only once a person approved it |
+| `repos[].release.faults` | file | says who releases work |
+| `daily_cost_limit` (`usd`, `time_zone`) | store | changed at short notice |
+| `workers` (schedules of the slots) | store | changed at short notice, beside the limit set by hand |
+| `flows` (flow, version, roles, prompts, gates, budgets, merge method, timeouts, steps) | file | decides what is merged without a person |
+| `routes` | file | decides which policy, so which rules of the merge, applies |
+| `tasks`, with its budgets and cost limits | file | prompts and limits of sessions that no person started one by one |
+| `backup.command` | file | a command the machine runs, needed before the store is migrated |
+| `web` | file | sign-in and certificates; a change in the store could lock everyone out or let others in |
+| `notify.url_file` | file | a path of a file with a secret |
+| `self_release`, the goals and the protected paths of [ADR 0009](0009-what-partition-may-change-about-itself.md), not built yet | file | decide what is released and merged without a person |
+| addresses, certificates and `PARTITION_DATABASE_URL`, not in the file | flags and environment | needed to start; unchanged |
+
+`repos[].release.faults` and the settings of ADR 0009 are per repository. Once `repos` has moved, the file names them by `owner/repo` in a section of their own. A repository without an entry there has the safe value: `faults: propose`, `self_release: off`, no further path opened.
+
+### Rules
+
+- **One place.** The file and the store never both hold a setting. A dispatcher that knows a key as moved refuses a file that still has it, and names it.
+- **Every change in the store is an event** with the person, the time, the old and the new value, since the history of Git is gone for it. The table of current settings can be rebuilt from the events. In the web app the person is the signed-in user; a command on `server` has to be given the user.
+- **The same checks.** A change is checked as `config check` checks the file today. A refused change writes nothing.
+- **Only an admin adds a repository**, since it lets partition start agents on the machines of the workers. The admin also sets its `user` and `base`. A repository starts switched off, so that no work is accepted before its settings and grants are complete.
+- **A user manages their own.** The user of a repository may change its labels, switches and release section, and switch it on or off. The user of a worker may change its schedule. The instance labels and the cost limit of the day are for an admin.
+- **A repository is switched off, not deleted.** It accepts no new item and starts no new task; items in work go on.
+- **An item keeps the policy of its acceptance**, as today, with the `user` and `base` it had then. The switches apply to what happens after the change, as they apply after a restart today.
+- **The file may name a repository the store does not hold**, in `routes` and in the per-repository section. The dispatcher and `config check` say so and go on, so a change in the store cannot keep the dispatcher from starting.
+
+### A changed file
+
+A changed file is applied with `partition restart --pid-file`. It checks the file with `config check`, keeps the running sessions and starts with the new file; a refused file changes nothing. It needs a dispatcher that was started with `--pid-file`. Reading the file again without an exchange is not built.
+
+A change in the store applies without a restart.
+
+### When the first setting moves
+
+Nothing moves before one of these is true:
+
+- the web app may write settings, or
+- a second user joins.
+
+Before the first setting moves, the events of a change, the commands on `server` that read and change the setting, and the take-over below exist. Until then `partition.yaml` stays as it is.
+
+### Taking over an existing `partition.yaml`
+
+A person runs this once per release that moves settings, on `server`:
+
+1. Keep a copy of the file, back up the database, install the new version and run `partition db migrate`. The running dispatcher goes on with what it read at start.
+2. `partition config import partition.yaml` writes the settings that moved into the store, as events of the person who runs it. It takes all of them or none, is refused for a setting the store holds already, and names the keys to delete. It does not rewrite the file. An imported repository is switched on.
+3. Delete these keys and run `partition restart --pid-file`.
+
+An exchange with a file that was not imported is refused, so nothing changes. The way back to the version before needs the kept copy of the file, and loses the changes made in the store since.
+
+### ADR 0007 if the web app writes settings
+
+ADR 0007 has one write, "Hand over to poimen". When this ADR is accepted and the web app writes settings, that decision is superseded in part, and ADR 0007 says so:
+
+- Settings in the store are a second kind of write. The web app does not write the file.
+- `partition-admin` writes every setting in the store. `partition-operator` writes those of their own repositories and workers, as the rules above say. Without a role a person only reads, as today.
+- The access token stays in a header and in no cookie. An account without a link still sees and writes nothing.
+- The read tokens of programs do not write settings.
+
+## Consequences
+
+- A new repository or another cost limit no longer needs a shell on `server`, once the condition is met.
+- The history of the moved settings is in the event log, not in Git, and they are part of the backup of the database, not of the file.
+- Who can write the database can change these settings without a review. The preconditions for sessions of ADR 0009 therefore protect them as well.
+- A repository added in the store gets the default route of the file, which may merge without a person. That is why only an admin adds one.
+- `base` in the store decides where merges go, and a change of it is not reviewed. It is an event, and only an admin can make it.
+- The configuration of an instance is read in two places. `config check` and the start of the dispatcher show both.
+
+### Work that follows
+
+The issues are made once the owner accepts this ADR.
+
+| Work | When |
+| :-- | :-- |
+| events and table of the settings in the store | at the condition |
+| repositories and instance labels from the store, with the commands on `server`, without a restart | at the condition |
+| cost limit of the day and schedules from the store, with their commands | at the condition |
+| the file section per repository, and the warning for a name the store does not hold | with the repositories |
+| `partition config import`, the refusal of moved keys, `docs/configuration.md` and the example file | with the first move |
+| write routes of the web listener with the roles, the pages of the web app, and the amendment of ADR 0007 | when the web app may write settings |
+
+## Alternatives
+
+- **Everything stays in the file**: rejected. A second user cannot add a repository, and every short-notice change needs a shell on `server`.
+- **Everything moves to the store**: rejected. What is merged without a person would change without a review and without the history of Git.
+- **The file as default and the store as override**: rejected. A setting would have two places, and reading either one would not tell which value holds.
+- **Read the file again without an exchange**: not built. `partition restart` already applies a changed file and keeps the running sessions.
+- **Move now**: rejected. With one user and no write in the web app, the store would add commands and events and save little.
