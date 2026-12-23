@@ -19,7 +19,9 @@ import (
 // Merged is the last merge of an item as the log has it.
 type Merged struct {
 	// Pull is the merged pull request, 0 when no merge stands.
-	Pull     int
+	Pull int
+	// position is that of the standing merge, or of the one Reverted took
+	// back.
 	position int64
 	// Reverted is the last revert of the item when no merge came after it.
 	Reverted *events.Reverted
@@ -34,6 +36,7 @@ func LastMerge(ctx context.Context, s *store.Store, ref store.ItemRef) (Merged, 
 		return out, err
 	}
 	takenBack := map[int]bool{}
+	mergedAt := map[int]int64{}
 	for _, ev := range all {
 		github := ev.Source == events.SourceGitHub && ev.Type == events.PullMerged
 		dispatcher := ev.Source == store.SourceDispatcher && ev.Type == flow.EventMergeDone
@@ -46,6 +49,9 @@ func LastMerge(ctx context.Context, s *store.Store, ref store.ItemRef) (Merged, 
 			if err := json.Unmarshal(ev.Payload, &p); err != nil {
 				return out, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
+			if _, seen := mergedAt[p.Pull]; !seen {
+				mergedAt[p.Pull] = ev.Position
+			}
 			if !takenBack[p.Pull] && p.Pull != out.Pull {
 				out = Merged{Pull: p.Pull, position: ev.Position}
 			}
@@ -55,7 +61,7 @@ func LastMerge(ctx context.Context, s *store.Store, ref store.ItemRef) (Merged, 
 				return out, fmt.Errorf("event %d: %w", ev.Position, err)
 			}
 			takenBack[p.Pull] = true
-			out = Merged{Reverted: &p}
+			out = Merged{Reverted: &p, position: mergedAt[p.Pull]}
 		}
 	}
 	return out, nil

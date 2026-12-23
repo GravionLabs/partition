@@ -173,8 +173,9 @@ func issueURL(item store.ItemRef) string {
 // Revert opens the pull request that takes m back, against its base. Its body
 // links the pull request and the issue and has no closing keyword, and GitHub
 // names its branch revert-<n>-<branch>, which delivers no item. When GitHub
-// cannot revert and the base changed files of m since, the error is a
-// *ConflictError and nothing was written.
+// answers that it cannot revert, not for a missing permission, and the base
+// changed files of m since, the error is a *ConflictError and nothing was
+// written. After any other error the pull request may be open.
 func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, reason string) (RevertPull, error) {
 	body := fmt.Sprintf("%s\nTakes back the pull request https://github.com/%s/pull/%d of the issue %s\n\nReason:\n\n%s\n",
 		revertMark(m.Number), m.repo, m.Number, issueURL(item), quoted(reason))
@@ -194,8 +195,8 @@ func (c *Client) Revert(ctx context.Context, m MergedPull, item store.ItemRef, r
 	if err == nil {
 		return RevertPull{Number: data.Revert.Pull.Number, URL: data.Revert.Pull.URL, State: RevertOpen}, nil
 	}
-	var limit *RateLimitError
-	if errors.As(err, &limit) || ctx.Err() != nil {
+	var answered *graphqlError
+	if !errors.As(err, &answered) || answered.refused() {
 		return RevertPull{}, err
 	}
 	// GitHub does not say which files are in the way.

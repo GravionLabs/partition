@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,6 +133,42 @@ func TestAConflictNamesTheFilesInTheWay(t *testing.T) {
 	_, err = c.Revert(context.Background(), merged, item7, "broken")
 	if err == nil || errors.As(err, &conflict) && conflict.Files == nil || !strings.Contains(err.Error(), "could not be reverted") {
 		t.Errorf("Revert = %v", err)
+	}
+}
+
+func TestAFailedRevertIsNoConflict(t *testing.T) {
+	for name, fail := range map[string]func(http.ResponseWriter){
+		"a 502": func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+		"a refused permission": func(w http.ResponseWriter) {
+			fmt.Fprint(w, `{"errors":[{"type":"FORBIDDEN","message":"may not revert"}]}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.revertGraphQL("")
+			answerRead := f.override
+			f.override = func(w http.ResponseWriter, r *http.Request) bool {
+				data, _ := io.ReadAll(r.Body)
+				if r.URL.Path == "/graphql" && strings.Contains(string(data), `"query":"mutation`) {
+					fail(w)
+					return true
+				}
+				r.Body = io.NopCloser(bytes.NewReader(data))
+				return answerRead(w, r)
+			}
+			f.set("/compare/"+sha1+"...release%2Fnext", m{"files": []m{{"filename": "a.go"}}})
+			f.set("/pulls/12/files?per_page=100", []m{{"filename": "a.go"}})
+			c := newPerson(t, f)
+			merged, err := c.MergedPull(context.Background(), repo, 12)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = c.Revert(context.Background(), merged, item7, "broken")
+			var conflict *ConflictError
+			if err == nil || errors.As(err, &conflict) {
+				t.Errorf("Revert = %v, want the error of GitHub", err)
+			}
+		})
 	}
 }
 

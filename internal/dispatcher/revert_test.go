@@ -125,6 +125,30 @@ func TestAnItemTakenBackStartsAnewWithItsNextAcceptance(t *testing.T) {
 	}
 }
 
+// When the pull request of a revert is closed, the same merge is taken back
+// again: what was merged since is still counted from that merge.
+func TestATakenBackMergeKeepsItsPlace(t *testing.T) {
+	e := newReactEnv(t, repairOff())
+	for number, pull := range []int{13, 12, 14} {
+		item := ref([]int{8, 7, 9}[number])
+		if err := e.tracker.AcceptTouching(e.ctx, item, "internal/store"); err != nil {
+			t.Fatal(err)
+		}
+		e.deliver(item.Number, pull)
+	}
+	if err := RecordRevert(e.ctx, e.store, ref(7), events.Reverted{Pull: 12, Commit: headB, Revert: 20}); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := LastMerge(e.ctx, e.store, ref(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	since, err := MergedSince(e.ctx, e.store, ref(7), merged)
+	if err != nil || len(since) != 1 || since[0].Item != ref(9) {
+		t.Fatalf("MergedSince = %+v, %v, want only item 9", since, err)
+	}
+}
+
 func TestATakenBackItemIsNotClosedByAnOpenClose(t *testing.T) {
 	opts := repairOff()
 	opts.CloseIssues = func(string) bool { return true }
