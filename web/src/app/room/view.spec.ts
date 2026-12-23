@@ -18,6 +18,7 @@ describe('room', () => {
   it('makes a sentence from every code of the read side', () => {
     const codes = [
       'paused',
+      'daily_cost_limit',
       'no_worker',
       'no_worker_seen',
       'no_worker_with_tags',

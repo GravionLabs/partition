@@ -104,6 +104,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `reason` | Means |
 | :-- | :-- |
 | `paused` | the instance or its repository is [paused](#pauses) |
+| `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `no_worker` | no worker of its user, not revoked, may work in its repository |
 | `no_worker_seen` | none of them was seen in the last two minutes |
 | `no_worker_with_tags` | none of those has every tag the job needs |
@@ -112,6 +113,10 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 | `queued` | none of the above: the job was just queued, or waits for another job of its item |
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
+
+## Cost of the day
+
+With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older release, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
 
 ## Pauses
 
