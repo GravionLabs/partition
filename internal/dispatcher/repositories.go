@@ -1,0 +1,65 @@
+package dispatcher
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/GravionLabs/partition/internal/flow"
+)
+
+// ReactorRepositories is one state of the repositories and their settings, as
+// a reaction loop asks for them; *config.File is one.
+type ReactorRepositories interface {
+	Route(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
+	TaskPolicy(repo, kind string) (flow.Policy, error)
+	ReleasePolicy(repo string) (flow.Policy, error)
+	CloseIssues(repo string) bool
+	FlakyIssues(repo string) bool
+	// Accepting says whether new tasks start for the repository.
+	Accepting(repo string) bool
+	// Repositories are all of them, also those that accept nothing: what
+	// their work brings up is still written.
+	Repositories() []string
+	RedBaseRepositories() []string
+	ProposalRepositories() []string
+}
+
+// ReadRepositories is one state of the repositories, as a server asks for
+// them; *config.File is one.
+type ReadRepositories interface {
+	// Users maps every repository to its user.
+	Users() map[string]string
+	// Accepted are the repositories that accept new items.
+	Accepted() []string
+	// ReleaseRepositories are those a release can start for.
+	ReleaseRepositories() []string
+}
+
+// fixedReactor are the repositories of ReactorOptions, which do not change.
+type fixedReactor struct{ r *Reactor }
+
+func (f fixedReactor) Route(repo string, labels []string) (string, int, flow.Policy, error) {
+	return f.r.route(repo, labels)
+}
+func (f fixedReactor) TaskPolicy(repo, kind string) (flow.Policy, error) {
+	return f.r.tasks(repo, kind)
+}
+func (f fixedReactor) ReleasePolicy(repo string) (flow.Policy, error) { return f.r.releases(repo) }
+func (f fixedReactor) CloseIssues(repo string) bool                   { return f.r.closeIssues(repo) }
+func (f fixedReactor) FlakyIssues(repo string) bool {
+	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
+}
+func (f fixedReactor) Accepting(string) bool          { return true }
+func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
+func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
+func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
+
+// fixedRead are the repositories of Options, which do not change.
+type fixedRead struct {
+	users    map[string]string
+	releases []string
+}
+
+func (f *fixedRead) Users() map[string]string      { return f.users }
+func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
+func (f *fixedRead) ReleaseRepositories() []string { return f.releases }

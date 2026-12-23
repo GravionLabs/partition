@@ -54,10 +54,11 @@ func (s *Server) takeOverHandler(verifier *webauth.Verifier) http.HandlerFunc {
 			return
 		}
 		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
-		err = s.store.ItemVisible(r.Context(), reader, s.repoUsers, ref)
+		users := s.repositories().Users()
+		err = s.store.ItemVisible(r.Context(), reader, users, ref)
 		if err == nil {
 			who := taker{by: reader.User, every: reader.All, web: true}
-			for name, user := range s.repoUsers {
+			for name, user := range users {
 				if strings.EqualFold(name, ref.Repo) {
 					who.repoUser = user
 				}

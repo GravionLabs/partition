@@ -132,6 +132,11 @@ type ReactorOptions struct {
 	// the latest. It is asked until an item is accepted; the item keeps the
 	// version and policy of then. Required.
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
+	// Repositories gives the current repositories and their settings; with it
+	// Route, TaskPolicy, ReleasePolicy, CloseIssues, FlakyIssues,
+	// RedBaseRepos, ProposalRepos and LearnRepos are not used. A decision, and
+	// each other piece of work of a pass, asks once.
+	Repositories func() ReactorRepositories
 	// TaskPolicy gives the policy of a task of a kind in a repository,
 	// flow.ErrRepoNotConfigured for one that is not configured; nil
 	// configures none. It is asked until the task has one.
@@ -186,6 +191,9 @@ type ReactorOptions struct {
 // to the item's flow and stores each decision with its jobs in one
 // transaction.
 type Reactor struct {
+	// repositories gives the current repositories, see state.
+	repositories func() ReactorRepositories
+
 	store   *store.Store
 	flows   *flow.Registry
 	route   func(repo string, labels []string) (string, int, flow.Policy, error)
@@ -251,7 +259,11 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 	}
-	if r.route == nil {
+	r.repositories = opts.Repositories
+	if r.repositories == nil {
+		r.repositories = func() ReactorRepositories { return fixedReactor{r} }
+	}
+	if r.route == nil && opts.Repositories == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
 	}
 	if r.tasks == nil {
@@ -282,6 +294,18 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		r.closed = func(string) {}
 	}
 	return r, nil
+}
+
+type reactorStateKey struct{ reactor *Reactor }
+
+// pin returns the state of the repositories that the work of ctx sees: the one
+// pinned before, else the current one, which it pins.
+func (r *Reactor) pin(ctx context.Context) (context.Context, ReactorRepositories) {
+	if set, ok := ctx.Value(reactorStateKey{r}).(ReactorRepositories); ok {
+		return ctx, set
+	}
+	set := r.repositories()
+	return context.WithValue(ctx, reactorStateKey{r}, set), set
 }
 
 // Run reacts until ctx ends: after each notification of a new event, and
@@ -463,6 +487,8 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 // when there is none. An item without a row and without an item.accepted has
 // none: its events wait until it is accepted.
 func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, error) {
+	// One decision sees one state of the repositories.
+	ctx, set := r.pin(ctx)
 	var handled *store.Event
 	err := r.store.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		handled = nil
@@ -497,7 +523,7 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
-		policy, err := r.policyOf(&item, ev.Type, labels)
+		policy, err := r.policyOf(set, &item, ev.Type, labels)
 		if err != nil {
 			return fmt.Errorf("item %s: %w", ref, err)
 		}
@@ -574,7 +600,7 @@ func acceptedLabels(ev *store.Event) ([]string, error) {
 // the flow of its route, at the version the route names, else the latest. Until
 // its item.accepted event, a route without a version leaves it on the version
 // it has of that flow.
-func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) (flow.Policy, error) {
+func (r *Reactor) policyOf(set ReactorRepositories, item *store.Item, eventType string, labels []string) (flow.Policy, error) {
 	var policy flow.Policy
 	if len(item.Policy) > 0 {
 		if err := json.Unmarshal(item.Policy, &policy); err != nil {
@@ -584,11 +610,11 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 	}
 	switch item.Ref.Kind {
 	case store.KindTask:
-		return r.taskPolicy(item)
+		return r.taskPolicy(set, item)
 	case store.KindRelease:
-		return r.releasePolicy(item)
+		return r.releasePolicy(set, item)
 	}
-	name, version, policy, err := r.route(item.Ref.Repo, labels)
+	name, version, policy, err := set.Route(item.Ref.Repo, labels)
 	if err != nil {
 		return policy, err
 	}
@@ -624,8 +650,8 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 // taskPolicy returns the policy of the configuration for a task without a
 // stored one, and stores it with the task. A repository that is not configured
 // gives a policy without a user, which ends the task as failed.
-func (r *Reactor) taskPolicy(item *store.Item) (flow.Policy, error) {
-	policy, err := r.tasks(item.Ref.Repo, item.FlowName)
+func (r *Reactor) taskPolicy(set ReactorRepositories, item *store.Item) (flow.Policy, error) {
+	policy, err := set.TaskPolicy(item.Ref.Repo, item.FlowName)
 	if errors.Is(err, flow.ErrRepoNotConfigured) {
 		return flow.Policy{}, nil
 	}
@@ -660,6 +686,7 @@ func refuseWrites(kind store.Kind, d flow.Decision) error {
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
+	_, set := r.pin(ctx)
 	in := flow.Item{
 		Repo: item.Ref.Repo, Number: item.Ref.Number, Owner: item.Owner,
 		Step: item.Step, SessionsUsed: item.SessionsUsed, State: item.State,
@@ -813,7 +840,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
-	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && r.closeIssues(item.Ref.Repo) {
+	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && set.CloseIssues(item.Ref.Repo) {
 		if err := r.closeForPerson(ctx, tx, item.Ref, ev); err != nil {
 			return err
 		}
@@ -964,6 +991,7 @@ type write struct {
 // recorded outcome is never rolled back by a later one. It reports whether it
 // did anything.
 func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, writesDue, closeDue bool) (bool, error) {
+	ctx, set := r.pin(ctx)
 	ran := false
 	err := r.store.HoldItem(ctx, ref, func(ctx context.Context, held store.Held) error {
 		var writes []write
@@ -1060,7 +1088,7 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			// Only a merge call that succeeded names a commit. A pull request
 			// found merged may be the merge of a person, whose issue stays.
 			var follow []write
-			if typ == flow.EventMergeDone && outcome.Commit != "" && r.closeIssues(ref.Repo) {
+			if typ == flow.EventMergeDone && outcome.Commit != "" && set.CloseIssues(ref.Repo) {
 				follow = append(follow, write{
 					ID: fmt.Sprintf("write/%s/%s", m.key, writeClose), Action: flow.Action{Kind: writeClose, Pull: m.Pull},
 				})

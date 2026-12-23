@@ -32,10 +32,11 @@ const (
 type Source struct {
 	client *Client
 	log    events.Log
-	// repos maps the lower-case name to the configured spelling, which keys use.
-	repos  map[string]string
-	list   []string
-	logger *slog.Logger
+	// list are the repositories of NewSource; current gives those the source
+	// works with, see UseRepositories.
+	list    []string
+	current func() Repositories
+	logger  *slog.Logger
 	// pinax is nil with the REST reader, see UsePinax.
 	pinax *Pinax
 	// labels gives the accept and skip labels of a repository, see UseLabels.
@@ -87,16 +88,14 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 	}
 	s := &Source{
 		client: client, log: log, logger: logger, list: repositories,
-		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
+		locks:  map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
 		labels:    func(string) config.Labels { return config.DefaultLabels() },
 		planLabel: func(string) string { return "" },
 	}
-	for _, repo := range repositories {
-		s.repos[strings.ToLower(repo)] = repo
-	}
+	s.current = func() Repositories { return fixed{s} }
 	return s, nil
 }
 
@@ -230,6 +229,7 @@ func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptan
 // blocker that appears after the acceptance does not withdraw it. An issue that
 // only open blockers hold back appends nothing and is listed by Blocked.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
+	ctx, set := s.pin(ctx)
 	defer s.lock(repo, number)()
 	i, err := s.client.issue(ctx, repo, number)
 	gone := errors.Is(err, ErrNotFound)
@@ -252,7 +252,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	last := all[number]
 	current := bodyHash(i.Body)
-	labels := s.labels(repo)
+	labels := set.Labels(repo)
 	ready := !gone && i.State == "open" && i.hasLabel(labels.Accept) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
 	if ready {
 		if ready, err = s.client.markHolds(ctx, repo, number, current); err != nil {
@@ -274,7 +274,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		}
 	}
 	if !ready || (last.standing && last.hash == current) {
-		s.unblock(repo, number)
+		s.unblock(ctx, repo, number)
+		return nil
+	}
+	if !set.Accepting(repo) {
+		s.unblock(ctx, repo, number)
 		return nil
 	}
 	blockers, err := s.client.openBlockers(ctx, repo, number)
@@ -284,7 +288,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if len(blockers) > 0 {
 		return s.observeBlocked(ctx, repo, i, number, blockers)
 	}
-	s.unblock(repo, number)
+	s.unblock(ctx, repo, number)
 	met, err := s.client.requiresMet(ctx, repo, i)
 	if err != nil || !met {
 		return err
@@ -342,8 +346,9 @@ func (p pull) fork(repo string) bool {
 
 // itemOf is the item of a pull request: none when its base is not that of the
 // repository, as with a release pull request, else what pull.item finds.
-func (s *Source) itemOf(repo string, p pull) *store.ItemRef {
-	if s.base != nil && p.Base.Ref != s.base(repo) {
+func (s *Source) itemOf(ctx context.Context, repo string, p pull) *store.ItemRef {
+	_, set := s.pin(ctx)
+	if base := set.Base(repo); base != "" && p.Base.Ref != base {
 		return nil
 	}
 	return p.item(repo)
@@ -394,7 +399,7 @@ func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) 
 	if _, seen := heads[p.Number]; seen {
 		typ = events.PullHeadChanged
 	}
-	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), s.itemOf(ctx, repo, p), p.payload(repo))
 }
 
 func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
@@ -403,9 +408,9 @@ func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull
 	}
 	defer s.lock(repo, p.Number)()
 	if p.Merged || p.MergedAt != nil {
-		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), s.itemOf(repo, p), p.payload(repo))
+		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), s.itemOf(ctx, repo, p), p.payload(repo))
 	}
-	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), s.itemOf(ctx, repo, p), p.payload(repo))
 }
 
 // passing are the conclusions of a check suite that do not fail it.

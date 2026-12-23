@@ -96,18 +96,20 @@ func (r *Reactor) propose(ctx context.Context) error {
 	if r.proposer == nil {
 		return nil
 	}
+	ctx, set := r.pin(ctx)
+	proposalRepos, learnRepos := set.ProposalRepositories(), set.Repositories()
 	var failed error
 	has := func(repos []string, repo string) bool {
 		return slices.ContainsFunc(repos, func(on string) bool { return strings.EqualFold(on, repo) })
 	}
-	configured := slices.Clone(r.proposalRepos)
-	for _, repo := range r.learnRepos {
+	configured := slices.Clone(proposalRepos)
+	for _, repo := range learnRepos {
 		if !has(configured, repo) {
 			configured = append(configured, repo)
 		}
 	}
 	for _, repo := range configured {
-		if err := r.proposeRepo(ctx, repo, has(r.proposalRepos, repo), has(r.learnRepos, repo)); err != nil {
+		if err := r.proposeRepo(ctx, repo, has(proposalRepos, repo), has(learnRepos, repo)); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
 		}
 	}
@@ -120,7 +122,7 @@ func (r *Reactor) propose(ctx context.Context) error {
 			continue
 		}
 		// One that left partition.yaml is not observed, and may be unreadable.
-		if _, err := r.tasks(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
+		if _, err := set.TaskPolicy(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
 			continue
 		}
 		if err := r.proposeRepo(ctx, repo, false, false); err != nil {

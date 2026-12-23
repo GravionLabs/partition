@@ -84,13 +84,14 @@ func (s *Source) Webhook(secret []byte) http.Handler {
 			http.Error(w, "the payload is not JSON", http.StatusBadRequest)
 			return
 		}
-		repo, configured := s.repos[strings.ToLower(d.Repository.FullName)]
+		ctx, set := s.pin(r.Context())
+		repo, configured := set.Name(d.Repository.FullName)
 		handle := s.handler(event, repo, d)
 		if !configured || handle == nil {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
-		if err := handle(r.Context()); err != nil {
+		if err := handle(ctx); err != nil {
 			logs.Context(s.logger, slog.String("repo", repo)).Error("webhook failed", "event", event, "action", d.Action,
 				"delivery", r.Header.Get("X-GitHub-Delivery"), "error", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)

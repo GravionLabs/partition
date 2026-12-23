@@ -48,7 +48,8 @@ type flakyReported struct {
 
 // reportFlaky writes the issues that are due.
 func (r *Reactor) reportFlaky(ctx context.Context) error {
-	if r.issues == nil || r.flakyIssues == nil {
+	ctx, set := r.pin(ctx)
+	if r.issues == nil {
 		return nil
 	}
 	seen, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, events.CheckFlaky, r.now().Add(-flakyWindow))
@@ -89,7 +90,7 @@ func (r *Reactor) reportFlaky(ctx context.Context) error {
 	for _, c := range order {
 		// One case per commit: the key of check.flaky.
 		create := len(cases[c]) >= 2
-		if len(pending[c]) == 0 || !r.flakyIssues(c.repo) || (!create && !known[c]) || r.flakyWaits(c) {
+		if len(pending[c]) == 0 || !set.FlakyIssues(c.repo) || (!create && !known[c]) || r.flakyWaits(c) {
 			continue
 		}
 		issue, err := r.issues.ReportFlaky(ctx, c.repo, c.check, cases[c], create)

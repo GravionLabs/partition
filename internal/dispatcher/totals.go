@@ -26,6 +26,9 @@ type totalsKey struct {
 	reader       store.Reader
 	since, until int64
 	repo         string
+	// repositories is the state the answer was worked out with: a kept one is
+	// not given once they changed.
+	repositories ReadRepositories
 }
 
 type totalsAnswer struct {
@@ -104,12 +107,13 @@ func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader stor
 	}
 	since, until = since.UTC(), until.UTC()
 	repo := query.Get("repo")
-	key := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo}
+	set := s.repositories()
+	key := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, repositories: set}
 	data, err := s.keptTotals.get(r.Context(), key, s.now, func() ([]byte, error) {
 		readAt := s.now().UTC()
 		// Others wait for this read, so it outlasts the request that began it;
 		// the store bounds it.
-		totals, err := report.ReadTotals(context.WithoutCancel(r.Context()), s.store, reader, s.repoUsers, since, until, repo)
+		totals, err := report.ReadTotals(context.WithoutCancel(r.Context()), s.store, reader, set.Users(), since, until, repo)
 		if err != nil {
 			return nil, err
 		}

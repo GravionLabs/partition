@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,12 @@ type Options struct {
 	// RepoUsers is the user of each repository of partition.yaml, who sees an
 	// item of it that has no owner yet.
 	RepoUsers map[string]string
+	// Repositories gives the current repositories; with it RepoUsers and
+	// ReleaseRepos are not used. An answer asks once.
+	Repositories func() ReadRepositories
+	// BlockedOf is Blocked for the repositories the answer is about; with
+	// Repositories it replaces Blocked.
+	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
 	// ReleaseRepos are the repositories with a release section; a start of the
 	// dispatcher records them for partition release start.
 	ReleaseRepos []string
@@ -106,17 +113,20 @@ type Server struct {
 	// draining is set when the server stops: pull hands out no job.
 	draining atomic.Bool
 
-	repoUsers    map[string]string
-	releaseRepos []string
+	// repositories gives the current repositories.
+	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
-	keepAlive    time.Duration
-	streamWrite  time.Duration
-	wakeup       wakeup
-	people       *people
-	viewerEvery  time.Duration
-	flows        *flow.Registry
-	keptTotals   totalsCache
-	costLogged   costLogged
+	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	// recorded are the release repositories of the last recorded start.
+	recorded    releaseRecord
+	keepAlive   time.Duration
+	streamWrite time.Duration
+	wakeup      wakeup
+	people      *people
+	viewerEvery time.Duration
+	flows       *flow.Registry
+	keptTotals  totalsCache
+	costLogged  costLogged
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -139,13 +149,17 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
-		repoUsers:    opts.RepoUsers,
-		releaseRepos: opts.ReleaseRepos,
+		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
+		blockedOf:    opts.BlockedOf,
 		keepAlive:    opts.KeepAlive,
 		streamWrite:  opts.StreamWriteTimeout,
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
+	}
+	if s.repositories == nil {
+		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
+		s.repositories = func() ReadRepositories { return set }
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {
@@ -265,10 +279,66 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 
 // recordStart appends the version of this start to the event log.
 func (s *Server) recordStart(ctx context.Context) error {
-	if s.version == "" || s.resumed {
+	if s.version == "" {
 		return nil
 	}
-	payload, err := json.Marshal(store.DispatcherStart{Version: s.version, ReleaseRepos: s.releaseRepos})
+	// A server that goes on after a refused exchange is no new start: it
+	// records only repositories that changed, see recordReleaseRepos.
+	if s.resumed {
+		return nil
+	}
+	return s.appendStart(ctx, s.repositories().ReleaseRepositories())
+}
+
+// releaseRecord is what the last recorded start says about releases.
+type releaseRecord struct {
+	mu    sync.Mutex
+	known bool
+	repos []string
+}
+
+// recordReleaseRepos records the start again when the repositories a release
+// can start for are not those of the last record: partition release start asks
+// the log.
+func (s *Server) recordReleaseRepos(ctx context.Context) error {
+	if s.version == "" {
+		return nil
+	}
+	repos := s.repositories().ReleaseRepositories()
+	if err := s.readRecorded(ctx); err != nil {
+		return err
+	}
+	s.recorded.mu.Lock()
+	same := s.recorded.known && slices.Equal(s.recorded.repos, repos)
+	s.recorded.mu.Unlock()
+	if same {
+		return nil
+	}
+	return s.appendStart(ctx, repos)
+}
+
+// readRecorded learns what the last recorded start says, once: a server that
+// goes on after a refused exchange did not record one itself.
+func (s *Server) readRecorded(ctx context.Context) error {
+	s.recorded.mu.Lock()
+	defer s.recorded.mu.Unlock()
+	if s.recorded.known {
+		return nil
+	}
+	starts, err := s.store.RepoEventsSince(ctx, store.SourceDispatcher, store.EventDispatcherStarted, time.Time{})
+	if err != nil || len(starts) == 0 {
+		return err
+	}
+	var last store.DispatcherStart
+	if err := json.Unmarshal(starts[len(starts)-1].Payload, &last); err != nil {
+		return fmt.Errorf("dispatcher: the last start: %w", err)
+	}
+	s.recorded.known, s.recorded.repos = true, last.ReleaseRepos
+	return nil
+}
+
+func (s *Server) appendStart(ctx context.Context, repos []string) error {
+	payload, err := json.Marshal(store.DispatcherStart{Version: s.version, ReleaseRepos: repos})
 	if err != nil {
 		return err
 	}
@@ -280,6 +350,9 @@ func (s *Server) recordStart(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("dispatcher: record the start: %w", err)
 	}
+	s.recorded.mu.Lock()
+	defer s.recorded.mu.Unlock()
+	s.recorded.known, s.recorded.repos = true, slices.Clone(repos)
 	return nil
 }
 
@@ -382,6 +455,9 @@ func (s *Server) RunExpiry(ctx context.Context) {
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
 			s.logCost(ctx)
+			if err := s.recordReleaseRepos(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("recording the release repositories failed", "error", err)
+			}
 		}
 	}
 }
