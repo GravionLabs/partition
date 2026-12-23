@@ -40,6 +40,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
+		if len(args) > 1 && args[1] == "withdraw" {
+			return withdrawCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return releaseCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
@@ -119,6 +122,10 @@ Commands:
                                  default branch
   release continue <owner/repo>  let a release that asks a person go on
   release stop <owner/repo>      end the running release as stopped
+  release withdraw --reason <text> [--issue <n>] [--yes] <owner/repo> <version>
+                                 mark a release as faulty, make the one before
+                                 the latest and open an issue, with your own
+                                 gh login
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
       [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
@@ -166,4 +173,4 @@ dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
 The db, user, token, item, release, task, pause, unpause, slots, report and dispatch commands use the database of
-PARTITION_DATABASE_URL; config check uses it for the users when it is set.`
+PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

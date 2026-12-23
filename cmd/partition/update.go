@@ -111,6 +111,8 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+	// First, so that it is said also when nothing else can be read.
+	sayWithdrawn(ctx, updater, stdout)
 	release, err := updater.Find(ctx, *wanted)
 	if err != nil {
 		return fail(err)
@@ -121,7 +123,19 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 			there = "release asked for"
 		}
 		fmt.Fprintf(stdout, "installed: %s\n%s: %s\n", version, there, release.Version)
+		if release.Withdrawn && release.Version != version {
+			fmt.Fprintf(stdout, "%s is withdrawn: %s\n", release.Version, reasonOf(release))
+		}
 		return 0
+	}
+	// Both also with --restart: the processes would go on as that version.
+	if release.Withdrawn {
+		return fail(fmt.Errorf("release v%s is withdrawn, so nothing is changed: %s", release.Version, reasonOf(release)))
+	}
+	if installed, err := update.ParseVersion(version); err == nil && *wanted == "" && update.Compare(release.Version, installed) < 0 {
+		return fail(fmt.Errorf("the latest release %s is older than the installed %s, so nothing is changed; "+
+			"partition update --back puts the version before back, partition update --version %s installs that one",
+			release.Version, version, release.Version))
 	}
 	rollout := &update.Rollout{Updater: updater, Target: release.Version, Limit: *limit, Out: stdout}
 	if *exchange {
@@ -164,4 +178,29 @@ func updateCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 1
+}
+
+// reasonOf is the reason of a withdrawn release, safe to print.
+func reasonOf(release update.Release) string {
+	if strings.TrimSpace(release.Reason) == "" {
+		return "no reason is given"
+	}
+	return visible(release.Reason)
+}
+
+// sayWithdrawn says when the installed version is withdrawn, or that this
+// cannot be read. A build of its own has no release.
+func sayWithdrawn(ctx context.Context, updater *update.Updater, stdout io.Writer) {
+	installed, err := update.ParseVersion(updater.Installed)
+	if err != nil {
+		return
+	}
+	release, err := updater.Find(ctx, installed)
+	if err != nil {
+		fmt.Fprintf(stdout, "Whether the installed %s is withdrawn cannot be read: %v\n", installed, err)
+		return
+	}
+	if release.Withdrawn {
+		fmt.Fprintf(stdout, "The installed %s is withdrawn: %s\n", installed, reasonOf(release))
+	}
 }
