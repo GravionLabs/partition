@@ -80,6 +80,32 @@ The check has to print `OK`; do not install an archive that fails it. It shows t
 
 A version in front of `--pattern` installs that release, for example `gh release download v0.1.0 …`. To update a running setup, see [update](#update).
 
+### A release candidate
+
+A candidate is one commit of `release/next`, built like a release before it is one: a pre-release with the tag `candidate/<version>`, such as `candidate/0.3.0-rc017`, and the same archives. The version is that of the next release with the number of commits since the last one. It is never the latest release, so `partition update` does not install it. [`candidate.yml`](../.github/workflows/candidate.yml) builds it, started by a [release](#releases) or by a person in a clone of the repository:
+
+```sh
+gh workflow run candidate.yml --ref release/next -f commit=<full commit id> -f request=<a name for the run>
+```
+
+GitHub starts it only once the file is on `main`. The last 5 candidates stay; older ones are removed with their tags.
+
+The [releases](https://github.com/GravionLabs/partition/releases) list the candidates as pre-releases. To install one, name its tag in the download of the steps [by hand](#by-hand); `--version` of `partition update` does not find it:
+
+```sh
+gh release download --repo GravionLabs/partition candidate/0.3.0-rc017 --pattern "*-$platform.tar.gz*"
+```
+
+A candidate of a commit that changes workflow files against `main` has no pre-release. Its files are the artifact `candidate-<version>` of the run, for as long as GitHub keeps artifacts. In a clone:
+
+```sh
+gh run download <run id> --name candidate-0.3.0-rc017
+```
+
+For the [files of `deploy/`](#the-files-of-deploy) take the source of the commit, `candidate/<version>` in place of `v$version`.
+
+**Back to a release:** `partition update` installs the latest one, `partition update --version 0.2.0` that one. A candidate can hold migrations like a release: back up before it, and see [the way back](#the-way-back) for the database.
+
 ### The files of deploy
 
 The compose files and the example configurations are not in the archive. Take them from the source of the version you installed, on `server` and on each worker machine:
