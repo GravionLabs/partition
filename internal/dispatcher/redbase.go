@@ -20,8 +20,9 @@ import (
 // redBases starts the task of each base that is red and has none for this red
 // phase, and drops the tasks of phases that are over.
 func (r *Reactor) redBases(ctx context.Context) error {
+	ctx, set := r.pin(ctx)
 	var failed error
-	for _, repo := range r.redBaseRepos {
+	for _, repo := range set.RedBaseRepositories() {
 		if err := r.redBase(ctx, repo); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the red base of %s: %w", repo, err))
 		}
@@ -35,7 +36,10 @@ func (r *Reactor) redBase(ctx context.Context, repo string) error {
 		return err
 	}
 	var current store.ItemRef
-	if last := latest[0]; last.Type == events.BaseRed {
+	_, set := r.pin(ctx)
+	// A repository that accepts nothing starts no task; one of a phase that is
+	// over is still dropped.
+	if last := latest[0]; last.Type == events.BaseRed && set.Accepting(repo) {
 		var red events.RedBase
 		if err := json.Unmarshal(last.Payload, &red); err != nil {
 			return fmt.Errorf("event %d: %w", last.Position, err)
@@ -59,6 +63,9 @@ func (r *Reactor) redBase(ctx context.Context, repo string) error {
 	}
 	for _, t := range open {
 		// A task a person started is for no red phase and stays.
+		if !set.Accepting(repo) && latest[0].Type == events.BaseRed {
+			break
+		}
 		if t.Ref == current || !strings.Contains(t.Cause, "#0/"+events.BaseRed+"/") {
 			continue
 		}

@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -117,7 +116,10 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 
 // writeState answers GET /v1/state for a reader, on either listener.
 func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store.Reader) {
-	state, err := s.store.ReadState(r.Context(), reader, s.repoUsers)
+	// One answer sees one state of the repositories.
+	set := s.repositories()
+	users := set.Users()
+	state, err := s.store.ReadState(r.Context(), reader, users)
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -127,7 +129,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	addTakeOver(&out, s.flows)
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
-	s.addBlocked(&out, reader)
+	s.addBlocked(&out, reader, set, users)
 	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
@@ -150,16 +152,20 @@ func addVersions(out *protocol.ReadState, version string) {
 
 // addBlocked adds to the state what the reader may see of the blocked issues
 // and the unread repositories: each belongs to the user of its repository.
-func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader) {
+func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set ReadRepositories,
+	users map[string]string) {
 	var issues []store.BlockedIssue
 	var unread []string
-	if s.blocked != nil {
+	switch {
+	case s.blockedOf != nil:
+		issues, unread = s.blockedOf(set.Accepted())
+	case s.blocked != nil:
 		issues, unread = s.blocked()
-	} else {
-		unread = slices.Sorted(maps.Keys(s.repoUsers))
+	default:
+		unread = slices.Sorted(slices.Values(set.Accepted()))
 	}
 	userOf := func(repo string) string {
-		for name, user := range s.repoUsers {
+		for name, user := range users {
 			if strings.EqualFold(name, repo) {
 				return user
 			}
@@ -354,7 +360,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 		httpError(w, http.StatusBadRequest, "repo=<owner/repo> and number=<n> are required")
 		return
 	}
-	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repoUsers, item, flow.RoleReview)
+	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repositories().Users(), item, flow.RoleReview)
 	if errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "no_item" })
 		httpError(w, http.StatusNotFound, "no such item")
@@ -431,7 +437,8 @@ func (s *Server) writeItemEvents(w http.ResponseWriter, r *http.Request, reader 
 		}
 		limit = n
 	}
-	err := s.store.ItemVisible(r.Context(), reader, s.repoUsers, item)
+	users := s.repositories().Users()
+	err := s.store.ItemVisible(r.Context(), reader, users, item)
 	if errors.Is(err, store.ErrNotFound) {
 		rec.set(func(r *record) { r.outcome = "no_item" })
 		httpError(w, http.StatusNotFound, "no such item")
@@ -449,7 +456,7 @@ func (s *Server) writeItemEvents(w http.ResponseWriter, r *http.Request, reader 
 	var events []store.StreamEvent
 	var next int64
 	if err == nil {
-		events, next, err = s.store.ReadItemEvents(r.Context(), reader, s.repoUsers, item, after, end, limit)
+		events, next, err = s.store.ReadItemEvents(r.Context(), reader, users, item, after, end, limit)
 	}
 	if err != nil {
 		s.internal(w, r, err)
@@ -651,7 +658,7 @@ func (s *Server) writeStream(ctx context.Context, w http.ResponseWriter, r *http
 		}
 		var events []store.StreamEvent
 		if err == nil {
-			events, after, err = s.store.ReadStream(ctx, reader, s.repoUsers, after, streamBatch)
+			events, after, err = s.store.ReadStream(ctx, reader, s.repositories().Users(), after, streamBatch)
 		}
 		if err != nil {
 			if ctx.Err() == nil {

@@ -140,6 +140,11 @@ type Repo struct {
 	Proposals bool `yaml:"proposals"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release"`
+
+	// off says that the repository was taken away while the dispatcher runs,
+	// see Live: it accepts no new item and starts no new task, and its items
+	// in work go on with its settings.
+	off bool
 }
 
 // ReleaseSpec is the section release of a repository.
@@ -182,7 +187,7 @@ func (r *ReleaseSpec) check(key string) error {
 // flow.ErrRepoNotConfigured for one without a release section.
 func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || f.Repos[i].Release == nil {
+	if i < 0 || f.Repos[i].Release == nil || f.Repos[i].off {
 		return flow.Policy{}, fmt.Errorf("config %s: %s has no release section: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	r := f.Repos[i]
@@ -200,7 +205,7 @@ func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 func (f *File) ReleaseRepositories() []string {
 	var names []string
 	for _, r := range f.Repos {
-		if r.Release != nil {
+		if r.Release != nil && !r.off {
 			names = append(names, r.Repo)
 		}
 	}
@@ -616,10 +621,11 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 
 // TaskPolicy returns the policy of a task of a kind in a repository, with the
 // user and base of the repository; flow.ErrRepoNotConfigured for one that is
-// not listed.
+// not listed, and for one that is switched off unless the kind tries the
+// candidate of a release, which is work of a release that goes on.
 func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 {
+	if i < 0 || f.Repos[i].off && kind != flow.KindCandidate {
 		return flow.Policy{}, fmt.Errorf("config %s: %s: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	p, ok := f.tasks[kind]
@@ -734,7 +740,7 @@ func (r Repo) planLabel() string {
 // planning sessions or is not listed.
 func (f *File) PlanLabel(repo string) string {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || !f.Repos[i].PlanIssues {
+	if i < 0 || !f.Repos[i].PlanIssues || f.Repos[i].off {
 		return ""
 	}
 	return f.Repos[i].planLabel()
@@ -783,6 +789,9 @@ type Start struct {
 func (f *File) Starts() []Start {
 	var starts []Start
 	for _, repo := range f.Repos {
+		if repo.off {
+			continue
+		}
 		labels := map[string]bool{}
 		for _, route := range f.Routes {
 			label := strings.ToLower(route.Label)

@@ -153,8 +153,8 @@ func StopRelease(ctx context.Context, s *store.Store, repo string) (store.ItemRe
 // releasePolicy returns the policy of the configuration for a release without
 // a stored one, and stores it with the release. A repository without a release
 // section gives a policy without a user, which ends the release as failed.
-func (r *Reactor) releasePolicy(item *store.Item) (flow.Policy, error) {
-	policy, err := r.releases(item.Ref.Repo)
+func (r *Reactor) releasePolicy(set ReactorRepositories, item *store.Item) (flow.Policy, error) {
+	policy, err := set.ReleasePolicy(item.Ref.Repo)
 	if errors.Is(err, flow.ErrRepoNotConfigured) {
 		return flow.Policy{}, nil
 	}

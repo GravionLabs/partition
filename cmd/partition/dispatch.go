@@ -209,19 +209,16 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	repoUsers := map[string]string{}
-	for _, r := range settings.Repos {
-		repoUsers[r.Repo] = r.User
-	}
+	// Whoever needs the repositories or their settings while the dispatcher
+	// runs asks here (ADR 0010).
+	repos := config.NewLive(settings)
 	var source *github.Source
 	if gh != nil {
 		if source, err = github.NewSource(gh.client, s, settings.Repositories(), logger); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-		source.UseLabels(settings.Labels)
-		source.UseBases(settings.Base)
-		source.UsePlanLabels(settings.PlanLabel)
+		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s.WatchedItems)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
@@ -231,8 +228,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	var blocked func() ([]store.BlockedIssue, []string)
+	var blockedOf func([]string) ([]store.BlockedIssue, []string)
 	if source != nil {
-		blocked = source.Blocked
+		blockedOf = source.BlockedOf
 	}
 	// Without GitHub the blocked issues of a demo are those it brought in.
 	demoed := false
@@ -263,12 +261,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
-		CloseIssues: settings.CloseIssues, Closed: closed,
-		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
-		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
-		ProposalRepos: settings.ProposalRepositories(), Proposals: proposals,
-		LearnRepos: settings.Repositories(),
+		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
+		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases,
+		Issues: issues, Plans: plans, Proposals: proposals,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -285,7 +280,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	serve := func(resumed bool) (*exchangePlan, error) {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-			Logger: logger, RepoUsers: repoUsers, ReleaseRepos: settings.ReleaseRepositories(), Blocked: blocked, Web: webOptions,
+			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
+			Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
 		})
 		if err != nil {
 			return nil, err

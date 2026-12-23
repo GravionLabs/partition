@@ -1,0 +1,73 @@
+package github
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/GravionLabs/partition/internal/config"
+)
+
+// Repositories is one state of the repositories of a source; *config.File is
+// one.
+type Repositories interface {
+	// Repositories are those that are read.
+	Repositories() []string
+	// Name is the configured spelling of a repository that is read, which keys
+	// use.
+	Name(repo string) (string, bool)
+	// Accepting says whether new items of the repository are accepted. One
+	// that does not accept is still read for its items in work.
+	Accepting(repo string) bool
+	// Labels are the accept and skip labels.
+	Labels(repo string) config.Labels
+	// Base is the branch a pull request must go into to deliver an item;
+	// empty lets every branch.
+	Base(repo string) string
+	// PlanLabel asks for a plan; empty asks for none.
+	PlanLabel(repo string) string
+}
+
+// UseRepositories makes the source ask current for its repositories, instead of
+// those of NewSource and of UseLabels, UseBases and UsePlanLabels. A pass of
+// the reader, a delivery and an observation each ask once. It is called before
+// the first of them.
+func (s *Source) UseRepositories(current func() Repositories) {
+	s.current = current
+}
+
+type pinnedKey struct{ source *Source }
+
+// pin returns the state of the repositories that the work of ctx sees: the one
+// pinned before, else the current one, which it pins.
+func (s *Source) pin(ctx context.Context) (context.Context, Repositories) {
+	if set, ok := ctx.Value(pinnedKey{s}).(Repositories); ok {
+		return ctx, set
+	}
+	set := s.current()
+	return context.WithValue(ctx, pinnedKey{s}, set), set
+}
+
+// fixed are the repositories of NewSource, which do not change.
+type fixed struct{ s *Source }
+
+func (f fixed) Repositories() []string { return f.s.list }
+
+func (f fixed) Name(repo string) (string, bool) {
+	i := slices.IndexFunc(f.s.list, func(r string) bool { return strings.EqualFold(r, repo) })
+	if i < 0 {
+		return "", false
+	}
+	return f.s.list[i], true
+}
+
+func (f fixed) Accepting(string) bool            { return true }
+func (f fixed) Labels(repo string) config.Labels { return f.s.labels(repo) }
+func (f fixed) PlanLabel(repo string) string     { return f.s.planLabel(repo) }
+
+func (f fixed) Base(repo string) string {
+	if f.s.base == nil {
+		return ""
+	}
+	return f.s.base(repo)
+}

@@ -80,6 +80,7 @@ type listedIssue struct {
 // accept label. Those with an open blocker are among them: only the live read
 // says whether nothing else holds them back, see Blocked.
 func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool, error) {
+	ctx, set := s.pin(ctx)
 	token, err := s.client.token(ctx, repo, scopeRead)
 	if err != nil {
 		return nil, err
@@ -108,7 +109,7 @@ func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool,
 	if listed.Result == nil {
 		return nil, invalid
 	}
-	accept := s.labels(repo).Accept
+	accept := set.Labels(repo).Accept
 	numbers := map[int]bool{}
 	for _, i := range listed.Result {
 		if i.Number <= 0 || i.Labels == nil {
