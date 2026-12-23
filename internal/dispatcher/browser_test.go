@@ -113,7 +113,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.call("Page.navigate", map[string]any{"url": app.URL + "/"})
-	b.until("the lists", `document.querySelectorAll('app-rows a').length === 199`, 30*time.Second)
+	b.until("the lists", `document.querySelectorAll('app-rows a:not(.poimen)').length === 199`, 30*time.Second)
 	b.screenshot("control-room-narrow.png")
 
 	b.expect("markup of others is text", `(() => {
@@ -135,6 +135,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.expect("the keyboard reaches the heading", `document.activeElement === document.querySelector('#needs button')`)
 	tab()
 	b.expect("the keyboard reaches the first row", `document.activeElement.dataset.key === '`+repo+`#1'`)
+	tab()
+	b.expect("the keyboard reaches the link to poimen", `document.activeElement.getAttribute('href') === 'poimen://task?repo=`+repo+`&issue=1'`)
 
 	// A person reads far down; then a worker takes a job.
 	b.eval(`(() => {
@@ -158,7 +160,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		select.dispatchEvent(new Event('change'));
 	})()`)
 	b.until("the filter", `new URL(location.href).searchParams.get('repo') === '`+otherRepo+`'
-		&& document.querySelectorAll('app-rows a').length === 0`, 5*time.Second)
+		&& document.querySelectorAll('app-rows a:not(.poimen)').length === 0`, 5*time.Second)
 
 	b.eval(`(() => {
 		const select = document.querySelector('select');
@@ -168,7 +170,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.until("the lists again", `document.querySelectorAll('app-rows a').length === 199`, 5*time.Second)
+	b.until("the lists again", `document.querySelectorAll('app-rows a:not(.poimen)').length === 199`, 5*time.Second)
 	// The workers stay in view at the end of the lists.
 	b.eval(`(() => { const main = document.querySelector('.layout-main'); main.scrollTop = main.scrollHeight; })()`)
 	b.expect("the workers stay in view", `(() => {

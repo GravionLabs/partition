@@ -184,4 +184,40 @@ describe('ItemPage', () => {
     expect(TestBed.inject(Router).url).toBe('/items/acme/shop/42');
     expect(entries()).toContain('job-1');
   });
+
+  const poimen = () => element.querySelector<HTMLAnchorElement>('app-item a[href^="poimen:"]');
+  const handedOver = () => ({ ...merged(), step: 'handover' });
+
+  it.each([
+    [handedOver(), 'poimen://task?repo=acme/shop&issue=42&pr=57'],
+    [{ ...handedOver(), pull: undefined }, 'poimen://task?repo=acme/shop&issue=42'],
+  ])('opens a handed-over item in poimen, without writing anything', async (shown, link) => {
+    dispatcher.snapshot = state(16, { items: [shown] });
+    await render();
+
+    const a = poimen()!;
+    expect(a.getAttribute('href')).toBe(link);
+    expect(a.getAttribute('aria-label')).toBe('Open in poimen: acme/shop #42');
+    expect(a.textContent!.trim()).toBe('Open in poimen');
+    expect(page()).toContain('poimen has to be installed on this computer');
+    const before = dispatcher.requests.length;
+    // jsdom cannot follow the link; the browser would hand it to the system.
+    a.addEventListener('click', (e) => e.preventDefault());
+    a.click();
+    await settle();
+    expect(dispatcher.requests.length).toBe(before);
+  });
+
+  it.each([
+    merged(),
+    { ...merged(), step: 'merged' },
+    { ...handedOver(), inactive: 'withdrawn' },
+  ])('has no link to poimen for any other item', async (shown) => {
+    dispatcher.snapshot = state(16, { items: [shown] });
+    await render();
+
+    expect(page()).toContain('step ' + shown.step);
+    expect(poimen()).toBeNull();
+    expect(page()).not.toContain('poimen');
+  });
 });

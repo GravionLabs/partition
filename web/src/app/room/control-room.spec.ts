@@ -139,6 +139,33 @@ describe('ControlRoom', () => {
     vi.useRealTimers();
   });
 
+  it('opens a handed-over item in poimen from its row, without writing anything', async () => {
+    const snapshot = full();
+    snapshot.items[0] = { ...snapshot.items[0], pull: 7 };
+    snapshot.items.push(
+      { ...item(5, 'handover'), inactive: 'withdrawn' },
+      { ...item(6, 'handover'), title: 'No pull request' },
+    );
+    await render(snapshot);
+
+    const links = [...element.querySelectorAll<HTMLAnchorElement>('a[href^="poimen:"]')];
+    expect(links.map((a) => [a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
+      ['poimen://task?repo=acme/shop&issue=1&pr=7', 'Open in poimen: acme/shop #1'],
+      ['poimen://task?repo=acme/shop&issue=6', 'Open in poimen: acme/shop #6'],
+    ]);
+    expect(links.every((a) => a.closest('section[aria-labelledby="needs"]'))).toBe(true);
+    // A link of its own beside the row, not inside it.
+    expect(element.querySelector('a a')).toBeNull();
+    links[0].focus();
+    expect(document.activeElement).toBe(links[0]);
+    const before = dispatcher.requests.length;
+    // jsdom cannot follow the link; the browser would hand it to the system.
+    links[0].addEventListener('click', (e) => e.preventDefault());
+    links[0].click();
+    await settle();
+    expect(dispatcher.requests.length).toBe(before);
+  });
+
   it('shows needs you, running, waiting and workers, in this order', async () => {
     await render(full());
 
