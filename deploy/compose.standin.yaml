@@ -1,0 +1,30 @@
+# A Keycloak for the test of the sign-in through a provider, never for operation:
+# the realm `partition` and, as a realm of its own, `entra-stub`, which stands in
+# for the provider with made-up people and groups. Plain HTTP on the loopback
+# address only, nothing is kept. The test starts and removes it:
+#   PARTITION_STANDIN=1 go test -count=1 -v -run StandIn ./deploy
+name: partition-standin
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    restart: "no"
+    mem_limit: 1g
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # The same port inside and outside, so one address serves the browser and
+      # Keycloak itself.
+      KC_HTTP_PORT: ${STANDIN_PORT:-18480}
+      KC_BOOTSTRAP_ADMIN_USERNAME: standin-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: standin-admin
+      PARTITION_WEB_URL: https://partition.invalid
+      STANDIN_PORT: ${STANDIN_PORT:-18480}
+      STANDIN_CLIENT_SECRET: ${STANDIN_CLIENT_SECRET:?set STANDIN_CLIENT_SECRET}
+      PARTITION_PROVIDER_STANDIN: "1"
+    ports:
+      - "127.0.0.1:${STANDIN_PORT:-18480}:${STANDIN_PORT:-18480}"
+    volumes:
+      - ./keycloak/realm-partition.json:/opt/keycloak/data/import/realm-partition.json:ro
+      - ./standin/realm-entra-stub.json:/opt/keycloak/data/import/realm-entra-stub.json:ro
+      - ./keycloak/provider.sh:/provider.sh:ro
+      - ./keycloak/check.sh:/check.sh:ro

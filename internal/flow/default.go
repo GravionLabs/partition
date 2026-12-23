@@ -986,8 +986,8 @@ func (d *decider) waitForBase(o MergeOutcome) Decision {
 			return d.to(StepMerge, nil, d.claimBase())
 		}
 		if o.BaseChecks == "" {
-			return d.repair(causeBase, fmt.Sprintf("the checks of %s failed, and the checks of the base %s were red too and have not turned green",
-				d.st.Head, d.policy.Base))
+			return d.repair(causeBase, fmt.Sprintf("the checks of %s failed, and the checks of the base %s %s",
+				d.st.Head, d.policy.Base, baseStayingRed))
 		}
 		return d.repair(causeBase, d.redBase())
 	}
@@ -1005,7 +1005,21 @@ func (d *decider) waitForBase(o MergeOutcome) Decision {
 
 // redBase is the reason of a handover for a red head on a red base.
 func (d *decider) redBase() string {
-	return fmt.Sprintf("the checks of %s failed, and the checks of the base %s are red too", d.st.Head, d.policy.Base)
+	return fmt.Sprintf("the checks of %s failed, and the checks of the base %s %s", d.st.Head, d.policy.Base, baseRedToo)
+}
+
+// The ends of the reasons for a red head on a base that is, or was, red.
+const (
+	baseRedToo     = "are red too"
+	baseStayingRed = "were red too and have not turned green"
+)
+
+// ForRedBase reports whether the reason of a handover is a red base. What a
+// flow adds to such a reason follows a semicolon.
+func ForRedBase(reason string) bool {
+	reason, _, _ = strings.Cut(reason, ";")
+	return strings.HasPrefix(reason, "the checks of ") &&
+		(strings.HasSuffix(reason, " "+baseRedToo) || strings.HasSuffix(reason, " "+baseStayingRed))
 }
 
 // askAgainForBase sets the timer that asks for the merge again, at the latest

@@ -23,6 +23,7 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 		return stdout.String() + stderr.String()
 	}
 	cmd(0, "db", "migrate")
+	cmd(0, "user", "create", "owner")
 	if out := cmd(1, "release", "start", "o/r"); !strings.Contains(out, "o/r has no release section") {
 		t.Errorf("without a section: %q", out)
 	}
@@ -92,6 +93,45 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "candidate: version 1.4.0\n  link:   https://github.com/o/r/releases/tag/candidate%2F1.4.0\n") {
 		t.Errorf("candidate: %q", out)
 	}
+	if out := cmd(1, "release", "continue", "o/r"); !strings.Contains(out, "no release of o/r asks a person") {
+		t.Errorf("continue while testing: %q", out)
+	}
+	item.Step, item.State = "asking", json.RawMessage(`{"attempt":2,"summary":"Nothing was tried.","waiting":"a person"}`)
+	put()
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "summary: Nothing was tried.\n  waits for: a person") {
+		t.Errorf("asking: %q", out)
+	}
+	if out := cmd(0, "release", "continue", "o/r"); !strings.Contains(out, "Asked o/r#release-1 to go on") {
+		t.Errorf("continue: %q", out)
+	}
+	if out := cmd(2, "task", "start", "candidate", "o/r"); !strings.Contains(out, "is started by a release") {
+		t.Errorf("a candidate task by hand: %q", out)
+	}
+	// The approval names the candidate, by the user of the repository.
+	item.Step, item.Owner = "approval", "owner"
+	item.State = json.RawMessage(`{"commit":"abc","candidate":{"commit":"abc","version":"1.4.0"},` +
+		`"pull":5,"pull_url":"https://github.com/o/r/pull/5","waiting":"a person"}`)
+	put()
+	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "pull request: https://github.com/o/r/pull/5\n") {
+		t.Errorf("approval: %q", out)
+	}
+	if out := cmd(1, "release", "approve", "other", "o/r", "1.4.0"); !strings.Contains(out, "other is not the user of o/r") {
+		t.Errorf("another user: %q", out)
+	}
+	if out := cmd(1, "release", "approve", "owner", "o/r", "1.3.0"); !strings.Contains(out, "waits for the approval of 1.4.0, not of 1.3.0") {
+		t.Errorf("another candidate: %q", out)
+	}
+	if out := cmd(0, "release", "approve", "owner", "o/r", "1.4.0"); !strings.Contains(out, "Approved 1.4.0 of o/r#release-1") {
+		t.Errorf("approve: %q", out)
+	}
+	item.Step = "merging"
+	put()
+	if out := cmd(1, "release", "stop", "o/r"); !strings.Contains(out, "is merging") {
+		t.Errorf("stop while merging: %q", out)
+	}
+	if out := cmd(1, "release", "approve", "owner", "o/r", "1.4.0"); !strings.Contains(out, "waits for no approval") {
+		t.Errorf("approve while merging: %q", out)
+	}
 	item.Step, item.State = "empty", json.RawMessage(`{"reason":"the base holds nothing new"}`)
 	put()
 	if out := cmd(0, "release", "status", "o/r"); !strings.Contains(out, "items:  none") || !strings.Contains(out, "ended:  the base holds nothing new") {
@@ -102,6 +142,7 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 func TestReleaseChecksItsArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"release"}, {"release", "start"}, {"release", "approve", "o/r"}, {"release", "stop", "no-repo"},
+		{"release", "approve", "owner", "no-repo", "1.0.0"}, {"release", "start", "owner", "o/r", "1.0.0"},
 		{"release", "status", "o/r", "more"},
 	} {
 		var stdout, stderr bytes.Buffer

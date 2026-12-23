@@ -1,6 +1,6 @@
 // The watching session (ADR 0009): the limits of its starts, what it is given
-// and the check of the report it returns. It writes nothing to GitHub; issues
-// from a report are not made here.
+// and the check of the report it returns. It writes nothing to GitHub; the
+// issues from a report are written by proposal.go.
 
 package dispatcher
 
@@ -86,11 +86,19 @@ func RecordObserveLimits(ctx context.Context, s *store.Store, limits ObserveLimi
 	return err
 }
 
-// observeLimits refuses the start of an observation while one of the repository
-// runs, within a day of the last one, and after a cost limit was passed unless
+// observeLimits refuses the start of an observation with too many open
+// proposals, while one of the repository runs, within a day of the last one, and after a cost limit was passed unless
 // a person allows it. A task no worker ever took, a dropped one, is no run.
 func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.Context, store.Tx, string) error {
 	return func(ctx context.Context, tx store.Tx, repo string) error {
+		open, err := s.OpenProposalsTx(ctx, tx, repo, EventProposalWritten, EventProposalState)
+		if err != nil {
+			return err
+		}
+		if open >= maxOpenProposals {
+			return fmt.Errorf("%d proposals of %s are open, and with %d no watching session starts: close or finish some",
+				open, repo, maxOpenProposals)
+		}
 		// Read outside the transaction: the limits change only when the
 		// dispatcher starts.
 		limits, _, err := lastObserveLimits(ctx, s)

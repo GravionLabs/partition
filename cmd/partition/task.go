@@ -67,6 +67,10 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	kind, repo := names[0], names[1]
 	observe := kind == flow.KindObserve
+	if kind == flow.KindCandidate {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
+		return 2
+	}
 	if *sinceText != "" && kind != flow.KindAcceptance && !observe {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+" or "+flow.KindObserve+" takes --since")
 		return 2

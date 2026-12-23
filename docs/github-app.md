@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, and the start of the candidate workflow of a [release](flow.md#releases) ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -38,7 +38,7 @@ partition has no app of its own and no default: each instance uses the app of th
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else; a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
 
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `candidate_workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
@@ -146,6 +146,22 @@ With `flaky_issues: true` for a repository ([configuration.md](configuration.md)
 - A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
+
+## Proposals
+
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
+
+The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
+
+## Release pull requests
+
+For a [release](flow.md#the-release-pull-request-and-the-approval) the dispatcher creates the branch `partition/release-<n>-<k>` at the commit of a candidate and a pull request from it into the default branch, and never pushes to the branch. It merges it with a merge commit, with the commit of the candidate as `sha`, only after a person approved that commit. A release that changes workflow files is merged by a person. The app does not ask for `workflows`: GitHub may refuse even the branch of such a commit, and then the release names the command for a person. The pull request is closed with a comment that starts with `<!-- partition:release-closed -->` when a newer candidate replaces it or the release is stopped, and the branch is deleted when the release ends. The pull request belongs to no item: its head is no branch of an issue and its base is not the `base` of the repository. A ruleset of the default branch holds for the merge, since the app is no bypass actor; when it refuses, the release asks a person.
+
+## Faults of releases
+
+For a [release](flow.md#faults-and-the-loop) the dispatcher writes each fault as an issue of the app with the label `bug` and no label that releases it, or as a comment on the open issue that has it. The first line of the body or comment is a mark, `<!-- partition:fault release=<n> fault=<candidate>/<number> -->`. Only a text of an app with the mark in its first line counts.
+
+The calls are `GET /repos/{repo}/issues?state=all&since=…` before a write, `GET /repos/{repo}/issues/{n}` for the known fault issues, `POST /repos/{repo}/issues`, and the comments of an issue (`GET` and `POST`). They use the token that writes issues.
 
 ## The ready mark
 

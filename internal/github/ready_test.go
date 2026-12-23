@@ -212,3 +212,11 @@ func TestReadinessNamesEveryReason(t *testing.T) {
 		t.Errorf("kinds = %q, want %q", kinds, want)
 	}
 }
+
+func TestTheTextOfAnIssueIsItsTitleAndBody(t *testing.T) {
+	f := readyFake(t, body7)
+	title, body, err := newAppClient(t, f).IssueText(context.Background(), repo, 7)
+	if err != nil || title == "" || body != body7 {
+		t.Errorf("%q %q %v", title, body, err)
+	}
+}

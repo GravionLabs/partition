@@ -5,6 +5,7 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -26,6 +27,10 @@ type TaskRequest struct {
 	// Input is what the prompt says, Needs the tags the worker must have.
 	Input string
 	Needs []string
+	// Ref is the commit the session starts at; empty is the head of the base.
+	// Given is what the test of a candidate is given; only that kind has it.
+	Ref   string
+	Given []flow.GivenItem
 	// AllowCost starts an observe task past its cost limits, and Now is the
 	// clock of those limits and of the day; nil is time.Now. Only the kind
 	// flow.KindObserve has them.
@@ -48,7 +53,14 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 	}
 	task := store.NewTask{
 		Repo: request.Repo, Flow: f.Name(), Version: f.Version(), Cause: request.Cause, Input: request.Input,
-		Needs: request.Needs, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
+		Needs: request.Needs, Ref: request.Ref, Requested: flow.EventTaskRequested, StepNew: flow.StepNew, Ended: flow.TaskSteps(), AllowCost: request.AllowCost,
+	}
+	if request.Given != nil {
+		given, err := json.Marshal(request.Given)
+		if err != nil {
+			return store.ItemRef{}, false, err
+		}
+		task.Given = given
 	}
 	if request.Kind == flow.KindObserve {
 		now := time.Now

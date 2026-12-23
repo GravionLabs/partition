@@ -44,6 +44,8 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
 | `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](running.md#releases) |
 | `partition release status` | show step, commit and items of the release and what it waits for | [releases](running.md#releases) |
+| `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
+| `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |

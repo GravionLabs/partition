@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strconv"
@@ -24,7 +25,7 @@ var (
 
 // releaseOptions configure repo with a release section.
 func releaseOptions() ReactorOptions {
-	return ReactorOptions{ReleasePolicy: func(r string) (flow.Policy, error) {
+	return ReactorOptions{TaskPolicy: configured, ReleasePolicy: func(r string) (flow.Policy, error) {
 		if r != repo {
 			return flow.Policy{}, flow.ErrRepoNotConfigured
 		}
@@ -394,5 +395,88 @@ func TestNoRunIsStartedDuringAPauseNorForAStoppedRelease(t *testing.T) {
 	e.react()
 	if item, _ := e.release(); item.Step != flow.StepStopped || len(e.host.Starts()) != 0 {
 		t.Errorf("%s with %d starts", item.Step, len(e.host.Starts()))
+	}
+}
+
+// readSide serves the store of the environment on a read side that routes
+// repo to "owner" and otherRepo to "guest".
+func (e *releaseEnv) readSide() *env {
+	e.t.Helper()
+	opts := readOptions()
+	opts.Store = e.store
+	server, err := New(opts)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ts := httptest.NewServer(server.Handler())
+	e.t.Cleanup(ts.Close)
+	return &env{t: e.t, ctx: e.ctx, store: e.store, server: server, http: ts}
+}
+
+func TestTheReadSideShowsTheReleaseOfARepository(t *testing.T) {
+	e := building(t)
+	for _, user := range []string{"owner", "guest"} {
+		if err := e.store.CreateUser(e.ctx, user); err != nil && !errors.Is(err, store.ErrExists) {
+			t.Fatal(err)
+		}
+	}
+	read := e.readSide()
+	owner, guest := read.readToken("owner", false), read.readToken("guest", false)
+
+	before := read.state(owner)
+	e.react()
+	releases := read.state(owner).Releases
+	if len(releases) != 1 {
+		t.Fatalf("releases %+v", releases)
+	}
+	r := releases[0]
+	if r.Repo != repo || r.Step != flow.StepBuilding || !r.Open || r.User != "owner" || r.Commit != commitA ||
+		!slices.Equal(r.Items, []int{7}) || r.RunURL == "" || r.Waiting == "" || r.NeedsPerson || r.Candidate != nil {
+		t.Errorf("release %+v", r)
+	}
+	if other := read.state(guest).Releases; other == nil || len(other) != 0 {
+		t.Errorf("another user sees %+v", other)
+	}
+
+	// Those who follow hear of it, and only those who may see it.
+	stream := openStream(t, e.ctx, read.http.Client(), read.http.URL, owner, before.Position)
+	ev, ok := stream.next()
+	if !ok || ev.Item != nil || ev.Release == nil || ev.Release.Repo != repo || ev.Release.Number != r.Number {
+		t.Errorf("event %+v", ev)
+	}
+	end, err := e.store.StreamEnd(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.store.AuthenticateReader(e.ctx, guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := e.store.ReadStream(e.ctx, other, readOptions().RepoUsers, 0, int(end))
+	if err != nil || len(events) != 0 {
+		t.Errorf("another user follows %+v, %v", events, err)
+	}
+
+	e.host.SetCandidate(flow.Candidate{Commit: commitA, Version: "1.4.0", URL: "https://github.example/candidate", Tag: "candidate/1.4.0"})
+	e.host.FinishRun(1, "success", e.clock.Now())
+	e.later(flow.ReleaseRunWait)
+	r = read.state(owner).Releases[0]
+	if r.Step != flow.StepTesting || r.NeedsPerson || r.Candidate == nil || r.Candidate.Version != "1.4.0" || r.Candidate.URL == "" {
+		t.Errorf("tested: %+v", r)
+	}
+
+	// The last ended one stands beside the open one; an older one does not.
+	e.stop()
+	first := r.Number
+	e.start()
+	e.react()
+	releases = read.state(owner).Releases
+	if len(releases) != 2 || !releases[0].Open || releases[1].Open || releases[1].Number != first || releases[1].Reason == "" {
+		t.Fatalf("after a second start: %+v", releases)
+	}
+	e.stop()
+	releases = read.state(owner).Releases
+	if len(releases) != 1 || releases[0].Open || releases[0].Number <= first {
+		t.Errorf("both ended: %+v", releases)
 	}
 }

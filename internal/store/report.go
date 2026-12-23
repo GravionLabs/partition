@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,6 +46,8 @@ type Records struct {
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
+	// Releases are those requested before the end of the period.
+	Releases []ReleaseRecord
 	// TaskEvents are the requests and step changes of every task that was
 	// active in the period, from its first one to the end of the period.
 	TaskEvents []Event
@@ -73,6 +76,15 @@ type Records struct {
 	Readings []QuotaWindow
 }
 
+// ReleaseRecord is a release with its log as far as a report reads it.
+type ReleaseRecord struct {
+	Ref ItemRef
+	// State is that of now, also after the period.
+	State json.RawMessage
+	// Events are its requests and step changes to the end of the period.
+	Events []Event
+}
+
 // EventCount counts the events of one source and type.
 type EventCount struct {
 	Source string `json:"source"`
@@ -96,7 +108,8 @@ type QuotaWindow struct {
 // were active in it: that had a session, or an event of one of the types. The
 // end is excluded; an empty repo means every repository. The events of no item
 // are those of repoSource with one of repoTypes. A task was active when it had
-// a session or an event of taskTypes.
+// a session or an event of taskTypes, which also are the events read of a
+// release.
 func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string,
 	repoSource string, repoTypes, taskTypes []string) (Records, error) {
 	ctx, cancel := s.bound(ctx)
@@ -225,8 +238,45 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	if out.CauseEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: causes: %w", err)
 	}
+	if out.Releases, err = releaseRecords(ctx, tx, until, repo, taskTypes); err != nil {
+		return out, fmt.Errorf("store: records: releases: %w", err)
+	}
 	if err := figures(ctx, tx, &out, since, until, repo); err != nil {
 		return out, fmt.Errorf("store: records: %w", err)
+	}
+	return out, nil
+}
+
+// releaseRecords reads the releases with an event of one of the types before
+// until.
+func releaseRecords(ctx context.Context, tx pgx.Tx, until time.Time, repo string, types []string) ([]ReleaseRecord, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
+		FROM events e
+		WHERE e.item_kind = $4 AND e.source = $3 AND e.type = ANY($5) AND e.created_at < $1 AND ($2 = '' OR e.item_repo = $2)
+		ORDER BY e.item_repo, e.item_number, e.position`, until, repo, SourceDispatcher, KindRelease, types)
+	if err != nil {
+		return nil, err
+	}
+	events, err := pgx.CollectRows(rows, scanEvent)
+	if err != nil {
+		return nil, err
+	}
+	var out []ReleaseRecord
+	for _, ev := range events {
+		if len(out) == 0 || out[len(out)-1].Ref != *ev.Item {
+			out = append(out, ReleaseRecord{Ref: *ev.Item})
+		}
+		out[len(out)-1].Events = append(out[len(out)-1].Events, ev)
+	}
+	for i, r := range out {
+		var state []byte
+		err := tx.QueryRow(ctx, `SELECT state FROM items WHERE repo = $1 AND number = $2 AND kind = $3`,
+			r.Ref.Repo, r.Ref.Number, KindRelease).Scan(&state)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		out[i].State = state
 	}
 	return out, nil
 }

@@ -83,6 +83,7 @@ type Tracker struct {
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
 	flakyWait time.Time
+	proposals []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
 	accepted   map[store.ItemRef]string
@@ -344,6 +345,7 @@ type CodeHost struct {
 	// commits are those of the base a release may take, by repository;
 	// failCommits, when set, fails their read.
 	commits     map[string][]flow.ReleaseCommit
+	issues      map[string][2]string
 	failCommits error
 	// runs are the runs of workflows, started holds each call that started
 	// one; candidates holds what a run built, by commit.
@@ -356,6 +358,13 @@ type CodeHost struct {
 	// first.
 	failMerge   error
 	mergeAnyway bool
+	// faults are the issues of the faults of releases; failFaults, when set,
+	// fails their writes, and lose lets a create succeed and fail after.
+	faults     []*FaultIssue
+	failFaults error
+	lose       bool
+	// releases holds the branches and pull requests of release candidates.
+	releases releaseBranches
 }
 
 // NewCodeHost returns a code host that appends to the log.
@@ -553,14 +562,17 @@ func (h *CodeHost) Merge(ctx context.Context, repo string, number int, head, met
 	fail := h.failMerge
 	item, branch := p.item, p.branch
 	h.mu.Unlock()
-	if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
-		events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
-		return "", err
+	// The pull request of a release belongs to no item.
+	if item != (store.ItemRef{}) {
+		if err := appendEvent(ctx, h.log, events.PullMerged, events.MergedKey(repo, number), &item,
+			events.Pull{Pull: number, Head: head, HeadRef: branch, BaseRef: "main"}); err != nil {
+			return "", err
+		}
 	}
 	if fail != nil {
 		return "", fail
 	}
-	return "merge-of-" + head, nil
+	return MergeCommit(head), nil
 }
 
 // Merges returns the merge calls so far, in order.
@@ -605,6 +617,27 @@ func (h *CodeHost) ReleaseCommits(_ context.Context, repo, _, since string) ([]f
 		commits = commits[:i]
 	}
 	return slices.Clone(commits), nil
+}
+
+// SetIssue sets the title and body of an issue.
+func (h *CodeHost) SetIssue(repo string, number int, title, body string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.issues == nil {
+		h.issues = map[string][2]string{}
+	}
+	h.issues[repo+"#"+strconv.Itoa(number)] = [2]string{title, body}
+}
+
+// IssueText returns what SetIssue set.
+func (h *CodeHost) IssueText(_ context.Context, repo string, number int) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	text, ok := h.issues[repo+"#"+strconv.Itoa(number)]
+	if !ok {
+		return "", "", fmt.Errorf("fake: no issue %d of %s", number, repo)
+	}
+	return text[0], text[1], nil
 }
 
 // Start is one call that started a workflow.
@@ -712,3 +745,6 @@ func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (
 	defer h.mu.Unlock()
 	return h.candidates[commit], nil
 }
+
+// MergeCommit is the commit the fake host makes by merging the head.
+func MergeCommit(head string) string { return "merge-of-" + head }

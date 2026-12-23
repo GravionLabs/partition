@@ -2,9 +2,9 @@
 // user, the state snapshot and the events in the order of their stream
 // positions, each as far as the reader may see it.
 //
-// The state lists the tasks apart from the items (ADR 0006), and the items, the
-// waiting jobs and the leases are those of issues only. No task is in the
-// stream.
+// The state lists the tasks apart from the items (ADR 0006) and the releases
+// (ADR 0008), and the items, the waiting jobs and the leases are those of issues
+// only. No task is in the stream; the events of releases are.
 //
 // A user sees their own workers and items. The user of an item is the stored
 // owner and, before it has one, the user of its repository, which the caller
@@ -118,6 +118,18 @@ type State struct {
 	// those of the reader's repositories.
 	CostDay *CostDay
 	Tasks   []TaskState
+	// Releases are the two newest of each repository, the newest of a
+	// repository first: its open one, if any, and the last ended one are among
+	// them.
+	Releases []ReleaseRow
+}
+
+// ReleaseRow is a release with its state as stored.
+type ReleaseRow struct {
+	Ref   ItemRef
+	User  string
+	Step  string
+	State json.RawMessage
 }
 
 // TaskState is a task with the session of it that waits or runs.
@@ -419,12 +431,41 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
+		if err != nil {
+			return err
+		}
+		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
 		return err
 	})
 	if err != nil {
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
+}
+
+// readReleasesTx reads the releases the reader may see, by the rules of the
+// items. Numbers grow with each start of a repository and only one release of it
+// is open, so two of each are enough.
+func readReleasesTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte) ([]ReleaseRow, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT repo, number, kind, user_name, step, state FROM (
+			SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), '') AS user_name, i.step, i.state,
+				row_number() OVER (PARTITION BY lower(i.repo) ORDER BY i.number DESC) AS nth
+			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+			WHERE i.kind = $4 AND `+itemVisible+`
+		) r
+		WHERE nth <= 2
+		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReleaseRow, error) {
+		var r ReleaseRow
+		var state []byte
+		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state)
+		r.State = state
+		return r, err
+	})
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
@@ -653,7 +694,8 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 	defer cancel()
 	var itemRepo *string
 	var itemNumber *int
-	// Without an item the events of tasks are left out.
+	// Without an item the events of tasks are left out and those of releases
+	// are in.
 	kind := KindIssue
 	if item != nil {
 		itemRepo, itemNumber, kind = &item.Repo, &item.Number, item.Kind
@@ -676,7 +718,7 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number AND i.kind = e.item_kind
 		LEFT JOIN users iu ON iu.id = i.owner_user_id
 		WHERE s.position > $1 AND s.position <= $2
-			AND e.item_kind = $12 AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
+			AND (e.item_kind = $12 OR ($10::text IS NULL AND e.item_kind = $13)) AND ($10::text IS NULL OR (e.item_repo = $10 AND e.item_number = $11)) AND ($3 OR (
 			e.item_repo IS NOT NULL
 			AND coalesce(iu.name, $6::jsonb ->> lower(e.item_repo)) = $4
 			AND (NOT starts_with(e.source, 'worker:') OR coalesce(wu.name = $4, false))
@@ -686,7 +728,7 @@ func (s *Store) readEvents(ctx context.Context, reader Reader, repoUsers map[str
 					SELECT 1 FROM workers x WHERE x.id::text = e.payload->>'worker_id' AND x.user_id = $5))))))
 		ORDER BY s.position
 		LIMIT $8`, after, end, reader.All, reader.User, reader.UserID, users, SourceDispatcher, limit,
-		EventJobLeased, itemRepo, itemNumber, kind)
+		EventJobLeased, itemRepo, itemNumber, kind, KindRelease)
 	if err != nil {
 		return nil, after, fmt.Errorf("store: read stream: %w", err)
 	}

@@ -37,3 +37,27 @@ func TestTheShapeOfAReport(t *testing.T) {
 		}
 	}
 }
+
+func TestTheShapeOfACandidateReport(t *testing.T) {
+	commit := strings.Repeat("a", 40)
+	whole := `{"commit":"` + commit + `","items":[{"item":7,"criteria":[{"criterion":1,"result":"works","done":"used it"}]}],` +
+		`"faults":[{"title":"t","steps":"s","expected":"e","observed":"o","item":7,"criterion":1,"issue":9}],"summary":"s"}`
+	for name, c := range map[string]struct {
+		result string
+		ok     bool
+	}{
+		"whole":                  {whole, true},
+		"nothing tried":          {`{"commit":"` + commit + `","items":[],"faults":[]}`, true},
+		"no faults list":         {`{"commit":"` + commit + `","items":[]}`, false},
+		"no commit":              {`{"items":[],"faults":[]}`, false},
+		"unknown field":          {strings.Replace(whole, `"summary"`, `"verdict"`, 1), false},
+		"unknown field of fault": {strings.Replace(whole, `"issue":9`, `"severity":9`, 1), false},
+		"unknown result":         {strings.Replace(whole, `"works"`, `"passed"`, 1), false},
+		"nothing done":           {strings.Replace(whole, `"used it"`, `""`, 1), false},
+		"criterion zero":         {strings.Replace(whole, `"criterion":1,"result"`, `"criterion":0,"result"`, 1), false},
+	} {
+		if err := ValidateResult(ResultCandidateReport, []byte(c.result)); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

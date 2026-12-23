@@ -27,7 +27,9 @@ const writeUnmark = "unmark"
 const eventRestartWaiting = "item.restart_waiting"
 
 // timed says whether a failed write of the kind is tried again by time.
-func timed(kind string) bool { return kind == writeClose || kind == writeUnmark }
+func timed(kind string) bool {
+	return kind == writeClose || kind == writeUnmark || kind == flow.ActionCloseRelease
+}
 
 // closeHistory is what the log of an item says about the closes of its issue.
 type closeHistory struct {
@@ -137,7 +139,7 @@ func (r *Reactor) settleClosed(ctx context.Context, tx store.Tx, f flow.Flow, po
 	if err != nil || open || h.outcome {
 		return err
 	}
-	_, merges, holds, _, _, _, err := r.pending(ctx, tx, item.Ref)
+	_, merges, holds, _, _, _, _, err := r.pending(ctx, tx, item.Ref)
 	if err != nil || len(merges) > 0 || len(holds) > 0 {
 		return err
 	}

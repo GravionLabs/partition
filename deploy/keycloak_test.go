@@ -47,6 +47,7 @@ func TestKeycloakRunsByHandAtPinnedVersionsWithLimits(t *testing.T) {
 		"keycloak-db": `postgres:18`, // the version of the store
 		"keycloak":    `quay\.io/keycloak/keycloak:\d+\.\d+\.\d+`,
 		"proxy":       `nginx:\d+\.\d+\.\d+-alpine`,
+		"provider":    `quay\.io/keycloak/keycloak:\d+\.\d+\.\d+`,
 	}
 	if len(services) != len(images) {
 		t.Fatalf("%d services, want %d", len(services), len(images))
@@ -391,6 +392,205 @@ func TestTheEnvExampleNamesTheKeycloakVariablesWithoutValues(t *testing.T) {
 	for _, name := range keycloakVariables {
 		if !strings.Contains(example, "\n"+name+"=\n") {
 			t.Errorf(".env.example should name %s without a value", name)
+		}
+	}
+}
+
+var providerVariables = []string{
+	"ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "ENTRA_ADMIN_GROUP", "ENTRA_OPERATOR_GROUP",
+	"OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_CLIENT_AUTH_METHOD", "OIDC_NAME", "OIDC_SCOPES",
+	"OIDC_GROUPS_CLAIM", "OIDC_ADMIN_GROUP", "OIDC_OPERATOR_GROUP",
+}
+
+// The settings are outside the repository and reach the realm by one step that a
+// person runs.
+func TestTheProviderStepGetsTheSettingsAndUpDoesNotRunIt(t *testing.T) {
+	services := keycloakServices(t)
+	provider := services["provider"]
+	if !strings.Contains(provider, `profiles: ["provider"]`) {
+		t.Error("`up` would run the provider step")
+	}
+	example := readFile(t, ".env.example")
+	for _, name := range providerVariables {
+		if !strings.Contains(provider, "      "+name+": ${"+name+":-}\n") {
+			t.Errorf("the provider step does not get %s", name)
+		}
+		if !strings.Contains(example, "\n"+name+"=\n") {
+			t.Errorf(".env.example should name %s without a value", name)
+		}
+		for service, text := range services {
+			if service != "provider" && strings.Contains(text, name) {
+				t.Errorf("%s gets %s", service, name)
+			}
+		}
+	}
+}
+
+func TestTheStandInIsNotPartOfTheSetupForOperation(t *testing.T) {
+	compose := readFile(t, "compose.keycloak.yaml")
+	for _, banned := range []string{"standin", "entra-stub", "PARTITION_PROVIDER_STANDIN"} {
+		if strings.Contains(compose, banned) {
+			t.Errorf("compose.keycloak.yaml names %s", banned)
+		}
+	}
+	standIn := readFile(t, "compose.standin.yaml")
+	if !strings.Contains(standIn, `"127.0.0.1:${STANDIN_PORT:-18480}:`) || strings.Count(standIn, "ports:") != 1 {
+		t.Error("the stand-in is not on the loopback address only")
+	}
+	var realm struct {
+		Realm   string `json:"realm"`
+		Clients []struct {
+			Secret string `json:"secret"`
+		} `json:"clients"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "standin/realm-entra-stub.json")), &realm); err != nil {
+		t.Fatal(err)
+	}
+	if realm.Realm != "entra-stub" || len(realm.Clients) != 1 || realm.Clients[0].Secret != "${STANDIN_CLIENT_SECRET}" {
+		t.Errorf("the stand-in realm: %+v", realm)
+	}
+}
+
+func TestTheCheckRefusesIncompleteProviderSettings(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh is not installed")
+	}
+	const tenant = "0a1b2c3d-0000-4000-8000-0123456789ab"
+	entra := []string{"ENTRA_TENANT_ID=" + tenant, "ENTRA_CLIENT_ID=id", "ENTRA_CLIENT_SECRET=not-to-be-printed"}
+	other := func(issuer string) []string {
+		return []string{"OIDC_ISSUER=" + issuer, "OIDC_CLIENT_ID=id", "OIDC_CLIENT_SECRET=not-to-be-printed"}
+	}
+	const stub = "http://localhost:18480/realms/entra-stub"
+	standIn := "PARTITION_PROVIDER_STANDIN=1"
+	type values struct {
+		env  []string
+		want bool
+	}
+	cases := map[string]values{
+		"nothing":                   {nil, true},
+		"Entra ID":                  {entra, true},
+		"another provider":          {other("https://id.example.com/realms/a"), true},
+		"both":                      {append(other("https://id.example.com/"), entra...), true},
+		"any tenant":                {[]string{"ENTRA_TENANT_ID=common", "ENTRA_CLIENT_ID=id", "ENTRA_CLIENT_SECRET=s"}, false},
+		"a group alone":             {[]string{"ENTRA_ADMIN_GROUP=g"}, false},
+		"a name alone":              {[]string{"OIDC_NAME=n"}, false},
+		"a quote in a group":        {append([]string{`OIDC_ADMIN_GROUP=a"b`}, other("https://id.example.com")...), false},
+		"http":                      {other("http://id.example.com"), false},
+		"no scheme":                 {other("id.example.com"), false},
+		"a user":                    {other("https://u@id.example.com"), false},
+		"a query":                   {other("https://id.example.com?a=1"), false},
+		"two lines":                 {other("https://a\nhttps://b"), false},
+		"the secret as basic":       {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=client_secret_basic"), true},
+		"the secret as post":        {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=client_secret_post"), true},
+		"another method":            {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=none"), false},
+		"a method alone":            {[]string{"OIDC_CLIENT_AUTH_METHOD=client_secret_post"}, false},
+		"the stand-in in operation": {other(stub), false},
+		"the stand-in":              {append(other(stub), standIn), true},
+		"http beside the stand-in":  {append(other("http://id.example.com/realms/entra-stub"), standIn), false},
+	}
+	for _, set := range [][]string{entra, other("https://id.example.com")} {
+		for i := range set {
+			without := slices.Delete(slices.Clone(set), i, i+1)
+			name, _, _ := strings.Cut(set[i], "=")
+			cases["without "+name] = values{without, false}
+		}
+	}
+	for name, c := range cases {
+		cmd := exec.Command("sh", "keycloak/check.sh", "provider")
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, c.env...)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != c.want {
+			t.Errorf("%s: accepted = %v, want %v: %s", name, err == nil, c.want, out)
+		}
+		if strings.Contains(string(out), "not-to-be-printed") {
+			t.Errorf("%s: the secret is in the error", name)
+		}
+	}
+}
+
+// A kcadm.sh that fails at the provider and repeats all it was given, as a
+// careless error would.
+func TestAnErrorOfTheProviderStepHidesTheSecret(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "kcadm.sh")
+	script := `#!/bin/sh
+case "$1 $2" in
+"create identity-provider/import-config")
+	for name in issuer authorizationUrl tokenUrl jwksUrl; do
+		echo "  \"$name\" : \"https://id.example.com\","
+	done ;;
+"create identity-provider/instances")
+	echo "arguments: $*" >>"` + dir + `/arguments"
+	echo "refused:" >&2
+	cat >&2
+	exit 1 ;;
+*) echo "$*" >>"` + dir + `/arguments" ;;
+esac
+`
+	if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const secret = `s3cr3t-"quoted"-\value*`
+	cmd := exec.Command("bash", "keycloak/provider.sh", "admin")
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh",
+		"OIDC_ISSUER=https://id.example.com", "OIDC_CLIENT_ID=id", "OIDC_CLIENT_SECRET=" + secret}
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "refused:") {
+		t.Fatalf("the step did not fail at the provider: %v\n%s", err, out)
+	}
+	if strings.Contains(string(out), "s3cr3t") || !strings.Contains(string(out), `"clientSecret": "***"`) {
+		t.Errorf("the secret is in the error:\n%s", out)
+	}
+	arguments, err := os.ReadFile(filepath.Join(dir, "arguments"))
+	if err != nil || strings.Contains(string(arguments), "s3cr3t") {
+		t.Errorf("the secret is in the arguments of kcadm.sh: %v", err)
+	}
+}
+
+// A provider may accept only one way of sending the secret: the default of
+// OpenID Connect unless the setting names the other; Entra ID takes it in the
+// body.
+func TestTheProviderStepSendsTheSecretAsSet(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	const issuer = "https://id.example.com"
+	const tenant = "0a1b2c3d-0000-4000-8000-0123456789ab"
+	other := []string{"OIDC_ISSUER=" + issuer, "OIDC_CLIENT_ID=id", "OIDC_CLIENT_SECRET=not-to-be-printed"}
+	for name, c := range map[string]struct {
+		env          []string
+		issuer, want string
+	}{
+		"default": {other, issuer, "client_secret_basic"},
+		"post":    {append(slices.Clone(other), "OIDC_CLIENT_AUTH_METHOD=client_secret_post"), issuer, "client_secret_post"},
+		"Entra ID": {[]string{"ENTRA_TENANT_ID=" + tenant, "ENTRA_CLIENT_ID=id", "ENTRA_CLIENT_SECRET=not-to-be-printed"},
+			"https://login.microsoftonline.com/" + tenant + "/v2.0", "client_secret_post"},
+	} {
+		// A kcadm.sh that stops at the provider and repeats what it was given.
+		fake := filepath.Join(t.TempDir(), "kcadm.sh")
+		script := `#!/bin/sh
+case "$1 $2" in
+"create identity-provider/import-config")
+	echo '  "issuer" : "` + c.issuer + `",'
+	for name in authorizationUrl tokenUrl jwksUrl; do
+		echo "  \"$name\" : \"https://id.example.com\","
+	done ;;
+"create identity-provider/instances")
+	cat >&2
+	exit 1 ;;
+esac
+`
+		if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "keycloak/provider.sh", "admin")
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh"}, c.env...)
+		out, _ := cmd.CombinedOutput()
+		if want := `"clientAuthMethod": "` + c.want + `"`; !strings.Contains(string(out), want) {
+			t.Errorf("%s: no %s:\n%s", name, want, out)
 		}
 	}
 }
