@@ -1,0 +1,82 @@
+import {
+  afterNextRender,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+} from '@angular/core';
+import type { ReadSetting } from '../data/read';
+import type { FieldErrors } from './values';
+import type { Refusal } from './setting-save';
+
+/**
+ * What the forms of the page share: the draft, which follows the setting until the person types,
+ * and the errors at the fields. Call it in an injection context.
+ */
+export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unknown) => D) {
+  const host = inject<ElementRef<HTMLElement>>(ElementRef);
+  const injector = inject(Injector);
+  const edited = signal<{ draft: D; revision: number } | null>(null);
+  const draft = computed(() => edited()?.draft ?? fromValue(setting().value));
+  /** The errors belong to what was sent; typing takes them away. */
+  const errors = linkedSignal({ source: edited, computation: (): FieldErrors => ({}) });
+
+  const show = (found: FieldErrors) => {
+    errors.set(found);
+    afterNextRender(
+      () => host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      { injector },
+    );
+  };
+
+  return {
+    draft,
+    errors,
+    /** Whether the setting changed since the person began to type. */
+    stale: computed(() => {
+      const e = edited();
+      return !!e && e.revision !== setting().revision;
+    }),
+    edit(change: Partial<D>): void {
+      edited.set({
+        draft: { ...draft(), ...change },
+        revision: edited()?.revision ?? setting().revision,
+      });
+    },
+    reset: () => edited.set(null),
+    show,
+    refuse: ({ field, message }: Refusal) => show({ [field]: message }),
+  };
+}
+
+export const formStyles = `
+  :host {
+    display: block;
+    min-width: 0;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  hx-field {
+    max-width: 100%;
+  }
+  input:not([type='checkbox']) {
+    box-sizing: border-box;
+    width: 14rem;
+    max-width: 100%;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .error {
+    color: var(--h-red-500, #c00);
+    overflow-wrap: anywhere;
+  }
+`;
