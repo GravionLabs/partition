@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/settings.schema.json",
+  "title": "settings",
+  "type": "object",
+  "required": ["version", "settings"],
+  "properties": {
+    "version": { "const": 1 },
+    "settings": { "type": "array", "items": { "$ref": "setting.schema.json" } }
+  },
+  "additionalProperties": false
+}

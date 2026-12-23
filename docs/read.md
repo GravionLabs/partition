@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, [one write](#take-an-item-over) for a signed-in person. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, two writes for a signed-in person: to [take an item over](#take-an-item-over) and to [change a setting](#read-and-change-settings). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -82,7 +82,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. It is the only write of a person, and the listener of the workers does not have it.
+`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. Beside a [change of a setting](#read-and-change-settings) it is the only write of a person, and the listener of the workers has neither.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -115,6 +115,41 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 An item the person may not see is answered like one that does not exist, with 404. No valid access token is 401, and a request of another shape is 400, 413 (too large) or 415 (another content type), each with a message instead of a code.
 
 The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for the item of another user, names that one in `owner`. No token is logged or stored.
+
+## Read and change settings
+
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](running.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit) and the [schedules of the slots](configuration.md#schedule-of-the-slots), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+
+| Roles of the person | Reads | Changes |
+| :-- | :-- | :-- |
+| `partition-admin` | the cost limit and every schedule | the cost limit and every schedule |
+| `partition-operator` | the schedules of their own workers | the schedules of their own workers |
+| none | the schedules of their own workers | nothing |
+
+An account without a link to a user reads and changes nothing (403 `account_not_linked`). Settings of repositories are not part of this exchange.
+
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit` or `schedule`), for a schedule `user` and `worker`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#what-is-visible).
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
+  -d '{"name":"daily_cost_limit","revision":0,"value":{"usd":10,"time_zone":"Europe/Berlin"}}' \
+  https://<server name>:<port>/v1/settings
+```
+
+The body of `POST` has `name`, for a schedule also `user` and `worker`, then `revision` and `value` and nothing else, at most 16 KiB, sent as `application/json`. `revision` names the state the change was made from: that of the setting as it was read, 0 for one that was not listed. `value` `null` removes the limit or the schedule. The value is checked as the command checks it, and the change is the event [`setting.changed`](#settings) with the signed-in user in `by`. It applies from the next claim on. The answer is `{"version":1,"setting":{...}}` with the setting as it is now. A change to the value the setting has, and removing what was never set, write no event.
+
+A refusal changes nothing:
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | the body is not JSON, has unknown fields or another shape |
+| 400 | `invalid_value` | the check of the command refuses the value; `message` says why |
+| 403 | `no_right` | the role is missing, or the setting is not the person's |
+| 403 | `account_not_linked` | the account is linked to no user |
+| 404 | `no_worker` | the user has no worker of that name |
+| 409 | `changed_since` | the setting changed since `revision`; `version` and `setting` are the current state |
+| 413 | `too_large` | the body is larger than 16 KiB |
+| 415 | `invalid` | the content type is not `application/json` |
 
 ## What an item is
 
@@ -189,7 +224,7 @@ A worker of the state has `slots`, its maximum, `used`, its live leases, and `fr
 
 ## Settings
 
-A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as `partition.yaml` names it, that of a worker's setting the user of the worker, and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings.
+A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as `partition.yaml` names it, that of a worker's setting the user of the worker, and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
 
 ## How to follow
 
