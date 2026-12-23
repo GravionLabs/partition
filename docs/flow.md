@@ -126,10 +126,6 @@ An approval alone does not say what was looked at, so a criterion the review ove
 - **Only reviews.** The verdict of a repair session has the same shape and needs no evidence, since it approves no code.
 - **What it does not check.** The flow does not know the criteria of the issue, so it does not see that one is missing in the list, and it does not check that a named test exists or was run. The evidence is what a session says, for a person to check. It is in the log, in `result.evidence` of `job.result`.
 
-### Kind of a finding
-
-From v8 on a review is asked for the [kind](protocol.md#kind-of-a-finding) of each finding, so it can be counted which findings repeat. v8 adds [`kind.md`](../internal/flow/prompts/kind.md) to the review prompt of the policy, also to one of its own, as v6 does with the evidence: it lists each kind with one line and says to take the first that fits. The session that fixes is told the kind in brackets before the finding. Otherwise v8 decides like v7: the same results with and without kinds give the same decisions, and a missing or unknown kind keeps no result from counting. A repair session is not asked, and a handover names no kind.
-
 **Updating.** Dispatcher and workers may be updated in any order, and neither loses a result. The rule is [the dispatcher first](running.md#update); v6 is the exception to it, and the workers go first:
 
 | Dispatcher | Worker | What happens |
@@ -138,6 +134,10 @@ From v8 on a review is asked for the [kind](protocol.md#kind-of-a-finding) of ea
 | v6 | old | The worker tells its session the shape of a verdict without `evidence`. The prompt of the job holds the field and its shape and says that it is needed all the same, and the old worker passes it on unchanged. A session that leaves it out costs a second review and at worst a handover with that reason, which is why the workers go first. |
 
 The dispatcher takes evidence of any shape and leaves it to the flow. A refusal would lose the result: a worker drops a result that is answered with 400, the lease expires, and the review, which does not count, would run again without end. New items start on v6 or later once the dispatcher is updated; open ones finish on their version. A dispatcher from before v6 does not advance items that are on v6 or later already, so do not go back to one while such items are open. No migration is needed.
+
+### Kind of a finding
+
+From v8 on a review is asked for the [kind](protocol.md#kind-of-a-finding) of each finding, so it can be counted which findings repeat. v8 adds [`kind.md`](../internal/flow/prompts/kind.md) to the review prompt of the policy, also to one of its own, as v6 does with the evidence: it lists each kind with one line and says to take the first that fits. The session that fixes is told the kind in brackets before the finding. Otherwise v8 decides like v7: the same results with and without kinds give the same decisions, and a missing or unknown kind keeps no result from counting. A repair session is not asked, and a handover names no kind.
 
 ### Repair sessions
 
