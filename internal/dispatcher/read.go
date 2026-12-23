@@ -123,6 +123,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		return
 	}
 	out := readState(state, s.now())
+	addVersions(&out, s.version)
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader)
@@ -135,6 +136,15 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(data)
+}
+
+// addVersions names the version of the dispatcher and marks the workers with
+// another one. A worker of an unknown version is not marked.
+func addVersions(out *protocol.ReadState, version string) {
+	out.DispatcherVersion = version
+	for i, w := range out.Workers {
+		out.Workers[i].VersionDiffers = version != "" && w.Version != "" && w.Version != version
+	}
 }
 
 // addBlocked adds to the state what the reader may see of the blocked issues
@@ -180,7 +190,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
-			User: w.User, Name: w.Name, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
+			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
 		if worker.Tags == nil {

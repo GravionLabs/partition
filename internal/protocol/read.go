@@ -42,13 +42,15 @@ const (
 
 // ReadState is the answer of GET /v1/state.
 type ReadState struct {
-	Version     int              `json:"version"`
-	Position    int64            `json:"position"`
-	ReadAt      time.Time        `json:"read_at"`
-	Workers     []ReadWorker     `json:"workers"`
-	Items       []ReadItem       `json:"items"`
-	WaitingJobs []ReadWaitingJob `json:"waiting_jobs"`
-	Leases      []ReadLease      `json:"leases"`
+	Version  int       `json:"version"`
+	Position int64     `json:"position"`
+	ReadAt   time.Time `json:"read_at"`
+	// DispatcherVersion is empty when the dispatcher names none.
+	DispatcherVersion string           `json:"dispatcher_version,omitempty"`
+	Workers           []ReadWorker     `json:"workers"`
+	Items             []ReadItem       `json:"items"`
+	WaitingJobs       []ReadWaitingJob `json:"waiting_jobs"`
+	Leases            []ReadLease      `json:"leases"`
 	// BlockedIssues are no items. UnreadRepos were not read yet, so what
 	// waits in them is unknown. A dispatcher of an older release sends neither.
 	BlockedIssues []ReadBlockedIssue `json:"blocked_issues,omitzero"`
@@ -69,8 +71,13 @@ type ReadBlockedIssue struct {
 
 // ReadWorker is a worker of the state.
 type ReadWorker struct {
-	User            string         `json:"user"`
-	Name            string         `json:"name"`
+	User string `json:"user"`
+	Name string `json:"name"`
+	// Version is empty when the worker named none: it is unknown.
+	Version string `json:"version,omitempty"`
+	// VersionDiffers is set when the versions of the worker and of the
+	// dispatcher are both known and are not the same.
+	VersionDiffers  bool           `json:"version_differs,omitempty"`
 	Tags            []string       `json:"tags"`
 	Slots           int            `json:"slots"`
 	Used            int            `json:"used"`

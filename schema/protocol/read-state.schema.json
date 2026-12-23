@@ -23,6 +23,9 @@
     "read_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
+    "dispatcher_version": {
+      "$ref": "common.schema.json#/$defs/version"
+    },
     "workers": {
       "type": "array",
       "items": {
@@ -48,6 +51,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "version": {
+            "$ref": "common.schema.json#/$defs/version"
+          },
+          "version_differs": {
+            "type": "boolean"
           },
           "slots": {
             "$ref": "common.schema.json#/$defs/count"

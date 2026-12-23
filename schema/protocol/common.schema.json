@@ -5,6 +5,7 @@
   "$defs": {
     "protocolVersion": { "type": "integer", "minimum": 1 },
     "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^\\P{Cc}+$" },
     "count": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
     "fencingToken": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
     "timestamp": { "type": "string", "format": "date-time" },

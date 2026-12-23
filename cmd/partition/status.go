@@ -161,6 +161,14 @@ func clean(text string) string {
 	}, text)
 }
 
+// versionText names a version for a person.
+func versionText(version string) string {
+	if version = clean(version); version == "" {
+		version = "unknown"
+	}
+	return "version " + version
+}
+
 // printStatus writes the state for a person: the items handed over, the running
 // sessions, the waiting items, the blocked issues and the workers. Ages are those at the time the
 // dispatcher read the state, so the clock of this machine does not count.
@@ -251,8 +259,12 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 				seen += " until " + a.ResetsAt.UTC().Format("2006-01-02 15:04Z")
 			}
 		}
-		workers = append(workers, fmt.Sprintf("%s/%s\ttags %s\tslots %d used, %d free\t%s",
-			clean(worker.User), clean(worker.Name), tags, worker.Used, worker.Free, seen))
+		version := versionText(worker.Version)
+		if worker.VersionDiffers {
+			version += "  DIFFERS"
+		}
+		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\tslots %d used, %d free\t%s",
+			clean(worker.User), clean(worker.Name), version, tags, worker.Used, worker.Free, seen))
 	}
 
 	var out bytes.Buffer
@@ -265,6 +277,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		_ = table.Flush() // a buffer takes every write
 		out.WriteByte('\n')
 	}
+	fmt.Fprintf(&out, "Dispatcher: %s\n\n", versionText(state.DispatcherVersion))
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)

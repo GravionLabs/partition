@@ -8,6 +8,7 @@ package dispatcher
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -49,6 +50,9 @@ type Options struct {
 	Store *store.Store
 	// Now is the clock of the expiry loop; nil is time.Now.
 	Now func() time.Time
+	// Version is that of the running binary. Serve records it at each start
+	// and the read side names it; empty records and names none.
+	Version string
 	// RequestTimeout bounds every request, also of a mounted handler.
 	RequestTimeout time.Duration
 	// ExpireEvery is the interval of the expiry loop.
@@ -82,6 +86,7 @@ type Options struct {
 // Server serves the worker protocol and the read side.
 type Server struct {
 	store       *store.Store
+	version     string
 	now         func() time.Time
 	timeout     time.Duration
 	expireEvery time.Duration
@@ -111,8 +116,12 @@ func New(opts Options) (*Server, error) {
 	if opts.Store == nil {
 		return nil, errors.New("dispatcher: a server needs a store")
 	}
+	if opts.Version != "" && !protocol.ValidVersion(opts.Version) {
+		return nil, errors.New("dispatcher: a version is a short text without control characters")
+	}
 	s := &Server{
 		store:       opts.Store,
+		version:     opts.Version,
 		now:         opts.Now,
 		timeout:     opts.RequestTimeout,
 		expireEvery: opts.ExpireEvery,
@@ -201,6 +210,10 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	if err := checkTLS(tlsConfig); err != nil {
 		return err
 	}
+	if err := s.recordStart(ctx); err != nil {
+		ln.Close()
+		return err
+	}
 	srv := s.httpServer(s.handler, tlsConfig)
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())
 	expiryDone := make(chan struct{})
@@ -234,6 +247,26 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	stopExpiry()
 	<-expiryDone
 	return s.shutdown(srv, served)
+}
+
+// recordStart appends the version of this start to the event log.
+func (s *Server) recordStart(ctx context.Context) error {
+	if s.version == "" {
+		return nil
+	}
+	payload, err := json.Marshal(map[string]string{"version": s.version})
+	if err != nil {
+		return err
+	}
+	// A stop that comes while the server starts does not lose the start.
+	_, _, err = s.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Key: "dispatcher_started/" + rand.Text(),
+		Type: store.EventDispatcherStarted, Payload: payload,
+	})
+	if err != nil {
+		return fmt.Errorf("dispatcher: record the start: %w", err)
+	}
+	return nil
 }
 
 // ServeWeb serves HTTPS for the web app and its API on ln until ctx ends. It
@@ -571,7 +604,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
-		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots,
+		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)
