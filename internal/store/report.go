@@ -38,13 +38,16 @@ type WorkerRecord struct {
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
 	// Sessions are the leases that were live at some time of the period, of
-	// issues and tasks: a task takes a slot like any other. All else counts
-	// issues only.
+	// issues and tasks: a task takes a slot like any other. All else but
+	// TaskEvents counts issues only.
 	Sessions []SessionRecord
 	Workers  []WorkerRecord
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
+	// TaskEvents are the requests and step changes of every task that was
+	// active in the period, from its first one to the end of the period.
+	TaskEvents []Event
 	// RepoEvents are those of the asked types of no item, from the first one
 	// to the end of the period: they name their repository in "repo".
 	RepoEvents []Event
@@ -92,9 +95,10 @@ type QuotaWindow struct {
 // Records reads the sessions of a period and the events of the items that
 // were active in it: that had a session, or an event of one of the types. The
 // end is excluded; an empty repo means every repository. The events of no item
-// are those of repoSource with one of repoTypes.
+// are those of repoSource with one of repoTypes. A task was active when it had
+// a session or an event of taskTypes.
 func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string,
-	repoSource string, repoTypes []string) (Records, error) {
+	repoSource string, repoTypes, taskTypes []string) (Records, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var out Records
@@ -163,6 +167,24 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.Events, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		WITH active AS (
+			SELECT item_repo, item_number FROM leases
+			WHERE leased_at < $2 AND (released_at IS NULL OR released_at >= $1) AND item_kind = 'task'
+			UNION
+			SELECT item_repo, item_number FROM events
+			WHERE created_at >= $1 AND created_at < $2 AND source = $4 AND type = ANY($5) AND item_kind = 'task'
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
+		FROM events e JOIN active a ON a.item_repo = e.item_repo AND a.item_number = e.item_number
+		WHERE e.item_kind = 'task' AND e.created_at < $2 AND e.source = $4 AND e.type = ANY($5) AND ($3 = '' OR e.item_repo = $3)
+		ORDER BY e.position`, since, until, repo, SourceDispatcher, taskTypes)
+	if err != nil {
+		return out, fmt.Errorf("store: records: task events: %w", err)
+	}
+	if out.TaskEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: task events: %w", err)
 	}
 	rows, err = tx.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at

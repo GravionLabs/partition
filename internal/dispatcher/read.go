@@ -186,7 +186,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	out := protocol.ReadState{
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
-		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{},
+		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Tasks: []protocol.ReadTask{},
 	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
@@ -213,19 +213,44 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		})
 	}
 	for _, j := range st.WaitingJobs {
-		out.WaitingJobs = append(out.WaitingJobs, protocol.ReadWaitingJob{
-			Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
-			User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
-		})
+		out.WaitingJobs = append(out.WaitingJobs, readWaitingJob(j))
 	}
 	for _, l := range st.Leases {
-		out.Leases = append(out.Leases, protocol.ReadLease{
-			Job: jobPrefix + strconv.FormatInt(l.JobID, 10), Lease: leasePrefix + strconv.FormatInt(l.LeaseID, 10),
-			Repo: l.Item.Repo, Number: l.Item.Number, User: l.User, Worker: l.Worker, Role: l.Role,
-			Since: l.Since.UTC(), ExpiresAt: l.ExpiresAt.UTC(),
-		})
+		out.Leases = append(out.Leases, readLease(l))
+	}
+	for _, t := range st.Tasks {
+		task := protocol.ReadTask{
+			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
+			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+		}
+		if t.Waiting != nil {
+			job := readWaitingJob(*t.Waiting)
+			job.Repo = t.Ref.Repo
+			task.Waiting = &job
+		}
+		if t.Lease != nil {
+			lease := readLease(*t.Lease)
+			lease.Repo = t.Ref.Repo
+			task.Lease = &lease
+		}
+		out.Tasks = append(out.Tasks, task)
 	}
 	return out
+}
+
+func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
+	return protocol.ReadWaitingJob{
+		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
+		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
+	}
+}
+
+func readLease(l store.LiveLease) protocol.ReadLease {
+	return protocol.ReadLease{
+		Job: jobPrefix + strconv.FormatInt(l.JobID, 10), Lease: leasePrefix + strconv.FormatInt(l.LeaseID, 10),
+		Repo: l.Item.Repo, Number: l.Item.Number, User: l.User, Worker: l.Worker, Role: l.Role,
+		Since: l.Since.UTC(), ExpiresAt: l.ExpiresAt.UTC(),
+	}
 }
 
 func (s *Server) findings(w http.ResponseWriter, r *http.Request) {

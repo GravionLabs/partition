@@ -38,11 +38,26 @@ type File struct {
 	Repos []Repo `yaml:"repos"`
 	// Flows are the named policies.
 	Flows map[string]FlowSpec `yaml:"flows"`
+	// Tasks sets the sessions of a kind of task; a kind without an entry has
+	// the built-in defaults.
+	Tasks map[string]TaskSpec `yaml:"tasks"`
 	// Routes say which named policy applies to a repository.
 	Routes []Route `yaml:"routes"`
 
 	path     string
 	policies map[string]resolved
+	// tasks holds the policy per kind of task, without user and base.
+	tasks map[string]flow.Policy
+}
+
+// TaskSpec is the settings of one kind of task (ADR 0006).
+type TaskSpec struct {
+	// Prompt is a file, relative to the directory of partition.yaml.
+	Prompt  string `yaml:"prompt"`
+	Tier    string `yaml:"tier"`
+	Harness string `yaml:"harness"`
+	// Budget is the number of sessions a task may use.
+	Budget *int `yaml:"budget"`
 }
 
 // Repo is one entry of repos.
@@ -131,7 +146,7 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	f := &File{path: path, policies: map[string]resolved{}}
+	f := &File{path: path, policies: map[string]resolved{}, tasks: map[string]flow.Policy{}}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(f); err != nil && !errors.Is(err, io.EOF) {
@@ -160,6 +175,9 @@ func (f *File) check(flows *flow.Registry) error {
 			return err
 		}
 		f.policies[name] = r
+	}
+	if err := f.checkTasks(flows); err != nil {
+		return err
 	}
 	hasDefault := false
 	for i, route := range f.Routes {
@@ -278,6 +296,9 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 	if !ok {
 		return none, fmt.Errorf("%s.flow: no flow %q is registered", key, spec.Flow)
 	}
+	if flow.IsTask(fl) {
+		return none, fmt.Errorf("%s.flow: %q is the flow of a task, which no route gives to an issue; set it in tasks", key, spec.Flow)
+	}
 	// named is the flow as the errors below name it: with the version when the
 	// entry sets one, since its roles and steps are those of that version.
 	latest, version, named := fl.Version(), 0, spec.Flow
@@ -371,6 +392,65 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		}
 	}
 	return resolved{flow: spec.Flow, version: version, latest: latest, policy: p}, nil
+}
+
+// checkTasks builds the policy of every kind of task from its built-in
+// defaults and its entry of tasks.
+func (f *File) checkTasks(flows *flow.Registry) error {
+	var kinds []string
+	for _, fl := range flows.All() {
+		if t, ok := fl.(flow.TaskFlow); ok && !slices.Contains(kinds, t.TaskKind()) {
+			kinds = append(kinds, t.TaskKind())
+			f.tasks[t.TaskKind()] = flow.DefaultTaskPolicy("", "", t.TaskKind())
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(f.Tasks)) {
+		spec, key := f.Tasks[kind], "tasks."+kind
+		p, ok := f.tasks[kind]
+		if !ok {
+			return fmt.Errorf("%s: there is no kind of task %q; the kinds are %v", key, kind, kinds)
+		}
+		if spec.Prompt != "" {
+			text, err := os.ReadFile(f.abs(spec.Prompt))
+			if err != nil {
+				return fmt.Errorf("%s.prompt: %w", key, err)
+			}
+			if strings.TrimSpace(string(text)) == "" {
+				return fmt.Errorf("%s.prompt: %s is empty", key, f.abs(spec.Prompt))
+			}
+			p.Prompts[kind] = string(text)
+		}
+		if spec.Tier != "" {
+			p.Tier = spec.Tier
+		}
+		if spec.Harness != "" {
+			p.Harness = spec.Harness
+		}
+		if b := spec.Budget; b != nil {
+			if *b < 1 || *b > maxBudget {
+				return fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *b, maxBudget)
+			}
+			p.Budget = *b
+		}
+		f.tasks[kind] = p
+	}
+	return nil
+}
+
+// TaskPolicy returns the policy of a task of a kind in a repository, with the
+// user and base of the repository; flow.ErrRepoNotConfigured for one that is
+// not listed.
+func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return flow.Policy{}, fmt.Errorf("config %s: %s: %w", f.path, repo, flow.ErrRepoNotConfigured)
+	}
+	p, ok := f.tasks[kind]
+	if !ok {
+		return flow.Policy{}, fmt.Errorf("config %s: there is no kind of task %q", f.path, kind)
+	}
+	p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
+	return p, nil
 }
 
 // abs is a path of the file, relative to its directory.

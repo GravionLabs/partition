@@ -92,6 +92,14 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	return res.Job.ID, nil
 }
 
+// taskPriority is the priority of the session of a task, agedTaskPriority the
+// one it is ordered by once it waited for waitingLongest: it then stays behind
+// fixes and reviews, and no newer implement session passes it (ADR 0006).
+const (
+	taskPriority     = 4
+	agedTaskPriority = 3
+)
+
 // jobItemKind is the kind of the item of the job j, as the database names it.
 const jobItemKind = `coalesce(j.args->>'item_kind', 'issue')`
 
@@ -202,7 +210,8 @@ type ClaimedJob struct {
 // for an hour or longer are taken by age, then the others by the least overlap
 // of their paths with those of the items in work, then by the number of issues
 // that wait for their item, then by age. Overlap is a preference: it never
-// leaves a slot empty. No match is nil.
+// leaves a slot empty. A task has the last priority; one that waited for an
+// hour is ordered as priority 3. No match is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -288,7 +297,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 
 	// Every job that matches, in the order without the overlap.
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.priority,
+		SELECT j.id,
+			CASE WHEN j.priority = $8 AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - $6::interval
+				THEN $9::smallint ELSE j.priority END AS priority,
 			-- The queue time is that of the database, which River sets too.
 			j.scheduled_at <= now() - $6::interval,
 			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
@@ -301,11 +312,11 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		  AND j.args->'session'->>'harness' = ANY($3)
 		  AND `+needsMet("$4::text[]")+`
 		  AND NOT `+jobItemLeased+`
-		ORDER BY j.priority,
+		ORDER BY 2,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos)
+			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos, taskPriority, agedTaskPriority)
 	if err != nil {
 		return nil, err
 	}

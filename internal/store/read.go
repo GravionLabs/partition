@@ -2,7 +2,9 @@
 // user, the state snapshot and the events in the order of their stream
 // positions, each as far as the reader may see it.
 //
-// The read side lists issues only: no task is in the state or the stream.
+// The state lists the tasks apart from the items (ADR 0006), and the items, the
+// waiting jobs and the leases are those of issues only. No task is in the
+// stream.
 //
 // A user sees their own workers and items. The user of an item is the stored
 // owner and, before it has one, the user of its repository, which the caller
@@ -109,6 +111,24 @@ type State struct {
 	Items       []ItemState
 	WaitingJobs []WaitingJob
 	Leases      []LiveLease
+	Tasks       []TaskState
+}
+
+// TaskState is a task with the session of it that waits or runs.
+type TaskState struct {
+	Ref  ItemRef
+	User string
+	Step string
+	// Reason says why the task failed.
+	Reason       string
+	SessionsUsed int
+	// Budget is that of the policy of the task; zero before it has one.
+	Budget      int
+	FlowName    string
+	FlowVersion int
+	// Waiting and Lease are nil without such a session.
+	Waiting *WaitingJob
+	Lease   *LiveLease
 }
 
 // WorkerState is a worker that is not revoked.
@@ -335,12 +355,101 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				&l.Role, &l.Since, &l.ExpiresAt)
 			return l, err
 		})
+		if err != nil {
+			return err
+		}
+		state.Tasks, err = readTasksTx(ctx, tx, reader, users, now)
 		return err
 	})
 	if err != nil {
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
+}
+
+// readTasksTx reads the tasks the reader may see, by the rules of the items.
+func readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, now time.Time) ([]TaskState, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
+			coalesce((SELECT e.payload->>'reason' FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+					AND e.type = 'item.step_changed'
+				ORDER BY e.position DESC LIMIT 1), ''),
+			i.sessions_used,
+			CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
+			i.flow_name, i.flow_version
+		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+		WHERE i.kind = 'task' AND `+itemVisible+`
+		ORDER BY i.number`, reader.All, reader.User, users, SourceDispatcher)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskState, error) {
+		var t TaskState
+		err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Ref.Kind, &t.User, &t.Step, &t.Reason, &t.SessionsUsed,
+			&t.Budget, &t.FlowName, &t.FlowVersion)
+		return t, err
+	})
+	if err != nil || len(tasks) == 0 {
+		return tasks, err
+	}
+	byNumber := map[int]*TaskState{}
+	for i := range tasks {
+		byNumber[tasks[i].Ref.Number] = &tasks[i]
+	}
+
+	// A session is shown to whom an item's session would be shown.
+	rows, err = tx.Query(ctx, `
+		SELECT j.id, (j.args->>'number')::integer, j.args->>'user', j.args->'session'->>'role', j.created_at,
+			ARRAY(SELECT jsonb_array_elements_text(j.args->'needs'))
+		FROM river_job j
+		WHERE j.kind = $3 AND j.state = 'available' AND `+jobItemKind+` = 'task' AND ($1 OR j.args->>'user' = $2)
+		ORDER BY j.id`, reader.All, reader.User, JobKind)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
+		j := WaitingJob{Item: ItemRef{Kind: KindTask}}
+		err := row.Scan(&j.JobID, &j.Item.Number, &j.User, &j.Role, &j.Since, &j.Needs)
+		return j, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := waitReasonsTx(ctx, tx, jobs, now); err != nil {
+		return nil, err
+	}
+	for i, job := range jobs {
+		if t := byNumber[job.Item.Number]; t != nil {
+			t.Waiting = &jobs[i]
+		}
+	}
+
+	rows, err = tx.Query(ctx, `
+		SELECT l.job_id, l.id, l.item_number, wu.name, w.name, j.args->'session'->>'role', l.leased_at, l.expires_at
+		FROM leases l
+		JOIN river_job j ON j.id = l.job_id
+		JOIN workers w ON w.id = l.worker_id
+		JOIN users wu ON wu.id = w.user_id
+		WHERE l.released_at IS NULL AND l.item_kind = 'task' AND ($1 OR wu.name = $2)
+		ORDER BY l.id`, reader.All, reader.User)
+	if err != nil {
+		return nil, err
+	}
+	leases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LiveLease, error) {
+		l := LiveLease{Item: ItemRef{Kind: KindTask}}
+		err := row.Scan(&l.JobID, &l.LeaseID, &l.Item.Number, &l.User, &l.Worker, &l.Role, &l.Since, &l.ExpiresAt)
+		return l, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, lease := range leases {
+		if t := byNumber[lease.Item.Number]; t != nil {
+			t.Lease = &leases[i]
+		}
+	}
+	return tasks, nil
 }
 
 // ReadReviews returns the results of the succeeded sessions of the role for one

@@ -35,6 +35,9 @@ var eventTypes = []string{
 	flow.EventPullRead, trackerWrite,
 }
 
+// taskTypes are the events of a task a report reads.
+var taskTypes = []string{flow.EventTaskRequested, flow.EventStepChanged}
+
 // Seconds is a duration, in JSON as whole seconds.
 type Seconds time.Duration
 
@@ -202,6 +205,9 @@ type Report struct {
 	Bases   []Base    `json:"bases"`
 	Flaky   []Flaky   `json:"flaky_checks"`
 	Defects Defects   `json:"defects"`
+	// Tasks are apart from the items: no figure of Totals and Items counts
+	// them.
+	Tasks []TaskKind `json:"tasks"`
 	Measured
 }
 
@@ -212,7 +218,7 @@ func Read(ctx context.Context, s *store.Store, since, until time.Time, repo stri
 		return Report{}, fmt.Errorf("the period ends at %s, not after its start %s", stamp(until), stamp(since))
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky})
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
 	if err != nil {
 		return Report{}, err
 	}
@@ -228,7 +234,7 @@ func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 		return Totals{}, err
 	}
 	records, err := s.Records(ctx, since, until, repo, eventTypes,
-		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky})
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes)
 	if err != nil {
 		return Totals{}, err
 	}
@@ -367,6 +373,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return cmp.Or(cmp.Compare(a.Repo, b.Repo), cmp.Compare(a.Number, b.Number))
 	})
 	if out.Defects, err = buildDefects(records, period, out.Items); err != nil {
+		return Report{}, err
+	}
+	if out.Tasks, err = buildTasks(records.TaskEvents, itemSessions, period); err != nil {
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)

@@ -91,6 +91,14 @@ func (r Report) Markdown(w io.Writer) error {
 		}
 		fmt.Fprintf(&b, "| %s#%d | %s |\n", i.Repo, i.Number, cell(i.Reason))
 	}
+	if len(r.Tasks) > 0 {
+		b.WriteString("\n| Tasks of kind | Sessions | Cost | Lease losses | Stopped sessions | Done | Failed | Dropped | Open |\n" +
+			"| :-- | --: | --: | --: | --: | --: | --: | --: | --: |\n")
+		for _, k := range r.Tasks {
+			fmt.Fprintf(&b, "| %s | %d | %s | %d | %d | %d | %d | %d | %d |\n",
+				cell(k.Kind), k.Sessions, k.Cost, k.LeaseLosses, k.Stopped, k.Done, k.Failed, k.Dropped, k.Open)
+		}
+	}
 	r.Defects.markdown(&b)
 	r.Measured.markdown(&b)
 	_, err := io.WriteString(w, b.String())

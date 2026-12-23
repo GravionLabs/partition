@@ -125,6 +125,10 @@ type ReactorOptions struct {
 	// the latest. It is asked until an item is accepted; the item keeps the
 	// version and policy of then. Required.
 	Route func(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
+	// TaskPolicy gives the policy of a task of a kind in a repository,
+	// flow.ErrRepoNotConfigured for one that is not configured; nil
+	// configures none. It is asked until the task has one.
+	TaskPolicy func(repo, kind string) (flow.Policy, error)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -159,6 +163,7 @@ type Reactor struct {
 	store   *store.Store
 	flows   *flow.Registry
 	route   func(repo string, labels []string) (string, int, flow.Policy, error)
+	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
 	now     func() time.Time
@@ -195,13 +200,16 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		return nil, errors.New("dispatcher: a reaction loop needs a store")
 	}
 	r := &Reactor{
-		store: opts.Store, flows: opts.Flows, route: opts.Route, tracker: opts.Tracker, host: opts.CodeHost,
+		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
+	}
+	if r.tasks == nil {
+		r.tasks = func(string, string) (flow.Policy, error) { return flow.Policy{}, flow.ErrRepoNotConfigured }
 	}
 	if r.now == nil {
 		r.now = time.Now
@@ -330,6 +338,10 @@ func (r *Reactor) processItem(ctx context.Context, ref store.ItemRef, closeDue b
 			last = ev.Position
 			continue
 		}
+		// No call to the tracker or code host is ever made for a task.
+		if ref.Kind == store.KindTask {
+			return nil
+		}
 		// The outcomes of the writes are events of the item: the loop
 		// handles them without writing again.
 		ran, err := r.act(ctx, ref, last, due, closeDue)
@@ -431,6 +443,9 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 		}
 		return policy, nil
 	}
+	if item.Ref.Kind == store.KindTask {
+		return r.taskPolicy(item)
+	}
 	name, version, policy, err := r.route(item.Ref.Repo, labels)
 	if err != nil {
 		return policy, err
@@ -464,6 +479,40 @@ func (r *Reactor) policyOf(item *store.Item, eventType string, labels []string) 
 	return policy, nil
 }
 
+// taskPolicy returns the policy of the configuration for a task without a
+// stored one, and stores it with the task. A repository that is not configured
+// gives a policy without a user, which ends the task as failed.
+func (r *Reactor) taskPolicy(item *store.Item) (flow.Policy, error) {
+	policy, err := r.tasks(item.Ref.Repo, item.FlowName)
+	if errors.Is(err, flow.ErrRepoNotConfigured) {
+		return flow.Policy{}, nil
+	}
+	if err != nil {
+		return policy, err
+	}
+	data, err := json.Marshal(policy)
+	if err != nil {
+		return policy, err
+	}
+	if err := flow.Validate(flow.SchemaPolicy, data); err != nil {
+		return policy, fmt.Errorf("policy: %w", err)
+	}
+	item.Policy, item.Owner = data, policy.User
+	return policy, nil
+}
+
+// refuseTaskWrites refuses a decision of a task that would merge, hand over or
+// write to a tracker or code host: a task only runs sessions (ADR 0006).
+func refuseTaskWrites(d flow.Decision) error {
+	for _, a := range d.Actions {
+		switch a.Kind {
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose:
+			return fmt.Errorf("a task may not %s", a.Kind)
+		}
+	}
+	return nil
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
@@ -478,6 +527,11 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	d := f.Decide(in, flow.Event{
 		Position: ev.Position, Source: ev.Source, Key: ev.Key, Type: ev.Type, Time: ev.Time, Payload: payload,
 	}, policy)
+	if flow.IsTask(f) || item.Ref.Kind == store.KindTask {
+		if err := refuseTaskWrites(d); err != nil {
+			return err
+		}
+	}
 	if err := flow.Check(in, policy, d); err != nil {
 		return err
 	}
@@ -486,7 +540,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 
 	for _, job := range d.Jobs {
 		var accepted events.Item
-		if job.Priority >= flow.PriorityStart {
+		if job.Priority >= flow.PriorityStart && item.Ref.Kind == store.KindIssue {
 			var err error
 			if accepted, err = r.lastAcceptance(ctx, tx, item.Ref); err != nil {
 				return err
@@ -556,7 +610,7 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 			return err
 		}
 	}
-	if d.Step == flow.StepMerged && in.Step != flow.StepMerged && r.closeIssues(item.Ref.Repo) {
+	if item.Ref.Kind == store.KindIssue && d.Step == flow.StepMerged && in.Step != flow.StepMerged && r.closeIssues(item.Ref.Repo) {
 		if err := r.closeForPerson(ctx, tx, item.Ref, ev); err != nil {
 			return err
 		}

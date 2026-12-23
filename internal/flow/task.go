@@ -1,0 +1,263 @@
+package flow
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A task is a session that delivers no issue (ADR 0006). Its flow is named
+// after its kind, asks for one session at a time and ends in one of the final
+// steps. It merges nothing and writes to no tracker or code host.
+
+// Kinds of tasks.
+const (
+	// KindAnswer asks the session for one line about the repository.
+	KindAnswer = "answer"
+)
+
+// Steps of a task flow besides StepNew.
+const (
+	StepRunning = "running"
+	StepDone    = "done"
+	StepFailed  = "failed"
+	StepDropped = "dropped"
+)
+
+// Event types of a task, both written by the dispatcher.
+const (
+	// EventTaskRequested starts a task; its payload is a TaskRequest.
+	EventTaskRequested = "task.requested"
+	// EventTaskDropped takes back a task no worker has taken yet.
+	EventTaskDropped = "task.dropped"
+)
+
+const (
+	// DefaultTaskBudget is the number of sessions of a task that count.
+	DefaultTaskBudget = 3
+	// PriorityTask is that of a session of a task, the last one.
+	PriorityTask = PriorityLast
+)
+
+// TaskSteps returns the final steps of a task.
+func TaskSteps() []string { return []string{StepDone, StepFailed, StepDropped} }
+
+// ErrRepoNotConfigured says that no configuration names the repository of a
+// task. Its flow gets a policy without a user and ends it as failed.
+var ErrRepoNotConfigured = errors.New("flow: the repository is not configured")
+
+// TaskRequest is the payload of EventTaskRequested.
+type TaskRequest struct {
+	Kind  string `json:"kind"`
+	Cause string `json:"cause"`
+	// Input is what the prompt says at {input}.
+	Input string `json:"input,omitempty"`
+	// Needs are the tags a worker must have.
+	Needs []string `json:"needs,omitempty"`
+}
+
+// TaskFlow marks a flow of a task. No route gives it to an issue.
+type TaskFlow interface {
+	Flow
+	// TaskKind is the kind of the tasks it decides.
+	TaskKind() string
+}
+
+// IsTask reports whether a flow is one of a task.
+func IsTask(f Flow) bool {
+	_, ok := f.(TaskFlow)
+	return ok
+}
+
+// Task is the flow of a kind of task, v1: one session with the role named
+// after the kind, whose verdict ends the task. A session that failed ends it
+// as failed, since it may have written already. A lost lease runs it again
+// within the budget, a cancelled session without counting, at most
+// MaxCancelled times in a row.
+type Task struct{ Kind string }
+
+type taskState struct {
+	Job       *Job `json:"job,omitempty"`
+	Cancelled int  `json:"cancelled,omitempty"`
+	// Dropping says that the task was taken back; a session that runs may
+	// still finish, but none is started again.
+	Dropping bool `json:"dropping,omitempty"`
+}
+
+// Name implements Flow.
+func (t Task) Name() string { return t.Kind }
+
+// Version implements Flow.
+func (Task) Version() int { return 1 }
+
+// TaskKind implements TaskFlow.
+func (t Task) TaskKind() string { return t.Kind }
+
+// Roles implements Flow.
+func (t Task) Roles() []string { return []string{t.Kind} }
+
+// Subscribes implements Flow.
+func (Task) Subscribes() []string {
+	return []string{EventTaskRequested, EventJobResult, EventJobLeaseLost, EventTaskDropped, EventJobDropped}
+}
+
+// Decide implements Flow.
+func (t Task) Decide(item Item, ev Event, policy Policy) Decision {
+	stay := Decision{Step: item.Step}
+	// Only the dispatcher says anything about a task.
+	if ev.Source != SourceDispatcher || (item.Step != StepNew && item.Step != StepRunning) {
+		return stay
+	}
+	var st taskState
+	if len(item.State) > 0 {
+		if err := json.Unmarshal(item.State, &st); err != nil {
+			return t.end(item, ev, st, StepFailed, "the state of the task cannot be read: "+err.Error())
+		}
+	}
+	if item.Step == StepNew {
+		if ev.Type != EventTaskRequested {
+			return stay
+		}
+		return t.begin(item, ev, policy)
+	}
+	if st.Job == nil {
+		return stay
+	}
+	switch ev.Type {
+	case EventTaskDropped:
+		st.Dropping = true
+		d := t.to(item, ev, st, StepRunning)
+		d.Actions = []Action{{Kind: ActionDropJob}}
+		return d
+	case EventJobDropped:
+		if !st.Dropping {
+			return stay
+		}
+		return t.end(item, ev, st, StepDropped, "")
+	case EventJobLeaseLost:
+		switch {
+		case st.Dropping:
+			return t.end(item, ev, st, StepDropped, "")
+		case item.SessionsUsed >= policy.Budget:
+			return t.end(item, ev, st, StepFailed,
+				fmt.Sprintf("the budget of %d sessions is used; last: the lease of the session was lost", policy.Budget))
+		}
+		job := *st.Job
+		job.Counted = true
+		return t.to(item, ev, st, StepRunning, job)
+	case EventJobResult:
+		return t.result(item, ev, st)
+	}
+	return stay
+}
+
+// begin asks for the session of a new task.
+func (t Task) begin(item Item, ev Event, policy Policy) Decision {
+	var request TaskRequest
+	if err := json.Unmarshal(ev.Payload, &request); err != nil {
+		return t.end(item, ev, taskState{}, StepFailed, "the request of the task cannot be read")
+	}
+	if policy.User == "" {
+		return t.end(item, ev, taskState{}, StepFailed, "the repository "+item.Repo+" is not configured")
+	}
+	prompt := policy.Prompts[t.Kind]
+	if prompt == "" {
+		return t.end(item, ev, taskState{}, StepFailed, "the policy has no prompt for "+t.Kind)
+	}
+	name := "task-" + strconv.Itoa(item.Number)
+	job := Job{
+		Role: t.Kind,
+		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", policy.Base, "{input}", request.Input).
+			Replace(prompt),
+		// Origin has no such branch, so the worktree starts at the head of the
+		// base without touching the local base branch.
+		Ref: "agent/" + name, Base: policy.Base,
+		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: resultVerdict,
+		RequiredTags: request.Needs, User: policy.User, Counted: true, Priority: PriorityTask,
+	}
+	if o, ok := policy.Roles[t.Kind]; ok {
+		if o.Tier != "" {
+			job.Tier = o.Tier
+		}
+		if o.Harness != "" {
+			job.Harness = o.Harness
+		}
+	}
+	return t.to(item, ev, taskState{Job: &job}, StepRunning, job)
+}
+
+// result follows the end of the session.
+func (t Task) result(item Item, ev Event, st taskState) Decision {
+	var p resultPayload
+	if err := json.Unmarshal(ev.Payload, &p); err != nil {
+		return t.end(item, ev, st, StepFailed, "the result of the session cannot be read")
+	}
+	reason := "the session ended " + p.Outcome
+	if p.Summary != "" {
+		reason += ": " + p.Summary
+	}
+	switch p.Outcome {
+	case "succeeded":
+		var r sessionResult
+		if err := json.Unmarshal(p.Result, &r); err != nil || (r.Verdict != "approve" && r.Verdict != "changes") {
+			return t.end(item, ev, st, StepFailed, "the session gave no verdict")
+		}
+		return t.end(item, ev, st, StepDone, "")
+	case "cancelled":
+		if st.Dropping {
+			return t.end(item, ev, st, StepDropped, "")
+		}
+		st.Cancelled++
+		if st.Cancelled >= MaxCancelled {
+			return t.end(item, ev, st, StepFailed, fmt.Sprintf("%d sessions in a row were cancelled; last: %s", st.Cancelled, reason))
+		}
+		job := *st.Job
+		job.Counted = false
+		return t.to(item, ev, st, StepRunning, job)
+	}
+	return t.end(item, ev, st, StepFailed, reason)
+}
+
+// to is a decision that leaves the task in a step with the jobs.
+func (t Task) to(item Item, ev Event, st taskState, step string, jobs ...Job) Decision {
+	return t.decision(item, ev, st, step, "", jobs)
+}
+
+// end is a decision that ends the task; the reason is in the log.
+func (t Task) end(item Item, ev Event, st taskState, step, reason string) Decision {
+	return t.decision(item, ev, st, step, reason, nil)
+}
+
+func (Task) decision(item Item, ev Event, st taskState, step, reason string, jobs []Job) Decision {
+	state, err := json.Marshal(st)
+	if err != nil {
+		panic(err) // strings and numbers only
+	}
+	d := Decision{Step: step, State: state, Jobs: jobs}
+	if step != item.Step {
+		change := map[string]any{"from": item.Step, "to": step, "at": ev.Time.UTC().Format(time.RFC3339Nano)}
+		if reason != "" {
+			change["reason"] = reason
+		}
+		payload, err := json.Marshal(change)
+		if err != nil {
+			panic(err)
+		}
+		d.Events = []NewEvent{{Type: EventStepChanged, Key: "step_changed", Payload: payload}}
+	}
+	return d
+}
+
+// DefaultTaskPolicy returns the built-in policy of a kind of task for a user
+// and a base.
+func DefaultTaskPolicy(user, base, kind string) Policy {
+	p := DefaultPolicy(user, base)
+	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
+	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
+		p.Prompts[kind] = string(data)
+	}
+	return p
+}
