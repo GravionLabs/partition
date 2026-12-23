@@ -949,7 +949,7 @@ partition item take <user> <owner/repo#n>
 
 It ends the lease of the item, cancels its job, waiting or running, and the item is handed over with the reason `taken over by <user>`: it gets the label `agent:handover` and the comment as every handover does. From the command on partition starts no session of the item and merges nothing of it. A session that runs may go on for up to 30 s, until its worker's next heartbeat, and then stops: **changes it had not committed are lost**, and its result is refused. What it pushed stays, with the branch and the pull request.
 
-The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
+The command is refused, with the reason, when a merge of the item was asked for, also one a pause holds back, since a merge is not stopped; for an item of another user, one that is handed over, merged or closed, a task or a release, and an item that started before `default` v7 or is on the flow `draft`. A second call says that the item is taken over already. An item that was given back, or whose issue was accepted again, while the dispatcher has not taken that yet, is refused too: ask again once it is in work. To give it back, [`partition item resume`](#give-a-handed-over-item-back).
 
 ## Give a handed-over item back
 

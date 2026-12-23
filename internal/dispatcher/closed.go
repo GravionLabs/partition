@@ -41,6 +41,9 @@ type closeHistory struct {
 	// restarted says that the step changed after it.
 	waiting   int64
 	restarted bool
+	// taken is the position of the last take-over, up to the event in hand or
+	// not, 0 for none.
+	taken int64
 	// outcome says that the end of a session or a merge is not decided yet.
 	outcome bool
 	// labeled says that the last write about the label of a handover set it.
@@ -61,6 +64,8 @@ func (r *Reactor) closeHistory(ctx context.Context, tx store.Tx, ref store.ItemR
 		case ev.Source == events.SourceGitHub && ev.Type == events.ItemClosed && ev.Position <= upTo:
 			h.closed = ev.Position
 		case ev.Source != store.SourceDispatcher:
+		case ev.Type == flow.EventItemTakenOver:
+			h.taken = ev.Position
 		case ev.Type == eventRestartWaiting && strings.HasSuffix(ev.Key, "/"+strconv.FormatInt(h.accepted, 10)):
 			h.waiting = ev.Position
 		case ev.Type == flow.EventStepChanged:
@@ -126,7 +131,9 @@ func (r *Reactor) settleClosed(ctx context.Context, tx store.Tx, f flow.Flow, po
 		return r.unmark(ctx, tx, item.Ref, ev.Position)
 	}
 	over := h.closed > h.accepted
-	if !over && (h.waiting == 0 || h.restarted) {
+	// A take-over ends a waiting restart: what was accepted before it is the
+	// person's now.
+	if !over && (h.waiting == 0 || h.restarted || h.taken > h.accepted) {
 		return nil
 	}
 	if over {

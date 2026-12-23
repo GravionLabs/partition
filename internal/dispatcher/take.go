@@ -102,6 +102,9 @@ func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 		}
 	}
 	if item.Step == flow.StepHandover {
+		if err := goesOn(ref, item, all); err != nil {
+			return err
+		}
 		reason, err := lastHandover(all)
 		if err != nil {
 			return err
@@ -115,6 +118,32 @@ func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 		return fmt.Errorf("a merge of %s was asked for, and it is not stopped; wait for its end", ref)
 	}
 	return nil
+}
+
+// goesOn says, for a handed-over item, that an event that was not decided yet
+// starts it again: it was given back, or its issue was accepted again after it
+// was taken back. It is not with a person then.
+func goesOn(ref store.ItemRef, item store.Item, all []store.Event) error {
+	why, back := "", false
+	for _, ev := range all {
+		undecided := ev.Position > item.ProcessedPosition
+		switch {
+		case undecided && ev.Source == store.SourceDispatcher && ev.Type == flow.EventItemResumed:
+			why = "was given back"
+		case ev.Source != events.SourceGitHub:
+		case ev.Type == events.ItemWithdrawn || ev.Type == events.ItemClosed:
+			back = true
+		case ev.Type == events.ItemAccepted:
+			if undecided && back {
+				why = "was accepted again"
+			}
+			back = false
+		}
+	}
+	if why == "" {
+		return nil
+	}
+	return fmt.Errorf("%s %s, and the dispatcher has not taken that yet; ask for the take-over again once it is in work", ref, why)
 }
 
 func errTakenOver(ref store.ItemRef) error { return fmt.Errorf("%s is taken over already", ref) }
@@ -173,8 +202,8 @@ func startsNothing(d *flow.Decision) {
 	})
 }
 
-// takenOverAfter reports whether the item was taken over after the position, and
-// the loop has not got to it yet.
+// takenOverAfter reports whether the item was taken over after the position,
+// whether the loop has decided that take-over or not.
 func (r *Reactor) takenOverAfter(ctx context.Context, tx store.Tx, ref store.ItemRef, position int64) (bool, error) {
 	after, err := r.store.EventsAfterTx(ctx, tx, ref, position)
 	return slices.ContainsFunc(after, func(ev store.Event) bool {

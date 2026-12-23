@@ -337,3 +337,62 @@ func TestATakenOverItemIsGivenBack(t *testing.T) {
 	e.react()
 	e.none()
 }
+
+// A restart that waits, noted for an acceptance before the take-over, does not
+// close the item and start it anew.
+func TestATakeOverEndsAWaitingRestart(t *testing.T) {
+	for _, running := range []bool{true, false} {
+		name := "a waiting job"
+		if running {
+			name = "a running job"
+		}
+		t.Run(name, func(t *testing.T) {
+			e := newReactEnv(t, repairOff())
+			e.accept()
+			e.react()
+			if running {
+				e.take()
+			}
+			// The loop has decided none of these.
+			e.closeIssue(1)
+			e.accept()
+			e.mustTakeOver()
+			e.takenOver()
+			if !e.labeled() {
+				t.Error("the label of the handover is gone")
+			}
+			if n := e.count(`SELECT count(*) FROM events WHERE type = $1 AND payload->>'to' = $2`, flow.EventStepChanged, flow.StepClosed); n != 0 {
+				t.Errorf("%d step changes to closed", n)
+			}
+		})
+	}
+}
+
+func TestATakeOverIsRefusedWhileTheItemIsAboutToGoOn(t *testing.T) {
+	t.Run("given back", func(t *testing.T) {
+		e := newReactEnv(t, repairOff())
+		e.implementing()
+		e.mustTakeOver()
+		e.react()
+		if err := e.resume("owner"); err != nil {
+			t.Fatal(err)
+		}
+		e.takeRefused("owner", "was given back")
+		e.react()
+		e.mustTakeOver()
+		e.takenOver()
+	})
+	t.Run("accepted again", func(t *testing.T) {
+		e := newReactEnv(t, repairOff())
+		e.implementing()
+		e.mustTakeOver()
+		e.react()
+		e.withdraw()
+		e.react()
+		e.accept()
+		e.takeRefused("owner", "was accepted again")
+		e.react()
+		e.mustTakeOver()
+		e.takenOver()
+	})
+}
