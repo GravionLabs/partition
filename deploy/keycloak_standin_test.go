@@ -335,17 +335,42 @@ func TestSignInThroughTheStandIn(t *testing.T) {
 	}
 
 	// Running it again changes nothing.
-	sessions := func() string {
-		return s.kc("get", "users/"+s.id("partition", "erika")+"/sessions", "-r", "partition", "--fields", "id")
+	// Compared as ids, since the output of `docker compose exec` has blank lines
+	// here and there.
+	sessions := func() []string {
+		t.Helper()
+		var answer []struct {
+			ID string `json:"id"`
+		}
+		out := s.kc("get", "users/"+s.id("partition", "erika")+"/sessions", "-r", "partition", "--fields", "id")
+		if err := json.Unmarshal([]byte(out), &answer); err != nil {
+			t.Fatalf("sessions: %v\n%s", err, out)
+		}
+		ids := []string{}
+		for _, session := range answer {
+			ids = append(ids, session.ID)
+		}
+		slices.Sort(ids)
+		return ids
 	}
 	configuration, open := s.configuration(), sessions()
 	run()
 	if after := s.configuration(); after != configuration {
 		t.Errorf("a second run changed the realm:\n%s\n---\n%s", configuration, after)
 	}
-	if after := sessions(); after != open || !strings.Contains(after, `"id"`) {
-		t.Errorf("sessions %s, were %s", after, open)
+	if after := sessions(); len(open) == 0 || !slices.Equal(after, open) {
+		t.Errorf("sessions %q, were %q", after, open)
 	}
+
+	// The other way of sending the secret signs in too; the first run used the
+	// default, client_secret_basic.
+	settings["OIDC_CLIENT_AUTH_METHOD"] = "client_secret_post"
+	run()
+	if claims, page := signIn(t, "oidc", "emil", "emil"); claims == nil {
+		t.Errorf("emil with client_secret_post:\n%s", page)
+	}
+	delete(settings, "OIDC_CLIENT_AUTH_METHOD")
+	run()
 
 	// Who has left a group loses its role at the next sign-in.
 	s.kc("update", "users/"+s.id("entra-stub", "erika"), "-r", "entra-stub", "-s", `attributes.groups=["`+operatorGroup+`"]`)

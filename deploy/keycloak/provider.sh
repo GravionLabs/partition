@@ -183,6 +183,7 @@ found() {
 }
 
 # provider <alias> <name on the button> <issuer> <client id> <secret> <scopes>
+#   <how the secret is sent to the token address>
 provider() {
 	local discovered url
 	discovered=$(kc create identity-provider/import-config -r "$REALM" -o -f - <<-END
@@ -209,7 +210,7 @@ provider() {
 			  "userInfoUrl": "$(found userInfoUrl)",
 			  "clientId": "$4",
 			  "clientSecret": "$(json "$5")",
-			  "clientAuthMethod": "client_secret_post",
+			  "clientAuthMethod": "$7",
 			  "defaultScope": "$6",
 			  "useJwksUrl": "true", "validateSignature": "true",
 			  "pkceEnabled": "true", "pkceMethod": "S256",
@@ -234,13 +235,14 @@ for alias in "${aliases[@]}"; do
 	case $alias in
 	entra)
 		provider entra Microsoft "https://login.microsoftonline.com/${ENTRA_TENANT_ID,,}/v2.0" \
-			"$ENTRA_CLIENT_ID" "$ENTRA_CLIENT_SECRET" "openid profile email"
+			"$ENTRA_CLIENT_ID" "$ENTRA_CLIENT_SECRET" "openid profile email" client_secret_post
 		group_role entra partition-admin groups "${ENTRA_ADMIN_GROUP:-}"
 		group_role entra partition-operator groups "${ENTRA_OPERATOR_GROUP:-}"
 		;;
 	oidc)
 		provider oidc "${OIDC_NAME:-Organization}" "$OIDC_ISSUER" \
-			"$OIDC_CLIENT_ID" "$OIDC_CLIENT_SECRET" "${OIDC_SCOPES:-openid profile email}"
+			"$OIDC_CLIENT_ID" "$OIDC_CLIENT_SECRET" "${OIDC_SCOPES:-openid profile email}" \
+			"${OIDC_CLIENT_AUTH_METHOD:-client_secret_basic}"
 		group_role oidc partition-admin "${OIDC_GROUPS_CLAIM:-groups}" "${OIDC_ADMIN_GROUP:-}"
 		group_role oidc partition-operator "${OIDC_GROUPS_CLAIM:-groups}" "${OIDC_OPERATOR_GROUP:-}"
 		;;

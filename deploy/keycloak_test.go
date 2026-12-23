@@ -398,7 +398,7 @@ func TestTheEnvExampleNamesTheKeycloakVariablesWithoutValues(t *testing.T) {
 
 var providerVariables = []string{
 	"ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET", "ENTRA_ADMIN_GROUP", "ENTRA_OPERATOR_GROUP",
-	"OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_NAME", "OIDC_SCOPES",
+	"OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_CLIENT_AUTH_METHOD", "OIDC_NAME", "OIDC_SCOPES",
 	"OIDC_GROUPS_CLAIM", "OIDC_ADMIN_GROUP", "OIDC_OPERATOR_GROUP",
 }
 
@@ -480,6 +480,10 @@ func TestTheCheckRefusesIncompleteProviderSettings(t *testing.T) {
 		"a user":                    {other("https://u@id.example.com"), false},
 		"a query":                   {other("https://id.example.com?a=1"), false},
 		"two lines":                 {other("https://a\nhttps://b"), false},
+		"the secret as basic":       {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=client_secret_basic"), true},
+		"the secret as post":        {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=client_secret_post"), true},
+		"another method":            {append(other("https://id.example.com"), "OIDC_CLIENT_AUTH_METHOD=none"), false},
+		"a method alone":            {[]string{"OIDC_CLIENT_AUTH_METHOD=client_secret_post"}, false},
 		"the stand-in in operation": {other(stub), false},
 		"the stand-in":              {append(other(stub), standIn), true},
 		"http beside the stand-in":  {append(other("http://id.example.com/realms/entra-stub"), standIn), false},
@@ -543,5 +547,50 @@ esac
 	arguments, err := os.ReadFile(filepath.Join(dir, "arguments"))
 	if err != nil || strings.Contains(string(arguments), "s3cr3t") {
 		t.Errorf("the secret is in the arguments of kcadm.sh: %v", err)
+	}
+}
+
+// A provider may accept only one way of sending the secret: the default of
+// OpenID Connect unless the setting names the other; Entra ID takes it in the
+// body.
+func TestTheProviderStepSendsTheSecretAsSet(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	const issuer = "https://id.example.com"
+	const tenant = "0a1b2c3d-0000-4000-8000-0123456789ab"
+	other := []string{"OIDC_ISSUER=" + issuer, "OIDC_CLIENT_ID=id", "OIDC_CLIENT_SECRET=not-to-be-printed"}
+	for name, c := range map[string]struct {
+		env          []string
+		issuer, want string
+	}{
+		"default": {other, issuer, "client_secret_basic"},
+		"post":    {append(slices.Clone(other), "OIDC_CLIENT_AUTH_METHOD=client_secret_post"), issuer, "client_secret_post"},
+		"Entra ID": {[]string{"ENTRA_TENANT_ID=" + tenant, "ENTRA_CLIENT_ID=id", "ENTRA_CLIENT_SECRET=not-to-be-printed"},
+			"https://login.microsoftonline.com/" + tenant + "/v2.0", "client_secret_post"},
+	} {
+		// A kcadm.sh that stops at the provider and repeats what it was given.
+		fake := filepath.Join(t.TempDir(), "kcadm.sh")
+		script := `#!/bin/sh
+case "$1 $2" in
+"create identity-provider/import-config")
+	echo '  "issuer" : "` + c.issuer + `",'
+	for name in authorizationUrl tokenUrl jwksUrl; do
+		echo "  \"$name\" : \"https://id.example.com\","
+	done ;;
+"create identity-provider/instances")
+	cat >&2
+	exit 1 ;;
+esac
+`
+		if err := os.WriteFile(fake, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "keycloak/provider.sh", "admin")
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "KCADM=" + fake, "CHECK=keycloak/check.sh"}, c.env...)
+		out, _ := cmd.CombinedOutput()
+		if want := `"clientAuthMethod": "` + c.want + `"`; !strings.Contains(string(out), want) {
+			t.Errorf("%s: no %s:\n%s", name, want, out)
+		}
 	}
 }
