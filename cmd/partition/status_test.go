@@ -138,6 +138,7 @@ func TestPrintStatus(t *testing.T) {
 			{Repo: "o/r", Number: 5, Step: "merged"},
 			{Repo: "o/r", Number: 6, Step: "handover", HandoverReason: "was stuck", Inactive: protocol.InactiveWithdrawn},
 			{Repo: "o/old", Number: 7, Step: "new", Inactive: protocol.InactiveRepo},
+			{Repo: "o/r", Number: 8, Step: "closed"},
 		},
 		WaitingJobs: []protocol.ReadWaitingJob{{Repo: "o/r", Number: 3, Role: "review", Since: *at(time.Minute),
 			Reason: protocol.WaitNoFreeSlot}},
@@ -155,8 +156,8 @@ func TestPrintStatus(t *testing.T) {
 		"Workers (3)", "owner/server", "version 0.2.0[2J  DIFFERS", "tags linux", "slots 1 used, 1 free", "(2m0s ago)",
 		"owner/mac", "version 0.3.0", "SILENT", "at limit: claude/personal until 2026-12-22 13:00Z",
 		"owner/new", "version unknown", "never seen  SILENT",
-		"Merged items: 1", "Closed or taken back: 2")
-	if strings.Contains(out.String(), "o/r#6") || strings.Contains(out.String(), "o/old#7") {
+		"Merged items: 1", "Closed or taken back: 3")
+	if strings.Contains(out.String(), "o/r#6") || strings.Contains(out.String(), "o/r#8") || strings.Contains(out.String(), "o/old#7") {
 		t.Errorf("an inactive item is listed:\n%s", out.String())
 	}
 	if strings.Count(out.String(), "DIFFERS") != 1 || strings.Count(out.String(), "SILENT") != 2 || strings.Contains(out.String(), "o/r#5") {

@@ -117,7 +117,7 @@ type Tracker interface {
 func InWork() store.InWork {
 	return store.InWork{
 		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
-		Ended: []string{flow.StepMerged, flow.StepHandover},
+		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed},
 	}
 }
 
@@ -321,6 +321,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	unmarks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeUnmark, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = append(closes, unmarks...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
 	for _, ref := range slices.Concat(open, held, reads, closes) {
 		if !slices.Contains(items, ref) {
@@ -426,10 +431,21 @@ func (r *Reactor) step(ctx context.Context, ref store.ItemRef) (*store.Event, er
 		if !ok {
 			return fmt.Errorf("item %s is on flow %s v%d, which is not registered", ref, item.FlowName, item.FlowVersion)
 		}
-		if flow.Subscribed(f, ev.Type) {
-			if err := r.decide(ctx, tx, f, policy, &item, ev); err != nil {
-				return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
+		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepHandover {
+			if err := r.noteRestart(ctx, tx, item.Ref, ev.Position); err != nil {
+				return err
 			}
+		}
+		if ev.Source == events.SourceGitHub && ev.Type == events.ItemAccepted && item.Step == flow.StepClosed {
+			err = r.restart(ctx, tx, f, policy, &item, ev)
+		} else if flow.Subscribed(f, ev.Type) {
+			err = r.decide(ctx, tx, f, policy, &item, ev)
+		}
+		if err == nil && item.Ref.Kind == store.KindIssue {
+			err = r.settleClosed(ctx, tx, f, policy, &item, ev)
+		}
+		if err != nil {
+			return fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, err)
 		}
 		if err := r.store.PutItem(ctx, tx, item); err != nil {
 			return err
@@ -856,8 +872,11 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		if err != nil {
 			return err
 		}
+		// A pass by time does the writes that are tried by time, and a
+		// handover that a removal of its label waits for.
+		unmarking := slices.ContainsFunc(writes, func(w write) bool { return w.Action.Kind == writeUnmark })
 		writes = slices.DeleteFunc(writes, func(w write) bool {
-			return !writesDue && (!closeDue || w.Action.Kind != writeClose)
+			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
 		})
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0
 		// An outcome that ran out of time is recorded all the same, in one
@@ -925,11 +944,18 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				return fmt.Errorf("recording the read of #%d: %w", q.Pull, err)
 			}
 		}
+		unlabeled := false
 		for _, w := range writes {
+			// A handover that is still to be written would set the label
+			// again: its removal waits for it.
+			if w.Action.Kind == writeUnmark && unlabeled {
+				continue
+			}
 			failure := r.write(ctx, ref, w.Action)
 			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
-			if w.Action.Kind == writeClose {
+			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
+			if timed(w.Action.Kind) {
 				r.closeTried(ref, failure)
 			}
 			if failure != nil {
@@ -1097,9 +1123,31 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 	}
 	var writes []write
 	for _, w := range requested {
-		if !done[w.ID] {
-			writes = append(writes, w)
+		if done[w.ID] {
+			continue
 		}
+		// A later handover sets the label anew: its removal asked for before
+		// it is over.
+		if w.Action.Kind == flow.ActionHandover {
+			var over []write
+			writes = slices.DeleteFunc(writes, func(o write) bool {
+				if o.Action.Kind != writeUnmark {
+					return false
+				}
+				over = append(over, o)
+				return true
+			})
+			for _, o := range over {
+				body, err := json.Marshal(map[string]any{"id": o.ID, "kind": o.Action.Kind})
+				if err != nil {
+					return nil, nil, nil, nil, err
+				}
+				if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+o.ID, body); err != nil {
+					return nil, nil, nil, nil, err
+				}
+			}
+		}
+		writes = append(writes, w)
 	}
 	var open []pendingMerge
 	for _, m := range merges {
@@ -1330,7 +1378,7 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 	switch a.Kind {
 	case flow.ActionHandover:
 		return r.tracker.Handover(ctx, ref, a.Reason)
-	case flow.ActionResume:
+	case flow.ActionResume, writeUnmark:
 		return r.tracker.Resume(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)

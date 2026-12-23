@@ -25,6 +25,8 @@ const (
 	EventItemAccepted = "item.accepted"
 	// EventItemWithdrawn takes the acceptance before it back.
 	EventItemWithdrawn = "item.withdrawn"
+	// EventItemClosed says that the issue of an item is closed.
+	EventItemClosed = "item.closed"
 )
 
 // EventDefectReported and EventDefectWithdrawn name the events of a bug issue,

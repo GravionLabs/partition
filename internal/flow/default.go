@@ -137,6 +137,9 @@ const (
 	StepChecks   = "checks"
 	StepMerged   = "merged"
 	StepHandover = "handover"
+	// StepClosed is the end of a handed-over item whose issue was closed. No
+	// flow moves an item there: the dispatcher does, for every version.
+	StepClosed = "closed"
 )
 
 // Roles of the sessions of the default flow; the prompts are keyed by them.
@@ -464,7 +467,7 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
-			if item.Step == StepHandover {
+			if item.Step == StepHandover || item.Step == StepClosed {
 				return d.stay()
 			}
 			return d.handover("the state of the item cannot be read: " + err.Error())
@@ -523,6 +526,9 @@ func (d *decider) keepExtended(dec Decision) Decision {
 // next follows the event from the step and the state of the item.
 func (d *decider) next() Decision {
 	version, item, ev := d.version, d.item, d.ev
+	if item.Step == StepClosed {
+		return d.ended()
+	}
 	if version >= 4 && ev.Type == EventItemWithdrawn && item.Step != StepNew {
 		return d.withdrawn()
 	}
@@ -1368,6 +1374,33 @@ func (d *decider) handedOver() Decision {
 		}
 	}
 	return d.pullEvent()
+}
+
+// ended follows an item whose issue was closed. An acceptance of the reopened
+// issue starts it anew, with new budgets; from v3 on an open pull request is
+// reviewed first, and until then it is followed as after a handover. A result
+// of an old session changes nothing.
+func (d *decider) ended() Decision {
+	if d.ev.Type == EventItemAccepted {
+		var p acceptedPayload
+		if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
+			return d.stay()
+		}
+		if d.version < 3 {
+			d.reset, d.item.SessionsUsed = true, 0
+			return d.accepted()
+		}
+		d.st.Withdrawn, d.st.Again, d.st.Running, d.st.RequiredTags = false, false, false, p.RequiredTags
+		return d.resumed()
+	}
+	if d.version < 3 {
+		return d.stay()
+	}
+	switch d.ev.Type {
+	case EventPullOpened, EventPullHeadChanged, EventChecksCompleted, EventPullClosed, EventPullMerged, EventMergeDone:
+		return d.handedOver()
+	}
+	return d.stay()
 }
 
 // withdrawn follows an issue that was taken back: the item is handed over, and

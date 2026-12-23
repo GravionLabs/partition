@@ -89,6 +89,7 @@ Source `github` for both paths, so the same change is one event.
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
+| `item.closed` | `<repo>#<n>/issue_closed/<time of the close>` | the issue of an accepted or withdrawn item is closed, also after a withdrawal; with the `reason` of GitHub: `completed`, `not_planned` or `duplicate` |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
 | `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
@@ -105,6 +106,7 @@ Source `github` for both paths, so the same change is one event.
 - **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
+- **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
@@ -241,7 +243,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The handover
 
-`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
+`Handover(item, reason)` adds the label `agent:handover` to the issue and one comment with the reason. A label added twice changes nothing, so a retry after a failed comment adds no second label. `Resume(item)` removes the label when a person gives the item back or the item ends because its issue is closed; one that is gone already is no error. `Mirror` writes nothing: an issue has no status.
 
 ## The close
 

@@ -17,8 +17,11 @@ const SourceGitHub = store.SourceGitHub
 
 // Types of the events of GitHub.
 const (
-	ItemAccepted    = store.EventItemAccepted
-	ItemWithdrawn   = "item.withdrawn"
+	ItemAccepted  = store.EventItemAccepted
+	ItemWithdrawn = "item.withdrawn"
+	// ItemClosed says that the issue of an accepted or withdrawn item is
+	// closed, once per close.
+	ItemClosed      = store.EventItemClosed
 	PullOpened      = "pull_request.opened"
 	PullHeadChanged = "pull_request.head_changed"
 	PullMerged      = "pull_request.merged"
@@ -129,6 +132,19 @@ type Item struct {
 	// Paths are those of the Touches: line of the issue at acceptance, the
 	// files it plans to change; absent counts as no overlap with any item.
 	Paths []string `json:"paths,omitempty"`
+}
+
+// Closed is the payload of ItemClosed.
+type Closed struct {
+	Number int `json:"number"`
+	// Reason is the one GitHub gives: completed, not_planned or duplicate.
+	Reason   string    `json:"reason"`
+	ClosedAt time.Time `json:"closed_at"`
+}
+
+// IssueClosedKey is the key of ItemClosed: once per close of the issue.
+func IssueClosedKey(repo string, number int, closedAt time.Time) string {
+	return subject(repo, number) + "issue_closed/" + strconv.FormatInt(closedAt.Unix(), 10)
 }
 
 // Pull is the payload of the pull request events.

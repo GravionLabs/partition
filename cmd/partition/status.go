@@ -210,7 +210,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
 		switch {
-		case i.Inactive != "" && !busy[name] && len(jobs[name]) == 0:
+		case i.Step == flow.StepClosed || (i.Inactive != "" && !busy[name] && len(jobs[name]) == 0):
 			inactive++
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := clean(i.HandoverReason)

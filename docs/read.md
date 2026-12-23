@@ -55,6 +55,7 @@ The answer names a `position`. While `more` is true, ask again with `after=<posi
 The figures are those of [`partition report`](running.md#report), worked out by the same code, of the items the reader sees in the state only:
 
 - `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
+- `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
@@ -87,10 +88,10 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 | `inactive` | Means |
 | :-- | :-- |
-| `withdrawn` | the last word of GitHub on the issue is `item.withdrawn` ([github-app.md](github-app.md)), and the item is in `handover` or `new`: the issue was closed, lost its accept label, got a skip label or has a text nobody marked as ready. A new acceptance ends it |
+| `withdrawn` | the item is in `closed`; or it is in `handover` and its issue is closed ([github-app.md](github-app.md)), with a session or merge still in flight; or it is in `new` and the last word of GitHub on the issue is `item.withdrawn`. A new acceptance ends it. A handed-over item whose issue is open has none, also when its text was changed: it needs a person |
 | `repo_not_configured` | its repository is not in `partition.yaml` any more, so the dispatcher reads nothing of it |
 
-The step stays `handover`: the log and the flow do not change.
+A handed-over item whose issue is closed moves to the step `closed` ([flow.md](flow.md#a-closed-issue)).
 
 ## Issues that wait for a blocker
 

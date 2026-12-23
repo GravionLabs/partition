@@ -216,6 +216,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		source.UseLabels(settings.Labels)
 		source.UseBases(settings.Base)
 		source.UsePlanLabels(settings.PlanLabel)
+		source.UseItems(s.WatchedItems)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
