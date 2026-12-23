@@ -166,6 +166,7 @@ partition user grant alice acme/shop
 | `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
 | `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
 | `repos[].red_base_issues` | `true` makes a base that turns red start a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
+| `repos[].proposals` | `true` makes the dispatcher write an issue with the label `agent:proposal` for each entry of the report of an observation, without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label and the plan label may not be `agent:proposal` |
 | `repos[].plan_issues` | `true` makes the [plan label](github-app.md#the-plan-label) on an open issue start a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `repos[].plan_label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `plan_issues: true` are refused |
 | `repos[].base` | the branch the work is meant for |
@@ -347,6 +348,6 @@ At start the dispatcher checks the file and exits with the file, the key and the
 
 ## Changes
 
-The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues`, `flaky_issues` and `red_base_issues` are no policy: they apply after the start to every merge, every flaky check and every red base. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues`, `flaky_issues`, `red_base_issues` and `proposals` are no policy: they apply after the start to every merge, every flaky check, every red base and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

@@ -87,6 +87,9 @@ repos:
     # on the same commit, from the second commit within 14 days on. Only a
     # check that somebody ran again shows this.
     # flaky_issues: true
+    # Write an issue, labeled agent:proposal and not released, for each entry
+    # of the report of an observation (partition task start observe).
+    # proposals: true
 
 flows:
   standard:

@@ -155,6 +155,10 @@ type ReactorOptions struct {
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
+	// ProposalRepos are the repositories for which the report of a watching
+	// session is written as issues, which Proposals does; nil writes none.
+	ProposalRepos []string
+	Proposals     ProposalTracker
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -192,11 +196,17 @@ type Reactor struct {
 	retries map[store.ItemRef]retry
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
-	flakyRetries map[flakyCheck]retry
-	flakyIssues  func(repo string) bool
-	issues       IssueTracker
-	redBaseRepos []string
-	plans        PlanTracker
+	flakyRetries  map[flakyCheck]retry
+	flakyIssues   func(repo string) bool
+	issues        IssueTracker
+	redBaseRepos  []string
+	plans         PlanTracker
+	proposalRepos []string
+	proposer      ProposalTracker
+	// proposalRetries holds the wait of each repository whose proposals could
+	// not be read or written, proposalRead when its states were last read.
+	proposalRetries map[string]retry
+	proposalRead    map[string]time.Time
 	// planRetries holds the removals of a plan label that failed, by the key
 	// of their request.
 	planRetries map[string]retry
@@ -224,6 +234,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		plans:        opts.Plans, planRetries: map[string]retry{},
+		proposalRepos: opts.ProposalRepos, proposer: opts.Proposals,
+		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 	}
 	if r.route == nil {
 		return nil, errors.New("dispatcher: a reaction loop needs a route to policies")
@@ -292,13 +304,13 @@ func (r *Reactor) Run(ctx context.Context) {
 }
 
 // ProcessAll fires the timers that are due, reports the flaky checks and
-// starts or drops the tasks of red bases and starts the planning tasks that are
-// asked for, then
+// starts or drops the tasks of red bases, starts the planning tasks that are
+// asked for and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx), r.startPlans(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

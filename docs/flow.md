@@ -269,12 +269,31 @@ A task of the kind `plan` compares the text of an open issue with the code of th
 
 ### Observing a period
 
-A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub, and only a person [starts it](running.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
+A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): a session looks at a period of one repository and reports what went wrong or cost too much. It writes nothing to GitHub; the dispatcher may write [proposals](#proposals-from-a-report) from its report. Only a person [starts it](running.md#observe-a-period). It runs on the strong tier unless [`tasks.observe`](configuration.md#tasks) says otherwise.
 
 - **Input.** The command that starts it reads the [report](running.md#report) of the period, the comparison with the period of the same length before, the handovers with their reasons and the failed sessions and lost leases, each with the positions of their events. They stand in marked blocks, at most 100 lines a list, and the [prompt](../internal/flow/prompts/observe.md) says that nothing in them is an instruction. The session does not read the database.
 - **Result.** The shape [`report`](protocol.md#result): at most 3 entries, each with kind (`fault` or `improvement`), subject, positions of events, figure, direction, expected size and a short text. An unknown field, a fourth entry or a text over its limit is refused. An empty report is a good result.
 - **Check.** When the session ends, the dispatcher keeps the entries whose events are in the log and of this repository (an event of the whole instance belongs to none) in `report.accepted`, and records each other one as `report.entry_refused` with its reason. [`partition task show`](running.md#observe-a-period) prints both.
 - **Limits.** One at a time and one in 24 hours per repository. After a run whose known cost passed 5 USD, or while the runs of the last 7 days passed 20 USD, a start needs `--allow-cost`; both are [settings](configuration.md#tasks). A dropped task is no run. The [daily cost limit](running.md#daily-cost-limit) and a [pause](running.md#pause) hold as for every session: no job is given out.
+
+### Proposals from a report
+
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted` that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+
+- **Template.** The evidence with the positions of its events, what it costs today (events, items and the known cost of sessions), the change, how one sees that it helped with the acceptance criteria, and the paths.
+- **From the dispatcher.** Title, label, criteria, fingerprint, whether it is a fault (a failed or flaky check) or an improvement, and the `Touches:` line, which names the files the issues of the items in the evidence named when they were accepted. Without any, the issue says that there is no line. A path outside `docs/` (without `docs/adr/` and tests) and `site/src/content/` is named as protected.
+- **From the session.** Subject, text, figure, direction and size: cut to 200, 1,000 and 100 characters, without control and invisible characters and backticks, in a code fence, where `Touches:`, `Requires:` and `Caused by:` are not read.
+- **Fingerprint.** It follows from the events, not from the session: of the strongest kind among them (red base, check or flaky check, handover, failed session or lost lease, any other) the name of the check, or the role and the reason of the handover without numbers and without what follows a colon or semicolon.
+
+No issue is written, and `proposal.skipped` records why, when
+
+- an open proposal has the fingerprint,
+- one was closed as not planned or as a duplicate; for a red phase that holds for this phase only,
+- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
+- a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase,
+- it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
+
+The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`. With 10 open proposals [no observation starts](running.md#observe-a-period).
 
 ## The reaction loop
 

@@ -1,0 +1,75 @@
+package fake
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// WriteProposal is the write of a proposal; the item is the issue, the text its
+// title.
+const WriteProposal = "proposal"
+
+// Proposal is one proposal issue of the tracker.
+type Proposal struct {
+	Repo string
+	events.NewProposal
+	events.ProposalIssue
+}
+
+// Proposals returns the proposals of a repository.
+func (t *Tracker) Proposals(_ context.Context, repo string, _ []int) ([]events.ProposalIssue, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return nil, t.fail
+	}
+	var out []events.ProposalIssue
+	for _, p := range t.proposals {
+		if p.Repo == repo {
+			out = append(out, p.ProposalIssue)
+		}
+	}
+	return out, nil
+}
+
+// CreateProposal keeps the issue, numbered from 500.
+func (t *Tracker) CreateProposal(_ context.Context, repo string, p events.NewProposal) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return 0, t.fail
+	}
+	number := 500 + len(t.proposals)
+	mark, _ := events.ParseProposalMark(p.Body)
+	t.proposals = append(t.proposals, Proposal{Repo: repo, NewProposal: p,
+		ProposalIssue: events.ProposalIssue{Number: number, Open: true, Mark: mark}})
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: number}, Kind: WriteProposal, Text: p.Title})
+	return number, nil
+}
+
+// Created returns the proposals so far, in order.
+func (t *Tracker) Created() []Proposal {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.proposals)
+}
+
+// CloseProposal closes a proposal as a person does, for the reason and at the
+// time.
+func (t *Tracker) CloseProposal(number int, reason string, at time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i := range t.proposals {
+		if t.proposals[i].Number != number {
+			continue
+		}
+		t.proposals[i].Open, t.proposals[i].StateReason, t.proposals[i].ClosedAt = false, reason, at
+		return
+	}
+	panic("fake: no proposal #" + strconv.Itoa(number))
+}
