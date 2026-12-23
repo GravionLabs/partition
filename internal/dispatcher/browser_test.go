@@ -265,6 +265,70 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.activeElement.click()`)
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
 	b.Screenshot("hand-over-done.png")
+
+	// The settings, narrow: an operator changes the schedule of their worker
+	// with the keyboard and reads the cost limit.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
+	b.Until("the settings", form+` !== null`, 30*time.Second)
+	b.Expect("the cost limit is read-only and says why", `(() => {
+		const page = document.querySelector('app-settings-page');
+		return page.textContent.includes('only an admin changes the cost limit')
+			&& !page.querySelector('app-cost-limit-form');
+	})()`)
+	b.Expect("every control has a name", `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`)
+	typeIn := func(field, text string) {
+		b.Eval(form + `.querySelector('input[name="` + field + `"]').select()`)
+		b.Call("Input.insertText", map[string]any{"text": text})
+	}
+	submit := func() {
+		b.Eval(form + `.querySelector('button[type="submit"]').focus()`)
+		b.Eval(`document.activeElement.click()`)
+		b.Until("the question", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+		tab()
+		b.Expect("the keyboard reaches Change", `document.activeElement.textContent.trim() === 'Change'`)
+		b.Eval(`document.activeElement.click()`)
+	}
+	typeIn("timeZone", "UTC")
+	// Space checks a day.
+	b.Eval(form + `.querySelector('[data-day="mon"]').focus()`)
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": " ", "code": "Space", "windowsVirtualKeyCode": 32, "text": " "})
+	}
+	b.Expect("Space checks the day", form+`.querySelector('[data-day="mon"]').checked`)
+	typeIn("from", "22:00")
+	typeIn("to", "25:00")
+	typeIn("slots", "1")
+	submit()
+	b.Until("the refusal at the field", form+`.querySelector('input[name="to"]').getAttribute('aria-invalid') === 'true'`, 10*time.Second)
+	b.Expect("the input stays", form+`.querySelector('input[name="to"]').value === '25:00'`)
+	b.Screenshot("settings-refused.png")
+	typeIn("to", "06:00")
+	submit()
+	b.Until("saved", `document.querySelector('app-settings-page').textContent.includes('mon 22:00–06:00: 1 slot')
+		&& document.querySelector('app-settings-page').textContent.includes('Changed by owner')`, 10*time.Second)
+	b.Expect("no sideways scrolling of the settings at 400 px", `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
+	b.Screenshot("settings-narrow.png")
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Screenshot("settings.png")
+	stored, err := e.store.ChangedSettings(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, set := range stored {
+		if set.Scope == (store.SettingScope{User: "owner", Worker: "mac"}) {
+			found = set.By == "owner"
+		}
+	}
+	if !found {
+		t.Errorf("the schedule is not stored: %+v", stored)
+	}
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its

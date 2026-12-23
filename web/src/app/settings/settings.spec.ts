@@ -1,0 +1,340 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { Dispatcher, FakeSession, origin, state } from '../../testing/dispatcher';
+import { App } from '../app';
+import { appConfig } from '../app.config';
+import { BROWSER } from '../auth/browser';
+import { Session } from '../auth/session';
+import { FETCH } from '../data/api';
+import { Follower } from '../data/follower';
+import type { ReadSetting } from '../data/read';
+import { saveWithin } from './setting-save';
+import { costValue, refusedField, scheduleValue } from './values';
+
+let dispatcher: Dispatcher;
+let element: HTMLElement;
+
+async function settle(ms = 0): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  TestBed.tick();
+  await vi.advanceTimersByTimeAsync(0);
+  TestBed.tick();
+}
+
+async function render(): Promise<void> {
+  TestBed.configureTestingModule({
+    providers: [
+      appConfig.providers,
+      { provide: Session, useValue: new FakeSession() },
+      { provide: FETCH, useValue: dispatcher.fetch },
+      { provide: BROWSER, useValue: { href: () => origin + '/settings', assign: () => undefined } },
+    ],
+  });
+  const fixture = TestBed.createComponent(App);
+  element = fixture.nativeElement as HTMLElement;
+  // Focus needs the element in the page.
+  document.body.append(element);
+  void TestBed.inject(Router).navigateByUrl('/settings');
+  await settle(1);
+}
+
+const worker = (user: string, name: string) => ({
+  user,
+  name,
+  tags: [],
+  slots: 2,
+  used: 0,
+  free: 2,
+  accounts_at_limit: [],
+});
+
+const cost = (usd: number, revision: number, by = 'bob'): ReadSetting => ({
+  name: 'daily_cost_limit',
+  revision,
+  value: { usd, time_zone: 'UTC' },
+  by,
+  at: '2026-12-21T10:00:00Z',
+});
+
+const page = () => element.querySelector('app-settings-page')!;
+const text = (e: Element = page()) => e.textContent!.replace(/\s+/g, ' ').trim();
+const form = (label: string) => page().querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
+const costForm = () => form('Cost limit of the day');
+const field = (name: string, of: Element = costForm()) =>
+  of.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+const type = async (input: HTMLInputElement, value: string) => {
+  input.value = value;
+  input.dispatchEvent(new Event('input'));
+  await settle();
+};
+const button = (label: string, of: ParentNode = page()) =>
+  [...of.querySelectorAll('button')].find((b) => text(b) === label)!;
+const press = async (label: string, of?: ParentNode) => {
+  button(label, of).click();
+  await settle(1);
+};
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const values = (which: 'old' | 'new') =>
+  [...dialog()!.querySelectorAll(`dd.${which}`)].map((e) => text(e));
+const posts = () =>
+  dispatcher.requests
+    .filter((r) => r.init.method === 'POST')
+    .map((r) => JSON.parse(String(r.init.body)));
+const answered = (body: unknown, status: number) => Dispatcher.answer(body, status);
+
+/** The text an element is described by, as a screen reader gets it. */
+const described = (input: HTMLElement) =>
+  (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ');
+
+describe('SettingsPage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
+    window.matchMedia = (query: string) =>
+      ({
+        matches: false,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList;
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.snapshot = state(10, {
+      workers: [worker('alice', 'mac'), worker('bob', 'server')],
+      cost_limit: { limit_usd: 10, time_zone: 'UTC' },
+    });
+    dispatcher.settings = [
+      cost(10, 3),
+      {
+        name: 'schedule',
+        user: 'alice',
+        worker: 'mac',
+        revision: 2,
+        value: {
+          time_zone: 'Europe/Berlin',
+          schedule: [{ days: ['mon', 'tue'], from: '22:00', to: '06:00', slots: 1 }],
+        },
+        by: 'alice',
+        at: '2026-12-22T09:00:00Z',
+      },
+    ];
+  });
+
+  afterEach(() => {
+    TestBed.inject(Follower).stop();
+    element.remove();
+    document.querySelectorAll('.cdk-overlay-container').forEach((e) => e.remove());
+    vi.useRealTimers();
+  });
+
+  it('shows the cost limit and the schedules, with who changed them and when', async () => {
+    await render();
+
+    expect(text()).toContain('10 USD a day');
+    expect(text()).toContain('Changed by bob, 1 d ago');
+    expect(text()).toContain('alice / mac');
+    expect(text()).toContain('mon, tue 22:00–06:00: 1 slot');
+    expect(text()).toContain('Changed by alice, 1 h ago');
+    expect(text()).toContain('bob / server');
+    expect(text()).toContain('No schedule');
+    expect(text()).toContain('Never changed.');
+  });
+
+  it('lets an operator change their own schedules only, and says why', async () => {
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    dispatcher.settings = dispatcher.settings.slice(1);
+    await render();
+
+    expect(costForm()).toBeNull();
+    expect(text()).toContain('10 USD a day');
+    expect(text()).toContain('only an admin changes the cost limit');
+    expect(form('Schedule of alice / mac')).not.toBeNull();
+  });
+
+  it('is read-only without a role, and says why', async () => {
+    dispatcher.me = { user: 'alice', roles: [] };
+    dispatcher.snapshot = state(10, { workers: [worker('alice', 'mac')] });
+    dispatcher.settings = dispatcher.settings.slice(1);
+    await render();
+
+    expect(page().querySelector('form, input, button')).toBeNull();
+    expect(text()).toContain('neither the operator nor the admin role');
+    expect(text()).toContain('mon, tue 22:00–06:00: 1 slot');
+    expect(text()).toContain('No limit');
+  });
+
+  it('shows old and new value before a change is sent', async () => {
+    await render();
+    await type(field('usd'), '12.50');
+    await press('Change limit');
+
+    expect(values('old')).toEqual(['10 USD a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['12.5 USD a day', 'Time zone UTC']);
+    expect(posts()).toEqual([]);
+
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+    expect(field('usd').value).toBe('12.50');
+
+    await press('Change limit');
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([
+      { name: 'daily_cost_limit', revision: 3, value: { usd: 12.5, time_zone: 'UTC' } },
+    ]);
+    expect(dialog()).toBeNull();
+    expect(text()).toContain('Saved.');
+    expect(text()).toContain('Changed by alice, now');
+  });
+
+  it('does not guess at an amount that can be read two ways', async () => {
+    await render();
+    for (const amount of ['12,5', '1e3', '', '-1']) {
+      await type(field('usd'), amount);
+      await press('Change limit');
+      expect(dialog()).toBeNull();
+      expect(field('usd').getAttribute('aria-invalid')).toBe('true');
+    }
+  });
+
+  it('puts a refusal at its field and keeps the input', async () => {
+    await render();
+    const message = 'daily_cost_limit.time_zone: unknown time zone Mars/Base';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await type(field('timeZone'), 'Mars/Base');
+    await press('Change limit');
+    await press('Change', dialog()!);
+
+    const zone = field('timeZone');
+    expect(zone.value).toBe('Mars/Base');
+    expect(zone.getAttribute('aria-invalid')).toBe('true');
+    expect(described(zone)).toContain(message);
+    expect(document.activeElement).toBe(zone);
+    expect(field('usd').getAttribute('aria-invalid')).not.toBe('true');
+
+    await type(zone, 'UTC');
+    expect(zone.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('puts a refusal of a schedule at the entry and field it names', async () => {
+    await render();
+    const mac = () => form('Schedule of alice / mac');
+    const message = 'schedule[0].to: "25:00" is not a time HH:MM';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await type(field('to', mac()), '25:00');
+    await press('Change schedule', mac());
+    await press('Change', dialog()!);
+
+    expect(field('to', mac()).value).toBe('25:00');
+    expect(described(field('to', mac()))).toContain(message);
+  });
+
+  it('writes, adds and removes a schedule', async () => {
+    await render();
+    const server = () => form('Schedule of bob / server');
+    await type(field('timeZone', server()), 'UTC');
+    server().querySelector<HTMLInputElement>('[data-day="sun"]')!.click();
+    server().querySelector<HTMLInputElement>('[data-day="sat"]')!.click();
+    await type(field('from', server()), '00:00');
+    await type(field('to', server()), '24:00');
+    await type(field('slots', server()), '0');
+    await press('Change schedule', server());
+    expect(values('new')).toEqual(['sat, sun 00:00–24:00: 0 slots', 'Time zone UTC']);
+    await press('Change', dialog()!);
+    expect(posts()[0]).toEqual({
+      name: 'schedule',
+      user: 'bob',
+      worker: 'server',
+      revision: 0,
+      value: {
+        time_zone: 'UTC',
+        schedule: [{ days: ['sat', 'sun'], from: '00:00', to: '24:00', slots: 0 }],
+      },
+    });
+
+    await press('Remove schedule', server());
+    expect(values('new')).toEqual(['No schedule: the maximum of the worker counts']);
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({ revision: 1, value: null });
+  });
+
+  it('shows the new value and asks again when someone changed the setting meanwhile', async () => {
+    await render();
+    await type(field('usd'), '20');
+    await press('Change limit');
+    dispatcher.changes.push(
+      answered({ error: 'changed_since', version: 1, setting: cost(15, 4, 'carol') }, 409),
+    );
+    dispatcher.settings = [cost(15, 4, 'carol')];
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
+    expect(values('old')).toEqual(['15 USD a day', 'Time zone UTC']);
+    expect(values('new')).toEqual(['20 USD a day', 'Time zone UTC']);
+    expect(posts()).toHaveLength(1);
+
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({ revision: 4, value: { usd: 20 } });
+  });
+
+  it('says so when the setting changes while the person types', async () => {
+    await render();
+    await type(field('usd'), '20');
+    dispatcher.settings = [cost(15, 4, 'carol')];
+    await settle(15_000);
+
+    expect(text()).toContain('15 USD a day');
+    expect(text()).toContain('changed while you were typing');
+    expect(field('usd').value).toBe('20');
+  });
+
+  it('says that the outcome is unknown when no answer comes, and sends nothing again', async () => {
+    await render();
+    dispatcher.changes.push(new Error('connection reset'));
+    await press('Remove limit');
+    await press('Change', dialog()!);
+    await settle(saveWithin);
+
+    expect(text()).toContain('it is not known whether the change was made');
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('gives every control a name and works with buttons of the keyboard', async () => {
+    await render();
+    const controls = [...page().querySelectorAll<HTMLInputElement>('input, button')];
+    expect(controls.length).toBeGreaterThan(20);
+    for (const control of controls) {
+      const name =
+        control.getAttribute('aria-label') ||
+        [...(control.labels ?? [])].map((l) => text(l)).join(' ') ||
+        (control.tagName === 'BUTTON' ? text(control) : '');
+      expect(name, control.outerHTML).not.toBe('');
+      // Native controls, none taken out of the order of the Tab key.
+      expect(control.getAttribute('tabindex')).not.toBe('-1');
+    }
+    expect([...page().querySelectorAll('legend')].map((l) => text(l))).toContain('Entry 1');
+  });
+});
+
+describe('the values of the settings', () => {
+  it('reads an amount only in one way', () => {
+    expect(costValue({ usd: ' 0.5 ', timeZone: 'UTC' })).toEqual({
+      value: { usd: 0.5, time_zone: 'UTC' },
+    });
+    expect('errors' in costValue({ usd: '9'.repeat(400), timeZone: 'UTC' })).toBe(true);
+  });
+
+  it('wants a whole number of slots', () => {
+    const entry = { days: ['mon'], from: '01:00', to: '02:00', slots: '1.5' };
+    expect(scheduleValue({ timeZone: 'UTC', entries: [entry] })).toHaveProperty(['errors', '0.slots']);
+  });
+
+  it('finds the field of a refusal', () => {
+    expect(refusedField('daily_cost_limit.usd: is required')).toBe('usd');
+    expect(refusedField('time_zone: is required')).toBe('timeZone');
+    expect(refusedField('schedule[1].days: names no day')).toBe('1.days');
+    expect(refusedField('schedule[1]: overlaps schedule[0] on mon')).toBe('1.entry');
+    expect(refusedField('schedule: names no entry')).toBe('');
+  });
+});

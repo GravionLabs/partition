@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
-import type { ReadEvent, ReadState, ReadTotals } from '../app/data/read';
+import type { ReadEvent, ReadSetting, ReadState, ReadTotals } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
 
@@ -128,6 +128,10 @@ export class Dispatcher {
   findings: unknown = { version: 1, reviews: [] };
   /** What GET /v1/me answers. */
   me = { user: 'alice', roles: ['operator'] };
+  /** What GET /v1/settings answers now. */
+  settings: ReadSetting[] = [];
+  /** Answers of POST /v1/settings, in order; without one the change is done. */
+  readonly changes: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
   readonly streams: Stream[] = [];
@@ -170,6 +174,30 @@ export class Dispatcher {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/settings') {
+      if (init.method !== 'POST') {
+        return json({ version: 1, settings: this.settings });
+      }
+      const answer = this.changes.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        return answer;
+      }
+      const change = JSON.parse(String(init.body));
+      const setting = {
+        ...change,
+        revision: change.revision + 1,
+        by: this.me.user,
+        at: '2026-12-22T10:00:00Z',
+      };
+      this.settings = [
+        ...this.settings.filter((s) => s.name !== setting.name || s.worker !== setting.worker),
+        setting,
+      ];
+      return json({ version: 1, setting });
     }
     if (url.pathname === '/v1/totals') {
       return json(this.figures);
