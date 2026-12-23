@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks and the proposals; Contents and Pull requests, for the merge; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -146,6 +146,12 @@ With `flaky_issues: true` for a repository ([configuration.md](configuration.md)
 - A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
+
+## Proposals
+
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
+
+The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
 
 ## The ready mark
 

@@ -135,6 +135,9 @@ type Repo struct {
 	PlanIssues bool `yaml:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
 	PlanLabel *string `yaml:"plan_label"`
+	// Proposals makes the dispatcher write an issue for each entry of the
+	// report of a watching session, without releasing it.
+	Proposals bool `yaml:"proposals"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release"`
 }
@@ -201,6 +204,10 @@ func (f *File) ReleaseRepositories() []string {
 	}
 	return names
 }
+
+// ProposalLabel is the only label of a proposal of the dispatcher. It releases
+// nothing.
+const ProposalLabel = "agent:proposal"
 
 // DefaultPlanLabel is the plan label when a repository names none.
 const DefaultPlanLabel = "agent:plan"
@@ -395,6 +402,10 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
 		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
+		case r.Proposals && strings.EqualFold(labels.Accept, ProposalLabel):
+			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
+		case r.Proposals && r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
+			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
 		if r.Release != nil {
 			if err := r.Release.check(key + ".release"); err != nil {
@@ -693,6 +704,17 @@ func (f *File) RedBaseRepositories() []string {
 	var names []string
 	for _, r := range f.Repos {
 		if r.RedBaseIssues {
+			names = append(names, r.Repo)
+		}
+	}
+	return names
+}
+
+// ProposalRepositories returns the names of the repositories with proposals.
+func (f *File) ProposalRepositories() []string {
+	var names []string
+	for _, r := range f.Repos {
+		if r.Proposals {
 			names = append(names, r.Repo)
 		}
 	}

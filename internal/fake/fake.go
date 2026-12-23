@@ -83,6 +83,7 @@ type Tracker struct {
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
 	flakyWait time.Time
+	proposals []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
 	accepted   map[store.ItemRef]string
