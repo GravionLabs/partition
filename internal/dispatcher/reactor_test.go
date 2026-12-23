@@ -40,7 +40,12 @@ type reactEnv struct {
 
 func newReactEnv(t *testing.T, opts ReactorOptions, tags ...string) *reactEnv {
 	t.Helper()
-	e := newEnv(t, Options{})
+	return newReactOn(t, newEnv(t, Options{}), opts, tags...)
+}
+
+// newReactOn is a reaction loop on the store of a server.
+func newReactOn(t *testing.T, e *env, opts ReactorOptions, tags ...string) *reactEnv {
+	t.Helper()
 	tracker := fake.NewTracker(e.store)
 	opts.Store = e.store
 	if opts.Route == nil {

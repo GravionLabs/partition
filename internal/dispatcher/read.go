@@ -124,6 +124,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	}
 	out := readState(state, s.now())
 	addVersions(&out, s.version)
+	addTakeOver(&out, s.flows)
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader)

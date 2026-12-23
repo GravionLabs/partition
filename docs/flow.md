@@ -459,7 +459,7 @@ Events the loop writes, all with the source `dispatcher`:
 | `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
 | `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
 | `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
-| `item.taken_over`, written by `partition item take` | `take/<repo>#<n>/<processed position>` |
+| `item.taken_over`, written by `partition item take` and the [web listener](read.md#take-an-item-over) | `take/<repo>#<n>/<processed position>` |
 | `job.dropped` | `dropped/<job>` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |

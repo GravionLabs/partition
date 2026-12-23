@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, [one write](#take-an-item-over) for a signed-in person. The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -80,7 +80,45 @@ The reader then opens a new stream with a new token after the last `id` it handl
 
 A person may have 8 streams open at once, over all their accounts; another one is refused with 429.
 
+## Take an item over
+
+`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. It is the only write of a person, and the listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
+  -d '{"repo":"owner/name","number":7}' https://<server name>:<port>/v1/take-over
+```
+
+The access token is read from the header `Authorization` only: a token in a cookie, the address or the body signs nobody in. It needs a role:
+
+| Roles of the person | May take over |
+| :-- | :-- |
+| `partition-operator` | their own items, of repositories granted to their user |
+| `partition-operator` and `partition-admin` | every item |
+| `partition-admin` alone, or none | nothing |
+
+The body is a JSON object with `repo` and `number` and nothing else, at most 4 KiB, sent as `application/json`. The answer is `{"version":1,"repo":"owner/name","number":7,"step":"handover"}`: the step the item goes to, which the state shows as soon as the dispatcher has followed the take-over.
+
+A refusal changes nothing and is `{"error":"<code>"}`:
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 403 | `no_right` | the role is missing, the repository is not granted to the user, or the item is another user's |
+| 403 | `account_not_linked` | the account is linked to no user |
+| 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
+| 409 | `taken_over_already` | the item is taken over already |
+| 409 | `handed_over_or_ended` | the item is handed over, merged or closed |
+| 409 | `not_in_work` | no session of the item was started yet |
+| 409 | `not_decided_yet` | the item was given back or accepted again, and the dispatcher has not taken that yet: ask again |
+| 409 | `flow_without_take_over` | the flow version of the item does not know the take-over |
+
+An item the person may not see is answered like one that does not exist, with 404. No valid access token is 401, and a request of another shape is 400, 413 (too large) or 415 (another content type), each with a message instead of a code.
+
+The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for the item of another user, names that one in `owner`. No token is logged or stored.
+
 ## What an item is
+
+`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older release has neither: take both as false.
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 

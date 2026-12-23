@@ -250,7 +250,7 @@ func TestATakeOverIsAllOrNothing(t *testing.T) {
 	job := e.implementing()
 	before := e.count(`SELECT count(*) FROM events`)
 	crash := errors.New("crash")
-	err := take(e.ctx, e.store, flow.Builtin(), ref(7), "owner", func(context.Context, store.Tx) error { return crash })
+	err := take(e.ctx, e.store, flow.Builtin(), ref(7), taker{by: "owner"}, func(context.Context, store.Tx) error { return crash })
 	if !errors.Is(err, crash) {
 		t.Fatalf("take = %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -20,12 +21,35 @@ import (
 // over already, is on a flow that does not know the take-over, or a merge of it
 // was asked for: that one is not stopped.
 func Take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
-	return take(ctx, s, flows, ref, user, nil)
+	return take(ctx, s, flows, ref, taker{by: user}, nil)
 }
 
-// take is Take; fault, when set, runs before the commit. Tests use it to fail a
+// taker is who takes an item over.
+type taker struct {
+	by string
+	// every is the right to take the items of every user: neither the grant of
+	// the repository nor the owner of the item is asked for.
+	every bool
+	// web says that the web app asked. repoUser is then the user of the
+	// repository, whose item one without an owner is.
+	web      bool
+	repoUser string
+}
+
+// takeRefusal is why an item is not taken over, with its code for the app.
+type takeRefusal struct {
+	code, message string
+}
+
+func (r *takeRefusal) Error() string { return r.message }
+
+func refused(code, format string, args ...any) error {
+	return &takeRefusal{code, fmt.Sprintf(format, args...)}
+}
+
+// take is Take, for who; fault, when set, runs before the commit. Tests use it to fail a
 // take-over after its writes.
-func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string,
+func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, who taker,
 	fault func(ctx context.Context, tx store.Tx) error) error {
 	if ref.Kind != store.KindIssue {
 		return fmt.Errorf("%s is a %s; only the item of an issue is taken over", ref, ref.Kind)
@@ -35,19 +59,21 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 		if err := s.LockItem(ctx, tx, ref); err != nil {
 			return err
 		}
-		granted, err := s.GrantedTx(ctx, tx, user, ref.Repo)
-		if err != nil {
-			return err
-		}
-		if !granted {
-			return fmt.Errorf("%s is not granted to user %q", ref.Repo, user)
+		if !who.every {
+			granted, err := s.GrantedTx(ctx, tx, who.by, ref.Repo)
+			if err != nil {
+				return err
+			}
+			if !granted {
+				return refused(protocol.RefusedNoRight, "%s is not granted to user %q", ref.Repo, who.by)
+			}
 		}
 		item, err := s.GetItemTx(ctx, tx, ref)
 		if err != nil {
 			return err
 		}
-		if item.Owner != "" && item.Owner != user {
-			return fmt.Errorf("%s is an item of user %q, not of %q", ref, item.Owner, user)
+		if !who.every && item.Owner != "" && item.Owner != who.by {
+			return refused(protocol.RefusedNoRight, "%s is an item of user %q, not of %q", ref, item.Owner, who.by)
 		}
 		all, err := s.EventsAfterTx(ctx, tx, ref, 0)
 		if err != nil {
@@ -57,9 +83,20 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 			return err
 		}
 		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventItemTakenOver) {
-			return fmt.Errorf("flow %s v%d, which %s is on, does not know the take-over", item.FlowName, item.FlowVersion, ref)
+			return refused(protocol.RefusedFlow, "flow %s v%d, which %s is on, does not know the take-over", item.FlowName, item.FlowVersion, ref)
 		}
-		payload, err := json.Marshal(flow.TakenOver{By: user})
+		takenOver := flow.TakenOver{By: who.by}
+		if who.web {
+			takenOver.Via = flow.ViaWeb
+			owner := item.Owner
+			if owner == "" {
+				owner = who.repoUser
+			}
+			if owner != who.by {
+				takenOver.Owner = owner
+			}
+		}
+		payload, err := json.Marshal(takenOver)
 		if err != nil {
 			return err
 		}
@@ -84,9 +121,9 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 	switch item.Step {
 	case flow.StepMerged, flow.StepClosed:
-		return fmt.Errorf("%s is not in work; its step is %s", ref, item.Step)
+		return refused(protocol.RefusedEnded, "%s is not in work; its step is %s", ref, item.Step)
 	case flow.StepNew:
-		return fmt.Errorf("%s is not in work yet; its step is %s", ref, item.Step)
+		return refused(protocol.RefusedNotInWork, "%s is not in work yet; its step is %s", ref, item.Step)
 	}
 	// What was appended and not decided yet.
 	for _, ev := range all {
@@ -98,7 +135,7 @@ func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 			return errTakenOver(ref)
 		case (ev.Source == store.SourceDispatcher && ev.Type == flow.EventMergeDone) ||
 			(ev.Source != store.SourceDispatcher && ev.Type == events.PullMerged):
-			return fmt.Errorf("the pull request of %s is merged already", ref)
+			return refused(protocol.RefusedEnded, "the pull request of %s is merged already", ref)
 		}
 	}
 	if item.Step == flow.StepHandover {
@@ -112,10 +149,10 @@ func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 		if strings.HasPrefix(reason, flow.TakenOverReason) {
 			return errTakenOver(ref)
 		}
-		return fmt.Errorf("%s is handed over already; its step is %s", ref, item.Step)
+		return refused(protocol.RefusedEnded, "%s is handed over already; its step is %s", ref, item.Step)
 	}
 	if mergeAsked(all) {
-		return fmt.Errorf("a merge of %s was asked for, and it is not stopped; wait for its end", ref)
+		return refused(protocol.RefusedMergeAsked, "a merge of %s was asked for, and it is not stopped; wait for its end", ref)
 	}
 	return nil
 }
@@ -143,10 +180,12 @@ func goesOn(ref store.ItemRef, item store.Item, all []store.Event) error {
 	if why == "" {
 		return nil
 	}
-	return fmt.Errorf("%s %s, and the dispatcher has not taken that yet; ask for the take-over again once it is in work", ref, why)
+	return refused(protocol.RefusedNotDecided, "%s %s, and the dispatcher has not taken that yet; ask for the take-over again once it is in work", ref, why)
 }
 
-func errTakenOver(ref store.ItemRef) error { return fmt.Errorf("%s is taken over already", ref) }
+func errTakenOver(ref store.ItemRef) error {
+	return refused(protocol.RefusedTakenOver, "%s is taken over already", ref)
+}
 
 // lastHandover is the reason of the last handover that was asked for.
 func lastHandover(all []store.Event) (string, error) {
