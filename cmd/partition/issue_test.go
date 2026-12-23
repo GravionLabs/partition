@@ -180,3 +180,9 @@ func TestIssueUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueReadyRefusesATask(t *testing.T) {
+	if code, out := runIssue("", "ready", "o/r#task-7"); code != 1 || !strings.Contains(out, "is a task, not an issue") {
+		t.Errorf("exit %d: %s", code, out)
+	}
+}

@@ -30,7 +30,7 @@ A new optional field and a new result shape are additive and keep the version. A
 
 ## register
 
-The worker announces its name, its tags, its harnesses with their accounts and its number of slots.
+The worker announces its name, its tags, its harnesses with their accounts, its number of slots and its version.
 
 ```json register.request
 {
@@ -38,9 +38,12 @@ The worker announces its name, its tags, its harnesses with their accounts and i
   "name": "laptop",
   "tags": ["macos"],
   "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
-  "slots": 2
+  "slots": 2,
+  "version": "0.3.0"
 }
 ```
+
+`version` is optional: the version of the worker's binary, 1 to 64 characters without control characters; another one is an invalid message. A worker that sends none is shown as unknown. A dispatcher that does not know the field ignores it ([order of an update](running.md#update)).
 
 The answer names the user and the worker the token belongs to:
 
@@ -56,7 +59,7 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 
 ## pull
 
-The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true.
+The worker says how many slots are free and, per harness account, whether it is at its limit. `resets_at` is required when `at_limit` is true. The dispatcher gives out no job while the worker runs as many sessions as it may: its registered slots, or a lower [limit of them](running.md#limit-the-slots-of-a-worker), set by hand or by the [schedule](configuration.md#schedule-of-the-slots). `free_slots` does not know that limit, and no message changed for it.
 
 ```json pull.request
 {
@@ -80,7 +83,7 @@ The worker says how many slots are free and, per harness account, whether it is 
 }
 ```
 
-A dispatcher that does not know `repos` ignores it, so update the dispatcher before the workers.
+A dispatcher that does not know `repos` ignores it ([order of an update](running.md#update)).
 
 The answer holds no job:
 
@@ -325,7 +328,7 @@ The field is additive: a result without it stays valid, and the protocol version
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json) and [`read-event.schema.json`](../schema/protocol/read-event.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -333,32 +336,111 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | :-- | :-- | :-- |
 | state | `GET /v1/state`, no body | 200, the snapshot |
 | events | `GET /v1/events?after=<position>`, or the header `Last-Event-ID` | 200, `text/event-stream`; 400 without a position; 409 for one beyond the last |
+| findings | `GET /v1/findings?repo=<owner/repo>&number=<n>` | 200, the reviews of the item; 400 without both; 404 for no such item |
+| item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
+| totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 
-The state snapshot. `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none:
+The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
+
+Additions to version 1, which a reader of the first version ignores; a dispatcher of an older release does not send them:
+
+- `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
+- `title` of an item: that of its last acceptance. Items accepted before have none.
+- `needs` of a waiting job: the tags a worker must have.
+- `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
+- The exchanges `findings`, `item events` and `totals`.
+- `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
+- In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
+- `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
+- `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
+- `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
+- `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
+- `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
+- `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
+
 
 ```js
 {
   "version": 1,
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
+  "dispatcher_version": "0.3.0",
   "workers": [{
-    "user": "alice", "name": "laptop", "tags": ["macos"],
+    "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
     "accounts_at_limit": [{ "harness": "claude", "account": "work", "resets_at": "2026-12-19T15:00:00Z" }]
   }],
   "items": [{
-    "repo": "acme/shop", "number": 42, "user": "alice",
-    "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "pull": 57,
+    "repo": "acme/shop", "number": 42, "title": "[PBI] feat: add a basket", "user": "alice",
+    "step": "review", "handover_reason": "the checks of the head failed", "sessions_used": 2, "budget": 5, "pull": 57,
     "flow": { "name": "default", "version": 6 }
   }],
   "waiting_jobs": [{
     "job": "job-18", "repo": "acme/shop", "number": 43, "user": "alice",
-    "role": "implement", "since": "2026-12-19T10:00:00Z"
+    "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": ["macos"], "reason": "no_worker_with_tags"
   }],
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",
     "worker": "laptop", "role": "review", "since": "2026-12-19T10:00:00Z", "expires_at": "2026-12-19T10:02:50Z"
+  }],
+  "blocked_issues": [{
+    "repo": "acme/shop", "number": 44, "title": "[PBI] feat: pay for the basket", "user": "alice",
+    "blockers": ["acme/shop#42"], "read_at": "2026-12-19T10:00:30Z"
+  }],
+  "unread_repos": ["acme/site"],
+  "pauses": [{ "repo": "acme/site", "reason": "update of the machines", "by": "alice", "since": "2026-12-19T09:58:00Z" }],
+  "tasks": [{
+    "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
+    "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }]
+}
+```
+
+The findings of an item: the reviews, the oldest first. `path` and `line` are left out when a finding names none; `line` is that of the reviewed `commit`:
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "number": 42,
+  "reviews": [{
+    "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27 }]
+  }]
+}
+```
+
+A part of the events of an item. Each entry is a message of the stream, the oldest first; `position` is where the next part (while `more` is true) and then the stream go on:
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "number": 42,
+  "events": [{
+    "version": 1, "position": 120, "time": "2026-12-19T09:50:00Z", "type": "job.leased",
+    "item": { "repo": "acme/shop", "number": 42 },
+    "data": { "job": 16, "lease": 30, "worker": "laptop", "role": "review", "expires_at": "2026-12-19T09:52:00Z" }
+  }],
+  "position": 128,
+  "more": false
+}
+```
+
+The figures of a period. `since` belongs to the period, `until` does not; `repo` is left out without the parameter. `read_at` is when the figures were worked out. `median_lead_seconds` and `cost.usd` are `null` when there is nothing to work them out of:
+
+```js
+{
+  "version": 1,
+  "since": "2026-12-19T00:00:00Z",
+  "until": "2026-12-20T00:00:00Z",
+  "repo": "acme/shop",
+  "read_at": "2026-12-19T10:01:00Z",
+  "merged": 12, "merged_by_hand": 1, "handovers": 1,
+  "median_lead_seconds": 1200,
+  "cost": { "usd": 9.1, "sessions": 34, "sessions_with_cost": 30 }
 }
 ```
 

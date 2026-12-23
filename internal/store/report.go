@@ -37,15 +37,26 @@ type WorkerRecord struct {
 
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
-	// Sessions are the leases that were live at some time of the period.
+	// Sessions are the leases that were live at some time of the period, of
+	// issues and tasks: a task takes a slot like any other. All else but
+	// TaskEvents counts issues only.
 	Sessions []SessionRecord
 	Workers  []WorkerRecord
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
+	// TaskEvents are the requests and step changes of every task that was
+	// active in the period, from its first one to the end of the period.
+	TaskEvents []Event
 	// RepoEvents are those of the asked types of no item, from the first one
 	// to the end of the period: they name their repository in "repo".
 	RepoEvents []Event
+	// Defects are the reports and withdrawals of bug issues up to now, also
+	// after the period: a fault counts for the period its cause was merged in.
+	Defects []Event
+	// CauseEvents are the events of the asked types of every item a bug issue
+	// named as a cause, over all time.
+	CauseEvents []Event
 	// Counts are the events of the period by source and type, of all items and
 	// of none.
 	Counts []EventCount
@@ -84,9 +95,10 @@ type QuotaWindow struct {
 // Records reads the sessions of a period and the events of the items that
 // were active in it: that had a session, or an event of one of the types. The
 // end is excluded; an empty repo means every repository. The events of no item
-// are those of repoSource with one of repoTypes.
+// are those of repoSource with one of repoTypes. A task was active when it had
+// a session or an event of taskTypes.
 func (s *Store) Records(ctx context.Context, since, until time.Time, repo string, types []string,
-	repoSource string, repoTypes []string) (Records, error) {
+	repoSource string, repoTypes, taskTypes []string) (Records, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var out Records
@@ -97,7 +109,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	defer tx.Rollback(context.WithoutCancel(ctx))
 
 	rows, err := tx.Query(ctx, `
-		SELECT l.id, l.job_id, l.item_repo, l.item_number, u.name || '/' || w.name,
+		SELECT l.id, l.job_id, l.item_repo, l.item_number, l.item_kind, u.name || '/' || w.name,
 			coalesce(j.args->'session'->>'role', ''), l.leased_at, l.released_at, coalesce(l.release = 'expired', false),
 			coalesce(r.payload->>'outcome', ''), r.payload->'usage'
 		FROM leases l
@@ -115,7 +127,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	out.Sessions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SessionRecord, error) {
 		var r SessionRecord
 		var usage []byte
-		if err := row.Scan(&r.Lease, &r.Job, &r.Item.Repo, &r.Item.Number, &r.Worker, &r.Role, &r.LeasedAt, &r.ReleasedAt,
+		if err := row.Scan(&r.Lease, &r.Job, &r.Item.Repo, &r.Item.Number, &r.Item.Kind, &r.Worker, &r.Role, &r.LeasedAt, &r.ReleasedAt,
 			&r.Expired, &r.Outcome, &usage); err != nil {
 			return r, err
 		}
@@ -141,14 +153,14 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	rows, err = tx.Query(ctx, `
 		WITH active AS (
 			SELECT item_repo, item_number FROM leases
-			WHERE leased_at < $2 AND (released_at IS NULL OR released_at >= $1)
+			WHERE leased_at < $2 AND (released_at IS NULL OR released_at >= $1) AND item_kind = 'issue'
 			UNION
 			SELECT item_repo, item_number FROM events
-			WHERE created_at >= $1 AND created_at < $2 AND type = ANY($4) AND item_repo IS NOT NULL
+			WHERE created_at >= $1 AND created_at < $2 AND type = ANY($4) AND item_repo IS NOT NULL AND item_kind = 'issue'
 		)
-		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.payload, e.created_at
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
 		FROM events e JOIN active a ON a.item_repo = e.item_repo AND a.item_number = e.item_number
-		WHERE e.created_at < $2 AND e.type = ANY($4) AND ($3 = '' OR e.item_repo = $3)
+		WHERE e.item_kind = 'issue' AND e.created_at < $2 AND e.type = ANY($4) AND ($3 = '' OR e.item_repo = $3)
 		ORDER BY e.position`, since, until, repo, types)
 	if err != nil {
 		return out, fmt.Errorf("store: records: events: %w", err)
@@ -157,7 +169,25 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 		return out, fmt.Errorf("store: records: events: %w", err)
 	}
 	rows, err = tx.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		WITH active AS (
+			SELECT item_repo, item_number FROM leases
+			WHERE leased_at < $2 AND (released_at IS NULL OR released_at >= $1) AND item_kind = 'task'
+			UNION
+			SELECT item_repo, item_number FROM events
+			WHERE created_at >= $1 AND created_at < $2 AND source = $4 AND type = ANY($5) AND item_kind = 'task'
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
+		FROM events e JOIN active a ON a.item_repo = e.item_repo AND a.item_number = e.item_number
+		WHERE e.item_kind = 'task' AND e.created_at < $2 AND e.source = $4 AND e.type = ANY($5) AND ($3 = '' OR e.item_repo = $3)
+		ORDER BY e.position`, since, until, repo, SourceDispatcher, taskTypes)
+	if err != nil {
+		return out, fmt.Errorf("store: records: task events: %w", err)
+	}
+	if out.TaskEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: task events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
 		WHERE source = $3 AND type = ANY($4) AND item_repo IS NULL AND created_at < $1
 			AND ($2 = '' OR payload->>'repo' = $2)
@@ -167,6 +197,33 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.RepoEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
 		return out, fmt.Errorf("store: records: repository events: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
+		WHERE source = $2 AND type = ANY($3) AND item_repo IS NULL AND ($1 = '' OR payload->>'repo' = $1)
+		ORDER BY position`, repo, SourceGitHub, []string{EventDefectReported, EventDefectWithdrawn})
+	if err != nil {
+		return out, fmt.Errorf("store: records: defects: %w", err)
+	}
+	if out.Defects, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: defects: %w", err)
+	}
+	rows, err = tx.Query(ctx, `
+		WITH causes AS (
+			SELECT DISTINCT payload->>'repo' AS repo, (payload->>'item')::bigint AS number
+			FROM events
+			WHERE source = $3 AND type = $4 AND payload ? 'item' AND ($1 = '' OR payload->>'repo' = $1)
+		)
+		SELECT e.position, e.source, e.key, e.type, e.item_repo, e.item_number, e.item_kind, e.payload, e.created_at
+		FROM events e JOIN causes c ON c.repo = e.item_repo AND c.number = e.item_number
+		WHERE e.item_kind = 'issue' AND e.type = ANY($2)
+		ORDER BY e.position`, repo, types, SourceGitHub, EventDefectReported)
+	if err != nil {
+		return out, fmt.Errorf("store: records: causes: %w", err)
+	}
+	if out.CauseEvents, err = pgx.CollectRows(rows, scanEvent); err != nil {
+		return out, fmt.Errorf("store: records: causes: %w", err)
 	}
 	if err := figures(ctx, tx, &out, since, until, repo); err != nil {
 		return out, fmt.Errorf("store: records: %w", err)
@@ -184,7 +241,7 @@ const causeKey = `^(?:(?:answer|merged|refused|failed)/)?(?:flow|read|merge|clai
 func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Time, repo string) error {
 	rows, err := tx.Query(ctx, `
 		SELECT source, type, count(*) FROM events
-		WHERE created_at >= $1 AND created_at < $2 AND ($3 = '' OR item_repo = $3 OR payload->>'repo' = $3)
+		WHERE created_at >= $1 AND created_at < $2 AND item_kind = 'issue' AND ($3 = '' OR item_repo = $3 OR payload->>'repo' = $3)
 		GROUP BY source, type
 		ORDER BY source COLLATE "C", type COLLATE "C"`, since, until, repo)
 	if err != nil {
@@ -199,7 +256,7 @@ func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Tim
 		JOIN leases l ON l.id = (e.payload->>'lease')::bigint AND l.fencing_token = (e.payload->>'fencing_token')::bigint
 			AND l.worker_id = (e.payload->>'worker_id')::bigint AND l.release = 'expired'
 		WHERE e.source = $4 AND e.type = $5 AND e.created_at >= $1 AND e.created_at < $2
-			AND ($3 = '' OR l.item_repo = $3)`,
+			AND l.item_kind = 'issue' AND ($3 = '' OR l.item_repo = $3)`,
 		since, until, repo, SourceDispatcher, EventJobResultRefused).Scan(&out.RefusedLost)
 	if err != nil {
 		return fmt.Errorf("refused results: %w", err)
@@ -210,7 +267,7 @@ func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Tim
 		WITH RECURSIVE chain (lease, leased_at, position, depth) AS (
 			SELECT l.id, l.leased_at, (j.args->>'cause')::bigint, 0
 			FROM leases l JOIN river_job j ON j.id = l.job_id
-			WHERE l.leased_at >= $1 AND l.leased_at < $2 AND ($3 = '' OR l.item_repo = $3)
+			WHERE l.leased_at >= $1 AND l.leased_at < $2 AND l.item_kind = 'issue' AND ($3 = '' OR l.item_repo = $3)
 			UNION ALL
 			SELECT c.lease, c.leased_at, substring(e.key FROM $5)::bigint, c.depth + 1
 			FROM chain c JOIN events e ON e.position = c.position
@@ -234,7 +291,7 @@ func figures(ctx context.Context, tx pgx.Tx, out *Records, since, until time.Tim
 	// A record covers the time before it, so one after the period can hold
 	// calls of it.
 	rows, err = tx.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
 		WHERE source = $3 AND type = $4 AND created_at >= $1 AND (payload->>'since')::timestamptz < $2
 		ORDER BY position`, since, until, SourceDispatcher, EventGitHubCalls)

@@ -19,6 +19,9 @@ import (
 // granted to the user, and while a session of the item still runs: its result
 // would be taken for that of the next session.
 func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
+	if ref.Kind != store.KindIssue {
+		return fmt.Errorf("%s is a task; only the item of an issue is handed over and given back", ref)
+	}
 	return s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := s.LockItem(ctx, tx, ref); err != nil {
 			return err

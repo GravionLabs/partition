@@ -1,5 +1,7 @@
-// Command partition is the binary of the second study: a GitHub proxy and,
-// later, a coordinator for several machines (ADR 0003).
+// Command partition delivers ready GitHub issues as reviewed, merged code with
+// the coding agents of several machines: it runs the dispatcher and the
+// workers and holds the commands that set them up and read their state (ADR
+// 0004). The commands are listed in docs/commands.md.
 package main
 
 import (
@@ -29,19 +31,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	case "db", "user", "token", "item":
+		if args[0] == "item" && len(args) > 1 && args[1] == "revert" {
+			return revertCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return storeCommand(args, stdout, stderr)
+	case "pause", "unpause":
+		return pauseCommand(args, stdout, stderr)
+	case "slots":
+		return slotsCommand(args[1:], stdout, stderr)
+	case "task":
+		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
 	case "status":
 		return statusCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
+	case "update":
+		return updateCommand(args[1:], stdout, stderr)
 	case "config":
 		return configCommand(args, stdout, stderr)
 	case "dispatch":
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
 		return workerCommand(args[1:], stdout, stderr)
+	case "notify":
+		return notifyCommand(args[1:], stdout, stderr)
 	case "cert":
 		return certCommand(args, stdout, stderr)
 	default:
@@ -55,9 +70,16 @@ const usage = `Usage: partition <command>
 Commands:
   version                        print the version
   help                           print this help
+  update [--version <v>]         install the latest or a given release in the
+    [--check] [--force]          place of this binary, or with --check only
+                                 compare; the binary before is kept
+  update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
+  user link <user> <account>     link an account of the identity provider, by
+                                 its sub, to a user for the web app
+  user unlink <user> <account>   end that link
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]
@@ -67,6 +89,20 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>
+                                 open the pull request that takes the merge of
+                                 an item back and put its issue back to you,
+                                 with your own gh login
+  pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
+    [--reason <text>]            instance or one repository; running sessions
+                                 end
+  unpause [--repo <owner/repo>]  end that pause
+  slots <user> <worker> [<n>]    let a running worker use n of its slots, or
+    [--until <time>] [--clear]   end that with --clear; without n show maximum,
+                                 limit and use
+  task start <kind> <owner/repo> [--cause <text>]
+                                 start a task, a session that delivers no
+                                 issue; the same cause starts one task
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
@@ -88,7 +124,11 @@ Commands:
     [--cert <file>] [--key <file>] to renew
   dispatch --listen <addr> --config <file> --cert <file> --key <file>
     [--reconcile <interval>]     serve the worker protocol over HTTPS and
-                                 read GitHub until SIGINT or SIGTERM
+    [--web-listen <addr>         read GitHub until SIGINT or SIGTERM; the web
+    --web-cert <file>            flags serve the web app on a listener of its
+    --web-key <file>]            own
+  notify test --config <file>    send one message to the address of
+                                 notify.url_file
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>
@@ -97,5 +137,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, report and dispatch commands use the database of
+The db, user, token, item, task, pause, unpause, slots, report and dispatch commands use the database of
 PARTITION_DATABASE_URL; config check uses it for the users when it is set.`

@@ -72,27 +72,13 @@ type refreshAnswer struct {
 
 // listedIssue is one issue of pinax list --json.
 type listedIssue struct {
-	Number    int      `json:"number"`
-	Labels    []string `json:"labels"`
-	BlockedBy []struct {
-		// State is open, closed or, when no copy knows it, null.
-		State string `json:"state"`
-	} `json:"blocked_by"`
-}
-
-// held reports whether the copy shows an open blocker. An unknown one does not
-// count: the live read decides.
-func (i listedIssue) held() bool {
-	for _, b := range i.BlockedBy {
-		if b.State == "open" {
-			return true
-		}
-	}
-	return false
+	Number int      `json:"number"`
+	Labels []string `json:"labels"`
 }
 
 // copyCandidates refreshes the copy of repo and returns the open issues with its
-// accept label and without an open blocker.
+// accept label. Those with an open blocker are among them: only the live read
+// says whether nothing else holds them back, see Blocked.
 func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool, error) {
 	token, err := s.client.token(ctx, repo, scopeRead)
 	if err != nil {
@@ -125,11 +111,11 @@ func (s *Source) copyCandidates(ctx context.Context, repo string) (map[int]bool,
 	accept := s.labels(repo).Accept
 	numbers := map[int]bool{}
 	for _, i := range listed.Result {
-		if i.Number <= 0 || i.Labels == nil || i.BlockedBy == nil {
+		if i.Number <= 0 || i.Labels == nil {
 			return nil, invalid
 		}
 		ready := slices.ContainsFunc(i.Labels, func(l string) bool { return strings.EqualFold(l, accept) })
-		if ready && !i.held() {
+		if ready {
 			numbers[i.Number] = true
 		}
 	}

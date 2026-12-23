@@ -6,7 +6,10 @@ package protocol
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Version is the protocol version this package speaks.
@@ -72,6 +75,16 @@ type Harness struct {
 	Accounts []string `json:"accounts"`
 }
 
+// MaxVersionLength bounds the version of a worker or dispatcher, in characters.
+const MaxVersionLength = 64
+
+// ValidVersion reports whether v can be named as the version of a worker or
+// dispatcher: a short text without control characters.
+func ValidVersion(v string) bool {
+	return v != "" && utf8.ValidString(v) && utf8.RuneCountInString(v) <= MaxVersionLength &&
+		!strings.ContainsFunc(v, unicode.IsControl)
+}
+
 // RegisterRequest announces a worker.
 type RegisterRequest struct {
 	Header
@@ -79,6 +92,8 @@ type RegisterRequest struct {
 	Tags      []string  `json:"tags"`
 	Harnesses []Harness `json:"harnesses"`
 	Slots     int       `json:"slots"`
+	// Version is that of the worker's binary; empty when it names none.
+	Version string `json:"version,omitempty"`
 }
 
 // RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).

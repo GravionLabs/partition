@@ -13,11 +13,11 @@ import (
 
 // SourceGitHub is the source of every event derived from GitHub. Webhooks and
 // the reconciling reader share it, so their equal keys are duplicates.
-const SourceGitHub = "github"
+const SourceGitHub = store.SourceGitHub
 
 // Types of the events of GitHub.
 const (
-	ItemAccepted    = "item.accepted"
+	ItemAccepted    = store.EventItemAccepted
 	ItemWithdrawn   = "item.withdrawn"
 	PullOpened      = "pull_request.opened"
 	PullHeadChanged = "pull_request.head_changed"
@@ -28,7 +28,38 @@ const (
 	// check of its base branch failed, and the base is green again.
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
+	// CheckFlaky is an event of a repository, not of an item, so it wakes no
+	// flow: a check failed on a commit and later passed on the same one.
+	CheckFlaky = "check.flaky"
+	// DefectReported and DefectWithdrawn are events of a repository, not of an
+	// item, so they wake no flow: a bug issue counts, with the item it names
+	// as the cause, and counts no more.
+	DefectReported  = store.EventDefectReported
+	DefectWithdrawn = store.EventDefectWithdrawn
 )
+
+// ItemReverted is the event of a merge a person took back. The dispatcher's
+// command writes it, with the source of the dispatcher; the item starts anew
+// with its next acceptance.
+const ItemReverted = "item.reverted"
+
+// Reverted is the payload of ItemReverted.
+type Reverted struct {
+	// Pull is the merged pull request that is taken back, Commit its merge
+	// commit.
+	Pull   int    `json:"pull"`
+	Commit string `json:"commit"`
+	// Revert is the pull request that takes it back.
+	Revert int    `json:"revert_pull"`
+	Reason string `json:"reason"`
+	// By is the login of the person.
+	By string `json:"by"`
+}
+
+// RevertedKey is the key of ItemReverted: once per item and revert.
+func RevertedKey(item store.ItemRef, revert int) string {
+	return "reverted/" + item.String() + "/" + strconv.Itoa(revert)
+}
 
 // Calls is the payload of store.EventGitHubCalls: the calls of the dispatcher
 // to GitHub from Since to the time of the event.
@@ -56,6 +87,10 @@ const (
 type Item struct {
 	Number     int    `json:"number"`
 	BodySHA256 string `json:"body_sha256"`
+	// Title is the title of the issue at acceptance. It is no part of the key:
+	// an edited title alone accepts nothing again. Items accepted before the
+	// event carried it have none.
+	Title string `json:"title,omitempty"`
 	// RequiredTags are the needs:<tag> labels, required of the item's jobs.
 	RequiredTags []string `json:"required_tags,omitempty"`
 	// Labels are all labels of the issue at acceptance, as GitHub names them.
@@ -83,6 +118,70 @@ type Checks struct {
 	Pull       int    `json:"pull"`
 	Head       string `json:"head"`
 	Conclusion string `json:"conclusion"`
+	// Failed names the checks that failed, at most MaxFailedChecks. It is
+	// absent on success and when they could not be read.
+	Failed []FailedCheck `json:"failed_checks,omitempty"`
+}
+
+// MaxFailedChecks bounds the checks ChecksCompleted names.
+const MaxFailedChecks = 20
+
+// FlakyCheck is the payload of CheckFlaky.
+type FlakyCheck struct {
+	Repo  string `json:"repo"`
+	Check string `json:"check"`
+	// URL is the run that failed.
+	URL    string `json:"url,omitempty"`
+	Commit string `json:"commit"`
+	Pull   int    `json:"pull"`
+	// Item is the number of the item of the pull request, 0 without one.
+	Item int `json:"item,omitempty"`
+	// FailedAt is when the failure was read.
+	FailedAt time.Time `json:"failed_at"`
+}
+
+// Defect is the payload of DefectReported and DefectWithdrawn.
+type Defect struct {
+	Repo string `json:"repo"`
+	// Issue is the number of the bug issue.
+	Issue int `json:"issue"`
+	// Item is the number of the issue it names as the cause, absent for a bug
+	// issue that names none. Nothing says that it is an item.
+	Item int `json:"item,omitempty"`
+	// CreatedAt is when the bug issue was created.
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// FlakyIssue is what came of reporting a flaky check to the tracker.
+type FlakyIssue struct {
+	// Number is the open issue of the check, 0 when there is none.
+	Number int
+	// Wait, when set, says that nothing was written: the report is tried
+	// again from then on.
+	Wait time.Time
+}
+
+// Code writes the name of a check as a Markdown code span on one line, so
+// that it mentions nobody and links nothing.
+func Code(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > 200 {
+		name = string(r[:200])
+	}
+	longest, run := 0, 0
+	for _, r := range name {
+		if r != '`' {
+			run = 0
+			continue
+		}
+		run++
+		longest = max(longest, run)
+	}
+	fence := strings.Repeat("`", longest+1)
+	if name == "" || strings.HasPrefix(name, "`") || strings.HasSuffix(name, "`") {
+		name = " " + name + " "
+	}
+	return fence + name + fence
 }
 
 // RedBase is the payload of BaseRed.
@@ -101,7 +200,7 @@ type RedBase struct {
 	Merges []BaseMerge `json:"merges"`
 }
 
-// FailedCheck is a check of the base that failed.
+// FailedCheck is a check that failed, of a head or of the base.
 type FailedCheck struct {
 	Name string `json:"name"`
 	URL  string `json:"url,omitempty"`
@@ -194,6 +293,28 @@ func ChecksKey(repo string, pull int, head, conclusion string) string {
 	return subject(repo, pull) + "checks/" + head + "/" + conclusion
 }
 
+// FlakyKey is the key of CheckFlaky: once per check and commit.
+func FlakyKey(repo, commit, check string) string {
+	return subject(repo, 0) + CheckFlaky + "/" + commit + "/" + check
+}
+
+// DefectKey is the key of DefectReported: once per bug issue and cause, 0 for
+// none. after is the position of the withdrawal of that pair, 0 for the first
+// report: a line can go and come back.
+func DefectKey(repo string, issue, item int, after int64) string {
+	key := subject(repo, issue) + DefectReported + "/" + strconv.Itoa(item)
+	if after != 0 {
+		key += "/" + strconv.FormatInt(after, 10)
+	}
+	return key
+}
+
+// DefectWithdrawnKey is the key of the DefectWithdrawn that withdraws the
+// DefectReported at the position.
+func DefectWithdrawnKey(repo string, issue, item int, reported int64) string {
+	return subject(repo, issue) + DefectWithdrawn + "/" + strconv.Itoa(item) + "/" + strconv.FormatInt(reported, 10)
+}
+
 // BaseKey is the key of BaseRed and BaseGreen. A repository has no number, so
 // its subject is 0, which no item or pull request has: LatestPerSubject finds
 // the last of the two there. after is the position of the one before, 0 for the
@@ -213,4 +334,10 @@ type Log interface {
 	// LatestPerSubject returns, for each number of a repository that starts a
 	// key, the last event of the source among the types.
 	LatestPerSubject(ctx context.Context, source, repo string, types ...string) (map[int]store.Event, error)
+	// EventByKey returns the event of the source with the key, nil when there
+	// is none.
+	EventByKey(ctx context.Context, source, key string) (*store.Event, error)
+	// RepoEventsSince returns the events of no item of the source and type
+	// that were stored at since or later, in order.
+	RepoEventsSince(ctx context.Context, source, typ string, since time.Time) ([]store.Event, error)
 }

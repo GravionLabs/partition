@@ -26,6 +26,8 @@ type SessionArgs struct {
 	User   string `json:"user"`
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
+	// ItemKind is the kind of the item; a job without it is an issue's.
+	ItemKind Kind `json:"item_kind,omitempty"`
 	// Needs are the tags a worker must have, from the needs:<tag> labels.
 	Needs   []string         `json:"needs"`
 	Session protocol.Session `json:"session"`
@@ -65,7 +67,8 @@ type JobSpec struct {
 const waitingLongest = time.Hour
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
-// id. The session's repo and item are set from the item.
+// id. The session's repo and item are set from the item; the item of a task is
+// task-<n>.
 func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, error) {
 	if spec.User == "" || !repoPattern.MatchString(spec.Item.Repo) {
 		return 0, errors.New("store: a job needs a user and an item in an owner/name repository")
@@ -76,11 +79,11 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	}
 	session := spec.Session
 	session.Repo = spec.Item.Repo
-	session.Item = strconv.Itoa(spec.Item.Number)
+	session.Item = spec.Item.Name()
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
-		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, Needs: needs, Session: session,
+		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
@@ -88,6 +91,43 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	}
 	return res.Job.ID, nil
 }
+
+// taskPriority is the priority of the session of a task, agedTaskPriority the
+// one it is ordered by once it waited for waitingLongest: it then stays behind
+// fixes and reviews, and no newer implement session passes it (ADR 0006).
+const (
+	taskPriority     = 4
+	agedTaskPriority = 3
+)
+
+// jobItemKind is the kind of the item of the job j, as the database names it.
+const jobItemKind = `coalesce(j.args->>'item_kind', 'issue')`
+
+// jobOfItem holds when j is a job of the item with the repository $2, the
+// number $3 and the kind $4.
+const jobOfItem = `j.kind = $1 AND j.args->>'repo' = $2 AND (j.args->>'number')::integer = $3 AND ` + jobItemKind + ` = $4`
+
+// jobItemLeased holds when the item of j has a live lease.
+const jobItemLeased = `EXISTS (
+	SELECT 1 FROM leases l WHERE l.released_at IS NULL AND l.item_repo = j.args->>'repo'
+		AND l.item_number = (j.args->>'number')::integer AND l.item_kind = ` + jobItemKind + `)`
+
+// The rules that keep a job j from a worker. The claim and the reason of a
+// waiting job (waiting.go) share them, with usableHarnesses and hasFreeSlot.
+
+// repoGranted holds when the repository of j is granted to the user.
+func repoGranted(userID string) string {
+	return `j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = ` + userID + `)`
+}
+
+// needsMet holds when a worker with the tags has every tag j needs.
+func needsMet(tags string) string {
+	return `ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ ` + tags
+}
+
+// hasFreeSlot reports whether a worker with that many live leases takes one
+// more.
+func hasFreeSlot(live, slots int) bool { return live < slots }
 
 // Capabilities is what a worker reports when it asks for a job.
 type Capabilities struct {
@@ -107,8 +147,8 @@ func (s *Store) HasOpenJobTx(ctx context.Context, tx Tx, item ItemRef) (bool, er
 	defer cancel()
 	var open bool
 	err := tx.QueryRow(ctx, `
-		SELECT EXISTS (SELECT 1 FROM river_job WHERE kind = $1 AND finalized_at IS NULL
-			AND args->>'repo' = $2 AND (args->>'number')::integer = $3)`, JobKind, item.Repo, item.Number).Scan(&open)
+		SELECT EXISTS (SELECT 1 FROM river_job j WHERE j.finalized_at IS NULL AND `+jobOfItem+`)`,
+		JobKind, item.Repo, item.Number, item.Kind).Scan(&open)
 	return open, err
 }
 
@@ -120,9 +160,9 @@ func (s *Store) DropJobTx(ctx context.Context, tx Tx, item ItemRef) error {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := tx.Query(ctx, `
-		UPDATE river_job SET state = 'cancelled', finalized_at = $4
-		WHERE kind = $1 AND state = 'available' AND args->>'repo' = $2 AND (args->>'number')::integer = $3
-		RETURNING id`, JobKind, item.Repo, item.Number, utc(s.now()))
+		UPDATE river_job j SET state = 'cancelled', finalized_at = $5
+		WHERE j.state = 'available' AND `+jobOfItem+`
+		RETURNING j.id`, JobKind, item.Repo, item.Number, item.Kind, utc(s.now()))
 	if err != nil {
 		return fmt.Errorf("store: drop jobs: %w", err)
 	}
@@ -161,16 +201,20 @@ type ClaimedJob struct {
 	Session   protocol.Session
 }
 
+// ClaimJob gives out no job while the instance is paused or the cost of the day
+// has reached its limit, and none of a paused repository.
+//
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
 // for the worker's user, its repository is granted to that user, its needs are a subset of the worker's
-// tags, its repository is among caps.Repos when they are given, the worker has a free slot, one account of the job's harness is not
+// tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit or schedule, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
 // for an hour or longer are taken by age, then the others by the least overlap
 // of their paths with those of the items in work, then by the number of issues
 // that wait for their item, then by age. Overlap is a preference: it never
-// leaves a slot empty. No match is nil.
+// leaves a slot empty. A task has the last priority; one that waited for an
+// hour is ordered as priority 3. No match is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -235,7 +279,11 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM leases WHERE worker_id = $1 AND released_at IS NULL`, workerID).Scan(&live); err != nil {
 		return nil, err
 	}
-	if live >= slots {
+	limits, err := slotLimitsTx(ctx, tx, now)
+	if err != nil {
+		return nil, err
+	}
+	if !hasFreeSlot(live, allowedSlots(slots, s.holding(userName, worker, limits[workerID], now))) {
 		return nil, nil
 	}
 	usable, err := usableHarnesses(harnesses, caps.Accounts)
@@ -254,28 +302,53 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		}
 	}
 
+	// A pause waits for this claim, and every later claim sees it.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(`+pauseLock+`)`); err != nil {
+		return nil, err
+	}
+	pauses, err := pausesTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	paused := []string{}
+	for _, p := range pauses {
+		if p.Repo == "" {
+			return nil, nil
+		}
+		paused = append(paused, strings.ToLower(p.Repo))
+	}
+
+	day, err := s.costDayTx(ctx, tx, now)
+	if err != nil {
+		return nil, err
+	}
+	if day != nil && day.Reached() {
+		return nil, nil
+	}
+
 	// Every job that matches, in the order without the overlap.
 	rows, err := tx.Query(ctx, `
-		SELECT j.id, j.priority,
+		SELECT j.id,
+			CASE WHEN j.priority = $8 AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - $6::interval
+				THEN $9::smallint ELSE j.priority END AS priority,
 			-- The queue time is that of the database, which River sets too.
 			j.scheduled_at <= now() - $6::interval,
-			j.args->>'repo', (j.args->>'number')::integer,
+			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
 			coalesce(j.args->'paths', '[]')
 		FROM river_job j
 		WHERE j.kind = $1 AND j.state = 'available'
 		  AND j.args->>'user' = $5
-		  AND j.args->>'repo' IN (SELECT repo FROM user_repos WHERE user_id = $2)
+		  AND `+repoGranted("$2")+`
 		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
+		  AND NOT lower(j.args->>'repo') = ANY($10)
 		  AND j.args->'session'->>'harness' = ANY($3)
-		  AND ARRAY(SELECT jsonb_array_elements_text(j.args->'needs')) <@ $4::text[]
-		  AND NOT EXISTS (
-			SELECT 1 FROM leases l WHERE l.released_at IS NULL
-			  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
-		ORDER BY j.priority,
+		  AND `+needsMet("$4::text[]")+`
+		  AND NOT `+jobItemLeased+`
+		ORDER BY 2,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
 			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
 				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos)
+			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos, taskPriority, agedTaskPriority, paused)
 	if err != nil {
 		return nil, err
 	}
@@ -294,9 +367,7 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		err = tx.QueryRow(ctx, `
 			SELECT j.id, j.args FROM river_job j
 			WHERE j.id = $1 AND j.state = 'available'
-			  AND NOT EXISTS (
-				SELECT 1 FROM leases l WHERE l.released_at IS NULL
-				  AND l.item_repo = j.args->>'repo' AND l.item_number = (j.args->>'number')::integer)
+			  AND NOT `+jobItemLeased+`
 			FOR UPDATE OF j SKIP LOCKED`, c.job).Scan(&jobID, &rawArgs)
 		if !errors.Is(err, pgx.ErrNoRows) {
 			break
@@ -312,13 +383,13 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
 		return nil, fmt.Errorf("store: job %d: %w", jobID, err)
 	}
-	item := ItemRef{Repo: args.Repo, Number: args.Number}
+	item := ItemRef{Repo: args.Repo, Number: args.Number, Kind: args.ItemKind}
 	expires := now.Add(s.leaseDuration)
 	job := &ClaimedJob{JobID: jobID, ExpiresAt: expires, User: args.User, Item: item, Session: args.Session}
 	err = tx.QueryRow(ctx, `
-		INSERT INTO leases (job_id, worker_id, item_repo, item_number, leased_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, fencing_token`, jobID, workerID, item.Repo, item.Number, now, expires).
+		INSERT INTO leases (job_id, worker_id, item_repo, item_number, leased_at, expires_at, item_kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, fencing_token`, jobID, workerID, item.Repo, item.Number, now, expires, item.Kind).
 		Scan(&job.LeaseRef.LeaseID, &job.LeaseRef.FencingToken)
 	if err != nil {
 		return nil, err
@@ -395,9 +466,9 @@ func lockLive(ctx context.Context, tx pgx.Tx, workerID int64, ref LeaseRef, now 
 	var owner, token int64
 	var released bool
 	err := tx.QueryRow(ctx, `
-		SELECT id, job_id, worker_id, item_repo, item_number, fencing_token, expires_at, released_at IS NOT NULL
+		SELECT id, job_id, worker_id, item_repo, item_number, item_kind, fencing_token, expires_at, released_at IS NOT NULL
 		FROM leases WHERE id = $1 FOR UPDATE`, ref.LeaseID).
-		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &token, &l.expiry, &released)
+		Scan(&l.id, &l.jobID, &owner, &l.item.Repo, &l.item.Number, &l.item.Kind, &token, &l.expiry, &released)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return liveLease{}, ErrLeaseLost
 	}
@@ -464,8 +535,8 @@ func (s *Store) refuseResult(ctx context.Context, workerID int64, ref LeaseRef, 
 			job  int64
 			item ItemRef
 		}
-		err := tx.QueryRow(ctx, `SELECT job_id, item_repo, item_number FROM leases WHERE id = $1`, ref.LeaseID).
-			Scan(&l.job, &l.item.Repo, &l.item.Number)
+		err := tx.QueryRow(ctx, `SELECT job_id, item_repo, item_number, item_kind FROM leases WHERE id = $1`, ref.LeaseID).
+			Scan(&l.job, &l.item.Repo, &l.item.Number, &l.item.Kind)
 		switch {
 		case err == nil:
 			item, jobID = &l.item, &l.job
@@ -608,7 +679,7 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
 		jobs = nil
 		rows, err := tx.Query(ctx, `
-			SELECT id, job_id, item_repo, item_number, worker_id, fencing_token FROM leases
+			SELECT id, job_id, item_repo, item_number, item_kind, worker_id, fencing_token FROM leases
 			WHERE released_at IS NULL AND expires_at <= $1
 			ORDER BY id FOR UPDATE`, now)
 		if err != nil {
@@ -620,7 +691,7 @@ func (s *Store) ExpireLeases(ctx context.Context, now time.Time) ([]int64, error
 		}
 		list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (expired, error) {
 			var e expired
-			err := row.Scan(&e.lease, &e.job, &e.item.Repo, &e.item.Number, &e.worker, &e.token)
+			err := row.Scan(&e.lease, &e.job, &e.item.Repo, &e.item.Number, &e.item.Kind, &e.worker, &e.token)
 			return e, err
 		})
 		if err != nil {
@@ -669,10 +740,10 @@ func (s *Store) ExpiredLease(ctx context.Context, jobID int64) (ExpiredLease, er
 	l := ExpiredLease{LeaseInfo: LeaseInfo{JobID: jobID}}
 	var rawArgs []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT l.id, w.name, l.item_repo, l.item_number, j.args
+		SELECT l.id, w.name, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN workers w ON w.id = l.worker_id JOIN river_job j ON j.id = l.job_id
 		WHERE l.job_id = $1 AND l.release = 'expired' ORDER BY l.id DESC LIMIT 1`, jobID).
-		Scan(&l.LeaseID, &l.Worker, &l.Item.Repo, &l.Item.Number, &rawArgs)
+		Scan(&l.LeaseID, &l.Worker, &l.Item.Repo, &l.Item.Number, &l.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ExpiredLease{}, fmt.Errorf("expired lease of job %d: %w", jobID, ErrNotFound)
 	}
@@ -703,10 +774,10 @@ func (s *Store) Lease(ctx context.Context, workerID, leaseID int64) (LeaseInfo, 
 	var info LeaseInfo
 	var rawArgs []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT l.job_id, l.item_repo, l.item_number, j.args
+		SELECT l.job_id, l.item_repo, l.item_number, l.item_kind, j.args
 		FROM leases l JOIN river_job j ON j.id = l.job_id
 		WHERE l.id = $1 AND l.worker_id = $2`, leaseID, workerID).
-		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &rawArgs)
+		Scan(&info.JobID, &info.Item.Repo, &info.Item.Number, &info.Item.Kind, &rawArgs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return LeaseInfo{}, ErrLeaseLost
 	}

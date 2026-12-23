@@ -1,6 +1,8 @@
-// The read side (docs/read.md): GET /v1/state and GET /v1/events, the state
-// snapshot and the event stream a display reads with a read token. It changes
-// nothing and appends no event.
+// The read side (docs/read.md): GET /v1/state, GET /v1/events, GET
+// /v1/findings and GET /v1/item-events, the state snapshot, the event stream,
+// and the findings and past events of an item a display reads with a read
+// token. It changes nothing and appends no
+// event.
 
 package dispatcher
 
@@ -11,12 +13,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -103,16 +110,24 @@ func (s *Server) reader(w http.ResponseWriter, r *http.Request) (store.Reader, s
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
-	reader, _, ok := s.reader(w, r)
-	if !ok {
-		return
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeState(w, r, reader)
 	}
+}
+
+// writeState answers GET /v1/state for a reader, on either listener.
+func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store.Reader) {
 	state, err := s.store.ReadState(r.Context(), reader, s.repoUsers)
 	if err != nil {
 		s.internal(w, r, err)
 		return
 	}
-	data, err := json.Marshal(readState(state, s.now()))
+	out := readState(state, s.now())
+	addVersions(&out, s.version)
+	// After the database: an issue accepted in between shows as an event after
+	// the position of the state.
+	s.addBlocked(&out, reader)
+	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -123,16 +138,97 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+// addVersions names the version of the dispatcher and marks the workers with
+// another one. A worker of an unknown version is not marked.
+func addVersions(out *protocol.ReadState, version string) {
+	out.DispatcherVersion = version
+	for i, w := range out.Workers {
+		out.Workers[i].VersionDiffers = version != "" && w.Version != "" && w.Version != version
+	}
+}
+
+// addBlocked adds to the state what the reader may see of the blocked issues
+// and the unread repositories: each belongs to the user of its repository.
+func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader) {
+	var issues []store.BlockedIssue
+	var unread []string
+	if s.blocked != nil {
+		issues, unread = s.blocked()
+	} else {
+		unread = slices.Sorted(maps.Keys(s.repoUsers))
+	}
+	userOf := func(repo string) string {
+		for name, user := range s.repoUsers {
+			if strings.EqualFold(name, repo) {
+				return user
+			}
+		}
+		return ""
+	}
+	visible := func(repo string) bool { return reader.All || userOf(repo) == reader.User }
+	out.BlockedIssues, out.UnreadRepos = []protocol.ReadBlockedIssue{}, []string{}
+	for _, i := range issues {
+		if visible(i.Ref.Repo) {
+			out.BlockedIssues = append(out.BlockedIssues, protocol.ReadBlockedIssue{
+				Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: userOf(i.Ref.Repo),
+				Blockers: i.Blockers, ReadAt: i.ReadAt.UTC(),
+			})
+		}
+	}
+	for _, repo := range unread {
+		if visible(repo) {
+			out.UnreadRepos = append(out.UnreadRepos, repo)
+		}
+	}
+}
+
 func readState(st store.State, now time.Time) protocol.ReadState {
 	out := protocol.ReadState{
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
-		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{},
+		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Pauses: []protocol.ReadPause{},
+		Tasks: []protocol.ReadTask{},
+	}
+	for _, p := range st.Pauses {
+		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
+	}
+	if d := st.CostDay; d != nil {
+		limit := &protocol.ReadCostLimit{
+			Day: d.Start.Format(time.DateOnly), TimeZone: d.Start.Location().String(),
+			LimitUSD: d.LimitUSD, SpentUSD: d.SpentUSD, State: protocol.CostBelow,
+			SessionsWithoutCost: d.UnknownCount, WithoutCost: []string{},
+		}
+		switch {
+		case d.Reached():
+			limit.State = protocol.CostReached
+		case d.Near():
+			limit.State = protocol.CostNear
+		}
+		for _, u := range d.Unknown {
+			limit.WithoutCost = append(limit.WithoutCost, u.Name())
+		}
+		out.CostLimit = limit
 	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
-			User: w.User, Name: w.Name, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
+			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
+		}
+		worker.SlotsBy = protocol.SlotsByMaximum
+		if !w.Until.IsZero() {
+			until := w.Until.UTC()
+			worker.SlotsUntil = &until
+		}
+		if l := w.Limit; l != nil {
+			// A number of the schedule above the maximum counts as the maximum.
+			n := min(l.Slots, w.Slots)
+			worker.Limit = &n
+			worker.Free = max(n-w.Used, 0)
+			worker.LimitUntil = worker.SlotsUntil
+			worker.SlotsBy = protocol.SlotsByHand
+			if l.Scheduled {
+				worker.SlotsBy = protocol.SlotsBySchedule
+			}
 		}
 		if worker.Tags == nil {
 			worker.Tags = []string{}
@@ -149,24 +245,184 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	}
 	for _, i := range st.Items {
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
-			SessionsUsed: i.SessionsUsed, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason,
+			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
 	}
 	for _, j := range st.WaitingJobs {
-		out.WaitingJobs = append(out.WaitingJobs, protocol.ReadWaitingJob{
-			Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
-			User: j.User, Role: j.Role, Since: j.Since.UTC(),
-		})
+		out.WaitingJobs = append(out.WaitingJobs, readWaitingJob(j))
 	}
 	for _, l := range st.Leases {
-		out.Leases = append(out.Leases, protocol.ReadLease{
-			Job: jobPrefix + strconv.FormatInt(l.JobID, 10), Lease: leasePrefix + strconv.FormatInt(l.LeaseID, 10),
-			Repo: l.Item.Repo, Number: l.Item.Number, User: l.User, Worker: l.Worker, Role: l.Role,
-			Since: l.Since.UTC(), ExpiresAt: l.ExpiresAt.UTC(),
-		})
+		out.Leases = append(out.Leases, readLease(l))
+	}
+	for _, t := range st.Tasks {
+		task := protocol.ReadTask{
+			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
+			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+		}
+		if t.Waiting != nil {
+			job := readWaitingJob(*t.Waiting)
+			job.Repo = t.Ref.Repo
+			task.Waiting = &job
+		}
+		if t.Lease != nil {
+			lease := readLease(*t.Lease)
+			lease.Repo = t.Ref.Repo
+			task.Lease = &lease
+		}
+		out.Tasks = append(out.Tasks, task)
 	}
 	return out
+}
+
+func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
+	return protocol.ReadWaitingJob{
+		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
+		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
+	}
+}
+
+func readLease(l store.LiveLease) protocol.ReadLease {
+	return protocol.ReadLease{
+		Job: jobPrefix + strconv.FormatInt(l.JobID, 10), Lease: leasePrefix + strconv.FormatInt(l.LeaseID, 10),
+		Repo: l.Item.Repo, Number: l.Item.Number, User: l.User, Worker: l.Worker, Role: l.Role,
+		Since: l.Since.UTC(), ExpiresAt: l.ExpiresAt.UTC(),
+	}
+}
+
+func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeFindings(w, r, reader)
+	}
+}
+
+// writeFindings answers GET /v1/findings for a reader, on either listener. An
+// item the reader may not see is answered as one that does not exist.
+func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	rec := recordOf(r.Context())
+	item, ok := itemOf(r)
+	if !ok {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, "repo=<owner/repo> and number=<n> are required")
+		return
+	}
+	reviews, err := s.store.ReadReviews(r.Context(), reader, s.repoUsers, item, flow.RoleReview)
+	if errors.Is(err, store.ErrNotFound) {
+		rec.set(func(r *record) { r.outcome = "no_item" })
+		httpError(w, http.StatusNotFound, "no such item")
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out := protocol.ReadFindings{
+		Version: protocol.ReadVersion, Repo: item.Repo, Number: item.Number, Reviews: []protocol.ReadReview{},
+	}
+	for _, review := range reviews {
+		out.Reviews = append(out.Reviews, protocol.ReadReview{
+			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
+			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
+			Findings: append([]protocol.Finding{}, review.Result.Findings...),
+		})
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "ok" })
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+// itemOf reads the item named by the query parameters repo and number.
+func itemOf(r *http.Request) (store.ItemRef, bool) {
+	repo := r.URL.Query().Get("repo")
+	number, err := strconv.Atoi(r.URL.Query().Get("number"))
+	return store.ItemRef{Repo: repo, Number: number},
+		repo != "" && err == nil && number > 0 && number <= math.MaxInt32
+}
+
+func (s *Server) itemEvents(w http.ResponseWriter, r *http.Request) {
+	if reader, _, ok := s.reader(w, r); ok {
+		s.writeItemEvents(w, r, reader)
+	}
+}
+
+// writeItemEvents answers GET /v1/item-events for a reader, on either
+// listener: one part of the events of an item, as messages of the stream. An
+// item the reader may not see is answered as one that does not exist.
+func (s *Server) writeItemEvents(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	rec := recordOf(r.Context())
+	invalid := func(message string) {
+		rec.set(func(r *record) { r.outcome = "invalid" })
+		httpError(w, http.StatusBadRequest, message)
+	}
+	item, ok := itemOf(r)
+	if !ok {
+		invalid("repo=<owner/repo> and number=<n> are required")
+		return
+	}
+	query := r.URL.Query()
+	after, limit := int64(0), streamBatch
+	if text := query.Get("after"); text != "" {
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || n < 0 {
+			invalid("after=<position> is not a position")
+			return
+		}
+		after = n
+	}
+	if text := query.Get("limit"); text != "" {
+		n, err := strconv.Atoi(text)
+		if err != nil || n < 1 || n > streamBatch {
+			invalid(fmt.Sprintf("limit=<n> is from 1 to %d", streamBatch))
+			return
+		}
+		limit = n
+	}
+	err := s.store.ItemVisible(r.Context(), reader, s.repoUsers, item)
+	if errors.Is(err, store.ErrNotFound) {
+		rec.set(func(r *record) { r.outcome = "no_item" })
+		httpError(w, http.StatusNotFound, "no such item")
+		return
+	}
+	var end int64
+	if err == nil {
+		end, err = s.store.StreamEnd(r.Context())
+	}
+	if err == nil && after > end {
+		rec.set(func(r *record) { r.outcome = "beyond_end" })
+		httpError(w, http.StatusConflict, "the position is beyond the last one; start again")
+		return
+	}
+	var events []store.StreamEvent
+	var next int64
+	if err == nil {
+		events, next, err = s.store.ReadItemEvents(r.Context(), reader, s.repoUsers, item, after, end, limit)
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	out := protocol.ReadItemEvents{
+		Version: protocol.ReadVersion, Repo: item.Repo, Number: item.Number,
+		Events: []protocol.ReadEvent{}, Position: next, More: next < end,
+	}
+	for _, ev := range events {
+		out.Events = append(out.Events, readEvent(ev))
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	rec.set(func(r *record) { r.outcome = "ok" })
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
 }
 
 // position is where a stream starts: the header Last-Event-ID, else the query
@@ -255,13 +511,33 @@ func (sw *streamWriter) send(data []byte) error {
 	return sw.deadline(time.Time{})
 }
 
-// stream serves GET /v1/events. It runs outside the request timeout and holds
-// no database connection while it writes or waits.
+// streamEnded says why what a stream was opened with holds no more; it is the
+// outcome of the log line.
+type streamEnded string
+
+func (e streamEnded) Error() string { return "stream ended: " + string(e) }
+
+// stream serves GET /v1/events for a read token.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
-	reader, token, ok := s.reader(w, r)
+	_, token, ok := s.reader(w, r)
 	if !ok {
 		return
 	}
+	s.writeStream(r.Context(), w, r, func(ctx context.Context) (store.Reader, error) {
+		reader, err := s.store.AuthenticateReader(ctx, token)
+		if errors.Is(err, store.ErrUnknownToken) || errors.Is(err, store.ErrRevokedToken) {
+			err = streamEnded("token_ended")
+		}
+		return reader, err
+	})
+}
+
+// writeStream answers GET /v1/events until ctx ends or current returns a
+// streamEnded. current says who reads now. It runs outside the request timeout
+// and holds no database connection while it writes or waits. A cause of ctx
+// that is a streamEnded is logged as the outcome.
+func (s *Server) writeStream(ctx context.Context, w http.ResponseWriter, r *http.Request,
+	current func(context.Context) (store.Reader, error)) {
 	rec := recordOf(r.Context())
 	after, ok := position(r)
 	if !ok {
@@ -289,8 +565,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
-	ctx, cancel := context.WithCancel(r.Context())
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	defer func() {
+		var ended streamEnded
+		if errors.As(context.Cause(ctx), &ended) {
+			rec.set(func(r *record) { r.outcome = string(ended) })
+		}
+	}()
 	unhook := context.AfterFunc(s.stopping, func() {
 		cancel()
 		sw.stop()
@@ -313,9 +595,10 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		// Taken before the read, so an event committed during it is not missed.
 		woken := s.wakeup.wait()
 		// The token must still hold, and may read what it reads now.
-		reader, err = s.store.AuthenticateReader(ctx, token)
-		if errors.Is(err, store.ErrUnknownToken) || errors.Is(err, store.ErrRevokedToken) {
-			rec.set(func(r *record) { r.outcome = "token_ended" })
+		reader, err := current(ctx)
+		var ended streamEnded
+		if errors.As(err, &ended) {
+			rec.set(func(r *record) { r.outcome = string(ended) })
 			return
 		}
 		var events []store.StreamEvent
@@ -332,6 +615,14 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		if len(events) > 0 {
 			var buf bytes.Buffer
 			for _, ev := range events {
+				// A batch to a slow reader may outlast what holds it open.
+				if ctx.Err() != nil {
+					return
+				}
+				if _, err := current(ctx); errors.As(err, &ended) {
+					rec.set(func(r *record) { r.outcome = string(ended) })
+					return
+				}
 				if err := writeMessage(&buf, ev); err != nil {
 					s.log.Error("stream failed", "error", err)
 					return
@@ -360,6 +651,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 
 // writeMessage writes one event as an SSE message.
 func writeMessage(buf *bytes.Buffer, ev store.StreamEvent) error {
+	data, err := json.Marshal(readEvent(ev))
+	if err != nil {
+		return fmt.Errorf("event at %d: %w", ev.Stream, err)
+	}
+	fmt.Fprintf(buf, "id: %d\ndata: %s\n\n", ev.Stream, data)
+	return nil
+}
+
+// readEvent is an event as a reader gets it.
+func readEvent(ev store.StreamEvent) protocol.ReadEvent {
 	msg := protocol.ReadEvent{
 		Version: protocol.ReadVersion, Position: ev.Stream, Time: ev.Time.UTC(), Type: ev.Type,
 		Data: eventData(ev),
@@ -370,10 +671,5 @@ func writeMessage(buf *bytes.Buffer, ev store.StreamEvent) error {
 	if ev.Worker != "" {
 		msg.Worker = &protocol.ReadWorkerRef{User: ev.WorkerUser, Name: ev.Worker}
 	}
-	data, err := json.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("event at %d: %w", ev.Stream, err)
-	}
-	fmt.Fprintf(buf, "id: %d\ndata: %s\n\n", ev.Stream, data)
-	return nil
+	return msg
 }

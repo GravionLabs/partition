@@ -229,6 +229,29 @@ func (l *memory) LatestPerSubject(_ context.Context, source, repo string, types 
 	return latest, nil
 }
 
+func (l *memory) EventByKey(_ context.Context, source, key string) (*store.Event, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, ev := range l.events {
+		if ev.Source == source && ev.Key == key {
+			return &store.Event{Position: int64(i + 1), Key: ev.Key, Type: ev.Type, Item: ev.Item, Payload: ev.Payload}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (l *memory) RepoEventsSince(_ context.Context, source, typ string, _ time.Time) ([]store.Event, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []store.Event
+	for i, ev := range l.events {
+		if ev.Source == source && ev.Type == typ && ev.Item == nil {
+			out = append(out, store.Event{Position: int64(i + 1), Key: ev.Key, Type: ev.Type, Payload: ev.Payload})
+		}
+	}
+	return out, nil
+}
+
 // keys lists type and key of the stored events.
 func (l *memory) keys() []string {
 	l.mu.Lock()

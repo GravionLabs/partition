@@ -23,6 +23,23 @@
     "read_at": {
       "$ref": "common.schema.json#/$defs/timestamp"
     },
+    "cost_limit": {
+      "type": "object",
+      "required": ["day", "time_zone", "limit_usd", "spent_usd", "state", "sessions_without_cost", "without_cost"],
+      "properties": {
+        "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "time_zone": { "type": "string" },
+        "limit_usd": { "type": "number", "exclusiveMinimum": 0 },
+        "spent_usd": { "type": "number", "minimum": 0 },
+        "state": { "enum": ["below", "near", "reached"] },
+        "sessions_without_cost": { "type": "integer", "minimum": 0 },
+        "without_cost": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "dispatcher_version": {
+      "$ref": "common.schema.json#/$defs/version"
+    },
     "workers": {
       "type": "array",
       "items": {
@@ -49,6 +66,12 @@
               "type": "string"
             }
           },
+          "version": {
+            "$ref": "common.schema.json#/$defs/version"
+          },
+          "version_differs": {
+            "type": "boolean"
+          },
           "slots": {
             "$ref": "common.schema.json#/$defs/count"
           },
@@ -57,6 +80,18 @@
           },
           "free": {
             "$ref": "common.schema.json#/$defs/count"
+          },
+          "limit": {
+            "$ref": "common.schema.json#/$defs/count"
+          },
+          "limit_until": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "slots_by": {
+            "enum": ["maximum", "schedule", "by_hand"]
+          },
+          "slots_until": {
+            "$ref": "common.schema.json#/$defs/timestamp"
           },
           "last_seen": {
             "$ref": "common.schema.json#/$defs/timestamp"
@@ -107,6 +142,9 @@
             "type": "integer",
             "minimum": 1
           },
+          "title": {
+            "type": "string"
+          },
           "user": {
             "type": "string"
           },
@@ -118,6 +156,10 @@
           },
           "sessions_used": {
             "$ref": "common.schema.json#/$defs/count"
+          },
+          "budget": {
+            "type": "integer",
+            "minimum": 1
           },
           "pull": {
             "type": "integer",
@@ -175,6 +217,15 @@
           },
           "since": {
             "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
           }
         },
         "additionalProperties": false
@@ -223,6 +274,232 @@
           },
           "expires_at": {
             "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "blocked_issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "title",
+          "user",
+          "blockers",
+          "read_at"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "read_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "pauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["by", "since"],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "since": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unread_repos": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "kind",
+          "user",
+          "step",
+          "sessions_used",
+          "flow"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "user": {
+            "type": "string"
+          },
+          "step": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "reason": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "sessions_used": {
+            "$ref": "common.schema.json#/$defs/count"
+          },
+          "budget": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "flow": {
+            "type": "object",
+            "required": [
+              "name",
+              "version"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "waiting": {
+            "type": "object",
+            "required": [
+              "job",
+              "repo",
+              "number",
+              "user",
+              "role",
+              "since"
+            ],
+            "properties": {
+              "job": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "repo": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "user": {
+                "type": "string"
+              },
+              "role": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "since": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "enum": [
+                  "paused",
+                  "daily_cost_limit",
+                  "no_worker",
+                  "no_worker_seen",
+                  "no_worker_with_tags",
+                  "no_free_slot",
+                  "accounts_at_limit",
+                  "slot_limit",
+                  "queued"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "lease": {
+            "type": "object",
+            "required": [
+              "job",
+              "lease",
+              "repo",
+              "number",
+              "user",
+              "worker",
+              "role",
+              "since",
+              "expires_at"
+            ],
+            "properties": {
+              "job": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "lease": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "repo": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "user": {
+                "type": "string"
+              },
+              "worker": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "role": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "since": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              "expires_at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

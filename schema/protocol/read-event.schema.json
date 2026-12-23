@@ -72,6 +72,9 @@
         "number": {
           "$ref": "#/$defs/value"
         },
+        "role": {
+          "$ref": "#/$defs/value"
+        },
         "required_tags": {
           "$ref": "#/$defs/value"
         },

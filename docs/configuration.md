@@ -9,7 +9,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 ## Example
 
-The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is the same without the own prompt):
+The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret):
 
 ```yaml
 request_timeout: 30s
@@ -18,7 +18,6 @@ github:
   app_id: 123456
   app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
-  webhook_secret_file: webhook.secret
 
 repos:
   - repo: acme/shop
@@ -87,6 +86,32 @@ flows:
     steps: { review: off }
 ```
 
+### Try a version of a flow
+
+Without `version`, new items start on the latest version of their flow, so an update moves every repository at once. `flows.<name>.version` sets the version the new items of a policy start on. To try the latest version on one repository while the others stay on the version before it:
+
+```yaml
+flows:
+  standard:
+    flow: default
+    version: 5        # what everything else stays on
+  trial:
+    flow: default     # the latest version
+
+routes:
+  - {repo: acme/shop, policy: trial}
+  - policy: standard
+```
+
+Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
+
+```text
+New items of acme/shop: flow default v6 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v6).
+```
+
+To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
+
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use, for example for work that people take:
 
 ```yaml
@@ -114,6 +139,8 @@ partition user grant alice acme/shop
 | Key | Meaning |
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
+| `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
+| `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first. There is no default |
 | `github.app_key_file` | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -122,14 +149,27 @@ partition user grant alice acme/shop
 | `github.reconcile` | the interval of the reader, default `5m`; `--reconcile` overrides it |
 | `github.reader` | where the reader takes its candidate issues from: `rest` (default) or `pinax`, which needs [pinax](https://github.com/GravionLabs/pinax), a local read copy of GitHub issues, 0.13.0 or newer on the `PATH` of the dispatcher on `server` ([github-app.md](github-app.md)); another value is refused |
 | `github.accept_label` | the label that makes an issue work for partition, default `ready`, compared without case; an empty one and one that is also a skip label are refused |
+| `notify.url_file` | a file, mode 0600, with the https address that gets the [messages](#notifications); without it nothing is sent |
+| `web` | who signs in to the [web app](#web-app); `partition dispatch --web-listen` is refused without it |
+| `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
+| `web.audience` | the `aud` an access token must contain. Required |
+| `web.client_id` | the public client the app signs in with. Required |
+| `web.keys_url` | the `https` address of the key set (JWKS) of the issuer. Required |
+| `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
+| `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
+| `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
 | `github.skip_labels` | labels that keep an issue from being accepted and withdraw an accepted one, default `[interactive, needs-decision]`, compared without case; `[]` names none |
 | `repos[].accept_label` | overrides `github.accept_label` for the repository |
 | `repos[].skip_labels` | replaces `github.skip_labels` for the repository |
 | `repos[].repo` | `owner/repo` |
 | `repos[].close_issues` | `true` makes a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), close the issue as completed, with a comment, and read the repository at once ([github-app.md](github-app.md)); default `false`. Set it when `base` is not the default branch, where GitHub closes no issue |
+| `repos[].flaky_issues` | `true` makes the dispatcher create one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comment further cases; default `false`. It needs the `github` section |
 | `repos[].base` | the branch the work is meant for |
 | `repos[].user` | the user who owns the items of the repository; their workers take the jobs |
-| `flows.<name>.flow` | a registered flow, `default` or `draft`; a new item starts on its latest version |
+| `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
+| `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
@@ -146,16 +186,130 @@ partition user grant alice acme/shop
 
 The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
 
-A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config` and `webhook_secret_file` a leading `~/` is the home directory.
+A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
 
+## Daily cost limit
+
+```yaml
+daily_cost_limit:
+  usd: 40
+  time_zone: Europe/Berlin
+```
+
+Once the known cost of the day has reached `usd`, no new session starts; see [running.md](running.md#daily-cost-limit). `usd` is required and positive. `time_zone` is the IANA name of the zone whose midnight begins the day, `UTC` by default; `Local` is refused. A day counts the sessions that ended in it. The cost comes with the result of a session, so running ones can go beyond the limit, and a session without a known cost counts nothing. With a subscription it is a figure and not a bill. A change takes a restart of the dispatcher. Without the section there is no limit.
+
+## Schedule of the slots
+
+To have a worker use fewer of its slots at some times, for example while someone works on its machine by day, name it in `workers`:
+
+```yaml
+workers:
+  - user: alice
+    worker: laptop
+    time_zone: Europe/Berlin
+    schedule:
+      # One slot by day, all at night and on the weekend.
+      - {days: [mon, tue, wed, thu, fri], from: "08:00", to: "18:00", slots: 1}
+```
+
+| Key | Meaning |
+| :-- | :-- |
+| `user`, `worker` | the worker, as `partition token create <user> <worker>` made it |
+| `time_zone` | the IANA name of the zone of the times; required, `Local` is refused |
+| `schedule[].days` | the days the entry starts on, of `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` |
+| `schedule[].from`, `to` | times of day, `"HH:MM"`, in quotes; the entry holds from `from` up to, not at, `to`. A `to` before `from` is on the next day; `to` may be `"24:00"`, so a whole day is `"00:00"` to `"24:00"` |
+| `schedule[].slots` | how many sessions the worker may run, from 0; a number above its maximum counts as the maximum |
+
+Outside every entry the maximum counts, `slots` of [`worker.yaml`](worker.md#configuration). The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
+
+Refused are entries of a worker that overlap, a worker listed twice, a worker no token was made for, a wrong time zone and a number below 0. `partition config check` checks the workers only with `PARTITION_DATABASE_URL` set, as it does the users; the dispatcher checks them when it starts. A change takes a restart of the dispatcher.
+
+## Tasks
+
+A [task](flow.md#tasks) takes its user and base from the entry of `repos` of its repository, and the rest from the built-in defaults of its kind. An entry of `tasks` changes them:
+
+```yaml
+tasks:
+  answer:
+    tier: strong
+    budget: 2
+```
+
+Routes are for issues and never choose a task flow.
+
+## Web app
+
+`partition dispatch --web-listen <host:port> --web-cert <file> --web-key <file>` serves the web app over HTTPS on a listener of its own ([running.md](running.md#web-app)); the three flags go together. The `web` section names the identity provider:
+
+```yaml
+web:
+  issuer: https://server:8445/realms/partition
+  audience: partition-dispatcher
+  client_id: partition-web
+  keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
+  ca_file: ~/.config/partition/ca.pem
+  roles_claim: realm_access.roles
+  admin_role: partition-admin
+  operator_role: partition-operator
+```
+
+The values are those of your provider; partition only checks its tokens. An access token is taken from the `Authorization` header only. It needs an RS256 signature of a key of `keys_url` named by its `kid`, the `issuer`, the `audience`, an expiry and a `sub`; clocks may differ by 30 s. Give the provider an audience of its own for access tokens, different from `client_id`, so that an ID token does not pass as one.
+
+The keys are cached for 10 minutes. An unknown key id reads them again, at most once in 30 s. While they cannot be read, a token that needs them gets 503, not 401.
+
+| Path of the web listener | Answers |
+| :-- | :-- |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}` |
+| `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
+
+The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
+
+A sign-in makes no user and no link. A person on `server` links an account by its `sub`, which the 403 names, to a user; a user may have several accounts, an account one user:
+
+```sh
+partition user link alice <sub>
+partition user unlink alice <sub>
+```
+
+## Notifications
+
+`notify` names a file that holds the address the dispatcher sends its messages to. The file has mode 0600, or it is refused, because the address can hold a secret. Without the section nothing is sent.
+
+```yaml
+notify:
+  url_file: ~/.config/partition/notify.url
+```
+
+A message is an HTTPS POST with a JSON body, which [ntfy](https://ntfy.sh) (to the address of a topic, shown as it is), [Gotify](https://gotify.net) (`https://host/message?token=…`, which shows `message`) and own receivers take. Redirects are not followed, and the certificate is verified with the roots of the system.
+
+**What leaves the machine** is only this, besides what any HTTPS request shows:
+
+```json
+{"message": "partition: handover acme/shop#12 https://github.com/acme/shop/issues/12",
+ "reason": "handover", "repo": "acme/shop", "number": 12,
+ "url": "https://github.com/acme/shop/issues/12"}
+```
+
+No title, no finding, no text of a session and no name of a user or worker. The reason is a fixed code:
+
+| `reason` | When |
+| :-- | :-- |
+| `handover` | an item was handed over |
+| `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
+| `worker_back` | that worker is seen again |
+| `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
+| `test` | `partition notify test` |
+
+When a message goes out, and how often it is tried, is in [running.md](running.md#notifications).
+
 ## Checks
 
-At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, role, gate, prompt file or user it names does not exist. `partition config check <file>` runs the same checks without starting; without `PARTITION_DATABASE_URL` it skips the user check and says so.
+At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it skips the user check and says so.
 
 ## Changes
 
-The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues` is no policy: it applies to every merge after the start. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file affects only items accepted after the next start. `close_issues` and `flaky_issues` are no policy: they apply after the start to every merge and to every flaky check. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

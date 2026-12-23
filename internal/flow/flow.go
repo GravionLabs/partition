@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 )
@@ -96,6 +97,9 @@ type Event struct {
 	Key      string    `json:"key"`
 	Type     string    `json:"type"`
 	Time     time.Time `json:"time"`
+	// PausedSeconds is how long the repository of the item had been paused up
+	// to Time, all its pauses together. No wait of a flow counts that time.
+	PausedSeconds int64 `json:"paused_seconds,omitempty"`
 	// Payload is a JSON object.
 	Payload json.RawMessage `json:"payload"`
 }
@@ -358,7 +362,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{})
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, Draft{}, Task{Kind: KindAnswer})
 	if err != nil {
 		panic(err)
 	}
@@ -380,6 +384,12 @@ func (r *Registry) Latest(name string) (Flow, bool) {
 		}
 	}
 	return latest, latest != nil
+}
+
+// Versions returns the registered versions of a flow, ascending; none for a
+// flow that is not registered.
+func (r *Registry) Versions(name string) []int {
+	return slices.Sorted(maps.Keys(r.flows[name]))
 }
 
 // All returns every flow, ordered by name and version.

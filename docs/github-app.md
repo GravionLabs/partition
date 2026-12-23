@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover and the close; Contents and Pull requests, for the merge |
+| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -88,8 +88,11 @@ Source `github` for both paths, so the same change is one event.
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
 | `pull_request.closed` | `<repo>#<pr>/closed/<commit>` | closed without a merge |
 | `checks.completed` | `<repo>#<pr>/checks/<commit>/<success or failure>` | every check suite of the head with check runs has completed |
+| `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
+| `defect.reported` | `<repo>#<bug>/defect.reported/<cause, 0 for none>`; after a withdrawal of the pair `/<position of the withdrawal>` follows | a bug issue counts ([bug issues](#bug-issues)) |
+| `defect.withdrawn` | `<repo>#<bug>/defect.withdrawn/<cause>/<position of the report>` | a reported pair counts no more |
 
 - **The labels** are compared without case. The accept label is `ready` unless configured; the ready mark is required with any accept label.
 - **The ready mark** is required besides the accept label; see [the ready mark](#the-ready-mark).
@@ -103,6 +106,32 @@ Source `github` for both paths, so the same change is one event.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
+
+## Flaky checks
+
+A check that failed and later passed on the same commit is flaky. The log shows it when the head turns green after it was red: for each check of `failed_checks` one `check.flaky`, once per check and commit, with `repo`, `check`, `url`, `commit`, `pull`, `item` and `failed_at`. It is an event of the repository, not of an item, so it wakes no flow, and no flow decides differently because of it.
+
+**What is not found.** A head turns from red to green only when somebody runs its checks again: the flow answers a red head with a fix session, which pushes a new one. So partition finds what a person or a repair session ran again, not every flaky test. It also finds none when:
+
+- the check passed on another commit, or was cancelled rather than failed;
+- the head stayed red because another check still failed;
+- the names could not be read when the head was red, or the check is beyond the first 20;
+- the head is that of a pull request that was merged or closed before the pass was read;
+- the check is a commit status only, or of the base branch.
+
+It names the check, not the flaky test inside it, and runs nothing again by itself.
+
+### The issue
+
+With `flaky_issues: true` for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
+
+- The body starts with a mark, `<!-- partition:flaky-check sha256=<of the name> -->`. Before it creates one, the dispatcher looks for an open issue of an app with that mark, so also a restart between the write and its record makes no second one. A person's issue with the mark does not count.
+- While the issue is open, every further case adds a comment, at most one a day; cases that wait for it share one comment. Two commits within 14 days are needed only to create an issue. A commit the issue or its comments name already is not told again.
+- After the issue is closed, the next case that is the second within 14 days makes a new one.
+- A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
+
+The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
 
 ## The ready mark
 
@@ -127,6 +156,12 @@ partition issue ready --check <owner/repo#n>
 This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a `Requires:` line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
 
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
+
+## Taking a merge back
+
+`partition item revert <owner/repo#n>` ([when and how](running.md#take-a-merge-back)) writes with the login of a person, never with the GitHub App, which therefore needs no new permission. It opens the revert with the GraphQL mutation `revertPullRequest`, whose branch GitHub names `revert-<n>-<branch>`. No such branch and no body of such a pull request delivers an item: the body has no closing keyword, and the references in the reason are broken up. So partition neither reviews nor merges it, and what is merged without a person does not change. When the mutation fails and the base changed files of the pull request since the merge (GitHub compares at most 300), the command names them.
+
+Repair what is small with a new issue; take back a change that is wrong as a whole, or when the base has to be good again at once.
 
 ## The base
 
@@ -155,16 +190,33 @@ Calls per read and repository:
 
 An unchanged base answers all three reads with 304, which costs no quota. A token is replaced about every hour, and the first read with the new one may cost again.
 
+## Bug issues
+
+The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](running.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
+
+A bug issue names its cause in a line `Caused by: #<n>`, where `<n>` is the number of the issue that was delivered, not of its pull request. The line is read like `Requires:`, not in a code fence or an HTML comment; it may be a list item and have backticks, and a line that holds anything but one `#<n>` is no such line. Several lines name several causes. Whether `<n>` is a merged item is judged by the report.
+
+`defect.reported` has `repo`, `issue` (the bug issue), `item` (the cause) and `created_at` (when the bug issue was created), once per pair of issue and cause. A bug issue without a cause is reported too, without `item`, so the report can count those. A bug issue counts while it is open or closed as completed. One closed as not planned or as a duplicate, one that loses the label, is deleted or transferred, and a line that is gone give `defect.withdrawn` with the same payload; what comes back is reported again.
+
+Calls per read and repository, with both readers:
+
+| Call | When | Quota |
+| :-- | :-- | :-- |
+| `GET /repos/{repo}/issues?state=all&labels=bug&sort=created&direction=asc`, one per 100 bug issues, open and closed | every read | REST, conditional |
+| `GET /repos/{repo}/issues/{n}`, one per issue | a reported bug issue is no longer in the list; it is read once before it is withdrawn | REST, conditional |
+
+An unchanged list answers with 304, which costs no quota. In the counts it is part of the route `GET /repos/{repo}/issues`.
+
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head and [the base](#the-base). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 
-With `github.reader: pinax` the item part of the reader takes the candidate issues and their blockers from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
+With `github.reader: pinax` the item part of the reader takes the candidate issues from the copy of [pinax](https://github.com/GravionLabs/pinax), a tool that keeps a local read copy of GitHub issues, instead of the list of issues with the accept label. pinax 0.13.0 or newer on the `PATH` of the dispatcher is a prerequisite of the role `server`. For each repository the reader runs `pinax refresh --repo <owner/name> --json` and `pinax list --repo <owner/name> --state open --json`, then reads live:
 
-- every listed issue with the accept label of the repository (compared without case) and no blocker the copy shows as `open`; an unknown blocker does not skip it;
+- every listed issue with the accept label of the repository (compared without case), also one the copy shows as blocked, as the [list of issues that wait for a blocker](read.md#issues-that-wait-for-a-blocker) needs its live read; an unchanged one is answered with `304`;
 - every standing acceptance, whatever the copy shows.
 
 The copy only rules candidates out: each `item.accepted` and `item.withdrawn` follows a live read of the issue, its mark, its blockers and `Requires:`, as with `rest`. A stale or wrong copy can only delay an acceptance. Webhooks and the pull requests are read as before.

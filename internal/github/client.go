@@ -81,6 +81,11 @@ type Client struct {
 	cache   map[string]cached
 	blocked map[string]time.Time
 	counts  map[routeToken]*CallCount
+	// releases holds the release checks of blocked issues, by Feature.
+	releases map[string]release
+	// missing holds what the requirements of blocked issues name in vain, with
+	// the hash of the body that names it.
+	missing map[requirement]string
 }
 
 type cached struct {
@@ -128,6 +133,7 @@ func newClient(opts ClientOptions) *Client {
 		http:   opts.HTTP, now: opts.Now, log: opts.Logger,
 		tokens: map[string]installationToken{}, cache: map[string]cached{},
 		blocked: map[string]time.Time{}, counts: map[routeToken]*CallCount{},
+		releases: map[string]release{}, missing: map[requirement]string{},
 	}
 	if c.apiURL == "" {
 		c.apiURL = defaultAPIURL
@@ -356,15 +362,20 @@ func (c *Client) post(ctx context.Context, repo, route, path string, body any) e
 // write writes to a resource of a repository with the token that may write
 // issues. path follows /repos/<repo>, route is its template.
 func (c *Client) write(ctx context.Context, method, repo, route, path string, body any) error {
+	_, err := c.writeAnswer(ctx, method, repo, route, path, body)
+	return err
+}
+
+// writeAnswer is write and returns what GitHub answered.
+func (c *Client) writeAnswer(ctx context.Context, method, repo, route, path string, body any) (answer, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return answer{}, err
 	}
-	_, err = c.installation(ctx, repo, "core", request{
+	return c.installation(ctx, repo, "core", request{
 		method: method, route: "/repos/{repo}" + route, url: c.apiURL + "/repos/" + repo + path,
 		body: data, scope: scopeIssues,
 	})
-	return err
 }
 
 // pages reads every page of a resource and hands each body to decode; uncached
@@ -417,6 +428,18 @@ func nextPage(link string) string {
 	return ""
 }
 
+// graphqlError is an error GitHub answered in the result of a query.
+type graphqlError struct{ name, kind, message string }
+
+func (e *graphqlError) Error() string {
+	return fmt.Sprintf("github: graphql %s: %s", e.name, e.message)
+}
+
+// refused reports that the login or its token may not do what was asked.
+func (e *graphqlError) refused() bool {
+	return e.kind == "FORBIDDEN" || e.kind == "INSUFFICIENT_SCOPES"
+}
+
 // graphql runs one query with the token of the repository.
 func (c *Client) graphql(ctx context.Context, repo, name, query string, variables map[string]any, data any) error {
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
@@ -447,7 +470,7 @@ func (c *Client) graphql(ctx context.Context, repo, name, query string, variable
 		if result.Errors[0].Type == "NOT_FOUND" {
 			return fmt.Errorf("github: graphql %s: %w", name, ErrNotFound)
 		}
-		return fmt.Errorf("github: graphql %s: %s", name, result.Errors[0].Message)
+		return &graphqlError{name: name, kind: result.Errors[0].Type, message: result.Errors[0].Message}
 	}
 	return json.Unmarshal(result.Data, data)
 }

@@ -12,19 +12,22 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/store/`      | Postgres: event log, items, jobs, leases     |
 | `internal/dispatcher/` | API, read side, lease expiry, reactions      |
 | `internal/web/`        | serves the web app embedded in the binary    |
+| `internal/webauth/`    | checks the access tokens of the web app      |
 | `internal/events/`     | normalized events and their keys             |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
+| `internal/notify/`     | short messages to the owner over HTTPS       |
 | `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
 | `internal/worker/`     | the headless worker                          |
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
+| `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host for tests         |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
-| `deploy/`              | compose files and example files              |
+| `deploy/`              | compose files, Keycloak and example files    |
 | `scripts/verify.sh`    | the gate                                     |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
 | `docs/protocol.md`     | the worker protocol                          |
@@ -33,6 +36,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
 | `docs/running.md`      | running the dispatcher and workers by hand   |
+| `docs/commands.md`     | every command; a test compares it with usage |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |

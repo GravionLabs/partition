@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +18,20 @@ const NotifyChannel = "partition_events"
 // SourceDispatcher is the source of the events the dispatcher writes itself.
 const SourceDispatcher = "dispatcher"
 
+// SourceGitHub and EventItemAccepted name the event of an acceptance, which the
+// read side takes the title of an item from. Package events writes it.
+const (
+	SourceGitHub      = "github"
+	EventItemAccepted = "item.accepted"
+)
+
+// EventDefectReported and EventDefectWithdrawn name the events of a bug issue,
+// which a report reads over all time. Package events writes them.
+const (
+	EventDefectReported  = "defect.reported"
+	EventDefectWithdrawn = "defect.withdrawn"
+)
+
 // WorkerSource is the source of the session events a worker delivers:
 // worker:<user>/<worker>.
 func WorkerSource(user, worker string) string { return "worker:" + user + "/" + worker }
@@ -30,6 +43,14 @@ const (
 	EventJobResultRefused = "job.result_refused"
 	EventJobLeaseLost     = "job.lease_lost"
 	EventJobDropped       = "job.dropped"
+)
+
+// Types of the events that record versions, both of no item: every start of a
+// dispatcher and every change of the version of a worker, to read figures
+// against.
+const (
+	EventDispatcherStarted = "dispatcher.started"
+	EventWorkerVersion     = "worker.version"
 )
 
 // Types of the events of a timer. The dispatcher appends EventTimerSet with
@@ -47,24 +68,6 @@ const (
 	EventQuota       = "partition.quota"
 	EventGitHubCalls = "github.calls"
 )
-
-// ItemRef names an item: a repository (owner/name) and a number in it.
-type ItemRef struct {
-	Repo   string
-	Number int
-}
-
-func (r ItemRef) String() string { return r.Repo + "#" + strconv.Itoa(r.Number) }
-
-// ParseItemRef reads owner/repo#n.
-func ParseItemRef(text string) (ItemRef, error) {
-	repo, number, ok := strings.Cut(text, "#")
-	n, err := strconv.Atoi(number)
-	if !ok || err != nil || n < 1 || !repoPattern.MatchString(repo) {
-		return ItemRef{}, fmt.Errorf("%q is not an item, want <owner/repo>#<number>", text)
-	}
-	return ItemRef{Repo: repo, Number: n}, nil
-}
 
 // NewEvent is an event to append. Item is nil for an event of no item.
 type NewEvent struct {
@@ -118,16 +121,17 @@ func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64,
 	}
 	var repo *string
 	var number *int
+	kind := KindIssue
 	if ev.Item != nil {
-		repo, number = &ev.Item.Repo, &ev.Item.Number
+		repo, number, kind = &ev.Item.Repo, &ev.Item.Number, ev.Item.Kind
 	}
 	var position int64
 	err := tx.QueryRow(ctx, `
-		INSERT INTO events (source, key, type, item_repo, item_number, payload, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO events (source, key, type, item_repo, item_number, item_kind, payload, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (source, key) DO NOTHING
 		RETURNING position`,
-		ev.Source, ev.Key, ev.Type, repo, number, []byte(payload), utc(s.now())).Scan(&position)
+		ev.Source, ev.Key, ev.Type, repo, number, kind, []byte(payload), utc(s.now())).Scan(&position)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, `SELECT position FROM events WHERE source = $1 AND key = $2`, ev.Source, ev.Key).Scan(&position)
 		if err != nil {
@@ -154,7 +158,7 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 	defer cancel()
 	prefix := repo + "#"
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT ON (subject) subject, position, key, type, item_repo, item_number, payload, created_at
+		SELECT DISTINCT ON (subject) subject, position, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM (
 			SELECT substring(substr(key, length($2::text) + 1) FROM '^([0-9]+)/') AS subject, *
 			FROM events
@@ -172,8 +176,9 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 		var subject string
 		var itemRepo *string
 		var number *int
+		var kind Kind
 		var payload []byte
-		if err := rows.Scan(&subject, &ev.Position, &ev.Key, &ev.Type, &itemRepo, &number, &payload, &ev.Time); err != nil {
+		if err := rows.Scan(&subject, &ev.Position, &ev.Key, &ev.Type, &itemRepo, &number, &kind, &payload, &ev.Time); err != nil {
 			return nil, err
 		}
 		n, err := strconv.Atoi(subject)
@@ -181,12 +186,44 @@ func (s *Store) LatestPerSubject(ctx context.Context, source, repo string, types
 			return nil, fmt.Errorf("store: key %q: %w", ev.Key, err)
 		}
 		if itemRepo != nil && number != nil {
-			ev.Item = &ItemRef{Repo: *itemRepo, Number: *number}
+			ev.Item = &ItemRef{Repo: *itemRepo, Number: *number, Kind: kind}
 		}
 		ev.Source, ev.Payload = source, payload
 		latest[n] = ev
 	}
 	return latest, rows.Err()
+}
+
+// EventByKey returns the event of the source with the key, or nil.
+func (s *Store) EventByKey(ctx context.Context, source, key string) (*Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events WHERE source = $1 AND key = $2`, source, key)
+	if err != nil {
+		return nil, fmt.Errorf("store: event %s/%s: %w", source, key, err)
+	}
+	events, err := pgx.CollectRows(rows, scanEvent)
+	if err != nil || len(events) == 0 {
+		return nil, err
+	}
+	return &events[0], nil
+}
+
+// RepoEventsSince returns the events of no item of the source and type that
+// were stored at since or later, in order.
+func (s *Store) RepoEventsSince(ctx context.Context, source, typ string, since time.Time) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events WHERE source = $1 AND type = $2 AND item_repo IS NULL AND created_at >= $3
+		ORDER BY position`, source, typ, utc(since))
+	if err != nil {
+		return nil, fmt.Errorf("store: repository events: %w", err)
+	}
+	return pgx.CollectRows(rows, scanEvent)
 }
 
 // DueTimers returns the EventTimerSet events of the dispatcher whose time is
@@ -196,7 +233,7 @@ func (s *Store) DueTimers(ctx context.Context, now time.Time) ([]Event, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events t
 		WHERE t.type = $1 AND t.source = $2 AND (t.payload->>'at')::timestamptz <= $3
 			AND NOT EXISTS (SELECT 1 FROM events f WHERE f.source = $2 AND f.key = t.payload->>'fired_key')
@@ -214,7 +251,7 @@ func (s *Store) OpenRequests(ctx context.Context, typ string, outcomePrefixes ..
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT r.item_repo, r.item_number
+		SELECT DISTINCT r.item_repo, r.item_number, r.item_kind
 		FROM events r
 		WHERE r.type = $1 AND r.source = $2 AND r.item_repo IS NOT NULL
 			AND NOT EXISTS (
@@ -234,7 +271,7 @@ func (s *Store) OpenWrites(ctx context.Context, typ, kind, donePrefix string) ([
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT DISTINCT r.item_repo, r.item_number
+		SELECT DISTINCT r.item_repo, r.item_number, r.item_kind
 		FROM events r
 		WHERE r.type = $1 AND r.source = $2 AND r.item_repo IS NOT NULL
 			AND r.payload->'action'->>'kind' = $3
@@ -248,7 +285,7 @@ func (s *Store) OpenWrites(ctx context.Context, typ, kind, donePrefix string) ([
 
 func scanRef(row pgx.CollectableRow) (ItemRef, error) {
 	var ref ItemRef
-	err := row.Scan(&ref.Repo, &ref.Number)
+	err := row.Scan(&ref.Repo, &ref.Number, &ref.Kind)
 	return ref, err
 }
 
@@ -268,10 +305,10 @@ func (s *Store) eventsAfter(ctx context.Context, q interface {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := q.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
-		WHERE item_repo = $1 AND item_number = $2 AND position > $3
-		ORDER BY position`, item.Repo, item.Number, position)
+		WHERE item_repo = $1 AND item_number = $2 AND item_kind = $4 AND position > $3
+		ORDER BY position`, item.Repo, item.Number, position, item.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -284,10 +321,10 @@ func (s *Store) NextEventTx(ctx context.Context, tx Tx, item ItemRef, position i
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := tx.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
-		WHERE item_repo = $1 AND item_number = $2 AND position > $3
-		ORDER BY position LIMIT 1`, item.Repo, item.Number, position)
+		WHERE item_repo = $1 AND item_number = $2 AND item_kind = $4 AND position > $3
+		ORDER BY position LIMIT 1`, item.Repo, item.Number, position, item.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +346,7 @@ func (s *Store) LastNamedTx(ctx context.Context, tx Tx, repo, name string, types
 		return nil, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT position, source, key, type, item_repo, item_number, payload, created_at
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
 		WHERE item_repo = $1 AND source = $2 AND type = ANY($3) AND payload->>'name' = $4
 		ORDER BY position DESC LIMIT 1`, repo, SourceDispatcher, types, name)
@@ -327,12 +364,13 @@ func scanEvent(row pgx.CollectableRow) (Event, error) {
 	var ev Event
 	var repo *string
 	var number *int
+	var kind Kind
 	var payload []byte
-	if err := row.Scan(&ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &payload, &ev.Time); err != nil {
+	if err := row.Scan(&ev.Position, &ev.Source, &ev.Key, &ev.Type, &repo, &number, &kind, &payload, &ev.Time); err != nil {
 		return Event{}, err
 	}
 	if repo != nil && number != nil {
-		ev.Item = &ItemRef{Repo: *repo, Number: *number}
+		ev.Item = &ItemRef{Repo: *repo, Number: *number, Kind: kind}
 	}
 	ev.Payload = payload
 	return ev, nil

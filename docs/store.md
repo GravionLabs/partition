@@ -22,14 +22,25 @@ partition db migrate
 | `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
 | `partition user create <name>` | adds a user |
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
+| `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
+| `partition user unlink <user> <account>` | ends that link |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
 | `partition token revoke-read <user>` | revokes the user's read token |
 | `partition item resume <user> <owner/repo#n>` | gives a handed-over item back ([flow.md](flow.md)) |
+| `partition pause [--repo <owner/repo>] [--reason <text>]` | stops new work and merges ([running.md](running.md#pause)) |
+| `partition unpause [--repo <owner/repo>]` | ends that pause |
+| `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([running.md](running.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
+
+## Numbering migrations
+
+A file in `internal/store/migrations/` is named `<number>_<name>.sql`. The numbers are 1, 2, 3 and so on: a new migration takes the number after the highest one in `release/next`. Two files with one number, or a number that no file has, are an error that names the files; `partition db migrate` then writes nothing, and a test without a database fails, so CI turns red.
+
+Two branches built side by side can take the same number, and git sees no conflict. The migration that is already in `release/next` keeps its number. The other one is renamed to the next free number, in its own branch before the merge, or by a follow-up pull request when both are merged. A migration in `release/next` is not renumbered: a database records the numbers it has applied, not the names. A database that ran a branch's migration under the old number skips the file that now has that number, so create such a database again.
 
 ## Tables
 
@@ -37,26 +48,53 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 | :-- | :-- |
 | `users` | name, creation time |
 | `user_repos` | the repositories a user's workers may take jobs of |
-| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull |
-| `events` | the append-only log: position, source, key, type, item or none, payload, time; unique on `(source, key)` |
-| `items` | repository and number, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
-| `river_job` | the jobs, kind `partition_session`, with the user, the item, the `needs` tags and the session |
+| `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull, the version of the last registration and the number of its changes (migration `0009`) |
+| `events` | the append-only log: position, source, key, type, item with its [kind](#issues-and-tasks) or none, payload, time; unique on `(source, key)` |
+| `items` | repository, number and kind, owner, flow name and version, step, sessions used, last processed position, state as JSON, the policy of the acceptance (migration `0003`) |
+| `river_job` | the jobs, kind `partition_session`, with the user, the item (`item_kind` only for a task), the `needs` tags and the session |
 | `event_stream` | per event its stream position and its log position (migration `0004`) |
 | `read_tokens` | user, token hash, read all, revocation (migration `0004`) |
-| `leases` | job, worker, item, fencing token, expiry, release (`completed` or `expired`) |
+| `user_accounts` | the `sub` of an account of the identity provider, its user, creation time; a user may have several, an account one user (migration `0005`) |
+| `viewer_position` | one row: the stream position up to which the events were sent to the viewer (migration `0006`) |
+| `leases` | job, worker, item with its kind, fencing token, expiry, release (`completed` or `expired`) |
+| `notify_cases` | per message case of the owner: key, reason, item, the silent worker and when it was last seen, creation and done time, the message that told it and whether that was a summary (migration `0007`) |
+| `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
+
+## Pauses
+
+A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` and `by`, the account that ran the command. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
+
+A change takes an advisory lock alone and a claim shares it: once `partition pause` returns, no job of its scope is leased. Migration `0010` indexes these events and the held merges.
+
+## Slot limits
+
+A limit of the slots of a worker is, like a pause, two events of the dispatcher of no item: `worker.slots_limited` with `user`, `worker`, `worker_id`, `limit`, `until` (when it ends by itself) and `by`, and `worker.slots_unlimited`. Of the events of one worker the last one counts. The key is `slots/<worker id>/<position of its limit event before>`. A change locks the row of the worker, as a claim does: once `partition slots` returns, every claim of that worker sees it. Migration `0011` indexes these events. The [schedule](configuration.md#schedule-of-the-slots) of a worker is in no table and no event: the store has it from `partition.yaml` and works it out at each claim and read, where no limit by hand holds.
+
+## Issues and tasks
+
+Every key of an item carries its kind, `issue` or `task` ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
+
+- **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
+- **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`, the payload holds kind, cause, input and tags) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
+- **Order.** A task has priority 4, the last one. After an hour in the queue it is ordered as priority 3, by age, so it stays behind fixes and reviews and no newer implement session passes it.
+- **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
+- **Jobs.** A job without `item_kind` is a job of an issue.
+- **Migration `0008`.** It adds `items.kind`, `leases.item_kind` and `events.item_kind`, all with the default `issue`, builds the primary key of `items` and the indexes `leases_live_item` and `events_item` anew with the kind, and creates `task_numbers`. No row of the log is rewritten and no queued job is changed; an item in work goes on. Stop the dispatcher and dump the database first ([running.md](running.md#update)).
 
 ## Guarantees
 
 - **An event is stored once.** `AppendEvent` returns the existing position and reports a duplicate for a second `(source, key)`. A new event sends `NOTIFY partition_events` with its position; Postgres delivers it on commit.
 - **Stream positions follow the commits.** A log position is given out before the commit, so a later one can become visible before an earlier one. A deferred trigger on `events` gives each event a stream position at the commit, under one advisory lock that is held until the commit ends, so a stream position becomes visible only after every smaller one. Only the commits that append events are serialized. `ReadState` and `ReadStream` serve the [read side](read.md) from it ([`read.go`](../internal/store/read.go)).
+- **The viewer follows the commits.** `ViewerEvents` returns the events after a stream position that are not older than a given time, and `SetViewerPosition` stores how far the viewer has taken them ([running.md](running.md#the-events-of-the-log)). The log stays the authority.
 - **The last state of a subject.** `LatestPerSubject` returns, for each number of a repository that starts a key (`<repo>#<n>/…`), the last event of a source among the given types; a source derives withdrawals and closed pull requests from it.
+- **Versions are in the log.** `RegisterWorker` appends `worker.version` in the transaction that stores a changed version, under a lock of the worker, so a change is recorded once. The dispatcher appends `dispatcher.started` at each start ([read.md](read.md#versions)).
 - **The log is append-only.** The API has no update or delete of events, and a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE` on `events`.
 - **An item advances with its decision.** `MarkProcessed` runs in the caller's transaction, the one that stores the flow's decision; a rollback leaves the position where it was.
 - **One item at a time.** `LockItem` takes an advisory lock of the item until the caller's transaction ends. `HoldItem` takes the same lock on a connection of its own and holds it while a function runs outside any transaction, bounded by its context only, not by the query timeout; the reaction loop calls the tracker under it. The function runs its queries on the held connection (`Held.InTx`), never on a second one of the pool: the callers waiting in `LockItem` for the item each hold a pool connection, and with a small pool a second one would never come free. `GetItemTx` and `NextEventTx` read the item and its next event in that transaction; `ItemsBehind` lists the items with an event after their processed position, also those without state yet ([flow.md](flow.md)).
 - **Timers are events.** `DueTimers(now)` returns the `timer.set` events of the dispatcher whose `at` has passed and whose `timer.fired`, under the key `fired_key` of the payload, is not in the log. The fixed key makes a fired timer one event however often it is appended, also after a restart.
 - **Requests without an outcome.** `OpenRequests(type, prefixes…)` lists the items with a request of the dispatcher, such as `item.merge_requested`, for which no event of the dispatcher has the key of the request behind one of the prefixes. The reaction loop does such a request again after a stop (migration `0002` indexes both kinds).
 - **Waking on new events.** `Listen` holds a connection of its own with `LISTEN partition_events` and wakes the caller once it listens and after each notification. A notification sent while no one listened is lost, so the caller sweeps as well.
-- **No double take.** `ClaimJob` leases at most one job in one transaction with the River job state and a `job.leased` event. Among the jobs that match it takes the first priority; within it first the jobs that are in the queue for an hour, the oldest first, then those that overlap least with the items in work, then those with the most issues waiting for their item (`waiting` of the job), then the oldest. The overlap compares the `paths` of the job with those of the last `item.accepted` of each item of the repository that has had a lease, is in none of the steps the caller names as ended and is not withdrawn (`Capabilities.Work`); how two paths weigh is in [flow.md](flow.md). The claim reads the jobs that match and then locks the chosen one with `SKIP LOCKED`; when a job names paths, claims run one at a time under an advisory lock, so two at the same moment see each other. It matches the user of the job, who must be the worker's user, the repository grant of that user, the job's `needs` against the worker's tags, a free slot of the worker and an account of the job's harness that is not at its limit. A partial unique index allows one live lease per job and one per item; a claim that loses the race for an item retries without it.
+- **No double take.** `ClaimJob` leases at most one job in one transaction with the River job state and a `job.leased` event. Among the jobs that match it takes the first priority; within it first the jobs that are in the queue for an hour, the oldest first, then those that overlap least with the items in work, then those with the most issues waiting for their item (`waiting` of the job), then the oldest. The overlap compares the `paths` of the job with those of the last `item.accepted` of each item of the repository that has had a lease, is in none of the steps the caller names as ended and is not withdrawn (`Capabilities.Work`); how two paths weigh is in [flow.md](flow.md). The claim reads the jobs that match and then locks the chosen one with `SKIP LOCKED`; when a job names paths, claims run one at a time under an advisory lock, so two at the same moment see each other. It matches the user of the job, who must be the worker's user, the repository grant of that user, the job's `needs` against the worker's tags, a free slot of the worker and an account of the job's harness that is not at its limit. A partial unique index allows one live lease per job and one per item (repository, kind and number); a claim that loses the race for an item retries without it.
 - **Fencing.** Every lease gets a token from one growing sequence, so a new lease of a job has a larger token than every earlier one. `Heartbeat`, `Complete` and `AppendSessionEvents` refuse a lease of another worker, an old token, a released lease or an expired one with `ErrLeaseLost`. `Lease` returns the job, item and session of a lease of the worker whether it still holds or not, so the dispatcher can check a late result's shape and log its job.
 - **A result and its event are one.** `Complete` releases the lease, finalizes the River job and appends `job.result` with the outcome, result, summary and, when the worker reports it, usage in one transaction. A result on a lease that no longer holds is `ErrLeaseLost` and is appended as `job.result_refused` (on the lease's item when the lease exists); a resent refusal is stored once.
 - **Session events name their worker.** `AppendSessionEvents` stores each event with the source `worker:<user>/<worker>` and the key `<lease>/<id>`.

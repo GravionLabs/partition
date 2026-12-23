@@ -1,0 +1,354 @@
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeBinary is a script that answers version as a partition of that version.
+func fakeBinary(v string) string { return "#!/bin/sh\necho 'partition " + v + "'\n" }
+
+type entry struct{ name, content string }
+
+func targz(t *testing.T, entries ...entry) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	zw := gzip.NewWriter(&b)
+	tw := tar.NewWriter(zw)
+	for _, e := range entries {
+		if err := tw.WriteHeader(&tar.Header{Name: e.name, Mode: 0o755, Size: int64(len(e.content)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(e.content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+type fakeRelease struct {
+	archive []byte
+	sum     string // of the archive when empty
+	noFiles bool
+}
+
+// releaseServer serves releases as the API of GitHub does and points update at
+// it and at a binary of the test, which it returns.
+func releaseServer(t *testing.T, installed, latest string, releases map[string]fakeRelease) string {
+	t.Helper()
+	files := map[string][]byte{}
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	for v, r := range releases {
+		name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
+		sum := r.sum
+		if sum == "" {
+			h := sha256.Sum256(r.archive)
+			sum = hex.EncodeToString(h[:])
+		}
+		var assets []map[string]string
+		if !r.noFiles {
+			files[name] = r.archive
+			files[name+".sha256"] = []byte(sum + "  " + name + "\n")
+			for _, n := range []string{name, name + ".sha256"} {
+				assets = append(assets, map[string]string{"name": n, "browser_download_url": server.URL + "/files/" + n})
+			}
+		}
+		answer, err := json.Marshal(map[string]any{"tag_name": "v" + v, "assets": assets})
+		if err != nil {
+			t.Fatal(err)
+		}
+		serve := func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(answer) }
+		mux.HandleFunc("/releases/tags/v"+v, serve)
+		if v == latest {
+			mux.HandleFunc("/releases/latest", serve)
+		}
+	}
+	mux.HandleFunc("/files/{name}", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(files[r.PathValue("name")]) })
+
+	path := filepath.Join(t.TempDir(), "partition")
+	if err := os.WriteFile(path, []byte(fakeBinary(installed)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldURL, oldExecutable, oldVersion := releasesURL, executable, version
+	t.Cleanup(func() { releasesURL, executable, version = oldURL, oldExecutable, oldVersion })
+	releasesURL, version = server.URL+"/releases", installed
+	executable = func() (string, error) { return path, nil }
+	return path
+}
+
+func good(t *testing.T, v string) fakeRelease {
+	return fakeRelease{archive: targz(t, entry{"partition", fakeBinary(v)}, entry{"LICENSE", "l"})}
+}
+
+func updateRun(args ...string) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	code := run(append([]string{"update"}, args...), &stdout, &stderr)
+	return code, stdout.String(), stderr.String()
+}
+
+// wantFiles checks the directory of the binary: the versions in it and no
+// leftover file.
+func wantFiles(t *testing.T, path string, want map[string]string) {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names, wantNames []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	for name, v := range want {
+		wantNames = append(wantNames, name)
+		got, err := os.ReadFile(filepath.Join(filepath.Dir(path), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != fakeBinary(v) {
+			t.Errorf("%s holds %q, want version %s", name, got, v)
+		}
+	}
+	slices.Sort(wantNames)
+	if !slices.Equal(names, wantNames) {
+		t.Errorf("files = %v, want %v", names, wantNames)
+	}
+}
+
+func TestUpdateInstallsAndGoesBack(t *testing.T) {
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+
+	code, out, errOut := updateRun()
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	for _, want := range []string{"partition 1.1.0 is installed", "still have the old version", "start it again"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output %q has no %q", out, want)
+		}
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Errorf("mode = %v", info.Mode())
+	}
+
+	version = "1.1.0"
+	if code, out, _ := updateRun(); code != 0 || !strings.Contains(out, "installed already") {
+		t.Errorf("same version again: %d %q", code, out)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
+
+	code, out, errOut = updateRun("--back")
+	if code != 0 || !strings.Contains(out, "partition 1.0.0 is back") || !strings.Contains(out, "still have the old version") {
+		t.Fatalf("--back: %d %q %q", code, out, errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0", "partition.previous": "1.1.0"})
+
+	// The kept version can do it too, when the installed one has no update.
+	executable = func() (string, error) { return path + ".previous", nil }
+	if code, _, errOut := updateRun("--back"); code != 0 {
+		t.Fatalf("--back of the kept one: %s", errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "1.0.0"})
+}
+
+// running is a program that stays alive: it answers version as partition 1.0.0
+// and else repeats each line it reads.
+const running = `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println("partition 1.0.0")
+		return
+	}
+	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
+		fmt.Println(in.Text())
+	}
+}
+`
+
+func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+	source := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(source, []byte(running), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// go build does not write over a script, so the script goes first.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", path, source).CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	old := exec.Command(path)
+	in, err := old.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := old.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = old.Process.Kill(); _ = old.Wait() })
+	lines := bufio.NewReader(out)
+	wantAlive := func(word string) {
+		t.Helper()
+		if _, err := io.WriteString(in, word+"\n"); err != nil {
+			t.Fatalf("the old process is gone: %v", err)
+		}
+		if got, err := lines.ReadString('\n'); err != nil || got != word+"\n" {
+			t.Fatalf("the old process answers %q, %v", got, err)
+		}
+	}
+	wantAlive("before")
+
+	if code, _, errOut := updateRun(); code != 0 {
+		t.Fatal(errOut)
+	}
+	wantAlive("after")
+	if got, err := exec.Command(path, "version").Output(); err != nil || string(got) != "partition 1.1.0\n" {
+		t.Errorf("version = %q, %v", got, err)
+	}
+}
+
+func TestUpdateVersionAndCheck(t *testing.T) {
+	releases := map[string]fakeRelease{"1.1.0": good(t, "1.1.0"), "1.2.0-rc.1": good(t, "1.2.0-rc.1")}
+	path := releaseServer(t, "1.0.0", "1.1.0", releases)
+
+	code, out, errOut := updateRun("--check")
+	if code != 0 || out != "installed: 1.0.0\nlatest release: 1.1.0\n" {
+		t.Errorf("--check: %d %q %q", code, out, errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
+
+	if code, _, errOut := updateRun("--version", "v1.2.0-rc.1"); code != 0 {
+		t.Fatalf("--version: %s", errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.2.0-rc.1", "partition.previous": "1.0.0"})
+}
+
+func TestUpdateChangesNothing(t *testing.T) {
+	ok := good(t, "1.1.0")
+	tests := []struct {
+		name      string
+		installed string
+		release   fakeRelease
+		args      []string
+		want      string
+	}{
+		{name: "wrong sum", release: fakeRelease{archive: ok.archive, sum: strings.Repeat("0", 64)}, want: "does not match its SHA-256 file"},
+		{name: "missing archive", release: fakeRelease{noFiles: true}, want: "has no partition-1.1.0-"},
+		{name: "path outside", release: fakeRelease{archive: targz(t, entry{"partition", fakeBinary("1.1.0")}, entry{"../evil", "x"})}, want: "outside the archive"},
+		{name: "no binary", release: fakeRelease{archive: targz(t, entry{"LICENSE", "l"})}, want: "holds no partition"},
+		{name: "no archive at all", release: fakeRelease{archive: []byte("text")}, want: "unexpected EOF"},
+		{name: "other version", release: good(t, "9.9.9"), want: `names the version "9.9.9"`},
+		{name: "does not run", release: fakeRelease{archive: targz(t, entry{"partition", "#!/bin/sh\nexit 1\n"})}, want: "does not run"},
+		{name: "build of its own", installed: "dev", release: ok, want: "--force replaces it"},
+		{name: "no such release", release: ok, args: []string{"--version", "7.0.0"}, want: "there is no release v7.0.0"},
+		{name: "nothing to go back to", release: ok, args: []string{"--back"}, want: "there is no version before"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			installed := tt.installed
+			if installed == "" {
+				installed = "1.0.0"
+			}
+			path := releaseServer(t, installed, "1.1.0", map[string]fakeRelease{"1.1.0": tt.release})
+			code, _, errOut := updateRun(tt.args...)
+			if code != 1 || !strings.Contains(errOut, tt.want) {
+				t.Errorf("exit %d, stderr %q, want %q", code, errOut, tt.want)
+			}
+			wantFiles(t, path, map[string]string{"partition": installed})
+		})
+	}
+}
+
+func TestUpdateForceReplacesABuildOfItsOwn(t *testing.T) {
+	path := releaseServer(t, "dev", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+	if code, _, errOut := updateRun("--force"); code != 0 {
+		t.Fatal(errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.1.0", "partition.previous": "dev"})
+}
+
+func TestUpdateNamesABinaryItMayNotReplace(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root may write everywhere")
+	}
+	path := releaseServer(t, "1.0.0", "1.1.0", map[string]fakeRelease{"1.1.0": good(t, "1.1.0")})
+	dir := filepath.Dir(path)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	code, _, errOut := updateRun()
+	if code != 1 || !strings.Contains(errOut, "cannot replace") || !strings.Contains(errOut, "partition") {
+		t.Errorf("exit %d, stderr %q", code, errOut)
+	}
+	wantFiles(t, path, map[string]string{"partition": "1.0.0"})
+}
+
+func TestUpdateUsage(t *testing.T) {
+	for _, args := range [][]string{{"--back", "--check"}, {"--back", "--version", "1.0.0"}, {"--version", "../x"}, {"extra"}} {
+		if code, _, errOut := updateRun(args...); code != 2 || errOut == "" {
+			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
+		}
+	}
+}
+
+// The command works on the archive scripts/release-archives.sh builds.
+func TestUpdateInstallsAReleaseArchive(t *testing.T) {
+	dir := t.TempDir()
+	build := exec.Command("../../scripts/release-archives.sh", "9.8.7", dir)
+	build.Env = append(os.Environ(), "PARTITION_RELEASE_PLATFORMS="+runtime.GOOS+"/"+runtime.GOARCH, "PARTITION_RELEASE_WITHOUT_APP=1")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("release-archives.sh: %v\n%s", err, out)
+	}
+	archive, err := os.ReadFile(filepath.Join(dir, "partition-9.8.7-"+runtime.GOOS+"-"+runtime.GOARCH+".tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := releaseServer(t, "1.0.0", "9.8.7", map[string]fakeRelease{"9.8.7": {archive: archive}})
+	if code, _, errOut := updateRun(); code != 0 {
+		t.Fatal(errOut)
+	}
+	out, err := exec.Command(path, "version").Output()
+	if err != nil || string(out) != "partition 9.8.7\n" {
+		t.Errorf("version = %q, %v", out, err)
+	}
+}

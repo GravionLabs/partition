@@ -24,11 +24,23 @@ const migrateLock = 0x7061727469 // "parti"
 
 // Migrate applies River's migrations and then the store's own, all in one
 // transaction. It returns the versions of the store's migrations it applied.
+// Migrations whose numbers collide or leave a gap are refused before the
+// database is used.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]int, error) {
+	return migrate(ctx, pool, migrations)
+}
+
+// migrate is Migrate with the migrations in the directory "migrations" of
+// fsys.
+func migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int, error) {
+	files, err := migrationFiles(fsys)
+	if err != nil {
+		return nil, fmt.Errorf("store: migrate: %w", err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	var applied []int
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, migrateLock); err != nil {
 			return err
 		}
@@ -42,10 +54,6 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]int, error) {
 		if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS partition_migrations (
 			version    integer PRIMARY KEY,
 			applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
-			return err
-		}
-		files, err := migrationFiles()
-		if err != nil {
 			return err
 		}
 		for _, f := range files {
@@ -78,10 +86,11 @@ type migration struct {
 	sql     string
 }
 
-// migrationFiles returns the embedded migrations in order of their version,
-// the number before the first underscore of the file name.
-func migrationFiles() ([]migration, error) {
-	entries, err := fs.ReadDir(migrations, "migrations")
+// migrationFiles returns the migrations of fsys in order of their version,
+// the number before the first underscore of the file name. The versions are
+// 1, 2, 3 and so on: one that two files share or that no file has is an error.
+func migrationFiles(fsys fs.FS) ([]migration, error) {
+	entries, err := fs.ReadDir(fsys, "migrations")
 	if err != nil {
 		return nil, err
 	}
@@ -92,12 +101,22 @@ func migrationFiles() ([]migration, error) {
 		if !ok || err != nil || version < 1 {
 			return nil, fmt.Errorf("migration %s: the name does not start with a version", e.Name())
 		}
-		body, err := migrations.ReadFile("migrations/" + e.Name())
+		body, err := fs.ReadFile(fsys, "migrations/"+e.Name())
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, migration{version: version, name: e.Name(), sql: string(body)})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].version < out[j].version })
+	last := migration{}
+	for _, m := range out {
+		switch {
+		case m.version == last.version:
+			return nil, fmt.Errorf("migrations %s and %s have the same number %d", last.name, m.name, m.version)
+		case m.version != last.version+1:
+			return nil, fmt.Errorf("migration %s: no migration has the number %d before it", m.name, last.version+1)
+		}
+		last = m
+	}
 	return out, nil
 }

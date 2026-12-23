@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/store"
@@ -29,6 +30,12 @@ func (m *memory) AppendEvent(_ context.Context, ev store.NewEvent) (int64, bool,
 }
 
 func (m *memory) LatestPerSubject(context.Context, string, string, ...string) (map[int]store.Event, error) {
+	return nil, nil
+}
+
+func (m *memory) EventByKey(context.Context, string, string) (*store.Event, error) { return nil, nil }
+
+func (m *memory) RepoEventsSince(context.Context, string, string, time.Time) ([]store.Event, error) {
 	return nil, nil
 }
 

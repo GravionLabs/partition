@@ -455,3 +455,99 @@ func TestConflictsPerMergedItemLeaveOutOpenItems(t *testing.T) {
 		t.Errorf("%d conflicts, %v per merged item; want 2 and 0.5", r.Totals.Conflicts, per)
 	}
 }
+
+func TestFlakyChecksWithTheFixSessionsOfAHeadThatPassedUnchanged(t *testing.T) {
+	w := newWorld(t)
+	w.accept(0, ref(1))
+	w.end(4, w.start(1, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	w.end(9, w.start(6, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	w.end(19, w.start(16, ref(1), flow.RoleFix), protocol.OutcomeSucceeded, 1)
+	flaky := func(m int, check, commit string, failed time.Time) {
+		w.now = minute(m)
+		data, err := json.Marshal(events.FlakyCheck{Repo: repo, Check: check, Commit: commit, Pull: 9, Item: 1, FailedAt: failed})
+		w.must(err)
+		_, _, err = w.store.AppendEvent(w.ctx, store.NewEvent{
+			Source: events.SourceGitHub, Key: events.FlakyKey(repo, commit, check), Type: events.CheckFlaky, Payload: data,
+		})
+		w.must(err)
+	}
+	flaky(12, "test", "a", minute(5))
+	flaky(30, "test", "b", minute(25))
+
+	r := w.report(0, 60, "")
+	want := []Flaky{{Repo: repo, Check: "test", Commits: []string{"a", "b"}, FixSessions: 1}}
+	if !reflect.DeepEqual(r.Flaky, want) {
+		t.Errorf("flaky %+v, want %+v", r.Flaky, want)
+	}
+	var md bytes.Buffer
+	if err := r.Markdown(&md); err != nil || !strings.Contains(md.String(), "| `test` | "+repo+" | 2 | 1 |") {
+		t.Errorf("markdown %v: %s", err, md.String())
+	}
+	if after := w.report(40, 60, "").Flaky; len(after) != 0 {
+		t.Errorf("flaky of another period %+v", after)
+	}
+}
+
+func TestTheTotalsAreOfTheVisibleItems(t *testing.T) {
+	w := newWorld(t)
+	delivered(w)
+	whole := w.report(0, 60, "").Totals
+	totals := func(reader store.Reader) Totals {
+		t.Helper()
+		got, err := ReadTotals(w.ctx, w.store, reader, map[string]string{repo: "owner"}, minute(0), minute(60), "")
+		w.must(err)
+		return got
+	}
+	// No item is stored yet, so nobody sees one.
+	if got := totals(store.Reader{All: true}); got.Merged != 0 || got.MedianLead != nil || got.Cost.USD != nil {
+		t.Errorf("without a stored item: %+v", got)
+	}
+	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+		return w.store.PutItem(ctx, tx, store.Item{Ref: ref(1), FlowName: "default", FlowVersion: 1, Step: flow.StepMerged})
+	}))
+	got := totals(store.Reader{User: "owner"})
+	if !reflect.DeepEqual(got, whole) || got.Cost.Known() != 2 || got.Cost.Unknown != 1 {
+		t.Errorf("owner: %+v, want %+v", got, whole)
+	}
+	if got := totals(store.Reader{User: "guest"}); got.Merged != 0 || got.Cost.Known()+got.Cost.Unknown != 0 {
+		t.Errorf("another user: %+v", got)
+	}
+}
+
+func TestAMergeThatWasTakenBackCountsApart(t *testing.T) {
+	w := newWorld(t)
+	for n := 1; n <= 3; n++ {
+		w.accept(n, ref(n))
+		w.step(n+1, ref(n), flow.StepImplement)
+		w.at(10, ref(n), store.SourceDispatcher, flow.EventMergeDone, `{}`)
+		w.step(10, ref(n), flow.StepMerged)
+	}
+	reverted := `{"pull":1,"revert_pull":2}`
+	w.at(20, ref(1), store.SourceDispatcher, events.ItemReverted, reverted)
+	w.at(20, ref(2), store.SourceDispatcher, events.ItemReverted, reverted)
+	w.accept(30, ref(2))
+	w.step(31, ref(2), flow.StepImplement)
+
+	r := w.report(0, 60, repo)
+	if r.Totals.Merged != 1 || r.Totals.Reverted != 2 || r.Totals.Open != 1 {
+		t.Errorf("totals %+v, want 1 merged, 2 taken back and 1 open", r.Totals)
+	}
+	if i := r.item(t, 1); i.Outcome != Reverted || i.Lead != nil {
+		t.Errorf("item 1 %+v", i)
+	}
+	if i := r.item(t, 2); i.Outcome != Open || i.MergedAt != nil || !i.AcceptedAt.Equal(minute(30)) {
+		t.Errorf("item 2 %+v, want it open since it was accepted again", i)
+	}
+	if r.Defects.MergedItems != 2 {
+		t.Errorf("merged items of the faults %d, want the merged one and the one taken back", r.Defects.MergedItems)
+	}
+	var b bytes.Buffer
+	w.must(r.Markdown(&b))
+	if !strings.Contains(b.String(), "| Taken back in the period | 2 |") {
+		t.Errorf("markdown:\n%s", b.String())
+	}
+	// Before the revert it was merged.
+	if before := w.report(0, 15, repo); before.Totals.Merged != 3 || before.Totals.Reverted != 0 {
+		t.Errorf("totals %+v", before.Totals)
+	}
+}

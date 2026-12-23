@@ -28,9 +28,6 @@ const statusUsage = "partition status --dispatcher <url> --token-file <file> --f
 const (
 	statusTimeout = 20 * time.Second
 	maxStateBytes = 64 << 20
-	// silentAfter is how long after its last heartbeat a worker counts as
-	// silent.
-	silentAfter = 2 * time.Minute
 )
 
 var (
@@ -147,6 +144,10 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.Items = slices.DeleteFunc(state.Items, func(i protocol.ReadItem) bool { return other(i.Repo) })
 	state.WaitingJobs = slices.DeleteFunc(state.WaitingJobs, func(j protocol.ReadWaitingJob) bool { return other(j.Repo) })
 	state.Leases = slices.DeleteFunc(state.Leases, func(l protocol.ReadLease) bool { return other(l.Repo) })
+	state.BlockedIssues = slices.DeleteFunc(state.BlockedIssues, func(i protocol.ReadBlockedIssue) bool { return other(i.Repo) })
+	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
+	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
+	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
 	return state
 }
 
@@ -162,8 +163,16 @@ func clean(text string) string {
 	}, text)
 }
 
+// versionText names a version for a person.
+func versionText(version string) string {
+	if version = clean(version); version == "" {
+		version = "unknown"
+	}
+	return "version " + version
+}
+
 // printStatus writes the state for a person: the items handed over, the running
-// sessions, the waiting items and the workers. Ages are those at the time the
+// sessions, the waiting items, the blocked issues and the workers. Ages are those at the time the
 // dispatcher read the state, so the clock of this machine does not count.
 func printStatus(w io.Writer, state protocol.ReadState) error {
 	since := func(t time.Time) string {
@@ -176,10 +185,15 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	merged := 0
 	// busy are the items that run or are listed as waiting.
 	busy := map[string]bool{}
+	titles := map[string]string{}
+	for _, i := range state.Items {
+		titles[item(i.Repo, i.Number)] = clean(i.Title)
+	}
 	for _, l := range state.Leases {
 		busy[item(l.Repo, l.Number)] = true
-		running = append(running, fmt.Sprintf("%s\t%s\t%s/%s\tsince %s",
-			item(l.Repo, l.Number), clean(l.Role), clean(l.User), clean(l.Worker), since(l.Since)))
+		name := item(l.Repo, l.Number)
+		running = append(running, fmt.Sprintf("%s\t%s\t%s/%s\tsince %s\t%s",
+			name, clean(l.Role), clean(l.User), clean(l.Worker), since(l.Since), titles[name]))
 	}
 	jobs := map[string][]protocol.ReadWaitingJob{}
 	for _, j := range state.WaitingJobs {
@@ -187,7 +201,11 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		jobs[name] = append(jobs[name], j)
 	}
 	queued := func(j protocol.ReadWaitingJob) string {
-		return fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
+		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
+		if j.Reason != "" {
+			text += ": " + clean(j.Reason)
+		}
+		return text
 	}
 	for _, i := range state.Items {
 		name := item(i.Repo, i.Number)
@@ -197,7 +215,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			if reason == "" {
 				reason = "no reason recorded"
 			}
-			handedOver = append(handedOver, name+"\t"+reason)
+			handedOver = append(handedOver, name+"\t"+reason+"\t"+titles[name])
 		case i.Step == flow.StepMerged:
 			merged++
 		case !busy[name]:
@@ -205,7 +223,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			if len(jobs[name]) > 0 {
 				why = queued(jobs[name][0])
 			}
-			waiting = append(waiting, fmt.Sprintf("%s\t%s\t%s", name, clean(i.Step), why))
+			waiting = append(waiting, fmt.Sprintf("%s\t%s\t%s\t%s", name, clean(i.Step), why, titles[name]))
 		}
 		busy[name] = true
 	}
@@ -216,6 +234,14 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			waiting = append(waiting, fmt.Sprintf("%s\t-\t%s", name, queued(j)))
 		}
 	}
+	var blocked, unread []string
+	for _, i := range state.BlockedIssues {
+		blocked = append(blocked, fmt.Sprintf("%s\tblocked by %s\tread %s\t%s",
+			item(i.Repo, i.Number), clean(strings.Join(i.Blockers, ", ")), since(i.ReadAt), clean(i.Title)))
+	}
+	for _, repo := range state.UnreadRepos {
+		unread = append(unread, clean(repo))
+	}
 	for _, worker := range state.Workers {
 		tags := clean(strings.Join(worker.Tags, ","))
 		if tags == "" {
@@ -224,7 +250,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		seen, silent := "never seen", true
 		if worker.LastSeen != nil {
 			seen = "last heartbeat " + since(*worker.LastSeen)
-			silent = state.ReadAt.Sub(*worker.LastSeen) > silentAfter
+			silent = state.ReadAt.Sub(*worker.LastSeen) > protocol.WorkerSilentAfter
 		}
 		if silent {
 			seen += "  SILENT"
@@ -235,8 +261,35 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 				seen += " until " + a.ResetsAt.UTC().Format("2006-01-02 15:04Z")
 			}
 		}
-		workers = append(workers, fmt.Sprintf("%s/%s\ttags %s\tslots %d used, %d free\t%s",
-			clean(worker.User), clean(worker.Name), tags, worker.Used, worker.Free, seen))
+		version := versionText(worker.Version)
+		if worker.VersionDiffers {
+			version += "  DIFFERS"
+		}
+		slots := slotsText(worker)
+		workers = append(workers, fmt.Sprintf("%s/%s\t%s\ttags %s\t%s\t%s",
+			clean(worker.User), clean(worker.Name), version, tags, slots, seen))
+	}
+
+	// A task is apart from the items; a done or dropped one is only counted.
+	var tasks []string
+	done, dropped := 0, 0
+	for _, t := range state.Tasks {
+		switch t.Step {
+		case flow.StepDone:
+			done++
+			continue
+		case flow.StepDropped:
+			dropped++
+			continue
+		}
+		what := clean(t.Reason)
+		if l := t.Lease; l != nil {
+			what = fmt.Sprintf("runs on %s/%s since %s", clean(l.User), clean(l.Worker), since(l.Since))
+		} else if t.Waiting != nil {
+			what = queued(*t.Waiting)
+		}
+		tasks = append(tasks, fmt.Sprintf("%s\t%s\t%s\t%s",
+			clean(fmt.Sprintf("%s#task-%d", t.Repo, t.Number)), clean(t.Kind), clean(t.Step), what))
 	}
 
 	var out bytes.Buffer
@@ -249,11 +302,89 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 		_ = table.Flush() // a buffer takes every write
 		out.WriteByte('\n')
 	}
+	fmt.Fprintf(&out, "Dispatcher: %s\n\n", versionText(state.DispatcherVersion))
+	var paused []string
+	for _, p := range state.Pauses {
+		scope := clean(p.Repo)
+		if scope == "" {
+			scope = "the instance"
+		}
+		reason := clean(p.Reason)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		paused = append(paused, fmt.Sprintf("%s\tsince %s\tby %s\t%s", scope, since(p.Since), clean(p.By), reason))
+	}
+	if len(paused) > 0 {
+		section("Paused", paused)
+	}
+	// Only a dispatcher with a limit for the cost of a day sends it.
+	if c := state.CostLimit; c != nil {
+		fmt.Fprintf(&out, "Cost of %s (%s): $%.2f of $%.2f, ", clean(c.Day), clean(c.TimeZone), c.SpentUSD, c.LimitUSD)
+		switch c.State {
+		case protocol.CostReached:
+			out.WriteString("limit reached: no new job is given out")
+		case protocol.CostNear:
+			out.WriteString("80 % of the limit or more")
+		default:
+			out.WriteString("below the limit")
+		}
+		out.WriteByte('\n')
+		if c.SessionsWithoutCost > 0 {
+			fmt.Fprintf(&out, "Sessions without known cost, not counted: %d", c.SessionsWithoutCost)
+			if len(c.WithoutCost) > 0 {
+				fmt.Fprintf(&out, " (%s)", clean(strings.Join(c.WithoutCost, ", ")))
+			}
+			out.WriteByte('\n')
+		}
+		out.WriteByte('\n')
+	}
 	section("Handed over", handedOver)
 	section("Running", running)
 	section("Waiting", waiting)
+	// A dispatcher of an older release says nothing about blockers.
+	if state.BlockedIssues != nil {
+		section("Waiting for a blocker", blocked)
+	}
+	if len(unread) > 0 {
+		section("Blockers unknown, repository not read yet", unread)
+	}
+	// A dispatcher of an older release says nothing about tasks.
+	if len(state.Tasks) > 0 {
+		section("Tasks", tasks)
+		fmt.Fprintf(&out, "Done tasks: %d, dropped: %d\n\n", done, dropped)
+	}
 	section("Workers", workers)
 	fmt.Fprintf(&out, "Merged items: %d\n", merged)
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// slotsText is the slots of a worker: what holds now, why and until when.
+func slotsText(worker protocol.ReadWorker) string {
+	text := fmt.Sprintf("slots %d used, %d free, ", worker.Used, worker.Free)
+	until := ""
+	if worker.SlotsUntil != nil {
+		until = " until " + worker.SlotsUntil.UTC().Format("2006-01-02 15:04Z")
+	}
+	if worker.Limit == nil {
+		text += fmt.Sprintf("maximum %d", worker.Slots)
+		if until != "" {
+			text += " holds" + until
+		}
+		return text
+	}
+	text += fmt.Sprintf("limit %d", *worker.Limit)
+	switch worker.SlotsBy {
+	case protocol.SlotsBySchedule:
+		text += " by schedule" + until
+	case protocol.SlotsByHand:
+		text += " by hand" + until
+	default:
+		// A dispatcher of an older release says only when a limit ends.
+		if worker.LimitUntil != nil {
+			text += " until " + worker.LimitUntil.UTC().Format("2006-01-02 15:04Z")
+		}
+	}
+	return text + fmt.Sprintf(", maximum %d", worker.Slots)
 }

@@ -8,6 +8,7 @@ package dispatcher
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -25,7 +26,6 @@ import (
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
-	"github.com/GravionLabs/partition/internal/web"
 )
 
 // Defaults of Options.
@@ -50,6 +50,9 @@ type Options struct {
 	Store *store.Store
 	// Now is the clock of the expiry loop; nil is time.Now.
 	Now func() time.Time
+	// Version is that of the running binary. Serve records it at each start
+	// and the read side names it; empty records and names none.
+	Version string
 	// RequestTimeout bounds every request, also of a mounted handler.
 	RequestTimeout time.Duration
 	// ExpireEvery is the interval of the expiry loop.
@@ -60,16 +63,30 @@ type Options struct {
 	// RepoUsers is the user of each repository of partition.yaml, who sees an
 	// item of it that has no owner yet.
 	RepoUsers map[string]string
+	// Blocked gives the issues that wait only for open blockers and the
+	// repositories not read yet, see github.Source.Blocked; nil says that no
+	// repository of RepoUsers was read.
+	Blocked func() ([]store.BlockedIssue, []string)
 	// KeepAlive is the interval of the comments of an idle event stream.
 	KeepAlive time.Duration
 	// StreamWriteTimeout bounds each write of an event stream; a reader that
 	// does not take it is disconnected.
 	StreamWriteTimeout time.Duration
+	// PersonStreams is how many event streams a signed-in person may have
+	// open on the web listener at once.
+	PersonStreams int
+	// Web is who signs in to the web app; without it WebHandler serves the
+	// app only.
+	Web *WebOptions
+	// ViewerEvery is how often RunViewer looks for events without a
+	// notification.
+	ViewerEvery time.Duration
 }
 
 // Server serves the worker protocol and the read side.
 type Server struct {
 	store       *store.Store
+	version     string
 	now         func() time.Time
 	timeout     time.Duration
 	expireEvery time.Duration
@@ -82,9 +99,14 @@ type Server struct {
 	draining atomic.Bool
 
 	repoUsers   map[string]string
+	blocked     func() ([]store.BlockedIssue, []string)
 	keepAlive   time.Duration
 	streamWrite time.Duration
 	wakeup      wakeup
+	people      *people
+	viewerEvery time.Duration
+	keptTotals  totalsCache
+	costLogged  costLogged
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -95,16 +117,22 @@ func New(opts Options) (*Server, error) {
 	if opts.Store == nil {
 		return nil, errors.New("dispatcher: a server needs a store")
 	}
+	if opts.Version != "" && !protocol.ValidVersion(opts.Version) {
+		return nil, errors.New("dispatcher: a version is a short text without control characters")
+	}
 	s := &Server{
 		store:       opts.Store,
+		version:     opts.Version,
 		now:         opts.Now,
 		timeout:     opts.RequestTimeout,
 		expireEvery: opts.ExpireEvery,
 		log:         opts.Logger,
 		mux:         http.NewServeMux(),
 		repoUsers:   opts.RepoUsers,
+		blocked:     opts.Blocked,
 		keepAlive:   opts.KeepAlive,
 		streamWrite: opts.StreamWriteTimeout,
+		viewerEvery: opts.ViewerEvery,
 	}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	if s.keepAlive <= 0 {
@@ -112,6 +140,13 @@ func New(opts Options) (*Server, error) {
 	}
 	if s.streamWrite <= 0 {
 		s.streamWrite = DefaultStreamWriteTimeout
+	}
+	if opts.PersonStreams <= 0 {
+		opts.PersonStreams = DefaultPersonStreams
+	}
+	s.people = newPeople(opts.PersonStreams)
+	if s.viewerEvery <= 0 {
+		s.viewerEvery = DefaultViewerEvery
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -131,6 +166,9 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("POST "+protocol.PathEvents, s.authenticated(s.events))
 	s.mux.HandleFunc("POST "+protocol.PathResult, s.authenticated(s.result))
 	s.mux.HandleFunc("GET "+protocol.PathState, s.state)
+	s.mux.HandleFunc("GET "+protocol.PathFindings, s.findings)
+	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
+	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)
@@ -141,7 +179,7 @@ func New(opts Options) (*Server, error) {
 		}
 		bounded.ServeHTTP(w, r)
 	}))
-	s.web = s.logged(web.Handler())
+	s.web = s.webHandler(opts.Web)
 	return s, nil
 }
 
@@ -156,9 +194,9 @@ func (s *Server) Mount(pattern string, h http.Handler) {
 // handlers, each with the request timeout and one log line per request.
 func (s *Server) Handler() http.Handler { return s.handler }
 
-// WebHandler returns the handler of the web app embedded in the binary (ADR
-// 0007), with one log line per request. It is for a listener of its own: the
-// app is not part of Handler.
+// WebHandler returns the handler of the web app embedded in the binary and of
+// its API (ADR 0007), with one log line per request. It is for a listener of
+// its own: none of it is part of Handler.
 func (s *Server) WebHandler() http.Handler { return s.web }
 
 // StopStreams ends the open event streams; new ones end at once. A reader
@@ -170,27 +208,14 @@ func (s *Server) StopStreams() { s.stop() }
 // the listener closes, open requests finish and Serve returns. Leases stay as they are; if the
 // dispatcher stays down, they expire when it runs again.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
-	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
-		return errors.New("dispatcher: serving needs a TLS certificate")
+	if err := checkTLS(tlsConfig); err != nil {
+		return err
 	}
-	// No HTTP/2: the write deadline of a stream would not bound the write of
-	// the shared connection, and a reader that takes nothing would hold its
-	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	srv := &http.Server{
-		Protocols:         protocols,
-		Handler:           s.handler,
-		TLSConfig:         tlsConfig,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       s.timeout,
-		WriteTimeout:      s.timeout + 5*time.Second,
-		IdleTimeout:       2 * time.Minute,
-		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
-		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-			return context.WithValue(ctx, connKey{}, c)
-		},
+	if err := s.recordStart(ctx); err != nil {
+		ln.Close()
+		return err
 	}
+	srv := s.httpServer(s.handler, tlsConfig)
 	expiryCtx, stopExpiry := context.WithCancel(context.Background())
 	expiryDone := make(chan struct{})
 	go func() {
@@ -222,6 +247,80 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 	s.StopStreams()
 	stopExpiry()
 	<-expiryDone
+	return s.shutdown(srv, served)
+}
+
+// recordStart appends the version of this start to the event log.
+func (s *Server) recordStart(ctx context.Context) error {
+	if s.version == "" {
+		return nil
+	}
+	payload, err := json.Marshal(map[string]string{"version": s.version})
+	if err != nil {
+		return err
+	}
+	// A stop that comes while the server starts does not lose the start.
+	_, _, err = s.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Key: "dispatcher_started/" + rand.Text(),
+		Type: store.EventDispatcherStarted, Payload: payload,
+	})
+	if err != nil {
+		return fmt.Errorf("dispatcher: record the start: %w", err)
+	}
+	return nil
+}
+
+// ServeWeb serves HTTPS for the web app and its API on ln until ctx ends. It
+// is a listener of its own beside the one of Serve, whose RunStream wakes the
+// streams of both.
+func (s *Server) ServeWeb(ctx context.Context, ln net.Listener, tlsConfig *tls.Config) error {
+	if err := checkTLS(tlsConfig); err != nil {
+		return err
+	}
+	srv := s.httpServer(s.web, tlsConfig)
+	served := make(chan error, 1)
+	go func() { served <- srv.ServeTLS(ln, "", "") }()
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	// An open stream would hold the shutdown.
+	s.StopStreams()
+	return s.shutdown(srv, served)
+}
+
+func checkTLS(tlsConfig *tls.Config) error {
+	if tlsConfig == nil || (len(tlsConfig.Certificates) == 0 && tlsConfig.GetCertificate == nil) {
+		return errors.New("dispatcher: serving needs a TLS certificate")
+	}
+	return nil
+}
+
+// httpServer is a server of one of the two listeners.
+func (s *Server) httpServer(handler http.Handler, tlsConfig *tls.Config) *http.Server {
+	// No HTTP/2: the write deadline of a stream would not bound the write of
+	// the shared connection, and a reader that takes nothing would hold its
+	// stream and the stop. In HTTP/1.1 a stream has its connection to itself.
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	return &http.Server{
+		Protocols:         protocols,
+		Handler:           handler,
+		TLSConfig:         tlsConfig,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       s.timeout,
+		WriteTimeout:      s.timeout + 5*time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(s.log.Handler(), slog.LevelWarn),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, c)
+		},
+	}
+}
+
+// shutdown closes the listener of srv and lets its open requests finish.
+func (s *Server) shutdown(srv *http.Server, served <-chan error) error {
 	shutdown, cancel := context.WithTimeout(context.Background(), s.timeout+5*time.Second)
 	defer cancel()
 	err := srv.Shutdown(shutdown)
@@ -262,12 +361,14 @@ func (s *Server) leaseContext(ctx context.Context, job int64) *slog.Logger {
 func (s *Server) RunExpiry(ctx context.Context) {
 	ticker := time.NewTicker(s.expireEvery)
 	defer ticker.Stop()
+	s.logCost(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			_ = s.ExpireOnce(ctx)
+			s.logCost(ctx)
 		}
 	}
 }
@@ -364,6 +465,10 @@ func exchange(r *http.Request) string {
 	switch path {
 	case protocol.PathState:
 		return "state"
+	case protocol.PathFindings:
+		return "findings"
+	case protocol.PathItemEvents:
+		return "item_events"
 
 	case protocol.PathRegister, protocol.PathPull, protocol.PathHeartbeat, protocol.PathEvents, protocol.PathResult:
 		return strings.TrimPrefix(path, "/v1/")
@@ -502,7 +607,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
-		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots,
+		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)

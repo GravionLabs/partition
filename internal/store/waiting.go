@@ -1,0 +1,113 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/jackc/pgx/v5"
+)
+
+// waitReasons are the reasons of a job by how far the furthest of the workers
+// that may serve it gets through the rules of the claim.
+var waitReasons = []string{
+	protocol.WaitNoWorkerSeen, protocol.WaitNoWorkerWithTags, protocol.WaitNoFreeSlot,
+	protocol.WaitAccountsAtLimit, protocol.WaitSlotLimit, protocol.WaitQueued,
+}
+
+// waitReasonsTx sets the reason of each waiting job: why no worker takes it,
+// the first of the protocol.Wait codes that applies. A pause comes before all,
+// then the limit for the cost of the day, when costReached.
+// Otherwise it judges the workers of
+// the job's user that are not revoked, by what the claim asks of them and what
+// they last reported. A repository not granted to the user leaves no worker; a
+// harness no worker left runs counts as its accounts at their limit. What only
+// a pull says, the repositories it is restricted to, is not known here.
+func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob, pauses Pauses, costReached bool, now time.Time) error {
+	ids := make([]int64, len(jobs))
+	byID := map[int64]*WaitingJob{}
+	for i := range jobs {
+		ids[i], byID[jobs[i].JobID] = jobs[i].JobID, &jobs[i]
+		jobs[i].Reason = protocol.WaitNoWorker
+	}
+	limits, err := slotLimitsTx(ctx, tx, now)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
+			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
+			w.harnesses, w.accounts_at_limit, w.id, ju.name, w.name
+		FROM river_job j
+		JOIN users ju ON ju.name = j.args->>'user'
+		JOIN workers w ON w.user_id = ju.id AND w.revoked_at IS NULL
+		WHERE j.id = ANY($1) AND `+repoGranted("w.user_id"), ids)
+	if err != nil {
+		return err
+	}
+	furthest := map[int64]int{}
+	var (
+		workerID              int64
+		id                    int64
+		harness               string
+		lastSeen              *time.Time
+		tagged                bool
+		slots, live           int
+		user, worker          string
+		harnesses, rawAtLimit []byte
+	)
+	_, err = pgx.ForEachRow(rows, []any{&id, &harness, &lastSeen, &tagged, &slots, &live, &harnesses, &rawAtLimit, &workerID, &user, &worker}, func() error {
+		atLimit, err := stillAtLimit(rawAtLimit, now)
+		if err != nil {
+			return err
+		}
+		usable, err := usableHarnesses(harnesses, atLimit)
+		if err != nil {
+			return err
+		}
+		stage := 0
+		switch {
+		case lastSeen == nil || now.Sub(*lastSeen) > protocol.WorkerSilentAfter:
+		case !tagged:
+			stage = 1
+		case !hasFreeSlot(live, slots):
+			stage = 2
+		case !slices.Contains(usable, harness):
+			stage = 3
+		case !hasFreeSlot(live, allowedSlots(slots, s.holding(user, worker, limits[workerID], now))):
+			stage = 4
+		default:
+			stage = 5
+		}
+		furthest[id] = max(furthest[id], stage)
+		byID[id].Reason = waitReasons[furthest[id]]
+		return nil
+	})
+	for i := range jobs {
+		if _, paused := pauses.Covering(jobs[i].Item.Repo); paused {
+			jobs[i].Reason = protocol.WaitPaused
+		} else if costReached {
+			jobs[i].Reason = protocol.WaitCostLimit
+		}
+	}
+	return err
+}
+
+// stillAtLimit returns the accounts a worker reported at their limit whose
+// limit is not over.
+func stillAtLimit(raw []byte, now time.Time) ([]protocol.Account, error) {
+	var accounts []protocol.Account
+	if err := json.Unmarshal(raw, &accounts); err != nil {
+		return nil, fmt.Errorf("store: accounts at their limit: %w", err)
+	}
+	out := []protocol.Account{}
+	for _, a := range accounts {
+		if a.ResetsAt == nil || a.ResetsAt.After(now) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
