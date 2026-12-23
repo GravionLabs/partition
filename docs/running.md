@@ -815,7 +815,7 @@ The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worke
 - It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
 - Running sessions go on. No new job is given out until fewer run than allowed.
 - With 0 the worker gets none. It stays registered and goes on pulling, so it is not silent.
-- `--until <time>`, a later time in the forms [`report`](#report-a-period) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
+- `--until <time>`, a later time in the forms [`report`](#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
 - A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
 
 [`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, limit and maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
