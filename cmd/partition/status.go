@@ -148,6 +148,7 @@ func onlyRepo(state protocol.ReadState, repo string) protocol.ReadState {
 	state.UnreadRepos = slices.DeleteFunc(state.UnreadRepos, other)
 	state.Pauses = slices.DeleteFunc(state.Pauses, func(p protocol.ReadPause) bool { return p.Repo != "" && other(p.Repo) })
 	state.Tasks = slices.DeleteFunc(state.Tasks, func(t protocol.ReadTask) bool { return other(t.Repo) })
+	state.Releases = slices.DeleteFunc(state.Releases, func(r protocol.ReadRelease) bool { return other(r.Repo) })
 	return state
 }
 
@@ -294,6 +295,20 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			clean(fmt.Sprintf("%s#task-%d", t.Repo, t.Number)), clean(t.Kind), clean(t.Step), what))
 	}
 
+	// Only open releases; partition release status shows an ended one.
+	var releases []string
+	for _, r := range state.Releases {
+		if !r.Open {
+			continue
+		}
+		waits := "waits for " + clean(r.Waiting)
+		if r.NeedsPerson {
+			waits = "WAITS FOR A PERSON: " + clean(r.Waiting)
+		}
+		releases = append(releases, fmt.Sprintf("%s\t%s\t%s",
+			clean(fmt.Sprintf("%s#release-%d", r.Repo, r.Number)), clean(r.Step), waits))
+	}
+
 	var out bytes.Buffer
 	section := func(title string, rows []string) {
 		fmt.Fprintf(&out, "%s (%d)\n", title, len(rows))
@@ -340,6 +355,9 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 			out.WriteByte('\n')
 		}
 		out.WriteByte('\n')
+	}
+	if len(releases) > 0 {
+		section("Releases", releases)
 	}
 	section("Handed over", handedOver)
 	section("Running", running)

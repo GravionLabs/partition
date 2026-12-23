@@ -51,6 +51,21 @@ func TestAStateOfTheFirstVersionIsStillRead(t *testing.T) {
 	}
 }
 
+func TestAReleaseOfTheStateAndAnEventOfOneAreValid(t *testing.T) {
+	const state = `{"version":1,"position":0,"read_at":"2026-12-19T10:00:00Z","workers":[],"items":[],"waiting_jobs":[],"leases":[],
+		"releases":[{"repo":"o/r","number":1,"user":"u","step":"building","open":true,"items":[]}]}`
+	if err := ValidateReadState([]byte(state)); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateReadState([]byte(strings.Replace(state, `"items":[]}]`, `"items":[],"token":"x"}]`, 1))); err == nil {
+		t.Error("a release with another field is taken")
+	}
+	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"release":{"repo":"o/r","number":1},"data":{}}`
+	if err := ValidateReadEvent([]byte(event)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestTheDocumentedFindingsAreValid(t *testing.T) {
 	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindAllStringSubmatch(readSide(t), -1)
 	if len(found) != 4 {

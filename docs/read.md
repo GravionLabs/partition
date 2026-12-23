@@ -21,6 +21,8 @@ A user sees their own workers and items. The user of an item is its stored owner
 - the events of those items, except one that names a worker of another user;
 - no event without an item.
 
+The [releases](#releases) and their events are those of the repositories of its user, by the rule of the items.
+
 ## Exchanges
 
 All are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
@@ -106,6 +108,16 @@ No event says that the list changed: read the state again.
 ## Tasks
 
 `tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older release does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+
+## Releases
+
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older release does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and the `run_url` of the run that builds or built it. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended.
+
+A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
+
+A change of a release is followed as one of an item: its events are in the stream. Such an event has `item` `null` and names the release in `release` (`repo` and `number`); read the state again after it. `GET /v1/item-events` answers for issues only. A reader of an older release ignores `release` and takes the event for one without an item.
+
+`partition status` lists the open releases and says when one waits for a person; `partition release status` shows an ended one too.
 
 ## Why a job waits
 

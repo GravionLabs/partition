@@ -833,3 +833,14 @@ func TestTheSessionOfAnObservationReturnsAReportAndItsPromptFencesTheData(t *tes
 		}
 	}
 }
+
+func TestOnlyAPersonBringsOnAReleaseThatAsksOrIsInAStepNotBuilt(t *testing.T) {
+	for step, want := range map[string]bool{
+		flow.StepChoosing: false, flow.StepBuilding: false, flow.StepTesting: false,
+		flow.StepAsking: true, flow.StepPreparing: true, flow.StepFixing: true,
+	} {
+		if got := flow.ReleaseNeedsPerson(step); got != want {
+			t.Errorf("%s: %v", step, got)
+		}
+	}
+}

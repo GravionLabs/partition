@@ -349,6 +349,12 @@ func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Deci
 	return stay
 }
 
+// ReleaseNeedsPerson reports whether only a person brings a release on from the
+// step: it asks one, or the step is not built yet.
+func ReleaseNeedsPerson(step string) bool {
+	return step == StepAsking || step == StepPreparing || step == StepFixing
+}
+
 // built follows a candidate: it is tried, unless nothing can be.
 func (r Release) built(item Item, ev Event, policy Policy, st ReleaseState) Decision {
 	if policy.Release.Test {
