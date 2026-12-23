@@ -142,6 +142,18 @@ func printRelease(w io.Writer, item store.Item) error {
 	if st.ApprovedBy != "" {
 		fmt.Fprintf(w, "  approved by: %s\n", clean(st.ApprovedBy))
 	}
+	if st.Deploy != nil {
+		fmt.Fprintf(w, "  release run: %s\n", clean(st.Deploy.URL))
+	}
+	if st.FailedJob != nil {
+		fmt.Fprintf(w, "  failed job: %s %s\n", clean(st.FailedJob.Name), clean(st.FailedJob.URL))
+	}
+	if st.Version != "" {
+		fmt.Fprintf(w, "  released version: %s\n", clean(st.Version))
+	}
+	if st.ReleaseURL != "" {
+		fmt.Fprintf(w, "  released: %s\n", clean(st.ReleaseURL))
+	}
 	if st.Summary != "" {
 		fmt.Fprintf(w, "  summary: %s\n", clean(st.Summary))
 	}

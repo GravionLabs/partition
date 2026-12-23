@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -134,7 +135,21 @@ func (c *Client) ReadRelease(ctx context.Context, repo string, pull int, sha str
 	}
 	out.Head, out.Checks = facts.Head, facts.Checks
 	out.Merged, out.Closed = facts.State == events.StateMerged, facts.State == events.StateClosed
-	if out.Merged || out.Closed {
+	if out.Merged {
+		var p struct {
+			Commit string     `json:"merge_commit_sha"`
+			At     *time.Time `json:"merged_at"`
+		}
+		if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
+			return out, err
+		}
+		out.MergeCommit = p.Commit
+		if p.At != nil {
+			out.MergedAt = p.At.UTC()
+		}
+		return out, nil
+	}
+	if out.Closed {
 		return out, nil
 	}
 	base, err := c.defaultBranch(ctx, repo)

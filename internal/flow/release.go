@@ -20,8 +20,7 @@ import (
 // NameRelease is the name of the flow of a release.
 const NameRelease = "release"
 
-// Steps of a release besides StepNew. StepReleasing is reached and not built
-// yet.
+// Steps of a release besides StepNew.
 const (
 	StepChoosing  = "choosing"
 	StepBuilding  = "building"
@@ -78,6 +77,9 @@ const (
 	// both is a ReleaseRead.
 	EventReleaseRead          = "release.pull_read"
 	EventReleaseMergeAnswered = "release.merge_answered"
+	// EventReleaseRunAnswered is the answer to ActionReadReleaseRun; its
+	// payload is a ReleaseRunRead.
+	EventReleaseRunAnswered = "release.release_run_read"
 )
 
 // Timers of a release besides TimerBase.
@@ -160,6 +162,8 @@ type ReleaseRun struct {
 	URL string `json:"url,omitempty"`
 	// Started is when GitHub created the run; zero when the start did not say.
 	Started time.Time `json:"started,omitzero"`
+	// Attempt counts the attempts of a release run.
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // Candidate is what a release tries and releases: a commit and, when a
@@ -248,6 +252,17 @@ type ReleaseState struct {
 	StopAsked bool `json:"stop_asked,omitempty"`
 	// Next is the time of the timer that reads the pull request again.
 	Next time.Time `json:"next,omitzero"`
+	// Merge is the commit the merge made on the default branch and MergedAt
+	// when; Deploy is the release run that is followed, RunFailure what a
+	// person was asked about, FailedJob its failed job. Version and ReleaseURL
+	// are those of a succeeded run.
+	Merge      string      `json:"merge,omitempty"`
+	MergedAt   time.Time   `json:"merged_at,omitzero"`
+	Deploy     *ReleaseRun `json:"release_run,omitempty"`
+	RunFailure string      `json:"run_failure,omitempty"`
+	FailedJob  *ReleaseJob `json:"failed_job,omitempty"`
+	Version    string      `json:"version,omitempty"`
+	ReleaseURL string      `json:"release_url,omitempty"`
 	// After is the commit of a replaced candidate; the next one is newer.
 	After string `json:"after,omitempty"`
 	// Summary says what was tried.
@@ -276,7 +291,7 @@ func (Release) Subscribes() []string {
 	return []string{EventReleaseRequested, EventReleaseStop, EventBaseRead, EventRunStarted, EventRunRead, EventTimerFired,
 		EventTestStarted, EventTestEnded, EventReleaseContinue,
 		EventReleaseApprove, EventReleaseOpened, EventReleaseRead, EventReleaseMergeAnswered,
-		EventFaultsWritten, EventFaultsRead}
+		EventFaultsWritten, EventFaultsRead, EventReleaseRunAnswered}
 }
 
 // Decide implements Flow.
@@ -301,7 +316,15 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 		// before, only its answer says.
 		st.StopAsked = true
 		return r.to(item, ev, st, StepMerging, "")
+	case ev.Type == EventReleaseStop && item.Step == StepAsking && st.Asks == AsksRun:
+		return r.end(item, ev, st, StepFailed,
+			"a person gave up the release run, which "+st.RunFailure+"; the commit is on the default branch")
 	case ev.Type == EventReleaseStop && item.Step == StepReleasing:
+		// A merge is not taken back: only a failed run is given up. A release
+		// that was merged before the run was followed has no commit to follow.
+		if st.Merge != "" {
+			return stay
+		}
 		return r.end(item, ev, st, StepFailed, "a person gave up the release run; the commit is on the default branch")
 	case ev.Type == EventReleaseStop:
 		d := r.end(item, ev, st, StepStopped, "a person stopped it")
@@ -312,6 +335,8 @@ func (r Release) Decide(item Item, ev Event, policy Policy) Decision {
 			d.Actions = append(d.Actions, closeAction(st, "the release is stopped"))
 		}
 		return d
+	case item.Step == StepReleasing || item.Step == StepAsking && st.Asks == AsksRun:
+		return r.follow(item, ev, policy, st)
 	case ev.Type == EventReleaseApprove:
 		return r.approve(item, ev, st)
 	case ev.Type == EventReleaseRequested && item.Step == StepNew:
@@ -429,10 +454,10 @@ func (r Release) build(item Item, ev Event, policy Policy, st ReleaseState) Deci
 }
 
 // ReleaseNeedsPerson reports whether only a person brings a release on from the
-// step: it asks one, for an approval or otherwise, waits for fault issues that
-// a person releases, or the step is not built yet.
+// step: it asks one, for an approval or otherwise, or waits for fault issues
+// that a person releases.
 func ReleaseNeedsPerson(step string) bool {
-	return step == StepAsking || step == StepApproval || step == StepFixing || step == StepReleasing
+	return step == StepAsking || step == StepApproval || step == StepFixing
 }
 
 // built follows a candidate: it is tried, unless nothing can be.

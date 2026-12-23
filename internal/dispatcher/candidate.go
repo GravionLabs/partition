@@ -317,6 +317,15 @@ func ContinueRelease(ctx context.Context, s *store.Store, repo string) (store.It
 	if err != nil {
 		return store.ItemRef{}, err
 	}
+	var st flow.ReleaseState
+	if len(item.State) > 0 {
+		if err := json.Unmarshal(item.State, &st); err != nil {
+			return store.ItemRef{}, fmt.Errorf("the state of %s: %w", item.Ref, err)
+		}
+	}
+	if st.Asks == flow.AsksRun {
+		return store.ItemRef{}, fmt.Errorf("%s asks about its release run: run it again on GitHub, or release stop %s", item.Ref, repo)
+	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
 		Source: store.SourceDispatcher, Key: fmt.Sprintf("release-continue/%s/%d", item.Ref, item.ProcessedPosition),
 		Type: flow.EventReleaseContinue, Item: &item.Ref,

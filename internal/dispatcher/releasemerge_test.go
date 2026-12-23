@@ -188,9 +188,9 @@ func TestARefusedMergeKeepsTheApprovalUntilAContinue(t *testing.T) {
 	if item, _ = e.goOn(); item.Step != flow.StepReleasing || len(e.host.Merges()) != 2 {
 		t.Fatalf("%s, %d merges", item.Step, len(e.host.Merges()))
 	}
-	e.stop()
-	if item, _ = e.release(); item.Step != flow.StepFailed {
-		t.Errorf("after the stop of a merged release: %s", item.Step)
+	// A merge is not taken back: while the run is followed there is no stop.
+	if _, err := StopRelease(e.ctx, e.store, repo); err == nil {
+		t.Error("stopped while the release run is followed")
 	}
 }
 

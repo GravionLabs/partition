@@ -524,7 +524,43 @@
         },
         "branch": "partition/release-3-1",
         "pull": 500,
-        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500"
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "merge": "cccccccccccccccccccccccccccccccccccccccc",
+        "merged_at": "2030-01-02T08:50:00Z",
+        "next": "2030-01-02T09:00:00Z",
+        "waiting": "the run of release.yml"
+      }
+    },
+    {
+      "repo": "GravionLabs/sandbox",
+      "number": 3,
+      "step": "asking",
+      "sessions_used": 0,
+      "owner": "jerome",
+      "state": {
+        "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "items": [
+          7,
+          8
+        ],
+        "candidate": {
+          "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "branch": "partition/release-3-1",
+        "pull": 500,
+        "pull_url": "https://github.com/GravionLabs/sandbox/pull/500",
+        "merge": "cccccccccccccccccccccccccccccccccccccccc",
+        "merged_at": "2030-01-02T08:50:00Z",
+        "next": "2030-01-02T09:00:00Z",
+        "waiting": "a person: the run failed",
+        "asks": "run",
+        "release_run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:12:00Z",
+          "attempt": 1
+        },
+        "run_failure": "failed"
       }
     }
   ],
@@ -883,7 +919,57 @@
         "pull": 500,
         "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "checks": "success",
-        "merged": true
+        "merged": true,
+        "merge_commit": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+    },
+    {
+      "position": 231,
+      "source": "dispatcher",
+      "key": "release.release_run_read/231",
+      "type": "release.release_run_read",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:56:00Z",
+          "attempt": 2
+        },
+        "status": "completed",
+        "conclusion": "success",
+        "version": "v1.4.0",
+        "url": "https://github.com/GravionLabs/sandbox/releases/tag/v1.4.0"
+      }
+    },
+    {
+      "position": 232,
+      "source": "dispatcher",
+      "key": "release.release_run_read/232",
+      "type": "release.release_run_read",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "request": 1,
+        "run": {
+          "id": 90,
+          "url": "https://github.com/GravionLabs/sandbox/actions/runs/90",
+          "started": "2030-01-02T08:56:00Z",
+          "attempt": 2
+        },
+        "status": "completed",
+        "conclusion": "failure"
+      }
+    },
+    {
+      "position": 233,
+      "source": "dispatcher",
+      "key": "timer.fired/233",
+      "type": "timer.fired",
+      "time": "2030-01-02T09:00:00Z",
+      "payload": {
+        "name": "deploy",
+        "at": "2030-01-02T09:00:00Z"
       }
     }
   ]

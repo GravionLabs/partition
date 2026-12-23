@@ -213,9 +213,9 @@ func (r *Reactor) mergeRelease(ctx context.Context, held store.Held, ref store.I
 	if _, paused := pauses.Covering(ref.Repo); paused {
 		return flow.ReleaseRead{}, true
 	}
-	_, merr := r.host.Merge(ctx, ref.Repo, q.Pull, q.Commit, "merge")
+	sha, merr := r.host.Merge(ctx, ref.Repo, q.Pull, q.Commit, "merge")
 	if merr == nil {
-		read.Merged = true
+		read.Merged, read.MergeCommit = true, sha
 		return read, false
 	}
 	// A call that failed may have merged all the same.

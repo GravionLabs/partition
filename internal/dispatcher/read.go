@@ -307,6 +307,10 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	if st.Run != nil {
 		release.RunURL = st.Run.URL
 	}
+	// After the merge the release run is the one to look at.
+	if st.Deploy != nil {
+		release.RunURL = st.Deploy.URL
+	}
 	switch {
 	case !release.Open:
 		release.Reason = st.Reason

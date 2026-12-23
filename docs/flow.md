@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `start_test` (name, commit) and `drop_test` (task) of a [release](#releases), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task) of a [release](#releases), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -298,7 +298,7 @@ The dispatcher reads the proposals of the repository before it writes, and finds
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. Built are the choice of the commit, the build of its candidate, its test, the [loop over its faults](#faults-and-the-loop) and the [pull request, approval and merge](#the-release-pull-request-and-the-approval); following the run of the release workflow is not. The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -343,11 +343,18 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | `asking` after a refused merge | `release.continue_requested` | `merging`, with `merge_release` |
 | `asking` for changes of the default branch or another head | `release.continue_requested` | `choosing`, with `close_release` and `read_base` |
 | `asking` for red checks, a refused branch or workflow files | `release.continue_requested` | stays, with `read_release` or `open_release` |
-| `releasing` | `release.stop_requested` | `failed` |
+| `releasing` | `release.release_run_read` of a succeeded run | `released`, with version and link |
+| `releasing` | `release.release_run_read` of a failed run, of none 10 minutes after the merge, of one not over 60 minutes after its start, or with an error for that long | `asking` |
+| `releasing` | `release.release_run_read` otherwise | stays; a `deploy` timer of 1 minute, then `read_release_run` |
+| `asking` for the release run | `release.release_run_read` of a succeeded run | `released` |
+| `asking` for the release run | `release.release_run_read` of another run or attempt that is not over | `releasing` |
+| `asking` for the release run | `release.release_run_read` otherwise | stays; a `deploy` timer of 2 minutes. Another failed run or attempt updates what is asked |
+| `asking` for the release run | `release.stop_requested` | `failed` |
+| `releasing` | `release.stop_requested` | stays: a merge is not taken back |
 | `merging` | `release.stop_requested` | stays, and keeps in mind that a stop arrived: nothing is merged after it, and the answer of the merge that shows nothing merged gives `stopped` |
 | any other open step | `release.stop_requested` | `stopped`; in `testing` with `drop_test`, with a branch `close_release` |
 
-`releasing` is not built yet: the release stays there until it is stopped. `released`, `failed`, `stopped` and `empty` are final.
+`released`, `failed`, `stopped` and `empty` are final.
 
 - **The read.** The action gives the request `release.read_requested` (key `base/<repo>#release-<n>/<position>`), answered by `release.base_read` (`baseanswer/` and that key). The dispatcher reads, along the first parents from the head, the commits of the base that the default branch does not have, up to the commit of the last merged release, each with the state of its checks and the item of its pull request. A read that a stop cut off is done again.
 - **The commit** is the newest of them with green checks. The items are those merged with it and with the commits before it in that list.
@@ -369,6 +376,17 @@ With `test: true` a candidate is tried by a [task](#tasks) of the kind `candidat
 - **The end** of the task reaches the release as `release.test_ended` (`testended/<repo>#task-<n>`), in one transaction with the end of the task.
 - **The report** ([`candidate_report`](protocol.md#result)) is refused when it is of another commit, names an item or criterion the session was not given or names one twice, or says that a criterion fails and has no fault. An item or criterion it leaves out counts as `untried`, never as working. The summary of the release names what was not tried.
 - **A test that failed** — a task that ended `failed` or `dropped`, or a refused report — is started once more. The second failure asks a person: the release waits in `asking` with the reason until [`partition release continue`](running.md#releases) tests again, or `stop` ends it.
+
+### The release run
+
+With a `release_workflow` a merged release is `releasing`. `read_release_run` gives `release.release_run_requested` (key `release-run/<repo>#release-<n>/<position>`), answered by `release.release_run_read` (`releaserunanswer/` and that key).
+
+- **Which run.** A run of the workflow whose head is the merge commit, started by any event. Of several, the one whose latest attempt started last; a skipped run is none.
+- **Success.** The release ends as `released`. It records as `version` the tag on the merge commit (not a `candidate/…` tag) and as link the release of that tag. Without a tag or a release, the link is that of the run.
+- **Failure.** The release asks a person, with the first failed job and its link where there is one. It asks the same when no run appears within 10 minutes of the merge or one does not finish within 60 minutes of its start, and says which of the two it was. A run that cannot be read for 60 minutes asks too.
+- **partition starts and cancels nothing.** It goes on reading: a new attempt, or another run for the merge commit, is followed without a command, also a late run that succeeds after all. `release continue` is refused.
+- **Giving up.** `release stop` ends the release as `failed`, for good. It is refused while the run is followed. The one exception is a release that was merged by a dispatcher that did not follow the run yet: it has no merge commit on record, so `stop` ends it.
+- Until the release ends, no other release of the repository starts.
 
 ### Faults and the loop
 

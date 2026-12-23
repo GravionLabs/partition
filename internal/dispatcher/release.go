@@ -32,6 +32,10 @@ const (
 	EventReleaseRunRequested   = "release.run_requested"
 )
 
+// EventReleaseFollowRequested records a read of the release run; its outcome is
+// flow.EventReleaseRunAnswered.
+const EventReleaseFollowRequested = "release.release_run_requested"
+
 // EventReleaseFaultsWriteRequested and EventReleaseFaultsReadRequested record
 // the writing and a read of the fault issues; their outcomes are
 // flow.EventFaultsWritten and flow.EventFaultsRead.
@@ -48,6 +52,7 @@ const (
 	keyBaseRead   = "baseanswer/"
 	keyRunStarted = "startanswer/"
 	keyRunRead    = "runanswer/"
+	keyFollowRead = "releaserunanswer/"
 )
 
 // runSearchMargin is how far before the start of a release its runs are looked
@@ -68,6 +73,10 @@ type ReleaseHost interface {
 	StartRun(ctx context.Context, repo, workflow, ref string, inputs map[string]string) (*flow.ReleaseRun, error)
 	// ReadRun returns how far a run is.
 	ReadRun(ctx context.Context, repo string, id int64) (flow.RunRead, error)
+	// ReadReleaseRun returns the run of the workflow for the commit that
+	// started last, with its failed job or the version it made; no run without
+	// one.
+	ReadReleaseRun(ctx context.Context, repo, workflow, commit string) (flow.ReleaseRunRead, error)
 	// FindCandidate returns what a succeeded run built from the commit, nil
 	// for nothing.
 	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
@@ -127,8 +136,12 @@ func StopRelease(ctx context.Context, s *store.Store, repo string) (store.ItemRe
 	if err != nil {
 		return store.ItemRef{}, err
 	}
-	if item.Step == flow.StepMerging {
-		return store.ItemRef{}, fmt.Errorf("%s is merging: a merge that was asked for cannot be taken back", item.Ref)
+	why, err := stopRefused(item)
+	if err != nil {
+		return store.ItemRef{}, err
+	}
+	if why != "" {
+		return store.ItemRef{}, fmt.Errorf("%s %s", item.Ref, why)
 	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
 		Source: store.SourceDispatcher, Key: fmt.Sprintf("release-stop/%s/%d", item.Ref, item.ProcessedPosition),
@@ -256,6 +269,8 @@ func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef
 	switch a.Kind {
 	case flow.ActionReadRun:
 		typ, prefix = EventReleaseRunRequested, "run/"
+	case flow.ActionReadReleaseRun:
+		typ, prefix = EventReleaseFollowRequested, "release-run/"
 	case flow.ActionWriteFaults:
 		typ, prefix = EventReleaseFaultsWriteRequested, "faults-write/"
 	case flow.ActionReadFaults:
@@ -274,8 +289,10 @@ func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef
 // policy, when it began and whether it still builds.
 type releaseRun struct {
 	base, workflow string
-	since          time.Time
-	building       bool
+	// deploy is the release workflow.
+	deploy   string
+	since    time.Time
+	building bool
 }
 
 func (r *Reactor) releaseRun(ctx context.Context, held store.Held, ref store.ItemRef) (releaseRun, error) {
@@ -296,6 +313,7 @@ func (r *Reactor) releaseRun(ctx context.Context, held store.Held, ref store.Ite
 			return errors.New("the policy of the release has no release section")
 		}
 		out.base, out.workflow = policy.Base, policy.Release.CandidateWorkflow
+		out.deploy = policy.Release.ReleaseWorkflow
 		all, err := r.store.EventsAfterTx(ctx, tx, ref, 0)
 		if err != nil {
 			return err
@@ -373,4 +391,38 @@ func (r *Reactor) readRun(ctx context.Context, held store.Held, ref store.ItemRe
 		answer.Error = err.Error()
 	}
 	return answer
+}
+
+// readReleaseRun reads the run of the release workflow for the merge commit.
+func (r *Reactor) readReleaseRun(ctx context.Context, held store.Held, ref store.ItemRef, q runRequest) flow.ReleaseRunRead {
+	answer, err := func() (flow.ReleaseRunRead, error) {
+		release, err := r.releaseRun(ctx, held, ref)
+		if err != nil {
+			return flow.ReleaseRunRead{}, err
+		}
+		return r.releaseHost.ReadReleaseRun(ctx, ref.Repo, release.deploy, q.Commit)
+	}()
+	answer.Request = q.Request
+	if err != nil {
+		answer.Error = err.Error()
+	}
+	return answer
+}
+
+// stopRefused says why a release in the step cannot be stopped: it merges, or it
+// is merged and its release run has not failed.
+func stopRefused(item store.Item) (string, error) {
+	var st flow.ReleaseState
+	if len(item.State) > 0 {
+		if err := json.Unmarshal(item.State, &st); err != nil {
+			return "", fmt.Errorf("the state of %s: %w", item.Ref, err)
+		}
+	}
+	switch {
+	case item.Step == flow.StepMerging:
+		return "is merging: a merge that was asked for cannot be taken back", nil
+	case item.Step == flow.StepReleasing && st.Merge != "":
+		return "is merged and its release run is followed: only a failed run is given up", nil
+	}
+	return "", nil
 }
