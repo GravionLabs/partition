@@ -23,6 +23,8 @@ const (
 	MergedByHand = "merged by hand"
 	HandedOver   = "handed over"
 	Open         = "open"
+	// Reverted is a merge a person took back.
+	Reverted = "reverted"
 )
 
 // trackerWrite is the type of the event that carries the reason of a
@@ -32,7 +34,7 @@ const trackerWrite = "tracker.write"
 // eventTypes are the events a report reads.
 var eventTypes = []string{
 	events.ItemAccepted, events.PullMerged, flow.EventStepChanged, flow.EventMergeDone, flow.EventMergeRefused,
-	flow.EventPullRead, trackerWrite,
+	flow.EventPullRead, trackerWrite, events.ItemReverted,
 }
 
 // Seconds is a duration, in JSON as whole seconds.
@@ -114,6 +116,8 @@ type Item struct {
 	reasons  []string
 	gaveBack int
 	inPeriod bool
+	// takenBack says that a merge of the item was taken back in the period.
+	takenBack bool
 }
 
 // Worker is one worker that had a session in the period.
@@ -135,6 +139,9 @@ type Worker struct {
 type Totals struct {
 	Merged       int `json:"merged"`
 	MergedByHand int `json:"merged_by_hand"`
+	// Reverted are the items whose merge was taken back in the period. One
+	// that was not merged again since counts neither as merged nor as open.
+	Reverted int `json:"reverted"`
 	// Handovers counts every handover in the period, also of an item that
 	// went on or was merged since.
 	Handovers  int `json:"handovers"`
@@ -344,10 +351,14 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Totals.Conflicts += item.Conflicts
 		out.Totals.Handovers += item.handovers
 		out.Totals.Repairs.GaveBack += item.gaveBack
+		if item.takenBack {
+			out.Totals.Reverted++
+		}
 		if (item.Outcome == Merged || item.Outcome == MergedByHand) && item.inPeriod {
 			mergedConflicts += item.Conflicts
 		}
 		switch {
+		case item.Outcome == Reverted:
 		case item.Outcome == HandedOver:
 			out.Totals.HandedOver++
 		case item.Outcome == Open:
@@ -481,7 +492,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			since = nil
 		}
 	}
-	mergeDone := false
+	mergeDone, reverted := false, false
 	for _, ev := range evs {
 		at := ev.Time.UTC()
 		in := !at.Before(period.from)
@@ -500,7 +511,15 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			item.Step, item.MergedAt, item.inPeriod = flow.StepMerged, &at, in
 		}
 		switch ev.Type {
+		case events.ItemReverted:
+			// The item starts anew; MergedAt stays for the faults of the merge.
+			stop(at)
+			item.Step, item.inPeriod, mergeDone, reverted = flow.StepNew, false, false, true
+			item.takenBack = item.takenBack || in
 		case events.ItemAccepted:
+			if reverted {
+				item.AcceptedAt, item.MergedAt, reverted = nil, nil, false
+			}
 			if item.AcceptedAt == nil {
 				item.AcceptedAt, since = &at, &at
 			}
@@ -565,6 +584,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
+	}
+	if reverted {
+		item.Outcome = Reverted
 	}
 
 	var working []span

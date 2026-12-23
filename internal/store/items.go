@@ -69,6 +69,16 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 	return err
 }
 
+// ForgetPolicyTx removes the policy an item was accepted with, so its next
+// acceptance routes it anew. PutItem never removes one.
+func (s *Store) ForgetPolicyTx(ctx context.Context, tx Tx, ref ItemRef) error {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	_, err := tx.Exec(ctx, `UPDATE items SET policy = NULL WHERE repo = $1 AND number = $2 AND kind = $3`,
+		ref.Repo, ref.Number, ref.Kind)
+	return err
+}
+
 // GetItem returns the state of an item, or ErrNotFound.
 func (s *Store) GetItem(ctx context.Context, ref ItemRef) (Item, error) {
 	ctx, cancel := s.bound(ctx)

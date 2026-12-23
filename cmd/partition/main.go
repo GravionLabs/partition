@@ -31,6 +31,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, usage)
 		return 0
 	case "db", "user", "token", "item":
+		if args[0] == "item" && len(args) > 1 && args[1] == "revert" {
+			return revertCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return storeCommand(args, stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
@@ -80,6 +83,10 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
+  item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>
+                                 open the pull request that takes the merge of
+                                 an item back and put its issue back to you,
+                                 with your own gh login
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
