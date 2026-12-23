@@ -773,7 +773,7 @@ web:
   operator_role: partition-operator
 ```
 
-A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. There are two writes: the roles may also [read and change settings](read.md#read-and-change-settings), for which the app has no page yet, and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
+A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. There are two writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
 ### Open the app
 
@@ -817,6 +817,18 @@ It asks first and names the item: the running session is stopped, changes it had
 **Hand over** [takes the item over](read.md#take-an-item-over), and the button is locked until the answer. The page then shows the item in `handover` with [Open in poimen](#open-in-poimen), which you click; nothing opens by itself. Wait 30 seconds before you work on the branch, since the session may still end.
 
 A refusal, for example because a merge has begun, is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
+
+### Settings
+
+**Settings** in the navigation shows the [cost limit of the day](configuration.md#daily-cost-limit) and the [schedule](configuration.md#schedule-of-the-slots) of each worker you may see, with who changed each last and when; a setting that was never set says so. A worker without a schedule shows that its maximum counts.
+
+What your roles allow has a form, the rest is read-only and says why ([rights](read.md#read-and-change-settings)): `partition-admin` changes the cost limit and every schedule, `partition-operator` the schedules of their own workers, and without a role you change nothing. Who is no admin reads the cost limit that holds, without who changed it.
+
+The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and its entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove entry** change their number. **Remove limit** and **Remove schedule** take the setting away. A new setting starts with the time zone of your browser.
+
+Before anything is sent the app shows the current and the new value and asks. A value the dispatcher refuses is said at its field, and your input stays. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. When no answer comes within 30 s, it sends nothing again by itself and reads the settings anew.
+
+The settings of the repositories are not part of the page; change them [on `server`](commands.md).
 
 ### The board
 
