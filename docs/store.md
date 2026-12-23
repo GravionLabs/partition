@@ -20,6 +20,7 @@ partition db migrate
 | Command | Does |
 | :-- | :-- |
 | `partition db migrate` | applies River's migrations and the store's embedded ones (`internal/store/migrations/`), in one transaction |
+| `partition db pending` | prints the migrations the database is missing or this version does not know |
 | `partition user create <name>` | adds a user |
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
@@ -35,6 +36,12 @@ partition db migrate
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
+
+## Migrations and the dispatcher
+
+`partition dispatch` compares the database with the migrations of its version, River's and the store's, before it serves. Missing ones, and ones it does not know because a newer version applied them, end the start with an error that names them, such as `store 12`, and `partition db migrate`. `partition db pending` prints them, one a line, as `missing store 12` or `unknown river 7`.
+
+A running dispatcher [exchanges itself](running.md#exchange-the-running-dispatcher) with `backup.command` and `db migrate` of the installed binary. `db migrate` applies everything in one transaction, so a migration that fails leaves the old schema. There is no migration down: the way back is the backup.
 
 ## Numbering migrations
 

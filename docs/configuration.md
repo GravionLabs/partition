@@ -139,6 +139,7 @@ partition user grant alice acme/shop
 | Key | Meaning |
 | :-- | :-- |
 | `request_timeout` | bounds every request, default `30s` |
+| `backup.command` | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
 | `daily_cost_limit` | `usd` and `time_zone`: no new session once the known cost of the day has reached `usd`, see [Daily cost limit](#daily-cost-limit); default no limit |
 | `workers` | [schedules of the slots](#schedule-of-the-slots) of workers; default none |
 | `github` | makes GitHub an event source of the repositories of `repos`, and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
@@ -192,6 +193,15 @@ The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
 The order of the steps belongs to the flow. An item accepted before its `item.accepted` carried the labels matches no label route. Worker tags are not part of the file, they come from `register`. Which user may take jobs of which repository is in the store (`partition user grant`).
+
+## Backup
+
+```yaml
+backup:
+  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+```
+
+`/bin/sh -c` runs the command in the directory of `partition.yaml`, with the environment of the dispatcher, only in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after the dispatcher stopped serving. It has 60 s; after that its processes are killed. It has to end with a status other than 0 when the backup fails. Its output is dropped, and the end of what it writes to stderr is logged when it fails. Put no password in the file. Like the rest of the file it is read at start.
 
 ## Daily cost limit
 

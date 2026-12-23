@@ -10,13 +10,14 @@ Every command of the `partition` binary. `partition help` prints them with their
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
-| `partition restart` | have a worker go on as the installed binary once its sessions ended | [exchange](worker.md#exchange-for-the-installed-binary) |
+| `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
 
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
 | `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
+| `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |

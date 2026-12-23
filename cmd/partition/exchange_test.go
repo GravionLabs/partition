@@ -1,0 +1,425 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/GravionLabs/partition/internal/store/storetest"
+)
+
+// buildMigrating builds version v with one migration more than this source
+// has.
+func buildMigrating(t *testing.T, path, v, sql string) {
+	t.Helper()
+	migrations, err := filepath.Abs("../../internal/store/migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "next.sql")
+	overlay, err := json.Marshal(map[string]map[string]string{"Replace": {
+		filepath.Join(migrations, fmt.Sprintf("%04d_test.sql", len(entries)+1)): file,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string][]byte{file: []byte(sql), filepath.Join(dir, "overlay.json"): overlay} {
+		if err := os.WriteFile(name, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("go", "build", "-overlay", filepath.Join(dir, "overlay.json"), "-ldflags", "-X main.version="+v, "-o", path, ".")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+}
+
+// startedDispatcher is a built partition dispatch against a database of the
+// test.
+type startedDispatcher struct {
+	t                                         *testing.T
+	dir, binary, pidFile, config, addr, print string
+	cmd                                       *exec.Cmd
+	out                                       *lines
+	ended                                     chan error
+	pool                                      *pgxpool.Pool
+}
+
+const exchangeConfig = `repos: [{repo: owner/repo, base: main, user: owner}]
+flows: {standard: {flow: default}}
+routes: [{policy: standard}]
+`
+
+// startDispatcher builds version 1.0.0, sets up its database and starts it
+// with the backup section.
+func startDispatcher(t *testing.T, backup string) *startedDispatcher {
+	t.Helper()
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &startedDispatcher{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "dispatcher.pid"),
+		config: filepath.Join(dir, "partition.yaml"), out: &lines{}, ended: make(chan error, 1)}
+	build(t, d.binary, "1.0.0")
+	command(t, dir, d.binary, "db", "migrate")
+	command(t, dir, d.binary, "user", "create", "owner")
+	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
+	var out, errOut bytes.Buffer
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, errOut.String())
+	}
+	d.print = out.String()[strings.Index(out.String(), "sha256:"):][:len("sha256:")+64]
+	if err := os.WriteFile(d.config, []byte(exchangeConfig+backup), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.addr = ln.Addr().String()
+	ln.Close()
+	if d.pool, err = store.Connect(context.Background(), url); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.pool.Close)
+
+	d.cmd = exec.Command(d.binary, "dispatch", "--listen", d.addr, "--config", d.config, "--cert", crt, "--key", key, "--pid-file", d.pidFile)
+	d.cmd.Stdout, d.cmd.Stderr = d.out, d.out
+	if err := d.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go func() { d.ended <- d.cmd.Wait() }()
+	t.Cleanup(func() { _ = d.cmd.Process.Kill() })
+	d.wantPIDFile("1.0.0")
+	return d
+}
+
+func (d *startedDispatcher) waitFor(what string, done func() bool) {
+	d.t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); !done(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			d.t.Fatalf("no %s:\n%s", what, d.out)
+		}
+	}
+}
+
+func (d *startedDispatcher) wantPIDFile(v string) {
+	d.t.Helper()
+	want := strconv.Itoa(d.cmd.Process.Pid) + "\n" + v + "\n"
+	d.waitFor("pid file of "+v, func() bool { data, _ := os.ReadFile(d.pidFile); return string(data) == want })
+}
+
+// ask installs next in the place of the binary and asks for the exchange.
+func (d *startedDispatcher) ask(next string) {
+	d.t.Helper()
+	data, err := os.ReadFile(next)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(d.binary+".new", data, 0o755); err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.Rename(d.binary+".new", d.binary); err != nil {
+		d.t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"restart", "--pid-file", d.pidFile}, &stdout, &stderr); code != 0 {
+		d.t.Fatalf("restart: %d %s", code, stderr.String())
+	}
+}
+
+// serves waits until the dispatcher says so for the n-th time and its port
+// takes a connection.
+func (d *startedDispatcher) serves(n int) {
+	d.t.Helper()
+	d.waitFor(fmt.Sprintf("serving number %d", n), func() bool { return strings.Count(d.out.String(), "Dispatching on") == n })
+	conn, err := net.DialTimeout("tcp", d.addr, time.Second)
+	if err != nil {
+		d.t.Fatalf("%v:\n%s", err, d.out)
+	}
+	conn.Close()
+}
+
+func (d *startedDispatcher) says(want ...string) {
+	d.t.Helper()
+	for _, w := range want {
+		d.waitFor(w, func() bool { return strings.Contains(d.out.String(), w) })
+	}
+}
+
+func (d *startedDispatcher) count(query string) (n int) {
+	d.t.Helper()
+	if err := d.pool.QueryRow(context.Background(), query).Scan(&n); err != nil {
+		d.t.Fatal(err)
+	}
+	return n
+}
+
+const testTable = `SELECT count(*) FROM information_schema.tables WHERE table_name = 'exchange_test'`
+
+func (d *startedDispatcher) stop() {
+	d.t.Helper()
+	if err := d.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		d.t.Fatal(err)
+	}
+	select {
+	case err := <-d.ended:
+		if err != nil || !strings.Contains(d.out.String(), "Stopped.") {
+			d.t.Errorf("%v:\n%s", err, d.out)
+		}
+	case <-time.After(30 * time.Second):
+		d.t.Fatalf("the dispatcher did not stop:\n%s", d.out)
+	}
+	if _, err := os.Stat(d.pidFile); !os.IsNotExist(err) {
+		d.t.Errorf("the pid file is left: %v", err)
+	}
+}
+
+// startSession starts a built worker on the dispatcher with one job, whose
+// session runs until the file "go" is there.
+func (d *startedDispatcher) startSession() *lines {
+	t := d.t
+	t.Helper()
+	var token bytes.Buffer
+	cmd := exec.Command(d.binary, "token", "create", "owner", "w")
+	cmd.Stdout = &token
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	harness := filepath.Join(d.dir, "claude")
+	script := "#!/bin/sh\necho > '" + d.dir + "/started'\nwhile [ ! -e '" + d.dir + "/go' ]; do sleep 0.05; done\n" +
+		`echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789"}' > "$PARTITION_RESULT"` + "\n"
+	config := fmt.Sprintf("slots: 1\ngrace: 200ms\nrepositories: %s/Source/{owner}/{repo}\ndispatcher_fingerprint: %s\nharnesses:\n  - {harness: claude, accounts: [a], command: %s}\n",
+		d.dir, d.print, harness)
+	workerConfig, tokenFile := filepath.Join(d.dir, "worker.yaml"), filepath.Join(d.dir, "token")
+	for path, content := range map[string]string{harness: script, workerConfig: config, tokenFile: token.String()} {
+		mode := os.FileMode(0o600)
+		if path == harness {
+			mode = 0o700
+		}
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	origin, clone := filepath.Join(d.dir, "origin.git"), filepath.Join(d.dir, "Source", "owner", "repo")
+	command(t, d.dir, "git", "init", "-q", "--bare", "-b", "main", origin)
+	command(t, d.dir, "git", "clone", "-q", origin, clone)
+	command(t, clone, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
+	command(t, clone, "git", "push", "-q", "origin", "HEAD:main")
+
+	s, err := store.New(d.pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.InTx(context.Background(), func(ctx context.Context, tx store.Tx) error {
+		_, err := s.EnqueueJob(ctx, tx, store.JobSpec{
+			User: "owner", Item: store.ItemRef{Repo: "owner/repo", Number: 1},
+			Session: protocol.Session{Role: "implement", Prompt: "p", Ref: "feat/x", Base: "main",
+				Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultCommits},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A binary of its own: the one of the dispatcher is exchanged.
+	workerBinary := filepath.Join(d.dir, "partition-worker")
+	build(t, workerBinary, "1.0.0")
+	temp := filepath.Join(d.dir, "tmp")
+	if err := os.Mkdir(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := &lines{}
+	w := exec.Command(workerBinary, "worker", "--dispatcher", "https://"+d.addr, "--token-file", tokenFile, "--config", workerConfig)
+	w.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	w.Stdout, w.Stderr = out, out
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600)
+		_ = w.Process.Signal(syscall.SIGTERM)
+		_ = w.Wait()
+	})
+	d.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(d.dir, "started")); return err == nil })
+	return out
+}
+
+func TestExchangeOfABuiltDispatcher(t *testing.T) {
+	d := startDispatcher(t, "backup: {command: 'test -e allow && echo dumped >> backups'}\n")
+	d.serves(1)
+	worker := d.startSession()
+
+	next := t.TempDir()
+	same, failing, good := filepath.Join(next, "same"), filepath.Join(next, "failing"), filepath.Join(next, "good")
+	build(t, same, "1.1.0")
+	buildMigrating(t, failing, "1.2.0", "CREATE TABLE exchange_test (); SELECT 1/0;")
+	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+
+	// A configuration the installed binary refuses: it does not stop serving.
+	if err := os.WriteFile(d.config, []byte(exchangeConfig+"unknown: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.ask(same)
+	d.says("not exchanged", "field unknown not found")
+	d.serves(1)
+	if err := os.WriteFile(d.config, []byte(exchangeConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// The backup command fails: nothing is migrated.
+	d.ask(failing)
+	d.says("nothing is migrated: backup.command")
+	d.serves(2)
+
+	// The migration fails: the old version goes on, on the old schema.
+	if err := os.WriteFile(filepath.Join(d.dir, "allow"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.ask(failing)
+	d.says("the migration failed", "division by zero")
+	d.serves(3)
+	d.wantPIDFile("1.0.0")
+	if n := d.count(testTable); n != 0 {
+		t.Errorf("the failed migration left %d tables", n)
+	}
+	const live = `SELECT count(*) FROM leases WHERE released_at IS NULL AND expires_at > now()`
+	if n := d.count(live); n != 1 {
+		t.Fatalf("%d live leases before the exchange:\n%s", n, worker)
+	}
+
+	d.ask(good)
+	d.wantPIDFile("1.3.0")
+	d.serves(4)
+	d.says("serving again after the exchange", "without_service=")
+	if n := d.count(testTable); n != 1 {
+		t.Errorf("not migrated: %d tables", n)
+	}
+	if n := d.count(live); n != 1 {
+		t.Errorf("%d live leases after the exchange:\n%s", n, worker)
+	}
+	if data, err := os.ReadFile(filepath.Join(d.dir, "backups")); err != nil || string(data) != "dumped\ndumped\n" {
+		t.Errorf("backups %q, %v; want one before each migration", data, err)
+	}
+	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.waitFor("result taken", func() bool { return d.count(`SELECT count(*) FROM leases WHERE release = 'completed'`) == 1 })
+	for query, want := range map[string]int{
+		`SELECT count(*) FROM events WHERE type = 'job.leased'`: 1,
+		`SELECT count(*) FROM events WHERE type = 'job.result'`: 1,
+		// One a process, none for going on after an exchange that did not
+		// happen.
+		`SELECT count(*) FROM events WHERE type = 'dispatcher.started'`: 2,
+	} {
+		if n := d.count(query); n != want {
+			t.Errorf("%s = %d, want %d", query, n, want)
+		}
+	}
+	d.stop()
+}
+
+func TestNoMigrationWithoutABackupCommand(t *testing.T) {
+	d := startDispatcher(t, "")
+	d.serves(1)
+	good := filepath.Join(t.TempDir(), "good")
+	buildMigrating(t, good, "1.3.0", "CREATE TABLE exchange_test ();")
+	d.ask(good)
+	d.says("not exchanged", "no backup.command")
+	d.serves(1)
+	if n := d.count(testTable); n != 0 {
+		t.Errorf("migrated without a backup: %d tables", n)
+	}
+	d.stop()
+}
+
+func TestDispatcherRefusesAnotherSchema(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, url)
+	dir := t.TempDir()
+	config := filepath.Join(dir, "partition.yaml")
+	if err := os.WriteFile(config, []byte(exchangeConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
+	call := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	if code, _, stderr := call("cert", "init", "--host", "server.lan", "--cert", crt, "--key", key); code != 0 {
+		t.Fatal(stderr)
+	}
+	dispatch := []string{"dispatch", "--listen", "127.0.0.1:0", "--config", config, "--cert", crt, "--key", key}
+	code, _, stderr := call(dispatch...)
+	for _, want := range []string{"missing the migrations", "river 1,", "store 1,", "partition db migrate"} {
+		if code != 1 || !strings.Contains(stderr, want) {
+			t.Errorf("an empty database: %d %q, want %q", code, stderr, want)
+		}
+	}
+	if code, stdout, _ := call("db", "pending"); code != 0 || !strings.Contains(stdout, "missing store 1\n") {
+		t.Errorf("db pending: %d %q", code, stdout)
+	}
+	if code, _, stderr := call("db", "migrate"); code != 0 {
+		t.Fatal(stderr)
+	}
+	if code, stdout, _ := call("db", "pending"); code != 0 || stdout != "" {
+		t.Errorf("db pending after db migrate: %d %q", code, stdout)
+	}
+	pool, err := store.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO partition_migrations (version) VALUES (999);
+		INSERT INTO river_migration (line, version) VALUES ('main', 998)`); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = call(dispatch...)
+	for _, want := range []string{"river 998, store 999", "does not know", "partition db migrate"} {
+		if code != 1 || !strings.Contains(stderr, want) {
+			t.Errorf("a newer database: %d %q, want %q", code, stderr, want)
+		}
+	}
+}
+
+func TestBackupIsBounded(t *testing.T) {
+	dir := t.TempDir()
+	begin := time.Now()
+	// The child holds stderr open: its group is killed with it.
+	err := runBackup(context.Background(), 200*time.Millisecond, dir, "sleep 30 & sleep 30")
+	if err == nil || !strings.Contains(err.Error(), "did not end within") || time.Since(begin) > 5*time.Second {
+		t.Errorf("%v after %s", err, time.Since(begin))
+	}
+	if err := runBackup(context.Background(), time.Minute, dir, "echo no disk >&2; exit 3"); err == nil || !strings.Contains(err.Error(), "no disk") {
+		t.Errorf("a failing command: %v", err)
+	}
+	if err := runBackup(context.Background(), time.Minute, dir, "echo > dump"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dump")); err != nil {
+		t.Error(err)
+	}
+}

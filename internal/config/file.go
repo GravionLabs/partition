@@ -36,6 +36,9 @@ type File struct {
 	Web *Web `yaml:"web"`
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
+	// Backup is run before the dispatcher migrates its database in an exchange;
+	// without it the dispatcher does not migrate by itself.
+	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit stops new sessions when the known cost of a day has
 	// reached it; nil is no limit.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
@@ -56,6 +59,15 @@ type File struct {
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
 }
+
+// Backup is backup of partition.yaml.
+type Backup struct {
+	// Command is run by /bin/sh in the directory of partition.yaml.
+	Command string `yaml:"command"`
+}
+
+// Dir is the directory of the file.
+func (f *File) Dir() string { return filepath.Dir(f.path) }
 
 // DailyCostLimit is daily_cost_limit of partition.yaml.
 type DailyCostLimit struct {
@@ -238,6 +250,9 @@ func (f *File) check(flows *flow.Registry) error {
 	}
 	if !hasDefault {
 		return errors.New("routes: a default, a route without repo or label, is required")
+	}
+	if f.Backup != nil && strings.TrimSpace(f.Backup.Command) == "" {
+		return errors.New("backup.command: is required")
 	}
 	if f.DailyCostLimit != nil {
 		if err := f.DailyCostLimit.check(); err != nil {

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,6 +79,78 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int, error)
 		return nil, fmt.Errorf("store: migrate: %w", err)
 	}
 	return applied, nil
+}
+
+// Pending is how a database differs from the migrations of this version. Each
+// entry names the set, "store" or "river", and the number, such as "store 12".
+type Pending struct {
+	// Missing are those this version has and the database has not.
+	Missing []string
+	// Unknown are those the database has and this version has not: a newer
+	// version migrated it.
+	Unknown []string
+}
+
+// PendingMigrations compares the database with the embedded migrations and
+// River's. It only reads.
+func PendingMigrations(ctx context.Context, pool *pgxpool.Pool) (Pending, error) {
+	return pending(ctx, pool, migrations)
+}
+
+// pending is PendingMigrations with the migrations of fsys.
+func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, error) {
+	ctx, cancel := context.WithTimeout(ctx, DefaultQueryTimeout)
+	defer cancel()
+	var out Pending
+	files, err := migrationFiles(fsys)
+	if err != nil {
+		return out, fmt.Errorf("store: migrations: %w", err)
+	}
+	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return out, fmt.Errorf("store: migrations: %w", err)
+	}
+	var river, own []int
+	for _, m := range migrator.AllVersions() {
+		river = append(river, m.Version)
+	}
+	for _, f := range files {
+		own = append(own, f.version)
+	}
+	// River's own reading fails on a version it does not know.
+	for _, set := range []struct {
+		name, table, query string
+		versions           []int
+	}{
+		{"river", "river_migration", `SELECT version::int FROM river_migration WHERE line = 'main' ORDER BY 1`, river},
+		{"store", "partition_migrations", `SELECT version FROM partition_migrations ORDER BY 1`, own},
+	} {
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, set.table).Scan(&exists); err != nil {
+			return out, fmt.Errorf("store: migrations: %w", err)
+		}
+		var applied []int
+		if exists {
+			rows, err := pool.Query(ctx, set.query)
+			if err == nil {
+				applied, err = pgx.CollectRows(rows, pgx.RowTo[int])
+			}
+			if err != nil {
+				return out, fmt.Errorf("store: migrations: %w", err)
+			}
+		}
+		for _, v := range set.versions {
+			if !slices.Contains(applied, v) {
+				out.Missing = append(out.Missing, set.name+" "+strconv.Itoa(v))
+			}
+		}
+		for _, v := range applied {
+			if !slices.Contains(set.versions, v) {
+				out.Unknown = append(out.Unknown, set.name+" "+strconv.Itoa(v))
+			}
+		}
+	}
+	return out, nil
 }
 
 type migration struct {

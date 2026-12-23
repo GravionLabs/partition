@@ -53,6 +53,9 @@ type Options struct {
 	// Version is that of the running binary. Serve records it at each start
 	// and the read side names it; empty records and names none.
 	Version string
+	// Resumed says that this process served before and goes on, after an
+	// exchange that did not happen: Serve records no start.
+	Resumed bool
 	// RequestTimeout bounds every request, also of a mounted handler.
 	RequestTimeout time.Duration
 	// ExpireEvery is the interval of the expiry loop.
@@ -87,6 +90,7 @@ type Options struct {
 type Server struct {
 	store       *store.Store
 	version     string
+	resumed     bool
 	now         func() time.Time
 	timeout     time.Duration
 	expireEvery time.Duration
@@ -123,6 +127,7 @@ func New(opts Options) (*Server, error) {
 	s := &Server{
 		store:       opts.Store,
 		version:     opts.Version,
+		resumed:     opts.Resumed,
 		now:         opts.Now,
 		timeout:     opts.RequestTimeout,
 		expireEvery: opts.ExpireEvery,
@@ -252,7 +257,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, tlsConfig *tls.Conf
 
 // recordStart appends the version of this start to the event log.
 func (s *Server) recordStart(ctx context.Context) error {
-	if s.version == "" {
+	if s.version == "" || s.resumed {
 		return nil
 	}
 	payload, err := json.Marshal(map[string]string{"version": s.version})

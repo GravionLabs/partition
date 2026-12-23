@@ -1,7 +1,7 @@
 // Package restart exchanges a running partition process for the installed
 // binary: the pid file that names the process, the request with a signal, the
 // trial of the installed binary and the exec. Linux and macOS. The worker uses
-// it; it holds nothing that is only of a worker.
+// it and so does the dispatcher; it holds nothing that is only of one of them.
 package restart
 
 import (
@@ -180,7 +180,7 @@ func ps(ctx context.Context, pid int, column string) (string, error) {
 // Try runs the installed binary of path with "version" and then with check,
 // which checks its configuration and ends. It returns the version.
 func Try(ctx context.Context, path string, check []string) (string, error) {
-	out, err := trial(ctx, path, "version")
+	out, err := Call(ctx, trialTimeout, path, "version")
 	if err != nil {
 		return "", fmt.Errorf("%s version: %w", path, err)
 	}
@@ -188,17 +188,17 @@ func Try(ctx context.Context, path string, check []string) (string, error) {
 	if !ok || strings.Contains(version, "\n") {
 		return "", fmt.Errorf("%s version: the answer is not the one of partition", path)
 	}
-	if _, err := trial(ctx, path, check...); err != nil {
+	if _, err := Call(ctx, trialTimeout, path, check...); err != nil {
 		return "", fmt.Errorf("partition %s in %s refuses the configuration: %w", version, path, err)
 	}
 	return version, nil
 }
 
-// trial runs the binary in a process group of its own, so a Ctrl-C at the
-// terminal does not reach it; ctx ends it. An error holds what it wrote to
-// stderr.
-func trial(ctx context.Context, path string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, trialTimeout)
+// Call runs a command of the installed binary and returns its output. It runs
+// in a process group of its own, so a Ctrl-C at the terminal does not reach
+// it; ctx and timeout end it. An error holds what it wrote to stderr.
+func Call(ctx context.Context, timeout time.Duration, path string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
