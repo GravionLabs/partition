@@ -263,6 +263,68 @@ func TestAnIssueOpenedAgainIsNoLongerSetAside(t *testing.T) {
 	}
 }
 
+// setAside is a release at the test of its second candidate, #700 fixed and
+// #701 set aside.
+func setAside(t *testing.T) *loop {
+	t.Helper()
+	l := newLoop(t)
+	l.report(fails("one", 1, ""), fails("two", 2, ""))
+	l.host.SetOpen(701, false)
+	l.merged(700, commitB)
+	l.host.SetOpen(700, false)
+	l.look()
+	l.next(commitB)
+	return l
+}
+
+// The candidate has a fault set aside and a new one; the first is opened again
+// and the second closed or merged.
+func TestAFaultSetAsideThatIsReportedAgainHoldsTheReleaseOnceOpened(t *testing.T) {
+	for _, merge := range []bool{false, true} {
+		t.Run(fmt.Sprint("merge ", merge), func(t *testing.T) {
+			l := setAside(t)
+			item, st := l.report(fails("two", 2, `,"issue":701`), fails("three", 3, ""))
+			if item.Step != flow.StepFixing || st.Counted != 2 || st.Faults[1].Candidate != 2 {
+				t.Fatalf("%s %+v", item.Step, st)
+			}
+			l.host.SetOpen(701, true)
+			if merge {
+				l.merged(702, commitC)
+			}
+			l.host.SetOpen(702, false)
+			if item, st = l.look(); item.Step != flow.StepFixing || !strings.HasSuffix(st.Waiting, ": #701") {
+				t.Errorf("%s %+v", item.Step, st)
+			}
+		})
+	}
+}
+
+func TestAFaultOpenedDuringTheTestHoldsACandidateWithoutFaults(t *testing.T) {
+	l := setAside(t)
+	l.host.SetOpen(701, true)
+	item, st := l.report()
+	if item.Step != flow.StepFixing || st.Faults[1].SetAside || !strings.HasSuffix(st.Waiting, ": #701") {
+		t.Fatalf("%s %+v", item.Step, st)
+	}
+	// Its merge goes into a further candidate.
+	l.merged(701, commitC)
+	l.host.SetOpen(701, false)
+	if item, st = l.look(); item.Step != flow.StepBuilding || st.Commit != commitC {
+		t.Errorf("%s %+v", item.Step, st)
+	}
+}
+
+func TestNoFaultIsLinkedToAnIssueOpenedAgainAsSetAside(t *testing.T) {
+	l := setAside(t)
+	l.host.SetOpen(701, true)
+	item, st := l.report(fails("alike", 2, ""))
+	issues := l.host.Faults()
+	if item.Step != flow.StepFixing || len(issues) != 3 || strings.Contains(issues[2].Body, "was set aside") ||
+		!strings.Contains(st.Waiting, "#701") || !strings.Contains(st.Waiting, "#702") {
+		t.Errorf("%s %+v, %+v", item.Step, st, issues)
+	}
+}
+
 func TestAfterTheThirdCandidateAPersonIsAsked(t *testing.T) {
 	l := newLoop(t)
 	commits := []string{commitB, commitC, commitD}

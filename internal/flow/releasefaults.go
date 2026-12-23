@@ -120,8 +120,11 @@ func (r Release) written(item Item, ev Event, st ReleaseState) Decision {
 		for _, w := range written.Faults {
 			i := slices.IndexFunc(st.Faults, func(f FaultIssue) bool { return f.Issue == w.Issue })
 			if w.Result == FaultSetAside {
+				// The candidate has the fault, so it is waited for when its
+				// issue is opened again; it does not count.
 				if i >= 0 {
 					st.Faults[i].SetAside = true
+					st.Faults[i].Candidate, st.Faults[i].Merges = candidate, w.Merges
 				}
 				continue
 			}
@@ -137,7 +140,7 @@ func (r Release) written(item Item, ev Event, st ReleaseState) Decision {
 			st.Faults[i].Candidate, st.Faults[i].Merges = candidate, w.Merges
 		}
 		if !counts {
-			return r.passed(item, ev, st)
+			return r.pass(item, ev, st)
 		}
 		limit := max(st.Limit, MaxCandidates)
 		st.Counted = min(st.Counted+1, limit)
@@ -196,6 +199,11 @@ func (r Release) fixing(item Item, ev Event, st ReleaseState) Decision {
 				state = read.Issues[n]
 			}
 			standing := f.Standing(state)
+			// One that was set aside and is open again, or merged since and not
+			// in this candidate, is a fault of this candidate.
+			if f.SetAside && (standing == IssueOpen || standing == IssueMerged && !slices.Contains(st.Items, f.Issue)) {
+				f.Candidate = st.Earlier + 1
+			}
 			f.Open, f.SetAside = standing == IssueOpen, standing == IssueSetAside
 			switch {
 			case f.Candidate != st.Earlier+1:
@@ -221,6 +229,15 @@ func (r Release) fixing(item Item, ev Event, st ReleaseState) Decision {
 		return r.to(item, ev, st, StepChoosing, "", Action{Kind: ActionReadBase})
 	}
 	return stay
+}
+
+// pass lets a candidate pass. What was set aside may have been opened again
+// since it was read last, so the fault issues are read before.
+func (r Release) pass(item Item, ev Event, st ReleaseState) Decision {
+	if slices.ContainsFunc(st.Faults, func(f FaultIssue) bool { return f.SetAside }) {
+		return r.fix(item, ev, st)
+	}
+	return r.passed(item, ev, st)
 }
 
 // passed takes the candidate on to the preparation; the summary names the

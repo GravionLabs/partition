@@ -27,7 +27,7 @@ func TestWhichCandidatesCountTowardTheLimit(t *testing.T) {
 		"the 1st":                                  {result: flow.FaultCreated, step: flow.StepFixing, wantCounted: 1},
 		"the 3rd":                                  {counted: 2, earlier: 2, result: flow.FaultCreated, step: flow.StepAsking, wantCounted: 3},
 		"a comment counts too":                     {counted: 2, result: flow.FaultCommented, step: flow.StepAsking, wantCounted: 3},
-		"only faults set aside earlier":            {counted: 2, result: flow.FaultSetAside, step: flow.StepPreparing, wantCounted: 2},
+		"only faults set aside earlier":            {counted: 2, result: flow.FaultSetAside, step: flow.StepFixing, wantCounted: 2},
 		"main changed after a 3rd that passed":     {counted: 2, earlier: 3, result: flow.FaultCreated, step: flow.StepAsking, wantCounted: 3},
 		"main changed after faults then set aside": {counted: 2, earlier: 2, result: flow.FaultCreated, step: flow.StepAsking, wantCounted: 3},
 		"main changed after an approved 3rd":       {counted: 3, earlier: 3, result: flow.FaultCreated, step: flow.StepAsking, wantCounted: 3},

@@ -160,7 +160,7 @@ func (r *Reactor) readFaults(ctx context.Context, held store.Held, ref store.Ite
 		}
 		m := &merges{r: r, ref: ref, base: release.policy.Base}
 		for _, f := range release.state.Faults {
-			open := slices.ContainsFunc(found, func(i events.FaultIssue) bool { return i.Number == f.Issue && i.Open })
+			open := isOpen(found, f.Issue)
 			n, handedOver, err := m.of(ctx, f.Issue, open, f.Merges)
 			if err != nil {
 				return err
@@ -274,8 +274,7 @@ func (r *Reactor) writeFault(ctx context.Context, ref store.ItemRef, st flow.Rel
 	}
 	if fault.Issue > 0 {
 		own := slices.IndexFunc(st.Faults, func(f flow.FaultIssue) bool { return f.Issue == fault.Issue })
-		at := slices.IndexFunc(found, func(f events.FaultIssue) bool { return f.Number == fault.Issue })
-		open := at >= 0 && found[at].Open
+		open := isOpen(found, fault.Issue)
 		n, _, err := m.of(ctx, fault.Issue, open, baselineOf(st, own))
 		if err != nil {
 			return out, err
@@ -291,7 +290,7 @@ func (r *Reactor) writeFault(ctx context.Context, ref store.ItemRef, st flow.Rel
 			out.Result, out.Issue, out.Merges = flow.FaultCommented, fault.Issue, n
 			return out, r.releaseHost.CommentFault(ctx, ref.Repo, fault.Issue, mark, faultComment(mark, fault))
 		case standing == flow.IssueSetAside && own >= 0:
-			out.Result, out.Issue = flow.FaultSetAside, fault.Issue
+			out.Result, out.Issue, out.Merges = flow.FaultSetAside, fault.Issue, n
 			return out, nil
 		}
 		// Fixed by a merge, or an issue nobody can work on: a new fault.
@@ -299,13 +298,26 @@ func (r *Reactor) writeFault(ctx context.Context, ref store.ItemRef, st flow.Rel
 	// One that may be a fault set aside is proposed with a link to it.
 	like := 0
 	for _, f := range st.Faults {
-		if f.SetAside && fault.Item > 0 && fault.Criterion > 0 && f.Item == fault.Item && f.Criterion == fault.Criterion {
+		if !f.SetAside || fault.Item <= 0 || fault.Criterion <= 0 || f.Item != fault.Item || f.Criterion != fault.Criterion {
+			continue
+		}
+		// It may have been opened again since it was read last.
+		open := isOpen(found, f.Issue)
+		n, _, err := m.of(ctx, f.Issue, open, f.Merges)
+		if err != nil {
+			return out, err
+		}
+		if f.Standing(flow.FaultState{Issue: f.Issue, Open: open, Merges: n}) == flow.IssueSetAside {
 			like = f.Issue
 		}
 	}
 	number, err := r.releaseHost.CreateFault(ctx, ref.Repo, faultIssue(mark, fault, like))
 	out.Result, out.Issue = flow.FaultCreated, number
 	return out, err
+}
+
+func isOpen(found []events.FaultIssue, issue int) bool {
+	return slices.ContainsFunc(found, func(f events.FaultIssue) bool { return f.Number == issue && f.Open })
 }
 
 func baselineOf(st flow.ReleaseState, i int) int {

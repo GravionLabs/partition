@@ -36,8 +36,9 @@ type FaultIssue struct {
 	Criterion int    `json:"criterion,omitempty"`
 	SetAside  bool   `json:"set_aside,omitempty"`
 	Open      bool   `json:"open,omitempty"`
-	// Candidate is the number of the last candidate that had the fault, Merges
-	// the merges of the issue that stood then.
+	// Candidate is the number of the last candidate that had the fault or
+	// waits for it, Merges the merges of the issue that stood when it was last
+	// reported.
 	Candidate int `json:"candidate,omitempty"`
 	Merges    int `json:"merges,omitempty"`
 }
@@ -123,7 +124,7 @@ func (r Release) testing(item Item, ev Event, policy Policy, st ReleaseState) De
 		if len(report.Faults) > 0 {
 			return r.writeFaults(item, ev, st)
 		}
-		return r.passed(item, ev, st)
+		return r.pass(item, ev, st)
 	}
 	return stay
 }
