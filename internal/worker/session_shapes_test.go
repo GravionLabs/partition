@@ -5,13 +5,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 func TestASessionReportsOnACandidate(t *testing.T) {
 	s := protocol.Session{Role: "candidate", ResultSchema: protocol.ResultCandidateReport}
-	if got := instructions(s, "/r.json"); !strings.Contains(got, `"criteria"`) || !strings.Contains(got, `"faults"`) {
+	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"criteria"`) || !strings.Contains(got, `"faults"`) {
 		t.Errorf("instructions: %s", got)
 	}
 	path := filepath.Join(t.TempDir(), "result.json")

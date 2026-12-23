@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -234,6 +235,36 @@ func TestJobsTheWorkerCannotRunFail(t *testing.T) {
 			}
 			if exists(filepath.Join(f.trace, "args")) {
 				t.Error("the harness ran")
+			}
+		})
+	}
+}
+
+// Every session is told when it is stopped, from its start and the time limit
+// of the worker; one that may push is also told what that costs.
+func TestASessionIsToldWhenItIsStopped(t *testing.T) {
+	const lost = "what is not pushed by then is lost to the next session"
+	stopped := regexp.MustCompile(`You are stopped at (\S+Z) \(UTC\)`)
+	for role, writes := range map[string]bool{"implement": true, "fix": true, "repair": true, "review": false, "observe": false} {
+		t.Run(role, func(t *testing.T) {
+			f := newFixture(t)
+			const limit = 3 * time.Hour
+			f.worker.config.TimeLimit = Duration(limit)
+			j := job("ok")
+			j.Session.Role = role
+			before := time.Now().Add(limit).Truncate(time.Second)
+			f.run(j)
+			after := time.Now().Add(limit)
+			args := f.traced("args")
+			m := stopped.FindStringSubmatch(args)
+			if m == nil {
+				t.Fatalf("no time to stop at: %s", args)
+			}
+			if at, err := time.Parse(time.RFC3339, m[1]); err != nil || at.Before(before) || at.After(after) {
+				t.Errorf("stopped at %s, want from %s to %s, %v", m[1], before.UTC(), after.UTC(), err)
+			}
+			if strings.Contains(args, lost) != writes {
+				t.Errorf("told of the loss: %v, want %v: %s", !writes, writes, args)
 			}
 		})
 	}

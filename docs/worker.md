@@ -66,7 +66,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
 | `worktree_dir` | worktree directory inside a clone | `.worktrees` |
 | `dispatcher_fingerprint` | `sha256:<64 hex>` of the dispatcher's certificate; no other certificate is trusted | required |
-| `time_limit` | a longer session is stopped and reported `failed`; the protocol carries no limit per job | `1h` |
+| `time_limit` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job | `1h` |
 | `grace` | time running sessions get after SIGINT | `10m` |
 | `harnesses` | see below; only `claude` | required |
 | `session_logs` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer | `on` |
@@ -116,7 +116,7 @@ Two workers on one machine need `repositories` folders of their own: each remove
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The environment has `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR`. An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` of this worker. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository.
 
