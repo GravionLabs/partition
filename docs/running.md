@@ -926,8 +926,6 @@ The running dispatcher goes on with it, and a worker of the repository's user ta
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
-### Try out the merged result
-
 ### Observe a period
 
 ```sh
