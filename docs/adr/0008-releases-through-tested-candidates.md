@@ -1,6 +1,6 @@
 # ADR 0008: Release candidates are built, tested and released by a flow of their own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Issues: #103, #216
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md)
