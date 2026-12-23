@@ -76,6 +76,9 @@ func demoCommand(args []string, stdout, stderr io.Writer) int {
 			return fail(loadedErr)
 		}
 		if loaded {
+			if err := demo.Repositories(ctx, s); err != nil {
+				return fail(err)
+			}
 			fmt.Fprintln(stdout, "The database holds the demo already.")
 			return 0
 		}

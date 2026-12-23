@@ -37,12 +37,6 @@ github:
   app_id: 123456
   app_key_file: ~/.config/partition/app.pem
   reconcile: 1m
-  # The label that makes an issue work for partition, default ready. With
-  # agent:auto, the label ready stays free for your own use. The ready mark is
-  # required with any label.
-  # accept_label: agent:auto
-  # Labels that keep an issue from being accepted; this is the default.
-  # skip_labels: [interactive, needs-decision]
   # Where the reader takes its candidate issues from: rest (default) or pinax,
   # which needs pinax 0.13.0 or newer on PATH (a local read copy of GitHub
   # issues, https://github.com/GravionLabs/pinax).
@@ -73,23 +67,22 @@ github:
 # notify:
 #   url_file: ~/.config/partition/notify.url
 
-repos:
-  - repo: acme/shop
-    base: release/next
-    user: alice
-    # Override the values of the github section for this repository.
-    # accept_label: ready
-    # skip_labels: [interactive]
-    # Close the issue after a merge by the dispatcher. GitHub does it itself
-    # only when base is the default branch.
-    # close_issues: true
-    # Keep one issue, labeled bug, for each check that failed and then passed
-    # on the same commit, from the second commit within 14 days on. Only a
-    # check that somebody ran again shows this.
-    # flaky_issues: true
-    # Write an issue, labeled agent:proposal and not released, for each entry
-    # of the report of an observation (partition task start observe).
-    # proposals: true
+# The repositories and their labels are not in this file but in the store,
+# changed without a restart (ADR 0010). A new one starts switched off:
+#   partition settings repo add acme/shop --base release/next --user alice --by alice
+#   partition user grant alice acme/shop
+#   partition settings repo on acme/shop --by alice
+# The labels of the instance, with the defaults ready and
+# interactive,needs-decision:
+#   partition settings labels --accept agent:auto --by alice
+# A file that still has repos, github.accept_label or github.skip_labels is
+# refused; take it over with `partition config import`.
+
+# What stays in the file per repository. Without an entry, the issues of the
+# faults of a release are only proposed; releasing them is not built yet.
+# repositories:
+#   acme/shop:
+#     release: {faults: propose}
 
 flows:
   standard:

@@ -1,0 +1,285 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+const (
+	settingsRepoUsage   = "partition settings repo (add|set|on|off) <owner/repo> [keys] --by <user>, or show [<owner/repo>]"
+	settingsLabelsUsage = "partition settings labels [--accept <label>] [--skip <a,b>] [--inherit <accept-label|skip-labels>] [--by <user>], one label at a time"
+)
+
+// labelList splits a list of a flag; empty is an empty list, not the default.
+func labelList(s string) []string {
+	out := []string{}
+	for _, l := range strings.Split(s, ",") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// repoCommand runs partition settings repo. There is no command that deletes a
+// repository: it is switched off (ADR 0010).
+func repoCommand(args []string, stdout, stderr io.Writer) int {
+	usageError := func() int {
+		fmt.Fprintln(stderr, "partition: usage: "+settingsRepoUsage)
+		return 2
+	}
+	if len(args) == 0 || !slices.Contains([]string{"add", "set", "on", "off", "show"}, args[0]) {
+		return usageError()
+	}
+	verb := args[0]
+	flags := flag.NewFlagSet("settings repo "+verb, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	by := flags.String("by", "", "the user who makes the change (required)")
+	base := flags.String("base", "", "the branch the work is meant for")
+	user := flags.String("user", "", "the user who owns the items")
+	accept := flags.String("accept-label", "", "the accept label")
+	skip := flags.String("skip-labels", "", "the skip labels, separated by commas; empty for none")
+	closeIssues := flags.Bool("close-issues", false, "close the issue after a merge")
+	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
+	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
+	proposals := flags.Bool("proposals", false, "write proposals as issues")
+	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
+	planLabel := flags.String("plan-label", "", "the plan label")
+	release := flags.Bool("release", false, "make releases; false removes the release section")
+	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
+	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
+	test := flags.Bool("test", true, "a session tries the candidate")
+	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label")
+	words, err := parseAnywhere(flags, args[1:])
+	if err != nil {
+		return 2
+	}
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	keys := len(given)
+	if given["by"] {
+		keys--
+	}
+
+	if verb == "show" {
+		if len(words) > 1 || len(given) != 0 {
+			return usageError()
+		}
+		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showRepositories(ctx, s, words, stdout) })
+	}
+	if len(words) != 1 || *by == "" || ((verb == "on" || verb == "off") && keys != 0) || (verb == "set" && keys == 0) {
+		return usageError()
+	}
+	inherited := []string{}
+	if given["inherit"] {
+		inherited = labelList(*inherit)
+		for _, key := range inherited {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label"}, key) || given[key] {
+				return usageError()
+			}
+		}
+	}
+
+	edit := func(r *config.Repo, exists bool) error {
+		switch {
+		case verb == "add" && exists:
+			return fmt.Errorf("the store holds %s already; change it with partition settings repo set", r.Repo)
+		case verb != "add" && !exists:
+			return fmt.Errorf("the store does not hold %s; add it with partition settings repo add", r.Repo)
+		case verb == "on":
+			r.Off = false
+			return nil
+		case verb == "off":
+			r.Off = true
+			return nil
+		}
+		text := func(name string, to *string, value string) {
+			if given[name] {
+				*to = value
+			}
+		}
+		boolean := func(name string, to *bool, value bool) {
+			if given[name] {
+				*to = value
+			}
+		}
+		text("base", &r.Base, *base)
+		text("user", &r.User, *user)
+		if given["accept-label"] {
+			r.AcceptLabel = accept
+		}
+		if given["skip-labels"] {
+			r.SkipLabels = labelList(*skip)
+		}
+		boolean("close-issues", &r.CloseIssues, *closeIssues)
+		boolean("flaky-issues", &r.FlakyIssues, *flaky)
+		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
+		boolean("proposals", &r.Proposals, *proposals)
+		boolean("plan-issues", &r.PlanIssues, *plan)
+		if given["plan-label"] {
+			r.PlanLabel = planLabel
+		}
+		for _, key := range inherited {
+			switch key {
+			case "accept-label":
+				r.AcceptLabel = nil
+			case "skip-labels":
+				r.SkipLabels = nil
+			case "plan-label":
+				r.PlanLabel = nil
+			}
+		}
+		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
+		if given["release"] && !*release {
+			if section {
+				return errors.New("--release=false removes the release section; it takes no key of it")
+			}
+			r.Release = nil
+			return nil
+		}
+		if (section || given["release"]) && r.Release == nil {
+			r.Release = &config.ReleaseSpec{}
+		}
+		if r.Release == nil {
+			return nil
+		}
+		text("candidate-workflow", &r.Release.CandidateWorkflow, *candidate)
+		text("release-workflow", &r.Release.ReleaseWorkflow, *releaseWorkflow)
+		if given["test"] {
+			r.Release.Test = test
+		}
+		if given["test-needs"] {
+			r.Release.TestNeeds = labelList(*testNeeds)
+		}
+		return nil
+	}
+	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, edit)
+		if err != nil {
+			return err
+		}
+		state := "switched on"
+		if after.Off {
+			state = "switched off"
+		}
+		if !changed {
+			fmt.Fprintf(stdout, "Nothing changed: %s is that already, %s.\n", after.Repo, state)
+			return nil
+		}
+		fmt.Fprintf(stdout, "Changed %s; it is %s. A running dispatcher goes by it at once.\n", after.Repo, state)
+		return nil
+	})
+}
+
+func showRepositories(ctx context.Context, s *store.Store, only []string, stdout io.Writer) error {
+	settings, err := s.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	stored, err := dispatcher.DecodeRepositories(settings)
+	if err != nil {
+		return err
+	}
+	shown := false
+	for _, r := range stored.Repos {
+		if len(only) == 1 && !strings.EqualFold(only[0], r.Repo) {
+			continue
+		}
+		shown = true
+		state := "on"
+		if r.Off {
+			state = "off"
+		}
+		value, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "%s: %s %s\n", clean(r.Repo), state, clean(string(value)))
+	}
+	switch {
+	case shown:
+	case len(only) == 1:
+		return fmt.Errorf("the store does not hold %s", only[0])
+	default:
+		fmt.Fprintln(stdout, "The store holds no repository.")
+	}
+	return nil
+}
+
+// labelsCommand runs partition settings labels, the labels of the instance.
+func labelsCommand(args []string, stdout, stderr io.Writer) int {
+	usageError := func() int {
+		fmt.Fprintln(stderr, "partition: usage: "+settingsLabelsUsage)
+		return 2
+	}
+	flags := flag.NewFlagSet("settings labels", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	by := flags.String("by", "", "the user who makes the change")
+	accept := flags.String("accept", "", "the accept label")
+	skip := flags.String("skip", "", "the skip labels, separated by commas; empty for none")
+	inherit := flags.String("inherit", "", "labels to take from the default again: accept-label, skip-labels")
+	words, err := parseAnywhere(flags, args)
+	if err != nil {
+		return 2
+	}
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	changes := map[string]any{}
+	if given["accept"] {
+		changes[dispatcher.SettingAcceptLabel] = *accept
+	}
+	if given["skip"] {
+		changes[dispatcher.SettingSkipLabels] = labelList(*skip)
+	}
+	if given["inherit"] {
+		for _, key := range labelList(*inherit) {
+			name := strings.ReplaceAll(key, "-", "_")
+			if _, twice := changes[name]; twice || (name != dispatcher.SettingAcceptLabel && name != dispatcher.SettingSkipLabels) {
+				return usageError()
+			}
+			changes[name] = nil
+		}
+	}
+	// One label at a time: a command that is refused writes nothing.
+	if len(words) != 0 || len(changes) > 1 || (len(changes) == 0) != (*by == "") {
+		return usageError()
+	}
+	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+		if len(changes) == 0 {
+			file, err := storedFile()
+			if err != nil {
+				return err
+			}
+			l := file.Labels("")
+			fmt.Fprintf(stdout, "accept label: %s\nskip labels: %s\n", clean(l.Accept), clean(strings.Join(l.Skip, ", ")))
+			return nil
+		}
+		for name, v := range changes {
+			value, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			changed, err := dispatcher.ChangeLabel(ctx, s, name, value, *by)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				fmt.Fprintln(stdout, "Nothing changed: the label is that already.")
+				continue
+			}
+			fmt.Fprintf(stdout, "Set %s. A running dispatcher goes by it at once.\n", name)
+		}
+		return nil
+	})
+}

@@ -171,11 +171,11 @@ func TestWorkersIsAMovedKey(t *testing.T) {
 	} {
 		path := writeFile(t, validFile+section)
 		_, err := Load(path, flow.Builtin())
-		if err == nil || !strings.Contains(err.Error(), "workers: is kept in the store") {
+		if err == nil || !strings.Contains(err.Error(), "workers, repos: is kept in the store") {
 			t.Errorf("%q: err = %v", section, err)
 		}
 		f, err := LoadMoved(path, flow.Builtin())
-		if err != nil || !slices.Equal(f.MovedKeys(), []string{"workers"}) {
+		if err != nil || !slices.Equal(f.MovedKeys(), []string{"workers", "repos"}) {
 			t.Errorf("%q: moved %v", section, err)
 		}
 	}

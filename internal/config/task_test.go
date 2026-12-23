@@ -10,13 +10,13 @@ import (
 
 func TestFlowsCannotNameAFlowOfATask(t *testing.T) {
 	path := writeFile(t, strings.Replace(validFile, "flow: default", "flow: answer", 1))
-	if _, err := Load(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "is the flow of a task") {
+	if _, err := LoadMoved(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "is the flow of a task") {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
-	f, err := Load(writeFile(t, validFile), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, validFile), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 	}
 
 	set := validFile + "tasks:\n  answer: {prompt: prompts/implement.md, tier: strong, harness: copilot, budget: 1}\n"
-	if f, err = Load(writeFile(t, set), flow.Builtin()); err != nil {
+	if f, err = LoadMoved(writeFile(t, set), flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
 	p, err = f.TaskPolicy("GravionLabs/other", flow.KindAnswer)
@@ -46,7 +46,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
 	} {
-		_, err := Load(writeFile(t, validFile+"tasks:\n  "+entry+"\n"), flow.Builtin())
+		_, err := LoadMoved(writeFile(t, validFile+"tasks:\n  "+entry+"\n"), flow.Builtin())
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", entry, err, want)
 		}
@@ -54,7 +54,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 }
 
 func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
-	f, err := Load(writeFile(t, validFile), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, validFile), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
 		t.Errorf("by default %v", got)
 	}
 	set := strings.Replace(validFile, "user: owner}", "user: owner, red_base_issues: true}", 1)
-	if f, err = Load(writeFile(t, set), flow.Builtin()); err != nil {
+	if f, err = LoadMoved(writeFile(t, set), flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.RedBaseRepositories(); len(got) != 1 || got[0] != f.Repos[0].Repo {
@@ -71,7 +71,7 @@ func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
 }
 
 func TestTheCostLimitsOfAnObservation(t *testing.T) {
-	load := func(tasks string) (*File, error) { return Load(writeFile(t, validFile+tasks), flow.Builtin()) }
+	load := func(tasks string) (*File, error) { return LoadMoved(writeFile(t, validFile+tasks), flow.Builtin()) }
 	f, err := load("")
 	if err != nil {
 		t.Fatal(err)

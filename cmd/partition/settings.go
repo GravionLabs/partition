@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 	"go.yaml.in/yaml/v3"
@@ -87,8 +88,12 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 	case len(args) > 0 && args[0] == "schedule":
 		return scheduleSettingCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "cost-limit":
+	case len(args) > 0 && args[0] == "repo":
+		return repoCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && args[0] == "labels":
+		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(settingsShowUsage + "\n       " + settingsLimitUsage + "\n       " + settingsSchedUsage)
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsSchedUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)
@@ -351,6 +356,34 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		})
 		values = append(values, store.SettingSchedule+" of "+w.User+"/"+w.Worker)
 	}
+	if g := file.GitHub; g != nil {
+		for _, l := range []struct {
+			name  string
+			value any
+			set   bool
+		}{
+			{dispatcher.SettingAcceptLabel, g.AcceptLabel, g.AcceptLabel != nil},
+			{dispatcher.SettingSkipLabels, g.SkipLabels, g.SkipLabels != nil},
+		} {
+			if !l.set {
+				continue
+			}
+			value, err := json.Marshal(l.value)
+			if err != nil {
+				return fail(err)
+			}
+			moved = append(moved, store.Setting{Name: l.name, Value: value})
+			values = append(values, l.name+": "+string(value))
+		}
+	}
+	for _, r := range file.Repos {
+		set, err := dispatcher.RepositorySetting(r)
+		if err != nil {
+			return fail(err)
+		}
+		moved = append(moved, set)
+		values = append(values, "repository "+r.Repo+", switched on")
+	}
 	if len(moved) == 0 {
 		fmt.Fprintf(stdout, "%s has no setting to import.\n", path)
 		if keys != "" {
@@ -363,7 +396,7 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		if err := file.CheckWorkers(ctx, s.WorkerExists); err != nil {
 			return err
 		}
-		err := s.ImportSettings(ctx, moved, *by)
+		err := dispatcher.ImportRepositories(ctx, s, moved, *by)
 		var held *store.HeldError
 		if errors.As(err, &held) {
 			return fmt.Errorf("nothing is imported: the store holds %s already, see `%s`; delete these keys from %s: %s",

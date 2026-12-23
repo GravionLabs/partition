@@ -58,8 +58,15 @@ done <<<"$pending"
 "$tmp/old" user grant check owner/repo >/dev/null
 token=$("$tmp/old" token create check worker 2>/dev/null)
 "$tmp/old" cert init --host 127.0.0.1 --cert "$tmp/d.crt" --key "$tmp/d.key" >/dev/null
-cat >"$tmp/partition.yaml" <<'YAML'
-repos: [{repo: owner/repo, base: main, user: check}]
+# A release that keeps the repositories in the store gets it there, one before
+# reads it from the file.
+repos='repos: [{repo: owner/repo, base: main, user: check}]'
+if "$tmp/old" settings repo add owner/repo --base main --user check --by check >/dev/null 2>&1; then
+	"$tmp/old" settings repo on owner/repo --by check >/dev/null
+	repos=
+fi
+cat >"$tmp/partition.yaml" <<YAML
+$repos
 flows: {standard: {flow: default}}
 routes: [{policy: standard}]
 YAML

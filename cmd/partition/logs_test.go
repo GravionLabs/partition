@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -123,7 +125,7 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 		"--logs-url", viewer.URL(), "--logs-fingerprint", viewer.Fingerprint(),
 		"--logs-key-file", write("logs.key", logstest.Key+"\n", 0o600),
 	}
-	partition := write("partition.yaml", "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n", 0o600)
+	partition := write("partition.yaml", "flows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n", 0o600)
 
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, database)
@@ -133,6 +135,16 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 	defer pool.Close()
 	s, err := store.New(pool, store.Options{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.GrantRepo(ctx, "owner", "a/b"); err != nil {
+		t.Fatal(err)
+	}
+	set, err := dispatcher.RepositorySetting(config.Repo{Repo: "a/b", Base: "main", User: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ImportSettings(ctx, []store.Setting{set}, "owner"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {

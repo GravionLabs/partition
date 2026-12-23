@@ -52,6 +52,15 @@ func (s *Store) UserExists(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+// UserExistsTx is UserExists in the caller's transaction.
+func (s *Store) UserExistsTx(ctx context.Context, tx Tx, name string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var exists bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE name = $1)`, name).Scan(&exists)
+	return exists, err
+}
+
 // WorkerExists reports whether a user has a worker of that name, revoked or
 // not.
 func (s *Store) WorkerExists(ctx context.Context, user, worker string) (bool, error) {

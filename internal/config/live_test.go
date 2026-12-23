@@ -52,7 +52,6 @@ func TestSetReposRefusesWhatTheFileMayNotHold(t *testing.T) {
 	live := NewLive(&File{Repos: []Repo{{Repo: "o/a", Base: "main", User: "u"}}})
 	before := live.Current()
 	for _, repos := range [][]Repo{
-		nil,
 		{{Repo: "o/a", User: "u"}},
 		{{Repo: "o/a", Base: "main", User: "u"}, {Repo: "O/A", Base: "main", User: "u"}},
 	} {

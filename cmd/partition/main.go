@@ -108,7 +108,7 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
-  item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>
+  item revert --reason <text> [--yes] <owner/repo#n>
                                  open the pull request that takes the merge of
                                  an item back and put its issue back to you,
                                  with your own gh login
@@ -129,6 +129,26 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
+  settings repo add <owner/repo> --base <branch> --user <name> [keys]
+    --by <user>                  add a repository; it starts switched off
+  settings repo set <owner/repo> [keys] --by <user>
+                                 change keys of a repository: --base, --user,
+                                 --accept-label, --skip-labels, --close-issues,
+                                 --flaky-issues, --red-base-issues,
+                                 --proposals, --plan-issues, --plan-label,
+                                 --release, --candidate-workflow,
+                                 --release-workflow, --test, --test-needs,
+                                 --inherit
+  settings repo on <owner/repo> --by <user>
+                                 switch a repository on; its user needs the
+                                 grant
+  settings repo off <owner/repo> --by <user>
+                                 switch it off: no new item and no new task,
+                                 items in work go on
+  settings repo show [<owner/repo>]
+                                 print the repositories of the store
+  settings labels [--accept <label>] [--skip <a,b>] [--inherit <keys>]
+    [--by <user>]                print or set the labels of the instance
   release start <owner/repo>     start a release of a repository with a release
                                  section; one that runs is returned
   release status <owner/repo>    show step, commit, items and what the release
@@ -153,10 +173,10 @@ Commands:
                                  learn, which proposes rules for findings that
                                  come back since --since
   task show <owner/repo#task-n>  print the report of an ended task
-  issue ready [--yes] [--config <file>] <owner/repo#n>
+  issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
-  issue ready --check [--config <file>] <owner/repo#n>
+  issue ready --check [--label <label>] <owner/repo#n>
                                  say whether it would be accepted, and why not
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,

@@ -18,7 +18,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const revertUsage = "partition item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>"
+const revertUsage = "partition item revert --reason <text> [--yes] <owner/repo#n>"
 
 // readyLabel is removed besides the accept label: it is the default one and
 // the one a person knows the issue by.
@@ -36,7 +36,6 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	flags.SetOutput(stderr)
 	reason := flags.String("reason", "", "why the merge is taken back (required)")
 	yes := flags.Bool("yes", false, "do not ask")
-	configFile := flags.String("config", "", "the partition.yaml that names the labels of the repository (default: the default labels)")
 	// Flags may stand before and after the item.
 	var refs []string
 	for rest := args; ; rest = flags.Args()[1:] {
@@ -62,14 +61,15 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if item.Kind != store.KindIssue {
 		return fail(fmt.Errorf("%s is a %s; only the merge of an issue is taken back", item, item.Kind))
 	}
-	labels, _, err := labelsOf(*configFile, item.Repo)
-	if err != nil {
-		return fail(err)
-	}
 	database := os.Getenv(envDatabaseURL)
 	if database == "" {
 		return fail(fmt.Errorf("%s is not set", envDatabaseURL))
 	}
+	file, err := storedFile()
+	if err != nil {
+		return fail(err)
+	}
+	labels := file.Labels(item.Repo)
 	ctx, cancel := context.WithTimeout(context.Background(), issueTimeout)
 	defer cancel()
 	pool, err := store.Connect(ctx, database)

@@ -24,7 +24,7 @@ routes:
 `
 
 func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
-	f, err := Load(writeFile(t, versionFile), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, versionFile), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestLoadRefusesAVersion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			content := strings.Replace(versionFile, "{flow: default, version: 4}", tt.spec, 1)
-			if _, err := Load(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
+			if _, err := LoadMoved(writeFile(t, content), flow.Builtin()); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
 		})
