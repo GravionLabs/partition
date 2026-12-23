@@ -41,6 +41,8 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	var result json.RawMessage
 	var accepted *protocol.ReportResult
 	var refused []RefusedEntry
+	var rules []AcceptedRule
+	var refusedRules []RefusedRule
 	for _, ev := range all {
 		if ev.Source != store.SourceDispatcher {
 			continue
@@ -54,6 +56,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			Result  json.RawMessage `json:"result"`
 		}
 		var entry RefusedEntry
+		var rule RefusedRule
+		var kept struct {
+			Proposals []AcceptedRule `json:"proposals"`
+		}
 		switch ev.Type {
 		case flow.EventStepChanged:
 			into = &change
@@ -64,6 +70,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			into = accepted
 		case EventReportEntryRefused:
 			into = &entry
+		case EventRulesAccepted:
+			into = &kept
+		case EventRuleRefused:
+			into = &rule
 		default:
 			continue
 		}
@@ -77,6 +87,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			summary, result = session.Summary, session.Result
 		case EventReportEntryRefused:
 			refused = append(refused, entry)
+		case EventRulesAccepted:
+			rules = kept.Proposals
+		case EventRuleRefused:
+			refusedRules = append(refusedRules, rule)
 		}
 	}
 
@@ -106,6 +120,24 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			b.WriteString("\nRefused entries:\n")
 			for _, r := range refused {
 				fmt.Fprintf(&b, "- entry %d, %s: %s\n", r.Entry, oneLine(r.Report.Subject), r.Reason)
+			}
+		}
+	case item.FlowName == flow.KindLearn:
+		if item.Step == flow.StepDone && len(rules) == 0 {
+			b.WriteString("\nNo proposal is kept.\n")
+		}
+		for i, a := range rules {
+			ids := make([]string, len(a.Findings))
+			for i, f := range a.Findings {
+				ids[i] = f.ID
+			}
+			fmt.Fprintf(&b, "\n%d. %s: %s\n   findings: %s\n   %s\n", i+1, oneLine(a.Rule.Measure), oneLine(a.Rule.Cause),
+				strings.Join(ids, ", "), strings.Join(strings.Fields(clean(a.Rule.Wording)), " "))
+		}
+		if len(refusedRules) > 0 {
+			b.WriteString("\nRefused proposals:\n")
+			for _, r := range refusedRules {
+				fmt.Fprintf(&b, "- entry %d, %s: %s\n", r.Entry, oneLine(r.Cause), r.Reason)
 			}
 		}
 	case item.FlowName != flow.KindObserve && len(result) > 0:

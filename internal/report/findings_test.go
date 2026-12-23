@@ -3,8 +3,10 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
@@ -183,5 +185,37 @@ func TestFindingsOfTwoPeriods(t *testing.T) {
 	md = w.markdown(c)
 	if want := "| design | unknown | 2.00 | unknown | unknown | 2 |"; !strings.Contains(md, want) {
 		t.Errorf("no %q in\n%s", want, md)
+	}
+}
+
+func TestTheInputOfALearnTaskLeavesOutTheOldestFindingsFirst(t *testing.T) {
+	var f Findings
+	for i := 1; i <= 500; i++ {
+		f.found = append(f.found, Finding{Repo: "o/r", Number: i, ID: fmt.Sprintf("%d.1", i),
+			Text: fmt.Sprintf("finding %d %s", i, strings.Repeat("ü", 800))})
+	}
+	const size = 240_000
+	input := f.LearnInput(500, size)
+	if n := utf8.RuneCountInString(input); n > size || n < size-1000 {
+		t.Errorf("%d characters, want just under %d", n, size)
+	}
+	kept := strings.Count(input, "\n| ") - 2 // without the two lines of the head
+	if want := fmt.Sprintf("\n%d earlier findings are left out.\n", 500-kept); kept < 1 || !strings.Contains(input, want) {
+		t.Errorf("%d rows, and no line %q", kept, want)
+	}
+	first := 501 - kept
+	if !strings.Contains(input, "| 500.1 ") || !strings.Contains(input, fmt.Sprintf("| %d.1 ", first)) ||
+		strings.Contains(input, fmt.Sprintf("| %d.1 ", first-1)) {
+		t.Errorf("the rows are not the latest %d", kept)
+	}
+
+	// One long text does not take the room of the others.
+	f.found[499].Text = strings.Repeat("x", size)
+	input = f.LearnInput(500, size)
+	if !strings.Contains(input, "| 500.1 ") || !strings.Contains(input, "| 499.1 ") || !strings.Contains(input, "x [cut] |") {
+		t.Error("a long text is not cut")
+	}
+	if input = f.LearnInput(2, size); !strings.Contains(input, "\n498 earlier findings are left out.\n") {
+		t.Error("the limit of findings does not hold")
 	}
 }

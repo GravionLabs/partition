@@ -53,7 +53,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](running.md#report) |

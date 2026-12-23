@@ -268,6 +268,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
 		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
 		ProposalRepos: settings.ProposalRepositories(), Proposals: proposals,
+		LearnRepos: settings.Repositories(),
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

@@ -26,6 +26,9 @@ func TestProposalsAreOffUnlessARepositorySetsThem(t *testing.T) {
 	for entry, want := range map[string]string{
 		", proposals: true, accept_label: agent:proposal":                  "label of a proposal",
 		", proposals: true, plan_issues: true, plan_label: Agent:Proposal": "label of a proposal",
+		// A learn task writes proposals without proposals: true too.
+		", accept_label: agent:proposal":                  "label of a proposal",
+		", plan_issues: true, plan_label: Agent:Proposal": "label of a proposal",
 	} {
 		if _, err := load(entry); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", entry, err, want)

@@ -49,7 +49,7 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	})
-	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe: the start of the period")
+	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe, learn: the start of the period")
 	allowCost := flags.Bool("allow-cost", false, "observe only: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
@@ -66,13 +66,13 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return usageError()
 	}
 	kind, repo := names[0], names[1]
-	observe := kind == flow.KindObserve
+	observe, learn := kind == flow.KindObserve, kind == flow.KindLearn
 	if kind == flow.KindCandidate {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
 		return 2
 	}
-	if *sinceText != "" && kind != flow.KindAcceptance && !observe {
-		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+" or "+flow.KindObserve+" takes --since")
+	if *sinceText != "" && kind != flow.KindAcceptance && !observe && !learn {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindAcceptance+", "+flow.KindObserve+" or "+flow.KindLearn+" takes --since")
 		return 2
 	}
 	if *allowCost && !observe {
@@ -84,11 +84,11 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var since time.Time
-	sinceCommit := !observe && commitForm.MatchString(*sinceText)
+	sinceCommit := !observe && !learn && commitForm.MatchString(*sinceText)
 	if *sinceText != "" && !sinceCommit {
 		var err error
 		if since, err = parseTime(*sinceText); err != nil {
-			if observe {
+			if observe || learn {
 				fmt.Fprintf(stderr, "partition: --since: %v\n", err)
 			} else {
 				fmt.Fprintf(stderr, "partition: --since: %v, or a commit of at least 7 characters\n", err)
@@ -137,6 +137,17 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	if observe {
 		request.AllowCost = *allowCost
 		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
+			return fail(err)
+		}
+	}
+	if learn {
+		now := time.Now()
+		if *sinceText == "" {
+			if since, err = dispatcher.LearnSince(ctx, s, repo, now); err != nil {
+				return fail(err)
+			}
+		}
+		if request.Input, err = dispatcher.LearnInput(ctx, s, repo, since, now); err != nil {
 			return fail(err)
 		}
 	}

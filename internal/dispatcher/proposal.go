@@ -82,6 +82,7 @@ type proposalRecord struct {
 	Entry        string   `json:"entry,omitempty"`
 	Fingerprints []string `json:"fingerprints,omitempty"`
 	Phase        string   `json:"phase,omitempty"`
+	Cause        string   `json:"cause,omitempty"`
 	Reason       string   `json:"reason,omitempty"`
 	Open         *bool    `json:"open,omitempty"`
 }
@@ -96,8 +97,17 @@ func (r *Reactor) propose(ctx context.Context) error {
 		return nil
 	}
 	var failed error
-	for _, repo := range r.proposalRepos {
-		if err := r.proposeRepo(ctx, repo, true); err != nil {
+	has := func(repos []string, repo string) bool {
+		return slices.ContainsFunc(repos, func(on string) bool { return strings.EqualFold(on, repo) })
+	}
+	configured := slices.Clone(r.proposalRepos)
+	for _, repo := range r.learnRepos {
+		if !has(configured, repo) {
+			configured = append(configured, repo)
+		}
+	}
+	for _, repo := range configured {
+		if err := r.proposeRepo(ctx, repo, has(r.proposalRepos, repo), has(r.learnRepos, repo)); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
 		}
 	}
@@ -106,14 +116,14 @@ func (r *Reactor) propose(ctx context.Context) error {
 		return errors.Join(failed, err)
 	}
 	for _, repo := range open {
-		if slices.ContainsFunc(r.proposalRepos, func(on string) bool { return strings.EqualFold(on, repo) }) {
+		if has(configured, repo) {
 			continue
 		}
 		// One that left partition.yaml is not observed, and may be unreadable.
 		if _, err := r.tasks(repo, flow.KindObserve); errors.Is(err, flow.ErrRepoNotConfigured) {
 			continue
 		}
-		if err := r.proposeRepo(ctx, repo, false); err != nil {
+		if err := r.proposeRepo(ctx, repo, false, false); err != nil {
 			failed = errors.Join(failed, fmt.Errorf("the proposals of %s: %w", repo, err))
 		}
 	}
@@ -124,6 +134,8 @@ func (r *Reactor) propose(ctx context.Context) error {
 type pendingEntry struct {
 	id    string
 	entry protocol.ReportEntry
+	// rule is set for a proposal of a learn task, entry then not.
+	rule *AcceptedRule
 }
 
 // proposalLog is what the log holds about the proposals of a repository.
@@ -131,16 +143,21 @@ type proposalLog struct {
 	settled map[string]bool
 	// open says for each written or seen issue whether it was open last.
 	open map[int]bool
+	// causes names the cause of each issue of a learn task.
+	causes map[int]string
+	// written counts the issues per task, by the start of their entries.
+	written map[string]int
 	// marks holds what was recorded for each written issue. A person may
 	// change the body of the issue, so this counts and not its mark.
 	marks map[int]events.ProposalMark
 }
 
-func (r *Reactor) proposalLog(ctx context.Context, repo string) (proposalLog, error) {
-	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{}}
+func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposalLog, error) {
+	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{},
+		causes: map[int]string{}, written: map[string]int{}}
 	var all []store.Event
 	for _, typ := range []string{EventProposalWritten, EventProposalSkipped, EventProposalState} {
-		found, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
+		found, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
 		if err != nil {
 			return out, err
 		}
@@ -161,6 +178,10 @@ func (r *Reactor) proposalLog(ctx context.Context, repo string) (proposalLog, er
 		switch ev.Type {
 		case EventProposalWritten:
 			out.open[p.Issue] = true
+			out.written[taskOf(p.Entry)]++
+			if p.Cause != "" {
+				out.causes[p.Issue] = p.Cause
+			}
 			if len(p.Fingerprints) > 0 {
 				out.marks[p.Issue] = events.ProposalMark{Entry: p.Entry, Fingerprints: p.Fingerprints, Phase: p.Phase}
 			}
@@ -182,30 +203,56 @@ func (r *Reactor) recordProposal(ctx context.Context, typ, key string, record pr
 	return err
 }
 
-func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool) ([]pendingEntry, error) {
-	reports, err := r.store.TaskEventsSince(ctx, repo, EventReportAccepted, r.now().Add(-proposalSpan))
-	if err != nil {
-		return nil, err
-	}
+// taskOf is the task of an entry, the start of its name.
+func taskOf(entry string) string {
+	task, _, _ := strings.Cut(entry, "/")
+	return task
+}
+
+// pendingEntries returns the entries of the reports of watching sessions and,
+// with learn, the proposals of learn tasks that nothing is recorded for.
+func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn bool) ([]pendingEntry, error) {
 	var out []pendingEntry
-	for _, ev := range reports {
-		var p protocol.ReportResult
-		if err := json.Unmarshal(ev.Payload, &p); err != nil {
-			return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+	for _, source := range []struct {
+		read  bool
+		event string
+	}{{observe, EventReportAccepted}, {learn, EventRulesAccepted}} {
+		if !source.read {
+			continue
 		}
-		for i, entry := range p.Entries {
-			id := fmt.Sprintf("task-%d/%d/%d", ev.Item.Number, ev.Position, i+1)
-			if !settled[id] {
-				out = append(out, pendingEntry{id: id, entry: entry})
+		reports, err := r.store.TaskEventsSince(ctx, repo, source.event, r.now().Add(-proposalSpan))
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range reports {
+			var p struct {
+				protocol.ReportResult
+				Proposals []AcceptedRule `json:"proposals"`
+			}
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				return nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			var entries []pendingEntry
+			for _, entry := range p.Entries {
+				entries = append(entries, pendingEntry{entry: entry})
+			}
+			for i := range p.Proposals {
+				entries = append(entries, pendingEntry{rule: &p.Proposals[i]})
+			}
+			for i, e := range entries {
+				e.id = fmt.Sprintf("task-%d/%d/%d", ev.Item.Number, ev.Position, i+1)
+				if !settled[e.id] {
+					out = append(out, e)
+				}
 			}
 		}
 	}
 	return out, nil
 }
 
-// proposeRepo records the states of the proposals of a repository and, with
-// write, writes those that are due.
-func (r *Reactor) proposeRepo(ctx context.Context, repo string, write bool) error {
+// proposeRepo records the states of the proposals of a repository and writes
+// those that are due: with observe of its reports, with learn of its rules.
+func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn bool) error {
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return err
@@ -217,17 +264,17 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, write bool) erro
 	if now.Before(wait.at) {
 		return nil
 	}
-	log, err := r.proposalLog(ctx, repo)
+	log, err := readProposalLog(ctx, r.store, repo)
 	if err != nil {
 		return err
 	}
-	var pending []pendingEntry
-	if write {
-		if pending, err = r.pendingEntries(ctx, repo, log.settled); err != nil {
-			return err
-		}
+	pending, err := r.pendingEntries(ctx, repo, log.settled, observe, learn)
+	if err != nil {
+		return err
 	}
-	if len(pending) == 0 && (len(log.open) == 0 || now.Sub(read) < proposalStates) {
+	// Without observe the states matter only while a proposal is open.
+	states := len(log.open) > 0 && (observe || slices.Contains(slices.Collect(maps.Values(log.open)), true))
+	if len(pending) == 0 && (!states || now.Sub(read) < proposalStates) {
 		return nil
 	}
 	existing, err := r.proposer.Proposals(ctx, repo, slices.Sorted(maps.Keys(log.open)))
@@ -247,7 +294,13 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, write bool) erro
 		}
 	}
 	for _, p := range pending {
-		written, err := r.writeProposal(ctx, repo, p, existing)
+		var written *events.ProposalIssue
+		var err error
+		if p.rule != nil {
+			written, err = r.writeRule(ctx, repo, p, existing, log.written)
+		} else {
+			written, err = r.writeProposal(ctx, repo, p, existing)
+		}
 		var tracker *proposalTrackerError
 		if errors.As(err, &tracker) {
 			// The entry stays without a record and is tried again.

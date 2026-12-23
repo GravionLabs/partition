@@ -138,8 +138,10 @@ Commands:
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
-                                 out what was merged since --since, and observe,
-                                 which reports what went wrong since --since
+                                 out what was merged since --since, observe,
+                                 which reports what went wrong since --since, and
+                                 learn, which proposes rules for findings that
+                                 come back since --since
   task show <owner/repo#task-n>  print the report of an ended task
   issue ready [--yes] [--config <file>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
