@@ -1,11 +1,9 @@
 # ADR 0009: What partition may change about itself, and what stays with a person
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 - Issues: #235, #226, #224
 - Builds on: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md), [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md)
-
-The number 0008 is taken by the ADR on release candidates in an open pull request ([#250](https://github.com/GravionLabs/partition/pull/250)), so this one is 0009.
 
 ## Context
 
@@ -44,7 +42,7 @@ A person keeps the goals, the list of protected paths, the choice of the step, t
 | Issue | the dispatcher writes it from the session's report | the limits per run, the fingerprint, the cap on open proposals |
 | Release of the issue | a person; from step 2 also the dispatcher, by the rules below | no release: the proposal stays; `self_release: off` |
 | Delivery | the flow of the item, as for every issue | gates, budgets, the path rule; a person takes the issue back by closing it or removing the accept label |
-| Candidate | the flow of ADR 0008 (proposed), started as it says | a red gate, a failed test, its limit of candidates |
+| Candidate | the flow of ADR 0008, started as it says | a red gate, a failed test, its limit of candidates |
 | Installation | a person, one command per machine (#224) | the checks of the new version (#230 to #232); nothing installs itself |
 | Comparison | the dispatcher computes it with the report; a person judges and takes back | too few merged items say nothing; a worse figure switches self-release off |
 
@@ -74,7 +72,7 @@ ADR 0006 stands: no session sets `ready` or the accept label. From step 2 the di
 - the fault is proven, or the improvement has its figure and goal,
 - no limit below is reached and nothing is paused.
 
-It records the release with the SHA-256 of the text. The reader accepts a mark of the app only when the log holds that record, the mechanism ADR 0008 proposes for the faults of a candidate; its limits per candidate hold beside the ones here. A changed text ends the mark, as for every issue.
+It records the release with the SHA-256 of the text. The reader accepts a mark of the app only when the log holds that record, the mechanism ADR 0008 has for the faults of a candidate; its limits per candidate hold beside the ones here. A changed text ends the mark, as for every issue.
 
 ### Protected paths
 
