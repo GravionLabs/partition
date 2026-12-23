@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -70,6 +71,50 @@ func TestATaskTakesTheRepositoryAsItWasGranted(t *testing.T) {
 	task.Repo = "gravionlabs/PARTITION"
 	if ref, _ := e.startTask(task); ref.Repo != repo {
 		t.Errorf("repo %q", ref.Repo)
+	}
+}
+
+// Each worker but the last misses one thing the job of a task asks for; with
+// free(1) and a gpu claude worker of the owner it would be taken.
+func TestATaskIsTakenByTheRulesOfEveryJob(t *testing.T) {
+	e := newEnv(t)
+	ref, _ := e.startTask(newTask("x"))
+	var jobID int64
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		jobID, err = e.store.EnqueueJob(ctx, tx, JobSpec{User: "owner", Item: ref, Needs: []string{"gpu"}, Session: protocol.Session{
+			Role: "writer", Prompt: "Answer it.", Ref: "main", Base: "main",
+			Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultPullRequest,
+		}})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(name string, worker Identity, caps Capabilities) {
+		t.Helper()
+		if job := e.claim(worker, caps); job != nil {
+			t.Fatalf("%s took job %d", name, job.JobID)
+		}
+	}
+
+	// The owner has no grant yet.
+	ungranted := e.worker("owner", "ungranted", nil, claude(1, "gpu"))
+	refused("a worker without the grant", ungranted, free(1))
+	other := e.worker("other", "other", []string{repo}, claude(1, "gpu"))
+	refused("a worker of another user", other, free(1))
+	untagged := e.worker("owner", "untagged", []string{repo}, claude(1))
+	refused("a worker without the tag", untagged, free(1))
+	codex := claude(1, "gpu")
+	codex.Harnesses = []protocol.Harness{{Harness: "codex", Accounts: []string{"personal"}}}
+	refused("a worker without the harness", e.worker("owner", "codex", nil, codex), free(1))
+	matching := e.worker("owner", "mac", nil, claude(1, "gpu"))
+	limited := free(1)
+	limited.Accounts = []protocol.Account{{Harness: "claude", Account: "personal", AtLimit: true}}
+	refused("a worker with its accounts at the limit", matching, limited)
+
+	if job := e.claim(matching, free(1)); job == nil || job.JobID != jobID || job.Item != ref {
+		t.Errorf("the matching worker took %+v, want job %d of %v", job, jobID, ref)
 	}
 }
 
