@@ -23,6 +23,9 @@ const (
 	// KindPlan compares the text of an issue with the code of the base and
 	// proposes a better one in a comment (#154).
 	KindPlan = "plan"
+	// KindAcceptance tries out the merged result at the head of the base and
+	// reports the faults as bug issues. Only a person starts it.
+	KindAcceptance = "acceptance"
 )
 
 // Steps of a task flow besides StepNew.

@@ -885,6 +885,35 @@ partition task start answer acme/website --cause 4f2a9c1
 
 The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that is not in `repos` ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
 
+`--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
+
+### Try out the merged result
+
+Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:
+
+```sh
+partition task start acceptance acme/website --needs browser
+partition task start acceptance acme/website --since 4f2a9c1
+partition task start acceptance acme/website --since 2026-12-22T08:00
+```
+
+The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](#take-a-merge-back) are left out. `--since` names that point:
+
+| `--since` | Items merged |
+| :-- | :-- |
+| a time: a day or a minute in UTC, or RFC 3339 | at or after it |
+| a commit, at least 7 characters of its id | after it was committed; the command reads it from GitHub with your `gh` login (or `GH_TOKEN`) |
+| not given | since the last `acceptance` task of the repository that ended as `done` was started, else in the last 7 days |
+
+How the product is built and started belongs to its repository: the session reads the `AGENTS.md` there, and uses a local, throwaway setup only. The session runs on the machine of the worker with its login, so it is that login that writes.
+
+What it writes:
+
+- per fault one issue with the label `bug` and no label that releases it, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
+- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
+
+It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
+
 ## Report
 
 On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:

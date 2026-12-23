@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v6, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -205,7 +205,16 @@ The strong tier takes over from `strong_from` on, as in `default`. The handover 
 
 ## Tasks
 
-A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)). The kinds are `answer`, which asks the session for one line about the repository and writes nothing, [`red-base`](#a-red-base-leads-to-a-bug-issue), which looks for the cause of a red base, and [`plan`](#planning-an-issue).
+A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)).
+
+| Kind | The session | May write |
+| :-- | :-- | :-- |
+| `answer` | gives one line about the repository | nothing |
+| [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
+| [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
+| `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
+
+An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
