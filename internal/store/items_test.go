@@ -287,10 +287,19 @@ func TestPutItemKeepsTheStoredPolicyAndUserExists(t *testing.T) {
 		}
 		return got
 	}
+	base := func(want string) {
+		t.Helper()
+		if got, err := e.store.ItemBase(e.ctx, ref); err != nil || got != want {
+			t.Errorf("base %q, %v; want %q", got, err, want)
+		}
+	}
+	base("")
 	if got := put(""); got.Policy != nil {
 		t.Errorf("policy %s of an item without one", got.Policy)
 	}
+	base("")
 	put(`{"base":"main"}`)
+	base("main")
 	if got := put(""); !strings.Contains(string(got.Policy), "main") {
 		t.Errorf("policy %s, want the stored one kept", got.Policy)
 	}

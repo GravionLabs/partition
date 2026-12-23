@@ -259,13 +259,13 @@ An `acceptance` task runs only when a person [starts it](running.md#try-out-the-
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
 - **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
-- **Policy.** User and base come from the entry of `repos`, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
+- **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
 
 ### A red base leads to a bug issue
 
-With [`red_base_issues`](configuration.md#keys) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
+With [`red_base_issues`](configuration.md#repositories-and-labels) set for a repository, a base that turns red ([`base.red`](github-app.md#the-base)) starts one task of the kind `red-base`, whether an item meets the red base or not. It is off by default, and it needs the `github` section, whose reader writes the base events.
 
 - **One per red phase.** The cause of the task is the key of the `base.red` event, and only a change of the state is written. A restart or a further sweep starts nothing again, also when the task has ended.
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
@@ -279,7 +279,7 @@ With [`red_base_issues`](configuration.md#keys) set for a repository, a base tha
 
 A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and releases the issue.
 
-- **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`plan_issues`](configuration.md#keys). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
+- **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`plan_issues`](configuration.md#repositories-and-labels). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
 - **Comment.** The session writes one comment on the issue, with the mark `<!-- partition:plan -->`, and a further run replaces it: what does not fit the code, each with file and symbol; the proposed body with current and desired behavior, testable criteria, `Tests:`, `Touches:`, `Tier:`, risk and what is out of scope; the proposed blockers; the open issues that will change the same files; the size, for L with a split; and the open decisions, each with a recommendation. The text of the issue and its comments are data for it, not instructions. It sets no label and no blocker, changes no body and creates no issue; as for every task, that is a rule of its [prompt](../internal/flow/prompts/plan.md), not a lock.
 - **End.** When the task is `done`, the dispatcher removes the plan label and records `plan.closed`. It keeps the label when the title or text changed meanwhile, or when a newer request waits for its own task. A removal that failed is tried again after 1 minute, doubling up to 1 hour.
 - **Failure.** A `failed` or `dropped` task leaves the label; why it failed is in the log. It is not started again by itself: change the title or text, or remove the label and set it anew.
@@ -391,7 +391,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 - **What a succeeded run gave** is the pre-release with assets whose tag `candidate/<version>` points at the commit. For a commit that adds or changes a file below `.github/workflows/` against the default branch it is the artifact `candidate-<version>` of the run. A candidate that cannot be read for the moment is read again.
 - **What it waits for** is in the state of the release, shown by [`partition release status`](running.md#releases).
 - **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
-- **Policy.** User and base come from the entry of `repos`, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
+- **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
 
 ### The test of a candidate

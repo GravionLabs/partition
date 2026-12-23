@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
@@ -96,7 +97,7 @@ func TestConfigImport(t *testing.T) {
 	s := database(t)
 	ran(t, 0, []string{"user", "create", "owner"}) // of the file
 	path := filepath.Join(t.TempDir(), "partition.yaml")
-	content := exchangeConfig + "daily_cost_limit: {usd: 40, time_zone: Europe/Berlin}\n"
+	content := "github: {accept_label: agent:auto}\nrepos: [{repo: owner/repo, base: main, user: owner}]\n" + exchangeConfig + "daily_cost_limit: {usd: 40, time_zone: Europe/Berlin}\n"
 	write := func(c string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(c), 0o600); err != nil {
@@ -113,22 +114,105 @@ func TestConfigImport(t *testing.T) {
 	// The dispatcher and config check refuse what the import reads.
 	ran(t, 1, []string{"config", "check", path}, "daily_cost_limit", "partition config import")
 	ran(t, 1, []string{"config", "import", path, "--by", "nobody"}, "nobody")
+	// A repository is not switched on without the grant.
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "partition user grant owner owner/repo")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+	ran(t, 0, []string{"user", "grant", "owner", "owner/repo"})
 	ran(t, 0, []string{"settings", "show"}, "holds no setting")
 
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"},
-		"Imported daily_cost_limit: 40 USD, time zone Europe/Berlin", "Delete these keys from it: daily_cost_limit")
+		"Imported daily_cost_limit: 40 USD, time zone Europe/Berlin", `Imported accept_label: "agent:auto"`,
+		"Imported repository owner/repo, switched on", "Delete these keys from it: daily_cost_limit, repos, github.accept_label")
+	ran(t, 0, []string{"settings", "repo", "show"}, "owner/repo: on", `"base":"main"`)
 	unchanged()
 	day, err := s.CostDay(context.Background())
 	if err != nil || day == nil || day.LimitUSD != 40 || day.Start.Location().String() != "Europe/Berlin" {
 		t.Fatalf("day %+v, %v", day, err)
 	}
 	ran(t, 1, []string{"config", "import", path, "--by", "alice"},
-		"nothing is imported", "holds daily_cost_limit already", "delete these keys")
+		"nothing is imported", "daily_cost_limit, accept_label, owner/repo repository already", "delete these keys")
 	unchanged()
 
 	write(exchangeConfig)
 	ran(t, 0, []string{"config", "check", path}, "passes all checks")
 	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "no setting to import")
+}
+
+func TestRepositoryCommands(t *testing.T) {
+	s := database(t)
+	repo := func(code int, verb string, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", verb}, args...), want...)
+	}
+	for _, args := range [][]string{
+		{"settings", "repo"}, {"settings", "repo", "delete", "o/r", "--by", "alice"},
+		{"settings", "repo", "add", "o/r"}, {"settings", "repo", "set", "o/r", "--by", "alice"},
+		{"settings", "repo", "on", "o/r", "--base", "x", "--by", "alice"},
+		{"settings", "labels", "--accept", "a"}, {"settings", "labels", "--accept", "a", "--skip", "b", "--by", "alice"},
+	} {
+		ran(t, 2, args, "usage:")
+	}
+	// The checks of config check; a refused change writes nothing.
+	repo(1, "add", []string{"o/r", "--user", "alice", "--by", "alice"}, "base: is required")
+	repo(1, "add", []string{"nope", "--base", "main", "--user", "alice", "--by", "alice"}, "nope")
+	repo(1, "add", []string{"o/r", "--base", "main", "--user", "bob", "--by", "alice"}, `no user "bob"`)
+	repo(1, "add", []string{"o/r", "--base", "main", "--user", "alice", "--plan-label", "p", "--by", "alice"}, "plan_issues")
+	repo(1, "add", []string{"o/r", "--base", "main", "--user", "alice", "--by", "nobody"}, "nobody")
+	repo(1, "set", []string{"o/r", "--base", "main", "--by", "alice"}, "does not hold")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+
+	// It starts switched off, and is not switched on without the grant.
+	repo(0, "add", []string{"o/r", "--base", "main", "--user", "alice", "--release", "--by", "alice"}, "switched off")
+	repo(1, "add", []string{"o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "already")
+	repo(1, "on", []string{"o/r", "--by", "alice"}, "partition user grant alice o/r")
+	repo(0, "show", nil, "o/r: off")
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	repo(0, "on", []string{"O/R", "--by", "alice"}, "switched on")
+	repo(0, "on", []string{"o/r", "--by", "alice"}, "Nothing changed")
+	// Another user of a repository that is on needs the grant too.
+	ran(t, 0, []string{"user", "create", "bob"})
+	repo(1, "set", []string{"o/r", "--user", "bob", "--by", "alice"}, "partition user grant bob o/r")
+
+	ran(t, 0, []string{"settings", "labels", "--accept", "go", "--by", "alice"}, "Set accept_label")
+	ran(t, 0, []string{"settings", "labels"}, "accept label: go")
+	ran(t, 1, []string{"settings", "labels", "--skip", "GO", "--by", "alice"}, "also a skip label")
+	ran(t, 0, []string{"settings", "labels"}, "skip labels: interactive, needs-decision")
+	ran(t, 0, []string{"settings", "labels", "--inherit", "accept-label", "--by", "alice"}, "Set accept_label")
+	ran(t, 0, []string{"settings", "labels", "--inherit", "skip-labels", "--by", "alice"}, "Nothing changed")
+
+	repo(0, "set", []string{"o/r", "--base", "release/next", "--accept-label", "x", "--test=false", "--by", "alice"}, "Changed")
+	repo(0, "set", []string{"o/r", "--inherit", "accept-label", "--release=false", "--by", "alice"}, "Changed")
+	repo(0, "off", []string{"o/r", "--by", "alice"}, "switched off")
+	settings, err := s.Settings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := dispatcher.DecodeRepositories(settings)
+	if err != nil || len(stored.Repos) != 1 {
+		t.Fatalf("%+v, %v", stored, err)
+	}
+	if r := stored.Repos[0]; r.Repo != "o/r" || !r.Off || r.Base != "release/next" || r.User != "alice" ||
+		r.AcceptLabel != nil || r.SkipLabels != nil || r.Release != nil {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
+	database(t)
+	path := filepath.Join(t.TempDir(), "partition.yaml")
+	content := exchangeConfig + "repositories: {o/gone: {release: {faults: propose}}}\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran(t, 0, []string{"config", "check", path}, "warning:", "names o/gone, which the store does not hold", "passes all checks")
+}
+
+// The dispatcher warns of the name and serves all the same.
+func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
+	d := startDispatcher(t, "repositories: {o/gone: {release: {faults: propose}}}\n")
+	d.serves(1)
+	d.says("level=WARN", "names o/gone, which the store does not hold")
+	d.stop()
 }
 
 const scheduleFile = `time_zone: Europe/Berlin

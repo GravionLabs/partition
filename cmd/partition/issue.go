@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -14,12 +15,12 @@ import (
 	"unicode"
 
 	"github.com/GravionLabs/partition/internal/config"
-	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const issueUsage = "partition issue ready [--check | --yes] [--config <file>] <owner/repo#n>"
+const issueUsage = "partition issue ready [--check | --yes] [--label <label>] <owner/repo#n>"
 
 const issueTimeout = 2 * time.Minute
 
@@ -40,7 +41,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	flags.SetOutput(stderr)
 	check := flags.Bool("check", false, "say whether the issue would be accepted and write nothing")
 	yes := flags.Bool("yes", false, "do not ask")
-	configFile := flags.String("config", "", "the partition.yaml that names the labels of the repository (default: the default labels)")
+	label := flags.String("label", "", "the accept label, needed without PARTITION_DATABASE_URL (default: that of the store)")
 	// Flags may stand before and after the issue.
 	var refs []string
 	for rest := args[1:]; ; rest = flags.Args()[1:] {
@@ -66,7 +67,7 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	if item.Kind != store.KindIssue {
 		return fail(fmt.Errorf("%s is a %s, not an issue", item, item.Kind))
 	}
-	labels, source, err := labelsOf(*configFile, item.Repo)
+	labels, source, err := labelsOf(*label, item.Repo)
 	if err != nil {
 		return fail(err)
 	}
@@ -148,19 +149,50 @@ func issueCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	return 0
 }
 
-// labelsOf returns the labels of the repository and where they come from.
-func labelsOf(path, repo string) (config.Labels, string, error) {
-	if path == "" {
-		return config.DefaultLabels(), "the default", nil
+// labelsOf returns the labels of the repository and where they come from: the
+// store with PARTITION_DATABASE_URL, else the flag. A label that is given wins.
+func labelsOf(label, repo string) (config.Labels, string, error) {
+	labels, source := config.DefaultLabels(), "from --label"
+	if os.Getenv(envDatabaseURL) == "" {
+		if label == "" {
+			return config.Labels{}, "", fmt.Errorf("%s is not set: name the accept label of %s with --label", envDatabaseURL, repo)
+		}
+	} else {
+		file, err := storedFile()
+		if err != nil {
+			return config.Labels{}, "", err
+		}
+		if _, ok := file.Name(repo); !ok && label == "" {
+			return config.Labels{}, "", fmt.Errorf("repository %s is not in the store; add it with partition settings repo add, or name the label with --label", repo)
+		}
+		labels, source = file.Labels(repo), "from the store"
 	}
-	settings, err := config.Load(path, flow.Builtin())
-	if err != nil {
-		return config.Labels{}, "", err
+	if label != "" {
+		labels.Accept, source = label, "from --label"
 	}
-	if settings.Base(repo) == "" {
-		return config.Labels{}, "", fmt.Errorf("config %s: repository %s is not listed in repos", path, repo)
+	return labels, source, nil
+}
+
+// storedFile is a configuration that holds only what the store does.
+func storedFile() (*config.File, error) {
+	var file *config.File
+	var out bytes.Buffer
+	code := withStore(&out, func(ctx context.Context, s *store.Store) error {
+		settings, err := s.Settings(ctx)
+		if err != nil {
+			return err
+		}
+		stored, err := dispatcher.DecodeRepositories(settings)
+		if err != nil {
+			return err
+		}
+		file, err = new(config.File).WithStored(stored)
+		return err
+	})
+	if code != 0 {
+		return nil, errors.New(strings.TrimPrefix(strings.TrimSpace(out.String()), "partition: "))
 	}
-	return settings.Labels(repo), "from " + path, nil
+	return file, nil
 }
 
 // personToken is GH_TOKEN, else the login of gh. No error repeats it.

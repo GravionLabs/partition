@@ -60,23 +60,21 @@ github:
   app_key_file: ~/.config/partition/app.pem
   webhook_secret_file: ~/.config/partition/webhook.secret
   reconcile: 5m
-repos:
-  - repo: acme/shop
-    base: release/next
-    user: alice
 ```
+
+The repositories read and their labels are in the store ([configuration.md](configuration.md#repositories-and-labels)):
 
 | Field | Meaning |
 | :-- | :-- |
-| `repos` | the repositories read; a delivery of another one is acknowledged and ignored |
+| the [repositories](configuration.md#repositories-and-labels) of the store | the repositories read; a delivery of another one is acknowledged and ignored |
 | `github.app_id` | the App ID of [your app](#create-your-app) |
 | `github.app_key_file` | the file with its private key, mode 0600 |
 | `github.app_config` | a file shared with another tool that names both, instead of the two keys |
 | `github.webhook_secret_file` | a file with mode 0600. Without it the dispatcher runs reader-only and serves no webhook endpoint |
 | `github.reconcile` | the interval of the reader, default 5 minutes; set it lower in reader-only operation. `--reconcile` overrides it |
-| `github.accept_label`, `repos[].accept_label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
-| `github.skip_labels`, `repos[].skip_labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
-| `repos[].plan_issues`, `repos[].plan_label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `agent:plan` |
+| `settings labels --accept`, `settings repo set --accept-label` | the accept label of the instance, default `ready`, and of one repository, which overrides it |
+| `settings labels --skip`, `settings repo set --skip-labels` | the skip labels of the instance, default `interactive` and `needs-decision`, and of one repository, which replaces them |
+| `settings repo set --plan-issues`, `--plan-label` | switch [the plan label](#the-plan-label) on for a repository, and name it, default `agent:plan` |
 
 ## Events
 
@@ -105,7 +103,7 @@ Source `github` for both paths, so the same change is one event.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
 - **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
-- **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the `base` of its repository in `partition.yaml`, such as a release pull request into `main`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
+- **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
 - **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
@@ -116,7 +114,7 @@ Source `github` for both paths, so the same change is one event.
 
 ## The plan label
 
-With `plan_issues: true` for a repository, the label `agent:plan` (or `plan_label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
+With `plan_issues` on for a repository, the label `agent:plan` (or `plan_label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
 
 `plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
 
@@ -138,7 +136,7 @@ It names the check, not the flaky test inside it, and runs nothing again by itse
 
 ### The issue
 
-With `flaky_issues: true` for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
+With `flaky_issues` on for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
 
 - The body starts with a mark, `<!-- partition:flaky-check sha256=<of the name> -->`. Before it creates one, the dispatcher looks for an open issue of an app with that mark, so also a restart between the write and its record makes no second one. A person's issue with the mark does not count.
 - While the issue is open, every further case adds a comment, at most one a day; cases that wait for it share one comment. Two commits within 14 days are needed only to create an issue. A commit the issue or its comments name already is not told again.
@@ -177,7 +175,7 @@ partition issue ready <owner/repo#n>
 
 The command shows the title and the text, asks for a yes (`--yes` skips the question), writes the comment and adds the accept label. Control characters and invisible characters of the text are shown as `\u{…}`. It hashes the text it showed; when the title or the text has changed by then, it writes nothing. It edits its own marker comment when that is the one that counts, else it adds one. A second run changes nothing. It writes with the login of the person, `GH_TOKEN` or else `gh auth token`, never with the GitHub App, since the mark is the decision of a person; a login without write access is told so before anything is written.
 
-The accept label is `ready` unless `--config <partition.yaml>` names another one for the repository. Give that flag wherever `github.accept_label` or `repos[].accept_label` is set ([configuration.md](configuration.md)).
+With `PARTITION_DATABASE_URL` the command takes the accept label of the repository from the store ([configuration.md](configuration.md#repositories-and-labels)). Without it, name it with `--label <label>`; `--label` also wins over the store.
 
 ```sh
 partition issue ready --check <owner/repo#n>
@@ -265,7 +263,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The close
 
-With `close_issues: true` for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
+With `close_issues` on for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
 
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 

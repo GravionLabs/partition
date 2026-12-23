@@ -129,8 +129,6 @@ web:
   roles_claim: realm_access.roles
   admin_role: partition-admin
   operator_role: partition-operator
-repos:
-  - {repo: acme/shop, base: release/next, user: alice}
 flows:
   standard: {flow: default}
 routes:
@@ -185,6 +183,7 @@ routes:
 	compose("up", "--detach", "--wait", "postgres")
 	once("db", "migrate")
 	once("user", "create", "alice")
+	once("settings", "repo", "add", "acme/shop", "--base", "release/next", "--user", "alice", "--by", "alice")
 	if out := once("config", "check", "/etc/partition/partition.yaml"); !strings.Contains(out, "passes all checks") {
 		t.Errorf("config check: %s", out)
 	}

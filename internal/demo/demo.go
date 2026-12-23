@@ -11,10 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -105,20 +105,38 @@ func KeepSeen(ctx context.Context, s *store.Store, log *slog.Logger) {
 	}
 }
 
+// repositories are those of the demo, as the store holds them.
+func repositories() []config.Repo {
+	return []config.Repo{{Repo: Shop, Base: "main", User: User}, {Repo: Mobile, Base: "main", User: User}}
+}
+
+// Repositories puts those of the demo into the store, also into one of a demo
+// that was loaded while the file still named them. What is there stays.
+func Repositories(ctx context.Context, s *store.Store) error {
+	for _, r := range repositories() {
+		set, err := dispatcher.RepositorySetting(r)
+		if err != nil {
+			return err
+		}
+		if err := s.ImportSettings(ctx, []store.Setting{set}, User); err != nil && !errors.Is(err, store.ErrExists) {
+			return err
+		}
+	}
+	return nil
+}
+
 // Load fills an empty, migrated database; anything else is ErrNotEmpty.
 // settings is the configuration the dispatcher of the demo runs with.
 func Load(ctx context.Context, pool *pgxpool.Pool, settings *config.File, opts Options) error {
-	listed := strings.ToLower(strings.Join(settings.Repositories(), " "))
-	for _, repo := range []string{Shop, Mobile} {
-		if !strings.Contains(listed, repo) {
-			return fmt.Errorf("demo: the configuration does not list %s", repo)
-		}
-	}
 	if settings.GitHub != nil {
 		return errors.New("demo: the configuration has a github section; the demo runs without GitHub")
 	}
 	if opts.Now.IsZero() {
 		opts.Now = time.Now()
+	}
+	settings, err := settings.WithStored(config.Stored{Repos: repositories()})
+	if err != nil {
+		return err
 	}
 	d, err := newLoader(pool, settings, opts)
 	if err != nil {

@@ -191,26 +191,33 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	if err := settings.CheckUsers(ctx, s.UserExists); err != nil {
+	// Whoever needs the repositories or their settings while the dispatcher
+	// runs asks here (ADR 0010).
+	repos, err := dispatcher.NewStoredRepositories(ctx, s, settings, logger)
+	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	if err := repos.Current().CheckUsers(ctx, s.UserExists); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 1
+	}
+	for _, warning := range repos.Current().UnknownNames() {
+		logger.Warn("config " + *configPath + ": " + warning)
 	}
 	run, week := settings.ObserveCostLimits()
 	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	// Whoever needs the repositories or their settings while the dispatcher
-	// runs asks here (ADR 0010).
-	repos := config.NewLive(settings)
 	var source *github.Source
 	if gh != nil {
-		if source, err = github.NewSource(gh.client, s, settings.Repositories(), logger); err != nil {
+		if source, err = github.NewSource(gh.client, s, repos.Current().Repositories(), logger); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
-		source.UseItems(s.WatchedItems)
+		source.UseItems(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -339,8 +346,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			reactor.Run(reactorCtx)
 		}()
 		fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
-			strings.Join(settings.Repositories(), ", "), *configPath)
-		printStarts(stdout, settings)
+			strings.Join(repos.Current().Repositories(), ", "), *configPath)
+		printStarts(stdout, repos.Current())
 		// Said at each start, so that a missing limit is seen.
 		if day, err := s.CostDay(ctx); err != nil {
 			logger.Error("cost limit of the day: no job is given out", "error", err)
@@ -548,8 +555,7 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
-		printStarts(stdout, settings)
-		fmt.Fprintf(stdout, "Skipped the checks of users: %s is not set.\n", envDatabaseURL)
+		fmt.Fprintf(stdout, "Skipped the checks of repositories and users: %s is not set.\n", envDatabaseURL)
 		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
 		return 0
 	}
@@ -561,14 +567,27 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	defer pool.Close()
 	s, err := store.New(pool, store.Options{})
+	var current *config.File
 	if err == nil {
-		err = settings.CheckUsers(ctx, s.UserExists)
+		var held []store.Setting
+		var stored config.Stored
+		if held, err = s.Settings(ctx); err == nil {
+			if stored, err = dispatcher.DecodeRepositories(held); err == nil {
+				current, err = settings.WithStored(stored)
+			}
+		}
+	}
+	if err == nil {
+		err = current.CheckUsers(ctx, s.UserExists)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	printStarts(stdout, settings)
+	for _, warning := range current.UnknownNames() {
+		fmt.Fprintf(stderr, "partition: warning: config %s: %s\n", path, warning)
+	}
+	printStarts(stdout, current)
 	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
 	return 0
 }

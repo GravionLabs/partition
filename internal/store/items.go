@@ -214,6 +214,23 @@ func (s *Store) WatchedItems(ctx context.Context, repo string) ([]int, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
+// ItemBase returns the base branch of the policy an item was accepted with;
+// empty when the item is unknown or has no policy.
+func (s *Store) ItemBase(ctx context.Context, ref ItemRef) (string, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var base string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(policy->>'base', '') FROM items WHERE repo = $1 AND number = $2 AND kind = $3`,
+		ref.Repo, ref.Number, ref.Kind).Scan(&base)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("store: base of item %s: %w", ref, err)
+	}
+	return base, nil
+}
+
 // MarkProcessed advances the processed position of an item in the caller's
 // transaction, the one that stores the flow's decision. A position behind the
 // stored one is ErrPositionBehind; an unknown item is ErrNotFound.

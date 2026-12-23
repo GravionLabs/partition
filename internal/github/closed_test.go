@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"testing"
 )
 
@@ -23,7 +22,7 @@ func watching(t *testing.T) (*fake, *Source, *memory) {
 	f.pulls()
 	f.set(openList, []m{issueJSON(7, "open", body7)})
 	s, log := newSource(t, f)
-	s.UseItems(func(context.Context, string) ([]int, error) { return []int{7}, nil })
+	s.UseItems(&knownItems{watched: []int{7}})
 	reconcile(t, s)
 	return f, s, log
 }

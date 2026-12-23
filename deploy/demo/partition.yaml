@@ -13,9 +13,6 @@ web:
   roles_claim: realm_access.roles
   admin_role: partition-admin
   operator_role: partition-operator
-repos:
-  - {repo: acme/shop, base: main, user: demo}
-  - {repo: acme/mobile, base: main, user: demo}
 flows:
   standard:
     flow: default

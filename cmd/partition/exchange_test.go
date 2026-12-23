@@ -65,8 +65,7 @@ type startedDispatcher struct {
 	pool                                      *pgxpool.Pool
 }
 
-const exchangeConfig = `repos: [{repo: owner/repo, base: main, user: owner}]
-flows: {standard: {flow: default}}
+const exchangeConfig = `flows: {standard: {flow: default}}
 routes: [{policy: standard}]
 `
 
@@ -86,6 +85,8 @@ func startDispatcher(t *testing.T, backup string) *startedDispatcher {
 	command(t, dir, d.binary, "db", "migrate")
 	command(t, dir, d.binary, "user", "create", "owner")
 	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
+	command(t, dir, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
+	command(t, dir, d.binary, "settings", "repo", "on", "owner/repo", "--by", "owner")
 	var out, errOut bytes.Buffer
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
@@ -468,13 +469,13 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 
 func TestNoExchangeWithAFileThatWasNotImported(t *testing.T) {
 	d := startDispatcher(t, "")
-	if err := os.WriteFile(d.config, []byte(exchangeConfig+"daily_cost_limit: {usd: 40}\n"), 0o600); err != nil {
+	if err := os.WriteFile(d.config, []byte(exchangeConfig+"repos: [{repo: owner/repo, base: main, user: owner}]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	next := filepath.Join(d.dir, "next")
 	build(t, next, "1.1.0")
 	d.ask(next)
-	d.says("not exchanged, goes on as before", "daily_cost_limit", "partition config import")
+	d.says("not exchanged, goes on as before", "repos", "partition config import")
 	d.serves(1)
 	d.stop()
 }
