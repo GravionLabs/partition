@@ -312,7 +312,11 @@ func (r *Reactor) writeProposal(ctx context.Context, repo string, p pendingEntry
 	if err != nil {
 		return nil, err
 	}
-	ev, err := readEvidence(all)
+	phases, err := r.handoverPhases(ctx, repo, all)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := readEvidence(all, phases)
 	if err != nil {
 		return nil, err
 	}
@@ -482,11 +486,87 @@ type grounds struct {
 	// class is that of the tokens, the strongest among the events.
 	class  int
 	tokens []string
-	// redKeys are the keys of the base.red events among them; phase names them
-	// and phaseStart is when the last began.
+	// redKeys are the keys of the base.red events among them and of those their
+	// handovers for a red base happened in; phase names the last and
+	// phaseStart is when it began.
 	redKeys    []string
 	phase      string
 	phaseStart time.Time
+}
+
+// redPhase is the base.red event that began a red phase.
+type redPhase struct {
+	position int64
+	key      string
+	start    time.Time
+}
+
+// handoverPhases returns the red phases of the handovers for a red base among
+// the evidence: a session is given the position of a handover, never that of a
+// base.red. The phase is the one the base was in at the handover, or, when it
+// had turned green by then, at the repair session that looked at it.
+func (r *Reactor) handoverPhases(ctx context.Context, repo string, all []store.Evidence) ([]redPhase, error) {
+	var handovers []store.Evidence
+	for _, e := range all {
+		if e.Source != store.SourceDispatcher || e.Type != EventTrackerWrite || e.Item == nil {
+			continue
+		}
+		var w write
+		if err := json.Unmarshal(e.Payload, &w); err != nil {
+			return nil, fmt.Errorf("event %d: %w", e.Position, err)
+		}
+		if w.Action.Kind == flow.ActionHandover && flow.ForRedBase(w.Action.Reason) {
+			handovers = append(handovers, e)
+		}
+	}
+	if len(handovers) == 0 {
+		return nil, nil
+	}
+	var base []store.Event
+	for _, typ := range []string{events.BaseRed, events.BaseGreen} {
+		found, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, typ, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range found {
+			var p events.GreenBase
+			if err := json.Unmarshal(e.Payload, &p); err != nil {
+				return nil, fmt.Errorf("event %d: %w", e.Position, err)
+			}
+			if strings.EqualFold(p.Repo, repo) {
+				base = append(base, e)
+			}
+		}
+	}
+	slices.SortFunc(base, func(a, b store.Event) int { return int(a.Position - b.Position) })
+	redAt := func(position int64) (redPhase, bool) {
+		for _, e := range slices.Backward(base) {
+			if e.Position < position {
+				return redPhase{position: e.Position, key: e.Key, start: e.Time}, e.Type == events.BaseRed
+			}
+		}
+		return redPhase{}, false
+	}
+	var out []redPhase
+	for _, h := range handovers {
+		phase, red := redAt(h.Position)
+		if !red {
+			history, err := r.store.EventsAfter(ctx, *h.Item, 0)
+			if err != nil {
+				return nil, err
+			}
+			for _, e := range slices.Backward(history) {
+				if e.Type == flow.EventRepairSession && e.Position < h.Position {
+					phase, red = redAt(e.Position)
+					break
+				}
+			}
+		}
+		if red {
+			out = append(out, phase)
+		}
+	}
+	return out, nil
 }
 
 // Classes of evidence, the strongest first.
@@ -501,8 +581,9 @@ const (
 // readEvidence finds the kind and subject of the evidence, from which the
 // fingerprint and everything of the issue but its free text follow. Weaker
 // events beside stronger ones change nothing.
-func readEvidence(all []store.Evidence) (grounds, error) {
+func readEvidence(all []store.Evidence, phases []redPhase) (grounds, error) {
 	out := grounds{all: all, class: classOther}
+	red := slices.Clone(phases)
 	add := func(class int, subject ...string) {
 		for i := range subject {
 			subject[i] = cut(oneLine(subject[i]), proposalSubject)
@@ -534,8 +615,7 @@ func readEvidence(all []store.Evidence) (grounds, error) {
 		}
 		switch {
 		case e.Source == events.SourceGitHub && e.Type == events.BaseRed && len(p.Failed) > 0:
-			out.redKeys = append(out.redKeys, e.Key)
-			out.phaseStart = e.Time
+			red = append(red, redPhase{position: e.Position, key: e.Key, start: e.Time})
 			for _, c := range p.Failed {
 				// Both are a check: a red base and a failed check of one
 				// name have one fingerprint.
@@ -559,6 +639,11 @@ func readEvidence(all []store.Evidence) (grounds, error) {
 	}
 	slices.Sort(out.tokens)
 	out.tokens = out.tokens[:min(len(out.tokens), maxEvidenceTokens)]
+	slices.SortFunc(red, func(a, b redPhase) int { return int(a.position - b.position) })
+	for _, p := range slices.CompactFunc(red, func(a, b redPhase) bool { return a.position == b.position }) {
+		out.redKeys = append(out.redKeys, p.key)
+		out.phaseStart = p.start
+	}
 	if len(out.redKeys) > 0 {
 		sum := sha256.Sum256([]byte(out.redKeys[len(out.redKeys)-1]))
 		out.phase = hex.EncodeToString(sum[:])

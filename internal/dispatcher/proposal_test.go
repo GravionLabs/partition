@@ -309,6 +309,58 @@ func TestNothingIsWrittenForARedPhaseATaskHandles(t *testing.T) {
 	e.skipped("handles its red phase")
 }
 
+// redHandover is the reason a flow gives for a red head on a red base.
+const redHandover = "the checks of " + headA + " failed, and the checks of the base main are red too"
+
+func (e *proposeEnv) green() {
+	e.event(events.SourceGitHub, events.BaseGreen, nil, events.GreenBase{Repo: repo, Branch: "main", Commit: headA})
+}
+
+func TestNothingIsWrittenForAHandoverOfARedPhaseATaskHandles(t *testing.T) {
+	for _, reason := range []string{
+		redHandover,
+		"the checks of " + headA + " failed, and the checks of the base main were red too and have not turned green; last: x",
+	} {
+		t.Run(reason, func(t *testing.T) {
+			e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}})
+			e.red("test")
+			e.react()
+			e.end(e.take(), "succeeded")
+			e.report(entryJSON("improvement", "red", "t", e.handedOver(7, reason)))
+			e.created(0)
+			e.skipped("handles its red phase")
+		})
+	}
+}
+
+func TestAHandoverAfterTheBaseTurnedGreenIsOfThePhaseOfItsRepairSession(t *testing.T) {
+	e := newProposeEnv(t, ReactorOptions{RedBaseRepos: []string{repo}})
+	e.red("test")
+	e.react()
+	e.end(e.take(), "succeeded")
+	ref := store.ItemRef{Repo: repo, Number: 7}
+	e.event(store.SourceDispatcher, flow.EventRepairSession, &ref, map[string]string{"cause": "base"})
+	e.green()
+	e.report(entryJSON("fault", "red", "t", e.handedOver(7, redHandover+"; a repair session looked at it")))
+	e.created(0)
+	e.skipped("handles its red phase")
+}
+
+func TestADeclinedRedHandoverHoldsForItsPhaseOnly(t *testing.T) {
+	e := newProposeEnv(t, ReactorOptions{})
+	e.red("test")
+	e.report(entryJSON("fault", "a", "t", e.handedOver(7, redHandover)))
+	first := e.created(1)[0]
+	e.issues.CloseProposal(first.Number, "not_planned", e.clock.Now())
+	e.report(entryJSON("fault", "same phase", "t", e.handedOver(8, redHandover)))
+	e.created(1)
+	e.skipped("declined")
+	e.green()
+	e.red("test")
+	e.report(entryJSON("fault", "a later phase", "t", e.handedOver(9, redHandover)))
+	e.created(2)
+}
+
 func TestNothingIsWrittenForACriterionThatHasAnIssue(t *testing.T) {
 	e := newProposeEnv(t, ReactorOptions{})
 	e.event(events.SourceGitHub, events.DefectReported, nil, events.Defect{Repo: repo, Issue: 40, Item: 7})

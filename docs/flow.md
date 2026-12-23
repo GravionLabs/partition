@@ -290,7 +290,7 @@ No issue is written, and `proposal.skipped` records why, when
 - an open proposal has the fingerprint,
 - one was closed as not planned or as a duplicate; evidence of a red phase is declined only by an issue of that same phase,
 - one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
-- a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase,
+- a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`. With 10 open proposals [no observation starts](running.md#observe-a-period).
