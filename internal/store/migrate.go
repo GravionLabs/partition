@@ -25,12 +25,36 @@ var migrations embed.FS
 const migrateLock = 0x7061727469 // "parti"
 
 // lastUnmarked is the number of the last migration from before a migration said
-// whether the version before still runs on it. Each later one says so in its
-// first line.
+// whether older versions still run on it. Each later one says so in its first
+// line.
 const lastUnmarked = 11
 
 // compatibleLine is that first line.
-var compatibleLine = regexp.MustCompile(`^-- compatible: (yes|no, \S.*)$`)
+var compatibleLine = regexp.MustCompile(`^-- compatible: (?:yes, from (\d+\.\d+\.\d+)|no, \S.*)$`)
+
+// releaseForm is a version of partition; a suffix marks a pre-release.
+var releaseForm = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)(-.*)?$`)
+
+// atLeast reports whether version is the release from or a later one. A version
+// that is no release, such as "dev", is not.
+func atLeast(version, from string) bool {
+	v, f := releaseForm.FindStringSubmatch(version), releaseForm.FindStringSubmatch(from)
+	if v == nil || f == nil {
+		return false
+	}
+	for i := 1; i <= 3; i++ {
+		a, errA := strconv.Atoi(v[i])
+		b, errB := strconv.Atoi(f[i])
+		if errA != nil || errB != nil {
+			return false
+		}
+		if a != b {
+			return a > b
+		}
+	}
+	// A pre-release comes before its release.
+	return v[4] == ""
+}
 
 // Migrate applies River's migrations and then the store's own, all in one
 // transaction. It returns the versions of the store's migrations it applied.
@@ -80,7 +104,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int, error)
 			// Migration 12 adds the column, so it is there for a marked one.
 			insert, args := `INSERT INTO partition_migrations (version) VALUES ($1)`, []any{f.version}
 			if f.version > lastUnmarked {
-				insert, args = `INSERT INTO partition_migrations (version, compatible) VALUES ($1, $2)`, []any{f.version, f.compatible}
+				insert, args = `INSERT INTO partition_migrations (version, compatible_from) VALUES ($1, NULLIF($2, ''))`, []any{f.version, f.compatibleFrom}
 			}
 			if _, err := tx.Exec(ctx, insert, args...); err != nil {
 				return err
@@ -101,22 +125,23 @@ type Pending struct {
 	// Missing are those this version has and the database has not.
 	Missing []string
 	// Unknown are those the database has and this version has not, and that are
-	// not marked compatible: a newer version migrated it, and this one must
-	// not run on it.
+	// not marked compatible with this version: a newer version migrated it, and
+	// this one must not run on it.
 	Unknown []string
-	// Compatible are those a newer version applied and marked compatible: this
-	// version runs on them.
+	// Compatible are those a newer version applied and marked compatible with
+	// this version or an older one: this version runs on them.
 	Compatible []string
 }
 
 // PendingMigrations compares the database with the embedded migrations and
-// River's. It only reads.
-func PendingMigrations(ctx context.Context, pool *pgxpool.Pool) (Pending, error) {
-	return pending(ctx, pool, migrations)
+// River's. version is that of the caller; it decides which migrations marked
+// compatible hold for it. It only reads.
+func PendingMigrations(ctx context.Context, pool *pgxpool.Pool, version string) (Pending, error) {
+	return pending(ctx, pool, migrations, version)
 }
 
 // pending is PendingMigrations with the migrations of fsys.
-func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, error) {
+func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, version string) (Pending, error) {
 	ctx, cancel := context.WithTimeout(ctx, DefaultQueryTimeout)
 	defer cancel()
 	var out Pending
@@ -141,9 +166,9 @@ func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, erro
 		versions           []int
 	}{
 		// River's migrations carry no mark.
-		{"river", "river_migration", `SELECT version::int, false FROM river_migration WHERE line = 'main' ORDER BY 1`, river},
+		{"river", "river_migration", `SELECT version::int, '' FROM river_migration WHERE line = 'main' ORDER BY 1`, river},
 		// Read through jsonb: a database from before migration 12 has no column.
-		{"store", "partition_migrations", `SELECT version, COALESCE((to_jsonb(m)->>'compatible')::boolean, false)
+		{"store", "partition_migrations", `SELECT version, COALESCE(to_jsonb(m)->>'compatible_from', '')
 			FROM partition_migrations m ORDER BY 1`, own},
 	} {
 		var exists bool
@@ -151,8 +176,9 @@ func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, erro
 			return out, fmt.Errorf("store: migrations: %w", err)
 		}
 		type record struct {
-			Version    int
-			Compatible bool
+			Version int
+			// From is the oldest release it is compatible with, or empty.
+			From string
 		}
 		var applied []record
 		if exists {
@@ -173,7 +199,7 @@ func pending(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) (Pending, erro
 			name := set.name + " " + strconv.Itoa(r.Version)
 			switch {
 			case slices.Contains(set.versions, r.Version):
-			case r.Compatible:
+			case atLeast(version, r.From):
 				out.Compatible = append(out.Compatible, name)
 			default:
 				out.Unknown = append(out.Unknown, name)
@@ -187,8 +213,9 @@ type migration struct {
 	version int
 	name    string
 	sql     string
-	// compatible says that the version before runs on the schema with it.
-	compatible bool
+	// compatibleFrom is the oldest release that runs on the schema with it,
+	// empty when an older version does not.
+	compatibleFrom string
 }
 
 // migrationFiles returns the migrations of fsys in order of their version,
@@ -215,9 +242,9 @@ func migrationFiles(fsys fs.FS) ([]migration, error) {
 			first, _, _ := strings.Cut(m.sql, "\n")
 			mark := compatibleLine.FindStringSubmatch(strings.TrimSuffix(first, "\r"))
 			if mark == nil {
-				return nil, fmt.Errorf("migration %s: the first line is not \"-- compatible: yes\" or \"-- compatible: no, <reason>\"", e.Name())
+				return nil, fmt.Errorf("migration %s: the first line is not \"-- compatible: yes, from <release>\" or \"-- compatible: no, <reason>\"", e.Name())
 			}
-			m.compatible = mark[1] == "yes"
+			m.compatibleFrom = mark[1]
 		}
 		out = append(out, m)
 	}

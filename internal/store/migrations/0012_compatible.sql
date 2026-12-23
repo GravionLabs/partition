@@ -1,4 +1,4 @@
--- compatible: yes
--- Whether the version before runs on the schema with the migration. Those from
--- before this column are not marked, which counts as no.
-ALTER TABLE partition_migrations ADD COLUMN compatible boolean NOT NULL DEFAULT false;
+-- compatible: yes, from 0.2.0
+-- The oldest release that runs on the schema with the migration, NULL when an
+-- older version does not. Those from before this column have none.
+ALTER TABLE partition_migrations ADD COLUMN compatible_from text;

@@ -37,7 +37,7 @@ const (
 // checkMigrations refuses a database this version cannot run on. It logs one
 // line for migrations of a newer version that are marked compatible.
 func checkMigrations(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
-	p, err := store.PendingMigrations(ctx, pool)
+	p, err := store.PendingMigrations(ctx, pool, version)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (e *dispatcherExchange) check(ctx context.Context) (*exchangePlan, error) {
 // runsOn returns the version of this process when it runs on the schema as it
 // is now, else "".
 func (e *dispatcherExchange) runsOn(ctx context.Context) string {
-	p, err := store.PendingMigrations(context.WithoutCancel(ctx), e.pool)
+	p, err := store.PendingMigrations(context.WithoutCancel(ctx), e.pool, version)
 	if err != nil {
 		e.logger.Warn("cannot tell whether this version runs on the migrated database", "error", err)
 		return ""
@@ -209,7 +209,7 @@ func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (m
 	if _, err := restart.Call(ctx, limit, e.path, "db", "migrate"); err != nil {
 		// It may have ended after the commit. Then the database has migrations
 		// this version does not know, and only the new one can go on.
-		p, readErr := store.PendingMigrations(context.WithoutCancel(ctx), e.pool)
+		p, readErr := store.PendingMigrations(context.WithoutCancel(ctx), e.pool, version)
 		if readErr != nil || len(p.Unknown)+len(p.Compatible) == 0 {
 			return false, fmt.Errorf("the migration failed: %w", err)
 		}

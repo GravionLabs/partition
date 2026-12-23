@@ -72,7 +72,7 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	defer pool.Close()
 
 	if name == "db pending" {
-		p, err := store.PendingMigrations(ctx, pool)
+		p, err := store.PendingMigrations(ctx, pool, version)
 		if err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1

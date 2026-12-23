@@ -43,7 +43,7 @@ type State struct {
 	Backup     string   `json:"backup,omitempty"`
 	Config     string   `json:"config,omitempty"`
 	// RunsOn is the version before the exchange when it runs on the schema with
-	// these migrations, all marked compatible; empty when it does not or that
+	// these migrations, all marked compatible with it; empty when it does not or that
 	// is not known.
 	RunsOn string `json:"runs_on,omitempty"`
 	// Path, Dir and Args are how the process was started.

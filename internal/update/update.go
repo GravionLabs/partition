@@ -233,7 +233,7 @@ func (u *Updater) kept() (path, previous string, err error) {
 }
 
 // Unrunnable asks the kept binary which migrations of the database it cannot
-// run on: those it does not know and that are not marked compatible. It needs a
+// run on: those it does not know and that are not marked compatible with it. It needs a
 // database in the environment and changes nothing.
 func (u *Updater) Unrunnable(ctx context.Context) ([]string, error) {
 	_, previous, err := u.kept()

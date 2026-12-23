@@ -283,7 +283,7 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 	next := t.TempDir()
 	same, failing, good := filepath.Join(next, "same"), filepath.Join(next, "failing"), filepath.Join(next, "good")
 	build(t, same, "1.1.0")
-	buildMigrating(t, failing, "1.2.0", "-- compatible: yes\nCREATE TABLE exchange_test (); SELECT 1/0;")
+	buildMigrating(t, failing, "1.2.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test (); SELECT 1/0;")
 	buildMigrating(t, good, "1.3.0", "-- compatible: no, a test\nCREATE TABLE exchange_test ();")
 
 	// A configuration the installed binary refuses: it does not stop serving.
@@ -353,7 +353,7 @@ func TestNoMigrationWithoutABackupCommand(t *testing.T) {
 	d := startDispatcher(t, "")
 	d.serves(1)
 	good := filepath.Join(t.TempDir(), "good")
-	buildMigrating(t, good, "1.3.0", "-- compatible: yes\nCREATE TABLE exchange_test ();")
+	buildMigrating(t, good, "1.3.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();")
 	d.ask(good)
 	d.says("not exchanged", "no backup.command")
 	d.serves(1)
@@ -433,6 +433,9 @@ func TestBackupIsBounded(t *testing.T) {
 }
 
 func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "1.0.0"
 	url := storetest.NewDatabase(t)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
@@ -445,7 +448,7 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 	}
 	var log bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
-	if _, err := pool.Exec(ctx, `INSERT INTO partition_migrations (version, compatible) VALUES (998, true), (999, true)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO partition_migrations (version, compatible_from) VALUES (998, '1.0.0'), (999, '1.0.0')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := checkMigrations(ctx, pool, logger); err != nil {
@@ -454,7 +457,7 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 	if got := log.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "store 998, store 999") {
 		t.Errorf("log %q, want one line that names both", got)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE partition_migrations SET compatible = false WHERE version = 999`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE partition_migrations SET compatible_from = NULL WHERE version = 999`); err != nil {
 		t.Fatal(err)
 	}
 	err = checkMigrations(ctx, pool, logger)

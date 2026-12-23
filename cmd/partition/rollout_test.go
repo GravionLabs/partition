@@ -243,7 +243,7 @@ func TestUpdateAgainAfterAMigrationPutsNothingBack(t *testing.T) {
 // without a backup, and the dispatcher goes on as it on the migrated database.
 func TestUpdateGoesBackAfterACompatibleMigration(t *testing.T) {
 	url := releases(t, "1.1.0", func(path, url string) {
-		buildMigrating(t, path, "1.1.0", "-- compatible: yes\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
+		buildMigrating(t, path, "1.1.0", "-- compatible: yes, from 1.0.0\nCREATE TABLE exchange_test ();", "-X main.releasesURL="+url)
 	})
 	d := startDispatcher(t, "backup: {command: 'echo dumped > the.dump'}\n")
 	d.serves(1)
