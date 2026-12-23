@@ -67,10 +67,12 @@ The release takes the newest commit of the base whose checks are green and that 
 | :-- | :-- | :-- |
 | The release pull request has the base as head | what a person does today | every merge moves the head, checks and test are of another commit |
 | No merge into the base while a release runs | one head | work stops for hours, a fix of a candidate included |
-| **A branch `partition/release-<n>` at the commit of the candidate** | the head does not move; work goes on | one more branch |
+| **A branch `partition/release-<n>-<k>` at the commit of candidate `<k>`** | the head does not move; work goes on | one more branch |
 | Merge the commit into `main` without a pull request | no branch | no checks, no record, refused by a ruleset that asks for a pull request |
 
-**Decision:** the branch. It is created when a candidate has passed, nothing is ever pushed to it, and the release pull request goes from it into `main`. partition merges with a merge commit and passes the commit of the candidate as `sha`, so GitHub refuses when the head is another. The branch is deleted when the release ends.
+**Decision:** the branch, one for each candidate that gets that far. It is created when the candidate has passed or a person approved it with its faults, nothing is ever pushed to it, and the release pull request goes from it into `main`. partition merges with a merge commit and passes the commit of the candidate as `sha`, so GitHub refuses when the head is another. The branch is deleted when the release ends.
+
+**A candidate that is replaced** may have a branch and a pull request already, when `main` changed before the merge. partition then closes that pull request with a comment that names the reason, and deletes its branch, before the next candidate is chosen; the next one gets a branch and a pull request of its own. So a pull request always shows one commit, and an approval never moves to another. The log records that partition closes it, so this is not the closing by hand that stops the release.
 
 Before it asks for the approval and again right before the merge, partition checks that `main` holds no change the candidate has not: the comparison `<candidate>...main` lists no file. Then the tree of the merge commit is the tree of the candidate. Else the release asks a person to bring `main` into the base, and goes on with a newer commit; how that candidate counts is in "Limits and what ends the loop".
 
@@ -194,7 +196,7 @@ Each fault issue also has the budget of an item. A fault issue that is handed ov
 
 A release ends as `released`, `failed` (the build failed, or a person gave up a failed release run), `stopped` (a person) or `empty` (nothing to release). A release that waits for a person does not expire.
 
-`partition release stop` works until partition has asked for the merge, and while a person has the merge. It closes the pull request and deletes the branch; candidates and fault issues stay. After the merge it works only while a failed release run waits for a person (see "The release run"). Closing the release pull request by hand stops the release too. A person who merges a pull request from the base into `main` meanwhile ends the release as `stopped`.
+`partition release stop` works until partition has asked for the merge, and while a person has the merge. It closes the pull request and deletes the branch; candidates and fault issues stay. After the merge it works only while a failed release run waits for a person (see "The release run"). Closing the release pull request of the current candidate by hand stops the release too; the one of a replaced candidate, which partition closes itself, does not. A person who merges a pull request from the base into `main` meanwhile ends the release as `stopped`.
 
 ### Approval
 
@@ -216,9 +218,11 @@ An approval is for one commit. When `main` turns out to hold a change of its own
 
 After the merge partition follows the run of `release_workflow` for the merge commit and records version and link, or the failed job with its link. A merge is not taken back.
 
-A failed run does not end the release: it asks a person, with the failed job and its link, and stays open. partition does not run it again by itself. The person has two ways:
+**A time limit.** The run has to appear within 10 minutes of the merge and to finish within 60 minutes of its start, as the build of a candidate has. A run that never appears (a wrong file name, a path filter, a workflow that is disabled) or does not finish counts as failed, and the question to the person says which of the two it was. partition does not cancel a run that is late; when it succeeds after all, the first way below applies.
 
-- **Run it again on GitHub.** partition sees the new attempt, or another run of `release_workflow` for the merge commit, and follows it without a command. When it succeeds, the release ends as `released` with the version and link of that run; when it fails, the release asks again.
+A failed run does not end the release: it asks a person, with the failed job and its link where there is one, and stays open. partition does not run it again by itself. The person has two ways:
+
+- **Run it again on GitHub**, or start it there when it never appeared. partition sees the new attempt, or another run of `release_workflow` for the merge commit, and follows it without a command. When it succeeds, the release ends as `released` with the version and link of that run; when it fails, the release asks again.
 - **`partition release stop`**, when a new attempt cannot help, for example because the workflow needs a fix. The release ends as `failed`, not as `stopped`, since its commit is on `main`. That is final: a later run is not followed. The fix comes with the next release, which takes a newer commit.
 
 Until one of them no other release of the repository starts, since this one is open.
@@ -259,7 +263,7 @@ stateDiagram-v2
     fixing --> preparing: all faults set aside
     asking --> fixing: continue after faults in the 3rd candidate
     asking --> testing: continue after a test failed twice
-    asking --> choosing: continue after main was brought into the base
+    asking --> choosing: continue after main was brought into the base, old pull request closed
     asking --> preparing: approve, or checks green again
     asking --> merging: continue after a refused merge
     asking --> releasing: merged by a person, or failed release run started again
@@ -270,7 +274,7 @@ stateDiagram-v2
     merging --> releasing: merged, by partition or a person
     merging --> asking: main changed or merge refused
     releasing --> released: release run succeeded, or none
-    releasing --> asking: release run failed
+    releasing --> asking: release run failed, never appeared or took too long
     choosing --> stopped: taken back by a person
     building --> stopped: taken back
     testing --> stopped: taken back
