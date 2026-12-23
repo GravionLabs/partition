@@ -1,3 +1,4 @@
+-- compatible: no, not checked against the version before, which does not know the kind release
 -- A release is a third kind of item (ADR 0008), with numbers of its own. No
 -- row is rewritten: only what the columns allow changes.
 ALTER TABLE items DROP CONSTRAINT items_kind_check,
