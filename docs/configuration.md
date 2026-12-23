@@ -120,7 +120,7 @@ partition settings repo on acme/shop --by alice                                 
 partition settings repo show
 ```
 
-A repository that is switched off accepts no new item and starts no new task; its items in work go on. There is no command to delete one. An item keeps the user and base of its acceptance when they change.
+A repository that is switched off accepts no new item and starts no new task; its items in work go on. There is no command to delete one. An item keeps the user and base of its acceptance when they change: a [pull request of the item](github-app.md) is one into that base.
 
 | Flag of `settings repo add` and `set` | Meaning |
 | :-- | :-- |

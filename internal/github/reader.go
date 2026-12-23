@@ -196,7 +196,7 @@ func (s *Source) closable(ctx context.Context, repo string, all map[int]acceptan
 	if s.items == nil {
 		return nil, nil
 	}
-	items, err := s.items(ctx, repo)
+	items, err := s.items.WatchedItems(ctx, repo)
 	if err != nil {
 		return nil, err
 	}

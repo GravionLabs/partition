@@ -137,7 +137,7 @@ func newLiveEnv(t *testing.T) *liveEnv {
 		t.Fatal(err)
 	}
 	le.source.UseRepositories(func() github.Repositories { le.readerAsks.Add(1); return le.live.Current() })
-	le.source.UseItems(le.store.WatchedItems)
+	le.source.UseItems(le.store)
 	blockedOf = le.source.BlockedOf
 	le.reactor, err = NewReactor(ReactorOptions{Store: le.store, Now: le.clock.Now,
 		Repositories: func() ReactorRepositories { le.reactorAsks.Add(1); return le.live.Current() }})
@@ -301,6 +301,39 @@ func TestARepositoryIsTakenAwayWhileTheDispatcherRuns(t *testing.T) {
 	if n := le.count(`SELECT count(*) FROM items WHERE repo = $1 AND number = $2 AND kind = $3 AND step = $4`,
 		task.Repo, task.Number, task.Kind, flow.StepFailed); n != 1 {
 		t.Error("the task of a repository that was taken away did not end as failed")
+	}
+}
+
+// An item in work goes on with its base after the base of its repository
+// changed: its pull request, opened later, is still its own.
+func TestAChangedBaseLeavesAnItemItsPullRequest(t *testing.T) {
+	le := newLiveEnv(t)
+	le.set(mine, theirs)
+	le.hub.ready(otherRepo, 7)
+	le.read()
+	le.react()
+	changed := theirs
+	changed.Base = "main"
+	le.set(mine, changed)
+
+	pulls := "/repos/" + otherRepo + "/pulls"
+	pull := object{"number": 9, "state": "open", "body": "Closes #7", "base": object{"ref": "develop"},
+		"head": object{"sha": headA, "ref": "feat/7-x", "repo": object{"full_name": otherRepo}}}
+	le.hub.set(pulls+"?state=open&per_page=100", []object{pull})
+	le.hub.set("/repos/"+otherRepo+"/commits/"+headA+"/check-suites?per_page=100", object{"check_suites": []object{
+		{"status": "completed", "conclusion": "success", "latest_check_runs_count": 1},
+	}})
+	le.read()
+	pull["state"], pull["merged"] = "closed", true
+	le.hub.set(pulls+"?state=open&per_page=100", []object{})
+	le.hub.set(pulls+"/9", pull)
+	le.read()
+
+	for _, typ := range []string{events.PullOpened, events.ChecksCompleted, events.PullMerged} {
+		if n := le.count(`SELECT count(*) FROM events WHERE type = $1 AND item_repo = $2 AND item_number = 7`,
+			typ, otherRepo); n != 1 {
+			t.Errorf("%d events %s of the item", n, typ)
+		}
 	}
 }
 

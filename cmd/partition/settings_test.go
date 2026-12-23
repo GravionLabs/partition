@@ -207,6 +207,14 @@ func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	ran(t, 0, []string{"config", "check", path}, "warning:", "names o/gone, which the store does not hold", "passes all checks")
 }
 
+// The dispatcher warns of the name and serves all the same.
+func TestDispatcherWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
+	d := startDispatcher(t, "repositories: {o/gone: {release: {faults: propose}}}\n")
+	d.serves(1)
+	d.says("level=WARN", "names o/gone, which the store does not hold")
+	d.stop()
+}
+
 const scheduleFile = `time_zone: Europe/Berlin
 schedule:
   - {days: [mon, tue], from: "08:00", to: "18:00", slots: 1}
