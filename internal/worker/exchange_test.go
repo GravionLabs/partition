@@ -35,6 +35,8 @@ func startExchange(t *testing.T) *exchangeRun {
 	r.stop = stop
 	// The grace time must not end what an exchange waits for.
 	f.worker.config.Grace = Duration(time.Millisecond)
+	// The one session leaves a slot free: without the request the worker pulls.
+	f.worker.config.Slots = 2
 	f.worker.registered = func() error { r.registration.Add(1); return nil }
 	f.worker.exchange = Exchange{
 		Requests: r.requests,
@@ -106,7 +108,6 @@ func (r *exchangeRun) wait() {
 
 func TestExchangeWaitsForTheSessions(t *testing.T) {
 	r := startExchange(t)
-	// A free slot, so the worker would pull if it were not asked.
 	r.ask()
 	pulls, heartbeats := r.count()
 	waitFor(t, "heartbeats while it waits", func() bool { _, h := r.count(); return h >= heartbeats+5 })
