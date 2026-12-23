@@ -47,6 +47,13 @@ const (
 	// ActionReadBase asks for the commits of the base a release may take; the
 	// answer is the event EventBaseRead.
 	ActionReadBase = "read_base"
+	// ActionStartRun starts the candidate workflow of a release for the commit
+	// Head, under the name Name; the answer is the event EventRunStarted. A
+	// run of that name that exists is taken instead.
+	ActionStartRun = "start_run"
+	// ActionReadRun reads the run Run that builds the commit Head; the answer
+	// is the event EventRunRead.
+	ActionReadRun = "read_run"
 )
 
 // MergeMethods are the methods a merge action may name.
@@ -222,6 +229,8 @@ type Action struct {
 	// have the name of the claim and its end.
 	Name string    `json:"name,omitempty"`
 	At   time.Time `json:"at,omitzero"`
+	// Run is the id of the run of a workflow that is read.
+	Run int64 `json:"run,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -306,11 +315,15 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a timer needs a name and a time")
 		case (a.Kind == ActionClaim || a.Kind == ActionRelease) && (a.Name == "" || a.At.IsZero()):
 			return errors.New("flow: a claim and its release need a name and a time")
+		case a.Kind == ActionStartRun && (a.Name == "" || a.Head == ""):
+			return errors.New("flow: a start of a run needs a name and a commit")
+		case a.Kind == ActionReadRun && (a.Run <= 0 || a.Head == ""):
+			return errors.New("flow: a read of a run needs a run and a commit")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
-		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase:
+		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {

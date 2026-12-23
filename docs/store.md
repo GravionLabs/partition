@@ -129,7 +129,7 @@ A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md]
 - **Configured.** `dispatcher.started` names the repositories with a `release` section (`release_repos`); `partition release start` refuses any other.
 - **The last merged release** is the last `release.merged` of the repository; no step built so far writes it.
 - **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner and `partition item resume` leave releases out. A release has no jobs and no leases.
-- **Migration `0012`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
+- **Migration `0013`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
 
 ## Guarantees
 

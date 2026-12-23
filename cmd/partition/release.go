@@ -78,8 +78,8 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// printRelease prints the step, commit and items of a release and what it
-// waits for, or why it ended.
+// printRelease prints the step, commit, items, candidate and link of a release
+// and what it waits for, or why it ended.
 func printRelease(w io.Writer, item store.Item) error {
 	var st flow.ReleaseState
 	if len(item.State) > 0 {
@@ -99,6 +99,23 @@ func printRelease(w io.Writer, item store.Item) error {
 		items = strings.Join(names, ", ")
 	}
 	fmt.Fprintf(w, "%s\n  step:   %s\n  commit: %s\n  items:  %s\n", item.Ref, item.Step, commit, items)
+	candidate, link := "none yet", ""
+	if st.Run != nil {
+		link = st.Run.URL
+	}
+	if c := st.Candidate; c != nil {
+		candidate = c.Commit
+		if c.Version != "" {
+			candidate = "version " + c.Version
+		}
+		if c.URL != "" {
+			link = c.URL
+		}
+	}
+	fmt.Fprintf(w, "  candidate: %s\n", clean(candidate))
+	if link != "" {
+		fmt.Fprintf(w, "  link:   %s\n", clean(link))
+	}
 	switch {
 	case slices.Contains(flow.ReleaseEndSteps(), item.Step):
 		fmt.Fprintf(w, "  ended:  %s\n", clean(st.Reason))

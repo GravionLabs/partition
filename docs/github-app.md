@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit and, where configured, the close of its issue ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, and the start of the candidate workflow of a [release](flow.md#releases) ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge |
+| Repository permissions, write | Issues, for the handover, the close and the issues of flaky checks; Contents and Pull requests, for the merge; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -38,7 +38,9 @@ partition has no app of its own and no default: each instance uses the app of th
 
 The app must be installed on every configured repository and on every repository a `Requires:` line names.
 
-A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else.
+A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
+
+**Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `candidate_workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 

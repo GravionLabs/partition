@@ -298,7 +298,32 @@ repos:
 | `release.test` | `false` when nothing can be tried; default `true` |
 | `release.faults` | who releases the issues of faults; only `propose`. `release` is refused: it is not built yet |
 
-The [steps built so far](flow.md#releases) only take a commit. A change takes effect at the next start of the dispatcher.
+The [steps built so far](flow.md#releases) take a commit and have its candidate built. A change takes effect at the next start of the dispatcher.
+
+### The candidate workflow
+
+`candidate_workflow` names a file in `.github/workflows/` that is on the default branch. The app needs [Actions: write](github-app.md#settings-of-the-app) to start it. partition starts it by `workflow_dispatch` with the base as `ref`, so the workflow that runs is the one on the base. It has to:
+
+- take the inputs `commit` (a full commit id) and `request` (a name of the release and candidate),
+- have `run-name` contain `request`: partition finds a run by it,
+- refuse a commit that is not on the base,
+- run the gate, build the commit and publish a pre-release that is never the latest one, with the tag `candidate/<version>` on that commit, each file with a `.sha256` file beside it,
+- publish no pre-release and no tag for a commit that adds or changes a file below `.github/workflows/` against the default branch, and upload the files, each with its `.sha256`, as the artifact `candidate-<version>` of the run instead,
+- succeed when a pre-release of that commit exists already, without a second one,
+- keep the job that runs the code of the commit apart from the job that may write the release,
+- finish within 60 minutes.
+
+The tag `candidate/…` must not match the version tags of the repository.
+
+```yaml
+name: candidate
+run-name: candidate ${{ inputs.request }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit: { required: true, type: string }
+      request: { required: true, type: string }
+```
 
 ## Web app
 
