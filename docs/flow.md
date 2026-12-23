@@ -28,7 +28,7 @@ type Flow interface {
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v8, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v9, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,7 +43,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v8; v1 to v7 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v9; v1 to v8 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -113,7 +113,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
-- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this.
+- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. What the flow itself adds to the prompt of `implement` is the [check before the end](#check-before-the-end).
 
 ### Evidence of a review
 
@@ -138,6 +138,15 @@ The dispatcher takes evidence of any shape and leaves it to the flow. A refusal 
 ### Kind of a finding
 
 From v8 on a review is asked for the [kind](protocol.md#kind-of-a-finding) of each finding, so it can be counted which findings repeat. v8 adds [`kind.md`](../internal/flow/prompts/kind.md) to the review prompt of the policy, also to one of its own, as v6 does with the evidence: it lists each kind with one line and says to take the first that fits. The session that fixes is told the kind in brackets before the finding. Otherwise v8 decides like v7: the same results with and without kinds give the same decisions, and a missing or unknown kind keeps no result from counting. A repair session is not asked, and a handover names no kind.
+
+### Check before the end
+
+From v9 on an implement session is asked to check its work before it ends, so it finds what a review would send back. v9 adds [`check.md`](../internal/flow/prompts/check.md) to the end of the implement prompt of the policy, also to one of its own, as v6 does with the evidence of a review.
+
+- **The criteria.** The session goes through the acceptance criteria one by one, runs the gate and names in the pull request, for each criterion, the test or the place that meets it.
+- **What reviews find.** A list of at most seven points, one line each and each for a [kind of finding](protocol.md#kind-of-a-finding): `criterion-missed`, `wrong-behavior`, `test-missing`, `test-weak`, `docs-outdated`, `rule-broken` and `security`. The list was made from the kinds themselves, not from counted findings.
+- **Only new sessions of `implement`.** A review, a fix and a repair are not given it, and neither is the session of `draft`. A session that runs again gets the prompt it had.
+- **No decision depends on it.** v9 decides like v8: nothing checks that the session did what it was asked, and the review stays as it is.
 
 ### Repair sessions
 
@@ -211,7 +220,7 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `item.accepted` | `implement`: the same session as in `default`, with the same prompt and the priority of v2 |
+| `new` | `item.accepted` | `implement`: a session like that of `default`, with the prompt of the policy, without the [check before the end](#check-before-the-end), and the priority of v2 |
 | `implement` | result with a pull request | `handover`, the reason names the pull request and its head; a person reviews and merges it |
 | `implement` | a session that ended `failed` | the same session again; it counts against the budget, as often as that allows. `default` v4 runs it once more, older versions hand over |
 | `implement` | `job.lease_lost` | the same session again; it counts against the budget |
