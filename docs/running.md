@@ -35,7 +35,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A session that watches partition and proposes improvements | a person reads the state, the report and the logs and writes the issue | [#237](https://github.com/GravionLabs/partition/issues/237) |
 | Release candidates that are built and tested, with faults that come back as issues | nothing builds or tries a candidate | [#217](https://github.com/GravionLabs/partition/issues/217), [#218](https://github.com/GravionLabs/partition/issues/218), [#219](https://github.com/GravionLabs/partition/issues/219) |
 | Approving a release with one step | a person merges the base into the default branch | [#220](https://github.com/GravionLabs/partition/issues/220) |
-| One command that also exchanges the running dispatcher and workers | [`partition update`](#with-partition-update) installs; the processes are [stopped and started by hand](#update) | [#229](https://github.com/GravionLabs/partition/issues/229), [#230](https://github.com/GravionLabs/partition/issues/230), [#232](https://github.com/GravionLabs/partition/issues/232) |
+| One command that also exchanges the running dispatcher and workers | [`partition update`](#with-partition-update) installs; each process is then asked with [`partition restart`](#exchange-the-running-dispatcher) or [stopped and started by hand](#update) | [#229](https://github.com/GravionLabs/partition/issues/229), [#230](https://github.com/GravionLabs/partition/issues/230), [#232](https://github.com/GravionLabs/partition/issues/232) |
 | Work on found faults without a release by a person, within limits | a person releases every issue | [#226](https://github.com/GravionLabs/partition/issues/226) |
 
 ## Install from a release
@@ -64,7 +64,7 @@ It downloads the archive of this system, checks it against its SHA-256 file, unp
 
 On any failed check nothing is changed. It does not replace a binary in a directory you may not write to, nor a build of your own (`partition dev`) unless you add `--force`.
 
-It restarts nothing: running processes keep the old version until you [stop](#stop) them and start them again; [update](#update) has the order and the steps.
+It restarts nothing: running processes keep the old version until you ask them to [exchange themselves](#exchange-the-running-dispatcher) or [stop](#stop) them and start them again; [update](#update) has the order and the steps.
 
 ### By hand
 
@@ -112,7 +112,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing.
+Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing. A dispatcher does not start while migrations are missing, or on a database with migrations it does not know; it names them ([store.md](store.md#migrations-and-the-dispatcher)).
 
 ## 2. Certificate on server
 
@@ -219,6 +219,8 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 ### Update
 
+A running dispatcher started with `--pid-file` can [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5.
+
 **Update the dispatcher first, then the workers.** A new dispatcher takes the messages of older workers; an older dispatcher ignores what it does not know, for example the [shares](worker.md#shares) of a worker. After an update, [`partition status`](#read-the-state) shows the version of the dispatcher and of each worker, and which workers differ. This is the one rule for the order; other pages link here.
 
 1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
@@ -241,6 +243,41 @@ Exceptions:
 
 - **From a dispatcher before `default` v6, the workers first.** Update and start the workers while the old dispatcher runs, then update the dispatcher. An old worker does not tell its session the shape of the evidence that v6 asks a review for, which can cost a second review or a handover ([flow.md](flow.md#evidence-of-a-review)). Do not go back to an older dispatcher while items are on v6.
 - **From a version that found the GitHub App by itself.** Older versions read the app from a default file or from environment variables under older names. Neither is read any more, and the dispatcher does not start without an app named in one of three ways: `github.app_id` and `github.app_key_file`, `github.app_config` naming a JSON file with them, or the variables `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE`, which come before the file ([configuration.md](configuration.md#keys)). Set one of these before step 4; a key file that others can read is refused, so `chmod 600` it.
+
+### Exchange the running dispatcher
+
+Start the dispatcher with `--pid-file`, as a worker, and name a command that backs up the database in `partition.yaml` ([configuration.md](configuration.md#backup)):
+
+```yaml
+backup:
+  command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition-before-update.dump
+```
+
+```sh
+partition dispatch … --pid-file dispatcher.pid     # step 5, one flag more
+partition update                                   # or install by hand
+partition restart --pid-file dispatcher.pid        # in another terminal
+```
+
+The pid file is written once the listeners are open. The new version must replace the file the dispatcher was started from, and it runs in the same directory with the same flags, `partition.yaml` and environment. Then:
+
+1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
+2. **It stops serving.** Workers keep their sessions and try again.
+3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, nothing is migrated, and it serves again as the old version on the old schema.
+4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
+
+A worker gives a session up after 90 s without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s. A time without service below a minute costs no session; a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
+
+The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
+
+**The way back.** After a migration the old binary may not run any more, and does not start on a schema with migrations it does not know. Stop the dispatcher, restore the dump of before the migration, which loses what happened since, and put the old binary back (`partition update --back`):
+
+```sh
+docker compose --file deploy/compose.yaml exec -T postgres \
+  pg_restore -U partition --dbname=partition --clean --if-exists --single-transaction < partition-before-update.dump
+```
+
+`--clean` drops what the dump holds before it creates it. A migration may have added objects the dump does not know; then drop and create the database first (`dropdb`, `createdb` in the same container) and restore without `--clean`.
 
 ### Move a worker
 

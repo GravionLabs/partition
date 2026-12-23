@@ -77,6 +77,8 @@ Commands:
                                  compare; the binary before is kept
   update --back                  exchange this binary and the one before
   db migrate                     create or update the tables of the store
+  db pending                     name the migrations the database is missing
+                                 or this version does not know
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   user link <user> <account>     link an account of the identity provider, by
@@ -139,8 +141,9 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
     [--check]                    with --check only check flags and files
-  restart --pid-file <file>      have the worker of that file go on as the
-                                 installed binary once its sessions ended
+  restart --pid-file <file>      have the worker or dispatcher of that file go
+                                 on as the installed binary; a worker once its
+                                 sessions ended
 
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.

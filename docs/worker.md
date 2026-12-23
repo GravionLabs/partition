@@ -185,7 +185,7 @@ The value of a header and a `Bearer` or `Basic` credential may go on in the next
 
 ## Lease
 
-A heartbeat every 30 s. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
+A heartbeat every 30 s; one that is not answered is sent again after 5 s, so a dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) is met again in time. On `lease_lost`, or after 90 s without an answered heartbeat, the session's process group gets SIGTERM and after 30 s SIGKILL, and nothing more is sent under the lease.
 
 ## Account limits
 

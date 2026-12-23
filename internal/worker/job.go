@@ -75,7 +75,7 @@ func (w *Worker) runJob(ctx context.Context, job protocol.Job) {
 	stop := make(chan struct{})
 	var keeper sync.WaitGroup
 	keeper.Go(func() {
-		l.keep(stop, w.timing.heartbeat, w.timing.leaseTimeout, note.get, func() { events.flush() })
+		l.keep(stop, w.timing.heartbeat, w.timing.retry, w.timing.leaseTimeout, note.get, func() { events.flush() })
 	})
 	defer func() {
 		close(stop)

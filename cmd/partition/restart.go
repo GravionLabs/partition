@@ -9,12 +9,12 @@ import (
 	"github.com/GravionLabs/partition/internal/restart"
 )
 
-// restartCommand asks the worker of a pid file to go on as the installed
+// restartCommand asks the worker or dispatcher of a pid file to go on as the installed
 // binary.
 func restartCommand(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("restart", flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	pidFile := flags.String("pid-file", "", "the pid file of the worker (required)")
+	pidFile := flags.String("pid-file", "", "the pid file of the worker or dispatcher (required)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}

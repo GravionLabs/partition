@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -124,5 +125,40 @@ func TestMigrateLeavesAMigratedDatabaseAsItIs(t *testing.T) {
 	}
 	if after := records(); !reflect.DeepEqual(before, after) {
 		t.Errorf("recorded migrations %v, want %v", after, before)
+	}
+}
+
+func TestPendingMigrations(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	ctx := context.Background()
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	fsys := migrationsNamed("0001_a.sql", "0002_b.sql")
+	p, err := pending(ctx, pool, fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Unknown) != 0 || !slices.Contains(p.Missing, "river 1") || !slices.Contains(p.Missing, "store 2") {
+		t.Errorf("an empty database: %+v", p)
+	}
+	if _, err := migrate(ctx, pool, fsys); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := pending(ctx, pool, fsys); err != nil || len(p.Missing)+len(p.Unknown) != 0 {
+		t.Errorf("a migrated database: %+v, %v", p, err)
+	}
+	for _, tc := range []struct {
+		files []string
+		want  Pending
+	}{
+		{[]string{"0001_a.sql", "0002_b.sql", "0003_c.sql"}, Pending{Missing: []string{"store 3"}}},
+		{[]string{"0001_a.sql"}, Pending{Unknown: []string{"store 2"}}},
+	} {
+		if p, err := pending(ctx, pool, migrationsNamed(tc.files...)); err != nil || !reflect.DeepEqual(p, tc.want) {
+			t.Errorf("%v: %+v, %v; want %+v", tc.files, p, err, tc.want)
+		}
 	}
 }
