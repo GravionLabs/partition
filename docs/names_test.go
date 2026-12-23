@@ -22,6 +22,9 @@ var (
 	siteLink            = regexp.MustCompile(`(https://)?\bgravionlabs\.github\.io/partition\b`)
 	// The command that downloads a release names the repository without a link.
 	releaseDownload = regexp.MustCompile(`gh release download --repo GravionLabs/partition\b`)
+	// A test in deploy/ imports a package of this module, whose path is the
+	// address of this repository.
+	ownImport = regexp.MustCompile(`"github\.com/GravionLabs/partition/internal/[\w/]+"`)
 
 	ownName = regexp.MustCompile(`(?i)gravion|cartouche|delivery[- ]sandbox|deliver[- ]loop|deliver\.json|DELIVER_|ready-mark\.mts|ADR 0(013|029)\b|\b(corax|helix|agentlens)\b`)
 )
@@ -39,6 +42,7 @@ func ownNames(text string) []string {
 		})
 		rest = siteLink.ReplaceAllString(rest, "")
 		rest = releaseDownload.ReplaceAllString(rest, "")
+		rest = ownImport.ReplaceAllString(rest, "")
 		if ownName.MatchString(rest) {
 			found = append(found, strings.TrimSpace(line))
 		}
@@ -129,6 +133,7 @@ func TestOwnNames(t *testing.T) {
 		"Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)",
 		"gh release download --repo GravionLabs/partition --pattern x",
 		"repo: acme/shop",
+		`	"github.com/GravionLabs/partition/internal/browsertest"`,
 	} {
 		if found := ownNames(fine); len(found) != 0 {
 			t.Errorf("%q is refused", fine)
@@ -144,6 +149,7 @@ func TestOwnNames(t *testing.T) {
 		"as the deliver loop does",
 		"as in ADR 0029",
 		"~/.config/gravionlabs/app.json",
+		`"github.com/GravionLabs/skills/internal/x"`,
 	} {
 		if len(ownNames(bad)) != 1 {
 			t.Errorf("%q passes", bad)

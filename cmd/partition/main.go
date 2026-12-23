@@ -64,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return restartCommand(args[1:], stdout, stderr)
 	case "notify":
 		return notifyCommand(args[1:], stdout, stderr)
+	case "demo":
+		return demoCommand(args[1:], stdout, stderr)
 	case "cert":
 		return certCommand(args, stdout, stderr)
 	default:
@@ -149,7 +151,8 @@ Commands:
     [--format markdown|json]     print time, sessions, outcome and cost of the
                                  items of a period
   cert init --host <name>        make a self-signed certificate and key,
-    [--cert <file>] [--key <file>] print the fingerprint workers pin
+    [--cert <file>] [--key <file>] print the fingerprint workers pin; with
+    [--keep]                       --keep a pair that is there stays
   cert ca --host <name>          make a CA for browsers, limited to one host
     [--ca-cert <file>]           name or IP address
     [--ca-key <file>]
@@ -163,6 +166,10 @@ Commands:
     --web-key <file>]            own
   notify test --config <file>    send one message to the address of
                                  notify.url_file
+  demo load --config <file>      fill an empty database with invented data, for
+    [--account-file <file>]      the demo only; it refuses a database that holds
+    [--since-midnight <d>]       any event, item or user, with --once one that
+    [--once]                     holds anything but the demo
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
   worker --dispatcher <url> --token-file <file> --config <file>
@@ -175,5 +182,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, slots, report and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, slots, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

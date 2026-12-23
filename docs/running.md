@@ -21,6 +21,29 @@ go build -o partition ./cmd/partition
 
 Keep the working files of this guide (`deploy/.env`, certificate, keys, token files, `partition.yaml`, `worker.yaml`) outside the repository, or in a directory git ignores. The token and key files are never committed. The commands of this guide run in the directory that holds `deploy/` and these files. [commands.md](commands.md) lists every command.
 
+## A demo
+
+One command shows the web app with invented data, without a GitHub App, an identity provider or any account:
+
+```sh
+scripts/demo.sh
+```
+
+It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
+
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, two workers and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+
+**The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
+
+It is the Compose project `partition-demo` with its own database and Keycloak, so it does not touch an instance on the same machine. Only the proxy publishes a port, on loopback, and the other services are on a network without a way out. `PARTITION_DEMO_PORT` sets another port; set it at every start.
+
+```sh
+scripts/demo.sh stop             # keeps the data; scripts/demo.sh starts it again
+scripts/demo.sh down --volumes   # removes containers, networks and volumes
+```
+
+A port can be changed only for a new demo: the address of the first start is in its configuration and in Keycloak.
+
 ## Not built yet
 
 This is the one place that names what partition does not do yet, with the issue where there is one.

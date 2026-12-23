@@ -6,6 +6,16 @@ It is an **event-driven multi-user, multi-agent system**: everything that happen
 
 Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)
 
+## Try it
+
+One command shows the web app with invented data, on your own machine and without an account anywhere:
+
+```sh
+scripts/demo.sh
+```
+
+It builds the image from your clone (it needs Docker with Compose, Go and Node.js with npm), starts Postgres, Keycloak and the dispatcher, and prints the address and the login. `scripts/demo.sh down --volumes` removes it again. The demo is [not for operation](docs/running.md#a-demo).
+
 ## Why
 
 - Without partition, every person runs their own loop of agents. Each loop polls GitHub on its own, holds its state in its own head and knows nothing of the other loops. Two people (or two machines of one person) can take the same issue.
