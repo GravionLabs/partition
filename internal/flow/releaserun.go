@@ -87,6 +87,7 @@ func (r Release) follow(item Item, ev Event, policy Policy, st ReleaseState) Dec
 	asking := item.Step == StepAsking
 	ask := func(reason, what string) Decision {
 		st.RunFailure = what
+		st.RunEnded = read.Error == "" && read.Run != nil && read.Status == "completed"
 		st.Waiting = fmt.Sprintf("a person: the run of %s for %s %s; run it again on GitHub, or end the release with partition release stop %s",
 			workflow, short(st.Merge), what, item.Repo)
 		return r.readRunLater(item, ev, st, StepAsking, reason)
@@ -125,8 +126,11 @@ func (r Release) follow(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		}
 		return r.readRunLater(item, ev, st, item.Step, "")
 	}
-	// The attempt that a person was asked about.
-	known := asking && st.Deploy != nil && st.Deploy.ID == read.Run.ID && st.Deploy.Attempt == read.Run.Attempt
+	// The attempt that a person was asked about, while there is nothing new to
+	// say: it is still not over, or its end is what was asked about. A late run
+	// that ends now is asked about again.
+	known := asking && st.Deploy != nil && st.Deploy.ID == read.Run.ID && st.Deploy.Attempt == read.Run.Attempt &&
+		(read.Status != "completed" || st.RunEnded)
 	st.Deploy = read.Run
 	switch {
 	case read.Status == "completed" && read.Conclusion == "success":
@@ -134,7 +138,7 @@ func (r Release) follow(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		if st.ReleaseURL == "" {
 			st.ReleaseURL = read.Run.URL
 		}
-		st.Asks, st.Next, st.RunFailure, st.FailedJob = "", time.Time{}, "", nil
+		st.Asks, st.Next, st.RunFailure, st.RunEnded, st.FailedJob = "", time.Time{}, "", false, nil
 		why := "the release run succeeded"
 		if st.Version != "" {
 			why += " with " + st.Version
@@ -154,7 +158,7 @@ func (r Release) follow(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		return ask("the release run takes too long",
 			fmt.Sprintf("did not finish within %d minutes: %s", int(ReleaseFinishTimeout/time.Minute), read.Run.URL))
 	}
-	st.Asks, st.FailedJob, st.RunFailure = "", nil, ""
+	st.Asks, st.FailedJob, st.RunFailure, st.RunEnded = "", nil, "", false
 	st.Waiting = fmt.Sprintf("the run of %s %s", workflow, read.Run.URL)
 	return r.readRunLater(item, ev, st, StepReleasing, "")
 }

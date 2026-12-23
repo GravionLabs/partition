@@ -254,12 +254,14 @@ type ReleaseState struct {
 	Next time.Time `json:"next,omitzero"`
 	// Merge is the commit the merge made on the default branch and MergedAt
 	// when; Deploy is the release run that is followed, RunFailure what a
-	// person was asked about, FailedJob its failed job. Version and ReleaseURL
-	// are those of a succeeded run.
+	// person was asked about, RunEnded that it was about the end of that run,
+	// FailedJob its failed job. Version and ReleaseURL are those of a succeeded
+	// run.
 	Merge      string      `json:"merge,omitempty"`
 	MergedAt   time.Time   `json:"merged_at,omitzero"`
 	Deploy     *ReleaseRun `json:"release_run,omitempty"`
 	RunFailure string      `json:"run_failure,omitempty"`
+	RunEnded   bool        `json:"run_ended,omitempty"`
 	FailedJob  *ReleaseJob `json:"failed_job,omitempty"`
 	Version    string      `json:"version,omitempty"`
 	ReleaseURL string      `json:"release_url,omitempty"`
