@@ -255,7 +255,7 @@ func (r *Rollout) fail(ctx context.Context, p *process) (*Start, error) {
 	if p.state.Phase == restart.PhaseMigrating && r.migrated == nil {
 		r.migrated = &p.state
 	}
-	if r.migrated != nil {
+	if r.migrated != nil && !r.runsOnSchema(p) {
 		err := r.putBack(ctx, p)
 		r.summary()
 		return nil, err
@@ -277,10 +277,16 @@ func (r *Rollout) fail(ctx context.Context, p *process) (*Start, error) {
 	return &Start{path: path, dir: p.state.Dir, args: p.state.Args, env: p.env}, nil
 }
 
+// runsOnSchema reports whether the version p had runs on the database as the
+// exchange migrated it.
+func (r *Rollout) runsOnSchema(p *process) bool {
+	return r.migrated.RunsOn != "" && r.migrated.RunsOn == p.before
+}
+
 // putBack puts the version p had back in the place of the installed one, unless
-// a migration ran: then it names the backup and the steps.
+// a migration ran that it cannot run on: then it names the backup and the steps.
 func (r *Rollout) putBack(ctx context.Context, p *process) error {
-	if m := r.migrated; m != nil {
+	if m := r.migrated; m != nil && !r.runsOnSchema(p) {
 		return fmt.Errorf("the database was migrated (%s), so partition %s is not put back. The backup is what backup.command of %s "+
 			"wrote: %s\nTo go back: 1. stop the dispatcher and the workers; 2. restore that backup with pg_restore "+
 			"(docs/running.md, \"The way back\"); 3. partition update --back; 4. start the dispatcher, then the workers",
@@ -298,6 +304,10 @@ func (r *Rollout) putBack(ctx context.Context, p *process) error {
 		return err
 	}
 	r.say("partition %s is back in %s.", p.before, path)
+	if m := r.migrated; m != nil {
+		r.say("The database stays migrated (%s): partition %s runs on it, so no backup is restored.",
+			strings.Join(m.Migrations, ", "), p.before)
+	}
 	for _, q := range r.processes {
 		if owner, err := restart.Read(q.pidFile); err == nil && q != p && owner.PID == q.pid && owner.Version == r.Target {
 			r.say("Process %d still runs partition %s; partition restart --pid-file %s has it go on as %s.", q.pid, r.Target, q.pidFile, p.before)

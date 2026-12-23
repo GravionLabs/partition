@@ -42,6 +42,10 @@ type State struct {
 	Migrations []string `json:"migrations,omitempty"`
 	Backup     string   `json:"backup,omitempty"`
 	Config     string   `json:"config,omitempty"`
+	// RunsOn is the version before the exchange when it runs on the schema with
+	// these migrations, all marked compatible with it; empty when it does not or that
+	// is not known.
+	RunsOn string `json:"runs_on,omitempty"`
 	// Path, Dir and Args are how the process was started.
 	Path string   `json:"path"`
 	Dir  string   `json:"dir"`
@@ -76,7 +80,7 @@ func Report(pidFile string, s State) error {
 	}
 	if s.Phase == PhaseRunning {
 		if before, err := ReadState(pidFile); err == nil && before.PID == s.PID && before.Phase == PhaseExchanging {
-			s.Migrations, s.Backup, s.Config = before.Migrations, before.Backup, before.Config
+			s.Migrations, s.Backup, s.Config, s.RunsOn = before.Migrations, before.Backup, before.Config, before.RunsOn
 		}
 	}
 	data, err := json.Marshal(s)

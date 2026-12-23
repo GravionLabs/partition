@@ -111,7 +111,7 @@ export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/pa
 partition db migrate
 ```
 
-Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing. A dispatcher does not start while migrations are missing, or on a database with migrations it does not know; it names them ([store.md](store.md#migrations-and-the-dispatcher)).
+Run `partition db migrate` again after every [update](#update) of `partition`; it applies only what is missing. A dispatcher does not start while migrations are missing, or on a database with migrations it does not know and that are not [marked compatible](store.md#compatible-migrations) with its version; it names them ([store.md](store.md#migrations-and-the-dispatcher)).
 
 ## 2. Certificate on server
 
@@ -285,7 +285,8 @@ partition update --version 0.2.0 --restart worker.pid
 | :-- | :-- |
 | The checks of a process refuse the new version, or its backup or migration fails | the process goes on as before; the version before is put back; nothing after it is asked |
 | A process ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
-| The same after a migration ran, whichever process fails | nothing is put back or started; it names the migrations, the backup command and the steps of [the way back](#exchange-the-running-dispatcher) |
+| The same after a migration ran that the version before runs on ([marked compatible](store.md#compatible-migrations) with it) | as in the two rows above; no backup is restored, the database stays migrated |
+| The same after another migration, whichever process fails | nothing is put back or started; it names the migrations, the backup command and the steps of [the way back](#the-way-back) |
 
 Processes exchanged before the one that failed keep the new version until you ask them with `partition restart`; the command names them. It never starts a process that did not run when it was called, and a pid file without a running process is refused before anything is installed. On Linux the process is started with the environment it had; on macOS with that of the command, so set there what the process needs.
 
@@ -308,7 +309,7 @@ partition restart --pid-file dispatcher.pid        # in another terminal
 
 The pid file is written once the listeners are open. The new version must replace the file the dispatcher was started from, and it runs in the same directory with the same flags, `partition.yaml` and environment. Then:
 
-1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
+1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know and that are not [marked compatible](store.md#compatible-migrations) with it, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
 2. **It stops serving.** Workers keep their sessions and try again.
 3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, nothing is migrated, and it serves again as the old version on the old schema.
 4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
@@ -317,7 +318,11 @@ A worker gives a session up after 90 s without an answered heartbeat, and it sen
 
 The command has to fail when the backup fails, and it writes the file itself: its output is dropped. In a pipe, `/bin/sh` takes the status of the last command only. Each exchange with migrations runs it again, so write a new file or keep the one before (`partition-$(date +%F-%H%M).dump`).
 
-**The way back.** After a migration the old binary may not run any more, and does not start on a schema with migrations it does not know. Stop the dispatcher, restore the dump of before the migration, which loses what happened since, and put the old binary back (`partition update --back`):
+#### The way back
+
+When every migration since the old version is [marked compatible](store.md#compatible-migrations) with it, which an update that skipped a release usually is not, it runs on the new schema: `partition update --back` and a restart are all, and nothing is lost. With `PARTITION_DATABASE_URL` set, as on `server`, `update --back` asks the kept binary first, and changes nothing when it cannot run on the database; it names the migrations and `backup.command`, read from `partition.yaml` of the current directory. Without the variable, as on a worker machine, it goes back unchecked and says so. A kept version from before `db pending` cannot be asked: unset the variable after the database is restored.
+
+Otherwise the old binary does not run any more, and does not start on a schema with migrations it does not know. Stop the dispatcher, restore the dump of before the migration, which loses what happened since, and put the old binary back (`partition update --back`):
 
 ```sh
 docker compose --file deploy/compose.yaml exec -T postgres \

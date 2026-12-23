@@ -39,9 +39,41 @@ All of them read the database URL from `PARTITION_DATABASE_URL`.
 
 ## Migrations and the dispatcher
 
-`partition dispatch` compares the database with the migrations of its version, River's and the store's, before it serves. Missing ones, and ones it does not know because a newer version applied them, end the start with an error that names them, such as `store 12`, and `partition db migrate`. `partition db pending` prints them, one a line, as `missing store 12` or `unknown river 7`.
+`partition dispatch` compares the database with the migrations of its version, River's and the store's, before it serves. Missing ones, and ones it does not know because a newer version applied them, end the start with an error that names them, such as `store 12`, and `partition db migrate`. `partition db pending` prints them, one a line, as `missing store 12` or `unknown river 7`. An unknown one that is [marked compatible](#compatible-migrations) with its version is no reason to refuse: the dispatcher starts with one log line that names them, and `db pending` does not print them.
 
-A running dispatcher [exchanges itself](running.md#exchange-the-running-dispatcher) with `backup.command` and `db migrate` of the installed binary. `db migrate` applies everything in one transaction, so a migration that fails leaves the old schema. There is no migration down: the way back is the backup.
+A running dispatcher [exchanges itself](running.md#exchange-the-running-dispatcher) with `backup.command` and `db migrate` of the installed binary. `db migrate` applies everything in one transaction, so a migration that fails leaves the old schema. There is no migration down: the way back from a migration the old version cannot run on is the backup.
+
+## Compatible migrations
+
+A migration says in its first line whether the version before still runs on the schema with it, and if so from which release on:
+
+```sql
+-- compatible: yes, from 0.2.0
+```
+
+```sql
+-- compatible: no, the version before writes the column that is removed
+```
+
+The rule is **compatible unless there is a reason, and what is removed goes one release later**. A test without a database fails when a migration after `0011` has no such line, and `partition_migrations` stores the release, or nothing for `no`. Migrations up to `0011` have none and count as not compatible, as do River's.
+
+The release after `from` is the oldest one that runs on the schema, normally the last release at the time the migration is written. A version older than it is refused as for `no`, so an update that skipped a release does not count as the version before. A pre-release counts as older than its release, and a build of its own without a version runs on no migration it does not know.
+
+Example: a column `workers.tags` becomes a table. In one step, renaming or dropping the column, the version before fails on its first registration, so that migration would be `no`. In two steps:
+
+1. Release 1.1.0 adds the table and keeps the column, with `-- compatible: yes, from 1.0.0`. The new version writes both and reads the table. The version before goes on with the column.
+2. Release 1.2.0, the one after, drops the column, with `-- compatible: yes, from 1.1.0`: 1.1.0, the version before, does not read it any more. 1.0.0 still does: after an update from 1.0.0 straight to 1.2.0, the way back needs the backup.
+
+What the old version wrote to the column while it ran again after release 1.1.0 is not in the table. A migration is compatible only when the new version copes with that, for example because it fills the table from the column when the row is missing. A new column needs a default or allows `NULL`, so that the inserts of the version before still hold.
+
+The mark is a promise of its author. Before a migration is marked `yes`, run [`scripts/check-previous.sh`](../scripts/check-previous.sh) and name the run in the pull request. It starts the last release against the schema of the working tree on a throwaway Postgres and does `register`, `pull`, `heartbeat` and `result`. It needs Docker and downloads the release; it covers these four exchanges and no more, so read the statements of the older version too.
+
+A way back without the backup is taken only when the old version itself finds that it runs:
+
+- A dispatcher that [exchanges itself](running.md#exchange-the-running-dispatcher) checks after the migration. If it runs on the schema and the new binary does not start, it goes on as before, and `partition update --restart` puts it back.
+- [`partition update --back`](running.md#the-way-back) asks the kept binary with `db pending`.
+
+A version from before this rule checks nothing of it: going back to one needs the backup.
 
 ## Numbering migrations
 

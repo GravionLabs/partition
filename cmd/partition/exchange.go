@@ -34,9 +34,10 @@ const (
 	checkTimeout = 30 * time.Second
 )
 
-// checkMigrations refuses a database that is not the one of this version.
-func checkMigrations(ctx context.Context, pool *pgxpool.Pool) error {
-	p, err := store.PendingMigrations(ctx, pool)
+// checkMigrations refuses a database this version cannot run on. It logs one
+// line for migrations of a newer version that are marked compatible.
+func checkMigrations(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+	p, err := store.PendingMigrations(ctx, pool, version)
 	if err != nil {
 		return err
 	}
@@ -45,11 +46,14 @@ func checkMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		why = append(why, fmt.Sprintf("the database is missing the migrations %s; run partition db migrate", strings.Join(p.Missing, ", ")))
 	}
 	if len(p.Unknown) != 0 {
-		why = append(why, fmt.Sprintf("the database has the migrations %s, which this version does not know; install the version "+
-			"that ran partition db migrate, or restore the backup from before it", strings.Join(p.Unknown, ", ")))
+		why = append(why, fmt.Sprintf("the database has the migrations %s, which this version does not know and which are not marked "+
+			"compatible; install the version that ran partition db migrate, or restore the backup from before it", strings.Join(p.Unknown, ", ")))
 	}
 	if len(why) != 0 {
 		return errors.New(strings.Join(why, "; "))
+	}
+	if len(p.Compatible) != 0 {
+		logger.Info("the database has migrations of a newer version, marked compatible", "migrations", strings.Join(p.Compatible, ", "))
 	}
 	return nil
 }
@@ -175,6 +179,20 @@ func (e *dispatcherExchange) check(ctx context.Context) (*exchangePlan, error) {
 	return &exchangePlan{version: installed, missing: p.Missing}, nil
 }
 
+// runsOn returns the version of this process when it runs on the schema as it
+// is now, else "".
+func (e *dispatcherExchange) runsOn(ctx context.Context) string {
+	p, err := store.PendingMigrations(context.WithoutCancel(ctx), e.pool, version)
+	if err != nil {
+		e.logger.Warn("cannot tell whether this version runs on the migrated database", "error", err)
+		return ""
+	}
+	if len(p.Unknown) != 0 {
+		return ""
+	}
+	return version
+}
+
 // prepare backs up and migrates when the plan needs it, after the dispatcher
 // stopped serving. migrated says that the database has the new schema.
 func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (migrated bool, err error) {
@@ -191,8 +209,8 @@ func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (m
 	if _, err := restart.Call(ctx, limit, e.path, "db", "migrate"); err != nil {
 		// It may have ended after the commit. Then the database has migrations
 		// this version does not know, and only the new one can go on.
-		p, readErr := store.PendingMigrations(context.WithoutCancel(ctx), e.pool)
-		if readErr != nil || len(p.Unknown) == 0 {
+		p, readErr := store.PendingMigrations(context.WithoutCancel(ctx), e.pool, version)
+		if readErr != nil || len(p.Unknown)+len(p.Compatible) == 0 {
 			return false, fmt.Errorf("the migration failed: %w", err)
 		}
 		e.logger.Warn("db migrate failed after it migrated", "error", err)

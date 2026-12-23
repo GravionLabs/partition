@@ -26,6 +26,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/restart"
 )
 
 // DefaultReleases is the releases of partition in the API of GitHub.
@@ -190,16 +192,7 @@ func (u *Updater) Install(ctx context.Context, release Release, force bool) (str
 // the version that is now there. u.Path may also name the kept one, for when
 // the version installed does not know this command.
 func (u *Updater) Back(ctx context.Context) (path, version string, err error) {
-	path, err = resolve(u.Path)
-	if err != nil {
-		return "", "", err
-	}
-	path = strings.TrimSuffix(path, previousSuffix)
-	previous := path + previousSuffix
-	info, err := os.Lstat(previous)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
-		return "", "", fmt.Errorf("there is no version before: %s is missing", previous)
-	}
+	path, previous, err := u.kept()
 	if err != nil {
 		return "", "", err
 	}
@@ -219,6 +212,49 @@ func (u *Updater) Back(ctx context.Context) (path, version string, err error) {
 		return "", "", fmt.Errorf("%s is back, but the one it replaced is left at %s: %w", path, kept, err)
 	}
 	return path, version, nil
+}
+
+// kept returns the binary and the one kept beside it, which has to be there.
+func (u *Updater) kept() (path, previous string, err error) {
+	path, err = resolve(u.Path)
+	if err != nil {
+		return "", "", err
+	}
+	path = strings.TrimSuffix(path, previousSuffix)
+	previous = path + previousSuffix
+	info, err := os.Lstat(previous)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
+		return "", "", fmt.Errorf("there is no version before: %s is missing", previous)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return path, previous, nil
+}
+
+// Unrunnable asks the kept binary which migrations of the database it cannot
+// run on: those it does not know and that are not marked compatible with it. It needs a
+// database in the environment and changes nothing.
+func (u *Updater) Unrunnable(ctx context.Context) ([]string, error) {
+	_, previous, err := u.kept()
+	if err != nil {
+		return nil, err
+	}
+	out, err := restart.Call(ctx, trialTimeout, previous, "db", "pending")
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot tell whether it runs on the database: %w", previous, err)
+	}
+	var unknown []string
+	for line := range strings.Lines(out) {
+		switch kind, migration, _ := strings.Cut(strings.TrimSpace(line), " "); kind {
+		case "unknown":
+			unknown = append(unknown, migration)
+		case "missing":
+		default:
+			return nil, fmt.Errorf("%s cannot tell whether it runs on the database: its answer to db pending is not the one of partition", previous)
+		}
+	}
+	return unknown, nil
 }
 
 // resolve returns the file a path stands for.

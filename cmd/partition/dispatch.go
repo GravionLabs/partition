@@ -181,7 +181,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
-	if err := checkMigrations(ctx, pool); err != nil {
+	if err := checkMigrations(ctx, pool, logger); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
@@ -402,13 +402,13 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			}
 			state := restart.State{Phase: restart.PhaseExchanging}
 			if migrated {
-				state.Migrations = plan.missing
+				state.Migrations, state.RunsOn = plan.missing, exchange.runsOn(ctx)
 			}
 			exchange.report(state)
 			err = exchange.exec(requests, plan.stopped)
 		}
-		if migrated {
-			// This version does not know the schema any more.
+		if migrated && exchange.runsOn(ctx) == "" {
+			// This version does not run on the schema any more.
 			fmt.Fprintf(stderr, "partition: the database is migrated for partition %s, which did not start: %v; start it by hand\n", plan.version, err)
 			return 1
 		}
