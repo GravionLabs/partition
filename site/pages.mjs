@@ -18,6 +18,7 @@ export const pages = {
   protocol: 'The contract between the dispatcher and a worker.',
   read: 'The state and the event stream a display reads, and its token.',
   store: 'The event log, items, jobs and leases in Postgres, and their guarantees.',
+  security: 'What partition enforces at each trust boundary, and what it does not.',
 };
 
 /** The target of a link of docs/ on the site, or undefined when it is not published. */
