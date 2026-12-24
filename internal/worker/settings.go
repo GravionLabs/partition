@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -355,10 +356,55 @@ func existingClones(pattern string) []string {
 	})
 }
 
+// ownerName is what an owner can be called. Other folders, as lost+found or
+// hidden ones, are not folders of an owner.
+var ownerName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// existingFolders are the folders above the clones of pattern that have a
+// placeholder and are on this machine, links included, the upper ones first.
+func existingFolders(pattern string) []string {
+	var found []string
+	for dir := filepath.Dir(pattern); strings.Contains(dir, "{"); dir = filepath.Dir(dir) {
+		matches, _ := filepath.Glob(places{Repositories: dir}.clone("*", "*"))
+		matches = slices.DeleteFunc(matches, func(match string) bool {
+			if filepath.Base(dir) == "{owner}" && !ownerName.MatchString(filepath.Base(match)) {
+				return true
+			}
+			// A link to nothing stays.
+			info, err := os.Stat(match)
+			return err == nil && !info.IsDir()
+		})
+		found = append(matches, found...)
+	}
+	return found
+}
+
 // checkRepositories says why pattern is not taken; empty takes it.
 func checkRepositories(root, pattern string) string {
-	_, reason := checkPrefix(root, pattern)
-	return reason
+	realRoot, reason := checkPrefix(root, pattern)
+	if reason != "" {
+		return reason
+	}
+	for _, path := range append(existingFolders(pattern), existingClones(pattern)...) {
+		if reason := checkFolder(realRoot, path); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+// checkFolder says why path, a clone or a folder of one, cannot be used.
+func checkFolder(realRoot, path string) string {
+	resolved, existing, err := resolve(path)
+	switch {
+	case err != nil:
+		return unresolved
+	case !below(realRoot, resolved):
+		return outsideRoot
+	case !writable(existing):
+		return notWritable
+	}
+	return ""
 }
 
 // checkWorktreeDir says why dir is not taken for the clones of pattern.
@@ -371,14 +417,8 @@ func checkWorktreeDir(root, pattern, dir string) string {
 		return reason
 	}
 	for _, clone := range existingClones(pattern) {
-		resolved, existing, err := resolve(filepath.Join(clone, dir))
-		switch {
-		case err != nil:
-			return unresolved
-		case !below(realRoot, resolved):
-			return outsideRoot
-		case !writable(existing):
-			return notWritable
+		if reason := checkFolder(realRoot, filepath.Join(clone, dir)); reason != "" {
+			return reason
 		}
 	}
 	return ""

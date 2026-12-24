@@ -194,15 +194,24 @@ func (f *shareFixture) idleResults(n int) {
 	time.Sleep(200 * time.Millisecond)
 }
 
+// notHandedOut checks that the dispatcher still has n jobs: a session is seen
+// only after its clone is ready.
+func (f *shareFixture) notHandedOut(n int) {
+	f.t.Helper()
+	f.dispatcher.snapshot(func() {
+		if got := len(f.dispatcher.jobs); got != n {
+			f.t.Fatalf("%d jobs with the dispatcher, want %d", got, n)
+		}
+	})
+}
+
 func TestANewLendHoldsForTheNextPulls(t *testing.T) {
 	f := startSlots(t, 2)
 	f.send(1, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(false)})
 	f.queue("owner/b", 1)
 	f.run()
 	f.idle()
-	if got := f.started(); got["b"] != 0 {
-		t.Fatalf("started %v without lending", got)
-	}
+	f.notHandedOut(1)
 	f.send(2, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(true)})
 	f.await(0, 1)
 }
@@ -213,9 +222,7 @@ func TestNewSharesHoldForTheNextPulls(t *testing.T) {
 	f.queue("owner/b", 1)
 	f.run()
 	f.idle()
-	if got := f.started(); got["b"] != 0 {
-		t.Fatalf("started %v without a share", got)
-	}
+	f.notHandedOut(1)
 	f.send(2, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/b", Slots: 2}}, Lend: ptr(false)})
 	f.await(0, 1)
 }
@@ -371,6 +378,42 @@ func TestAPathIsRefusedOutsideRootOrWithoutWriteAccess(t *testing.T) {
 			},
 			repositories: "locked/in/{owner}/{repo}", key: keyRepositories, reason: notWritable,
 		},
+		"an owner folder that is a link out of root": {
+			prepare: func(t *testing.T, f *fixture, root, outside string) {
+				mkdir(t, filepath.Join(root, "New"), 0o755)
+				symlink(t, outside, filepath.Join(root, "New", "owner"))
+			},
+			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: outsideRoot,
+		},
+		"an owner folder without write access": {
+			prepare: func(t *testing.T, f *fixture, root, outside string) {
+				mkdir(t, filepath.Join(root, "New"), 0o755)
+				mkdir(t, filepath.Join(root, "New", "owner"), 0o500)
+			},
+			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: notWritable,
+		},
+		"a clone that is a link out of root": {
+			prepare: func(t *testing.T, f *fixture, root, outside string) {
+				git(t, outside, "init", "-q", "repo")
+				mkdir(t, filepath.Join(root, "New"), 0o755)
+				mkdir(t, filepath.Join(root, "New", "owner"), 0o755)
+				symlink(t, filepath.Join(outside, "repo"), filepath.Join(root, "New", "owner", "repo"))
+			},
+			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: outsideRoot,
+		},
+		"a clone without write access": {
+			prepare: func(t *testing.T, f *fixture, root, outside string) {
+				mkdir(t, filepath.Join(root, "New"), 0o755)
+				mkdir(t, filepath.Join(root, "New", "owner"), 0o755)
+				clone := filepath.Join(root, "New", "owner", "repo")
+				git(t, root, "init", "-q", clone)
+				if err := os.Chmod(clone, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(clone, 0o755) })
+			},
+			repositories: "New/{owner}/{repo}", key: keyRepositories, reason: notWritable,
+		},
 		"worktrees behind a link out of root": {
 			prepare: func(t *testing.T, f *fixture, root, outside string) {
 				f.prepare(job("ok"))
@@ -418,6 +461,18 @@ func TestAPathIsRefusedOutsideRootOrWithoutWriteAccess(t *testing.T) {
 			t.Errorf("%+v", in)
 		}
 	})
+	t.Run("what is no folder of an owner does not count", func(t *testing.T) {
+		f := newFixture(t)
+		root := f.root()
+		mkdir(t, filepath.Join(root, "New"), 0o755)
+		mkdir(t, filepath.Join(root, "New", "lost+found"), 0o500)
+		if err := os.WriteFile(filepath.Join(root, "New", "notes"), nil, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		if in := f.apply(1, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")}); len(in.refused) != 0 {
+			t.Errorf("refused %+v", in.refused)
+		}
+	})
 	t.Run("the path before of the dispatcher stays", func(t *testing.T) {
 		f := newFixture(t)
 		root := f.root()
@@ -428,6 +483,14 @@ func TestAPathIsRefusedOutsideRootOrWithoutWriteAccess(t *testing.T) {
 			t.Errorf("%+v", in)
 		}
 	})
+}
+
+// mkdir makes one folder; the parent stays writable for the removal.
+func mkdir(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Mkdir(path, mode); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func symlink(t *testing.T, target, path string) {
@@ -565,6 +628,37 @@ func TestTheCleanupAtTheStartLeavesTheFormerPaths(t *testing.T) {
 	if !exists(tree.Path) || !exists(tree.Path+markerSuffix) {
 		t.Error("the worktree at the former path was removed")
 	}
+}
+
+func TestAPathChangedWhileTheWorkerRunsNamesWhatIsLeft(t *testing.T) {
+	f := newFixture(t)
+	f.root()
+	// Leaves a kept worktree with its branch.
+	f.run(job("commit"))
+	kept := f.worktrees()
+	if len(kept) != 1 {
+		t.Fatalf("worktrees %v", kept)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.worker.Run(ctx, nil) }()
+	t.Cleanup(func() {
+		stop()
+		finish(t, done)
+	})
+	waitFor(t, "the registration", func() (found bool) {
+		f.dispatcher.snapshot(func() { found = len(f.dispatcher.registrations) > 0 })
+		return found
+	})
+	if strings.Contains(f.log(), "left at a former path") {
+		t.Fatalf("named before the change: %s", f.log())
+	}
+	f.send(5, protocol.WorkerValues{Repositories: ptr("New/{owner}/{repo}")})
+	waitFor(t, "the log names what is left", func() bool {
+		log := f.log()
+		return strings.Contains(log, "left at a former path") && strings.Contains(log, kept[0]) &&
+			strings.Contains(log, "partition/kept/job-17-lease-31")
+	})
 }
 
 func TestAfterAnExchangeTheSettingsAreAskedForAnew(t *testing.T) {
