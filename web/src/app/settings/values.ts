@@ -1,5 +1,6 @@
 /** The values of the settings: what the dispatcher sends, what a person types, and both as text. */
 import type { ReadSetting } from '../data/read';
+import { describeLabels } from './labels';
 import { describeRepository, type Repository } from './repository';
 
 export interface CostLimit {
@@ -101,6 +102,9 @@ export function refusedField(message: string): string {
 export function describe(name: ReadSetting['name'], value: unknown): string[] {
   if (name === 'repository') {
     return describeRepository(value as Repository | null);
+  }
+  if (name === 'accept_label' || name === 'skip_labels') {
+    return describeLabels(name, value);
   }
   if (name === 'daily_cost_limit') {
     const limit = value as CostLimit | null;

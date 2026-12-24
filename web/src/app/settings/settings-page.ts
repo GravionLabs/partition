@@ -25,6 +25,8 @@ import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
+import { LabelForm } from './label-form';
+import { defaultAcceptLabel, fixedLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { RepositoryCard } from './repository-card';
 import type { Repository } from './repository';
@@ -41,6 +43,7 @@ export const narrowBelow = '(max-width: 640px)';
 const workersGroup = 'workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
+const labelsPage = 'labels';
 
 /** The item of the slots on the page of the worker whose schedule item is `item`. */
 const slotsItem = (item: string) => `slots ${item}`;
@@ -114,8 +117,9 @@ function page(
 }
 
 /**
- * The cost limit of the day, the slots and schedules of the workers and the repositories, to read
- * and to change, in the settings view of Helix. The address names the page of the view.
+ * The cost limit of the day, the slots and schedules of the workers, the repositories and the labels
+ * of the instance, to read and to change, in the settings view of Helix. The address names the page
+ * of the view.
  */
 @Component({
   selector: 'app-settings-page',
@@ -126,6 +130,7 @@ function page(
     HxField,
     HxSettingItemTemplate,
     HxSettingsView,
+    LabelForm,
     RepositoryCard,
     RepositoryAddForm,
     ScheduleForm,
@@ -150,6 +155,17 @@ function page(
         margin: 0;
         padding: 0;
         list-style: none;
+      }
+      h3 {
+        margin: var(--h-space-4) 0 var(--h-space-1);
+        font-size: var(--h-font-size-sm);
+      }
+      dt {
+        margin-top: var(--h-space-2);
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
       }
     `,
   ],
@@ -207,6 +223,35 @@ function page(
                 </ul>
               </hx-field>
             }
+          } @else if (item.id === 'labels') {
+            @if (cards.labels; as labels) {
+              @for (card of labels; track card.name) {
+                <app-label-form
+                  [setting]="card"
+                  [repositories]="cards.instanceRepositories"
+                  [now]="now()"
+                  (answered)="take($event)"
+                />
+              }
+            } @else {
+              <p>
+                Read-only: only an admin is shown the accept label and the skip labels of the
+                instance, and only an admin changes them.
+              </p>
+            }
+            <h3>Labels with a fixed name</h3>
+            <p>
+              Whatever the accept label is, an issue also needs the ready mark for its current text
+              (<code>partition issue ready</code>).
+            </p>
+            <dl>
+              @for (label of fixedLabels; track label.name) {
+                <dt>
+                  <code>{{ label.name }}</code>
+                </dt>
+                <dd>{{ label.use }}</dd>
+              }
+            </dl>
           } @else if (item.id === 'repositories') {
             <p>
               Settings that stay in the file, such as routes, flows and who releases the issues of
@@ -292,6 +337,7 @@ export class SettingsPage {
   private readonly api = inject(Api);
   protected readonly store = inject(DashboardStore);
   protected readonly now = injectNow();
+  protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   private readonly me = signal<ReadMe | null>(null);
   private readonly settings = signal<ReadSetting[] | null>(null);
@@ -368,11 +414,19 @@ export class SettingsPage {
         workers.set(`${s.user} / ${s.worker}`, [s.user, s.worker]);
       }
     }
-    // Only an admin is shown the label of the instance.
+    // Only an admin is shown the labels of the instance; one never set is not listed.
+    const label = (name: 'accept_label' | 'skip_labels'): ReadSetting =>
+      of.get(keyOf({ name })) ?? { name, revision: 0, value: null };
     const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
     return {
       admin,
-      instanceAccept: admin ? ((accept as string | null | undefined) ?? 'ready') : null,
+      instanceAccept: admin ? ((accept as string | null | undefined) ?? defaultAcceptLabel) : null,
+      labels: admin ? [label('accept_label'), label('skip_labels')] : null,
+      // Those of an admin are all, switched off ones too.
+      instanceRepositories: settings
+        .filter((s) => s.name === 'repository' && s.repo && s.value)
+        .sort((a, b) => a.repo!.localeCompare(b.repo!))
+        .map((s) => ({ repo: s.repo!, value: s.value as Repository })),
       repositories: settings
         .filter((s) => s.name === 'repository' && s.repo && s.value)
         .filter((s) => admin || (s.value as Repository).user === me.user)
@@ -455,6 +509,13 @@ export class SettingsPage {
               },
               ['Listed repositories', 'repositories', 'Repositories'],
             ),
+          ),
+          this.registry.registerPage(
+            page({ id: labelsPage, group: general, title: 'Labels', order: 3 }, [
+              'Labels of the instance',
+              'labels',
+              'Accept label and skip labels',
+            ]),
           ),
           ...workers.map((w) =>
             this.registry.registerPage(
