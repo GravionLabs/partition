@@ -12,25 +12,23 @@ import {
   signal,
   untracked,
   viewChild,
-} from "@angular/core";
-import { HxButton, HxDialog } from "@gravionlabs/helix-ui";
-import { Api, SessionEnded, TokenNotRenewed } from "../data/api";
-import { Follower } from "../data/follower";
-import type { ReadSetting } from "../data/read";
-import { describe, refusedField } from "./values";
+} from '@angular/core';
+import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
+import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
+import { Follower } from '../data/follower';
+import type { ReadSetting } from '../data/read';
+import { describe, refusedField } from './values';
 
 /** A change without an answer after this long is taken as lost. */
 export const saveWithin = 30_000;
 
-const unknownOutcome =
-  "it is not known whether the change was made. The settings are read anew.";
+const unknownOutcome = 'it is not known whether the change was made. The settings are read anew.';
 
 /** What each refusal of POST /v1/settings says to the person (docs/read.md). */
 export const refusals: Record<string, string> = {
-  no_right: "You may not change this setting.",
-  account_not_linked:
-    "Your account is not linked to a user, so it may not change a setting.",
-  no_worker: "There is no such worker any more.",
+  no_right: 'You may not change this setting.',
+  account_not_linked: 'Your account is not linked to a user, so it may not change a setting.',
+  no_worker: 'There is no such worker any more.',
 };
 
 export interface Refusal {
@@ -63,7 +61,7 @@ export class Sends {
   }
 
   told(key: string): string {
-    return this.untold().get(key) ?? "";
+    return this.untold().get(key) ?? '';
   }
 
   start(key: string): void {
@@ -88,7 +86,7 @@ export class Sends {
  * the setting changed meanwhile.
  */
 @Component({
-  selector: "app-setting-save",
+  selector: 'app-setting-save',
   imports: [HxButton, HxDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -118,8 +116,8 @@ export class Sends {
       @if (question(); as q) {
         @if (q.changedBy) {
           <p role="alert">
-            {{ q.changedBy }} changed this setting meanwhile. Check the current
-            value and confirm again.
+            {{ q.changedBy }} changed this setting meanwhile. Check the current value and confirm
+            again.
           </p>
         }
         @for (note of notes()(q.current.value, q.value); track $index) {
@@ -137,9 +135,7 @@ export class Sends {
         </dl>
       }
       <div hxDialogFooter>
-        <button hx-button type="button" variant="text" (click)="cancel()">
-          Cancel
-        </button>
+        <button hx-button type="button" variant="text" (click)="cancel()">Cancel</button>
         <button hx-button type="button" (click)="confirm()">Change</button>
       </div>
     </hx-dialog>
@@ -148,25 +144,22 @@ export class Sends {
 export class SettingSave {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
-  private readonly answer =
-    viewChild.required<ElementRef<HTMLElement>>("answer");
+  private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
   /**
    * What is changed, as a person says it. Not required: the form around reads `sending` before its
    * own template has bound it.
    */
-  readonly subject = input("");
+  readonly subject = input('');
   /** What the change is kept under in `Sends`, for a form whose subject changes as the person
    * types. The subject, when there is none. */
-  readonly key = input("");
+  readonly key = input('');
   /** The setting as it is now. */
   readonly setting = input.required<ReadSetting>();
   /** What follows from the change, said before the person confirms. */
-  readonly notes = input<(current: unknown, next: unknown) => string[]>(
-    () => [],
-  );
+  readonly notes = input<(current: unknown, next: unknown) => string[]>(() => []);
   /** What is said after the change. */
-  readonly done = input("Saved. It holds from the next claim on.");
+  readonly done = input('Saved. It holds from the next claim on.');
   /** The setting is new: when someone else made it meanwhile, nothing is asked again. */
   readonly adding = input(false);
   /** The field of the form a refusal is about. */
@@ -182,7 +175,7 @@ export class SettingSave {
   private readonly keptAs = computed(() => this.key() || this.subject());
   readonly sending = computed(() => this.sends.sending(this.keptAs()));
   protected readonly question = signal<Question | null>(null);
-  protected readonly message = signal("");
+  protected readonly message = signal('');
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.gone = true));
@@ -203,7 +196,7 @@ export class SettingSave {
   /** Asks whether the setting is to have this value. */
   ask(value: unknown, rebase?: (current: unknown) => unknown): void {
     if (!this.sending()) {
-      this.message.set("");
+      this.message.set('');
       this.question.set({ value, rebase, current: this.setting() });
     }
   }
@@ -223,17 +216,13 @@ export class SettingSave {
     this.sends.start(key);
     // The form of an addition is empty on return, so what is said there names what was added.
     const say = (message: string) =>
-      this.say(
-        key,
-        message,
-        this.adding() ? `Adding ${subject}: ${message}` : message,
-      );
+      this.say(key, message, this.adding() ? `Adding ${subject}: ${message}` : message);
     const { name, repo, user, worker, revision } = question.current;
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), saveWithin);
     try {
       const response = await this.api.post(
-        "/v1/settings",
+        '/v1/settings',
         { name, repo, user, worker, revision, value: question.value },
         request.signal,
       );
@@ -253,22 +242,20 @@ export class SettingSave {
         if (!this.gone) {
           this.answered.emit(body.setting);
         }
-        const by = body.setting.by ?? "Someone else";
+        const by = body.setting.by ?? 'Someone else';
         say(`${by} added it meanwhile. Nothing was changed.`);
       } else if (response.status === 409 && body.setting && this.gone) {
-        const by = body.setting.by ?? "Someone else";
+        const by = body.setting.by ?? 'Someone else';
         say(`${by} changed this setting meanwhile. Nothing was changed.`);
       } else if (response.status === 409 && body.setting) {
         this.answered.emit(body.setting);
         this.question.set({
-          value: question.rebase
-            ? question.rebase(body.setting.value)
-            : question.value,
+          value: question.rebase ? question.rebase(body.setting.value) : question.value,
           rebase: question.rebase,
           current: body.setting,
-          changedBy: body.setting.by ?? "Someone else",
+          changedBy: body.setting.by ?? 'Someone else',
         });
-      } else if (body.error === "invalid_value" && body.message) {
+      } else if (body.error === 'invalid_value' && body.message) {
         if (this.gone) {
           say(`The change was refused: ${body.message}`);
         } else {
@@ -286,9 +273,7 @@ export class SettingSave {
       }
     } catch (error) {
       if (error instanceof TokenNotRenewed) {
-        say(
-          "Your sign-in could not be renewed. Nothing was changed; try again.",
-        );
+        say('Your sign-in could not be renewed. Nothing was changed; try again.');
       } else if (!(error instanceof SessionEnded)) {
         say(`No answer came, so ${unknownOutcome}`);
       }

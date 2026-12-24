@@ -6,10 +6,10 @@ import {
   output,
   signal,
   viewChild,
-} from "@angular/core";
-import { HxButton, HxCheckbox, HxField, HxInput } from "@gravionlabs/helix-ui";
-import type { ReadSetting } from "../data/read";
-import { Ago } from "../room/ago";
+} from '@angular/core';
+import { HxButton, HxCheckbox, HxField, HxInput } from '@gravionlabs/helix-ui';
+import type { ReadSetting } from '../data/read';
+import { Ago } from '../room/ago';
 import {
   consequences,
   describeRepository,
@@ -19,13 +19,13 @@ import {
   repositoryDraft,
   repositoryField,
   switches,
-} from "./repository";
-import { formStyles, injectForm } from "./setting-form";
-import { type Refusal, SettingSave } from "./setting-save";
+} from './repository';
+import { formStyles, injectForm } from './setting-form';
+import { type Refusal, SettingSave } from './setting-save';
 
 /** One repository: what holds, switching it on or off, and its settings. */
 @Component({
-  selector: "app-repository-card",
+  selector: 'app-repository-card',
   imports: [Ago, HxButton, HxCheckbox, HxField, HxInput, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
@@ -76,12 +76,10 @@ import { type Refusal, SettingSave } from "./setting-save";
           hx-button
           type="button"
           severity="secondary"
-          [attr.aria-label]="
-            (value().on ? 'Switch off ' : 'Switch on ') + repo()
-          "
+          [attr.aria-label]="(value().on ? 'Switch off ' : 'Switch on ') + repo()"
           (click)="turn(!value().on)"
         >
-          {{ value().on ? "Switch off" : "Switch on" }}
+          {{ value().on ? 'Switch off' : 'Switch on' }}
         </button>
       </div>
       @if (switchError(); as message) {
@@ -96,8 +94,7 @@ import { type Refusal, SettingSave } from "./setting-save";
         >
           @if (form.stale()) {
             <p role="status">
-              The setting changed while you were typing. The current value is
-              shown above.
+              The setting changed while you were typing. The current value is shown above.
             </p>
           }
           @if (admin()) {
@@ -141,9 +138,7 @@ import { type Refusal, SettingSave } from "./setting-save";
               type="checkbox"
               name="instance_skip"
               [checked]="form.draft().instanceSkip"
-              (change)="
-                form.edit({ instanceSkip: $any($event.target).checked })
-              "
+              (change)="form.edit({ instanceSkip: $any($event.target).checked })"
             />
             Skip labels of the instance
           </label>
@@ -208,9 +203,7 @@ import { type Refusal, SettingSave } from "./setting-save";
                 name="candidate_workflow"
                 autocomplete="off"
                 [value]="form.draft().candidateWorkflow"
-                (input)="
-                  form.edit({ candidateWorkflow: $any($event.target).value })
-                "
+                (input)="form.edit({ candidateWorkflow: $any($event.target).value })"
               />
             </hx-field>
             <hx-field
@@ -223,9 +216,7 @@ import { type Refusal, SettingSave } from "./setting-save";
                 name="release_workflow"
                 autocomplete="off"
                 [value]="form.draft().releaseWorkflow"
-                (input)="
-                  form.edit({ releaseWorkflow: $any($event.target).value })
-                "
+                (input)="form.edit({ releaseWorkflow: $any($event.target).value })"
               />
             </hx-field>
             <label>
@@ -252,13 +243,11 @@ import { type Refusal, SettingSave } from "./setting-save";
               />
             </hx-field>
           }
-          @if (form.errors()[""]; as message) {
+          @if (form.errors()['']; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
           <div class="actions">
-            <button hx-button type="submit" [loading]="save().sending()">
-              Change repository
-            </button>
+            <button hx-button type="submit" [loading]="save().sending()">Change repository</button>
           </div>
         </form>
       </details>
@@ -273,9 +262,7 @@ import { type Refusal, SettingSave } from "./setting-save";
         (refused)="refused($event)"
       />
     } @else {
-      <p class="why">
-        Read-only: your account has neither the operator nor the admin role.
-      </p>
+      <p class="why">Read-only: your account has neither the operator nor the admin role.</p>
     }
   `,
 })
@@ -294,10 +281,8 @@ export class RepositoryCard {
   protected readonly repo = computed(() => this.setting().repo!);
   protected readonly value = computed(() => this.setting().value as Repository);
   protected readonly lines = computed(() => describeRepository(this.value()));
-  protected readonly missingText = computed(() =>
-    missing(this.repo(), this.value().user),
-  );
-  protected readonly switchError = signal("");
+  protected readonly missingText = computed(() => missing(this.repo(), this.value().user));
+  protected readonly switchError = signal('');
   /** Whether what is being sent is the switch and not the form. */
   private switching = false;
   protected readonly form = injectForm(
@@ -306,34 +291,26 @@ export class RepositoryCard {
   );
 
   protected readonly notes = (current: unknown, next: unknown) =>
-    consequences(
-      this.repo(),
-      this.instanceAccept(),
-      current as Repository,
-      next as Repository,
-    );
+    consequences(this.repo(), this.instanceAccept(), current as Repository, next as Repository);
 
-  protected toggle(key: (typeof switches)[number]["key"], on: boolean): void {
+  protected toggle(key: (typeof switches)[number]['key'], on: boolean): void {
     this.form.edit({ [key]: on });
   }
 
   protected turn(on: boolean): void {
     this.switching = true;
-    this.switchError.set("");
+    this.switchError.set('');
     this.ask({ on });
   }
 
   protected submit(): void {
     this.switching = false;
-    this.switchError.set("");
-    const changes = repositoryChanges(
-      this.form.from() as Repository,
-      this.form.draft(),
-    );
+    this.switchError.set('');
+    const changes = repositoryChanges(this.form.from() as Repository, this.form.draft());
     if (Object.keys(changes).length) {
       this.ask(changes);
     } else {
-      this.form.show({ "": "Nothing is changed yet." });
+      this.form.show({ '': 'Nothing is changed yet.' });
     }
   }
 

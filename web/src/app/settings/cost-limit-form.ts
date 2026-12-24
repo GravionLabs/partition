@@ -1,19 +1,13 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  input,
-  output,
-  viewChild,
-} from "@angular/core";
-import { HxButton, HxField, HxInput } from "@gravionlabs/helix-ui";
-import type { ReadSetting } from "../data/read";
-import { injectForm, rowStyles } from "./setting-form";
-import { SettingSave } from "./setting-save";
-import { costDraft, type CostLimit, costValue } from "./values";
+import { ChangeDetectionStrategy, Component, input, output, viewChild } from '@angular/core';
+import { HxButton, HxField, HxInput } from '@gravionlabs/helix-ui';
+import type { ReadSetting } from '../data/read';
+import { injectForm, rowStyles } from './setting-form';
+import { SettingSave } from './setting-save';
+import { costDraft, type CostLimit, costValue } from './values';
 
 /** Changes or removes the cost limit of the day. */
 @Component({
-  selector: "app-cost-limit-form",
+  selector: 'app-cost-limit-form',
   imports: [HxButton, HxField, HxInput, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: rowStyles,
@@ -25,8 +19,7 @@ import { costDraft, type CostLimit, costValue } from "./values";
     >
       @if (form.stale()) {
         <p role="status">
-          The setting changed while you were typing. The current value is shown
-          above.
+          The setting changed while you were typing. The current value is shown above.
         </p>
       }
       <hx-field
@@ -56,20 +49,13 @@ import { costDraft, type CostLimit, costValue } from "./values";
           (input)="form.edit({ timeZone: $any($event.target).value })"
         />
       </hx-field>
-      @if (form.errors()[""]; as message) {
+      @if (form.errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
       <div class="actions">
-        <button hx-button type="submit" [loading]="save().sending()">
-          Change limit
-        </button>
+        <button hx-button type="submit" [loading]="save().sending()">Change limit</button>
         @if (setting().value) {
-          <button
-            hx-button
-            type="button"
-            severity="secondary"
-            (click)="remove()"
-          >
+          <button hx-button type="button" severity="secondary" (click)="remove()">
             Remove limit
           </button>
         }
@@ -97,7 +83,7 @@ export class CostLimitForm {
 
   protected submit(): void {
     const result = costValue(this.form.draft());
-    if ("errors" in result) {
+    if ('errors' in result) {
       this.form.show(result.errors);
     } else {
       this.save().ask(result.value);

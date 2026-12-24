@@ -6,9 +6,9 @@ import {
   output,
   signal,
   viewChild,
-} from "@angular/core";
-import { HxButton, HxField, HxInput } from "@gravionlabs/helix-ui";
-import type { ReadSetting } from "../data/read";
+} from '@angular/core';
+import { HxButton, HxField, HxInput } from '@gravionlabs/helix-ui';
+import type { ReadSetting } from '../data/read';
 import {
   consequences,
   missing,
@@ -16,14 +16,14 @@ import {
   newRepository,
   type Repository,
   repositoryField,
-} from "./repository";
-import { formStyles, injectInvalidFocus } from "./setting-form";
-import { type Refusal, SettingSave } from "./setting-save";
-import type { FieldErrors } from "./values";
+} from './repository';
+import { formStyles, injectInvalidFocus } from './setting-form';
+import { type Refusal, SettingSave } from './setting-save';
+import type { FieldErrors } from './values';
 
 /** Adds a repository, which an admin does. It starts switched off. */
 @Component({
-  selector: "app-repository-add-form",
+  selector: 'app-repository-add-form',
   imports: [HxButton, HxField, HxInput, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
@@ -38,18 +38,11 @@ import type { FieldErrors } from "./values";
   template: `
     <h3>Add a repository</h3>
     <p>
-      A new repository starts switched off. Before it can be switched on, its
-      user needs the grant (<code
-        >partition user grant &lt;user&gt; &lt;owner/name&gt;</code
-      >
-      on server), and for a repository on GitHub the app has to be installed on
-      it.
+      A new repository starts switched off. Before it can be switched on, its user needs the grant
+      (<code>partition user grant &lt;user&gt; &lt;owner/name&gt;</code>
+      on server), and for a repository on GitHub the app has to be installed on it.
     </p>
-    <form
-      aria-label="Add a repository"
-      novalidate
-      (submit)="$event.preventDefault(); submit()"
-    >
+    <form aria-label="Add a repository" novalidate (submit)="$event.preventDefault(); submit()">
       <hx-field label="Repository" hint="owner/name" [error]="errors()['repo']">
         <input
           hx-input
@@ -77,13 +70,11 @@ import type { FieldErrors } from "./values";
           (input)="edit({ user: $any($event.target).value })"
         />
       </hx-field>
-      @if (errors()[""]; as message) {
+      @if (errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
       <div class="actions">
-        <button hx-button type="submit" [loading]="save().sending()">
-          Add repository
-        </button>
+        <button hx-button type="submit" [loading]="save().sending()">Add repository</button>
       </div>
     </form>
     <app-setting-save
@@ -108,17 +99,17 @@ export class RepositoryAddForm {
 
   protected readonly fieldOf = repositoryField;
   protected readonly save = viewChild.required(SettingSave);
-  protected readonly draft = signal({ repo: "", base: "", user: "" });
+  protected readonly draft = signal({ repo: '', base: '', user: '' });
   protected readonly errors = signal<FieldErrors>({});
   protected readonly name = computed(() => this.draft().repo.trim());
   private readonly focusInvalid = injectInvalidFocus();
-  private readonly added = signal({ repo: "", user: "" });
+  private readonly added = signal({ repo: '', user: '' });
   protected readonly done = computed(
     () =>
       `Added ${this.added().repo}. It is switched off. ${missing(this.added().repo, this.added().user)}`,
   );
   protected readonly setting = computed<ReadSetting>(() => ({
-    name: "repository",
+    name: 'repository',
     repo: this.name(),
     revision: 0,
     value: null,
@@ -132,9 +123,7 @@ export class RepositoryAddForm {
       next as Repository,
     );
 
-  protected edit(
-    change: Partial<{ repo: string; base: string; user: string }>,
-  ): void {
+  protected edit(change: Partial<{ repo: string; base: string; user: string }>): void {
     this.draft.update((d) => ({ ...d, ...change }));
     this.errors.set({});
   }
@@ -148,12 +137,8 @@ export class RepositoryAddForm {
     const base = this.draft().base.trim();
     const user = this.draft().user.trim();
     const errors = nameErrors(repo, base, user);
-    if (
-      this.repositories().some(
-        (r) => r.repo.toLowerCase() === repo.toLowerCase(),
-      )
-    ) {
-      errors["repo"] = `${repo} is added already.`;
+    if (this.repositories().some((r) => r.repo.toLowerCase() === repo.toLowerCase())) {
+      errors['repo'] = `${repo} is added already.`;
     }
     this.show(errors);
     if (!Object.keys(errors).length) {
@@ -163,7 +148,7 @@ export class RepositoryAddForm {
   }
 
   protected saved(): void {
-    this.draft.set({ repo: "", base: "", user: "" });
+    this.draft.set({ repo: '', base: '', user: '' });
   }
 
   protected refused({ field, message }: Refusal): void {

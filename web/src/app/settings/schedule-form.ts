@@ -5,17 +5,11 @@ import {
   input,
   output,
   viewChild,
-} from "@angular/core";
-import {
-  HxButton,
-  HxCheckbox,
-  HxField,
-  HxInput,
-  HxTable,
-} from "@gravionlabs/helix-ui";
-import type { ReadSetting } from "../data/read";
-import { injectForm, rowStyles } from "./setting-form";
-import { SettingSave } from "./setting-save";
+} from '@angular/core';
+import { HxButton, HxCheckbox, HxField, HxInput, HxTable } from '@gravionlabs/helix-ui';
+import type { ReadSetting } from '../data/read';
+import { injectForm, rowStyles } from './setting-form';
+import { SettingSave } from './setting-save';
 import {
   days,
   emptyEntry,
@@ -23,11 +17,11 @@ import {
   type Schedule,
   scheduleDraft,
   scheduleValue,
-} from "./values";
+} from './values';
 
 /** Changes or removes the schedule of one worker. */
 @Component({
-  selector: "app-schedule-form",
+  selector: 'app-schedule-form',
   imports: [HxButton, HxCheckbox, HxField, HxInput, HxTable, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
@@ -91,8 +85,7 @@ import {
     >
       @if (form.stale()) {
         <p role="status">
-          The setting changed while you were typing. The current value is shown
-          above.
+          The setting changed while you were typing. The current value is shown above.
         </p>
       }
       @if (filled()) {
@@ -126,11 +119,7 @@ import {
               <tr class="entry">
                 <td data-label="Days">
                   <hx-field group [error]="form.errors()[i + '.days']">
-                    <span
-                      class="days"
-                      role="group"
-                      [attr.aria-label]="'Days, entry ' + (i + 1)"
-                    >
+                    <span class="days" role="group" [attr.aria-label]="'Days, entry ' + (i + 1)">
                       @for (day of days; track day) {
                         <label>
                           <input
@@ -138,9 +127,7 @@ import {
                             type="checkbox"
                             [attr.data-day]="day"
                             [checked]="entry.days.includes(day)"
-                            (change)="
-                              toggle(i, day, $any($event.target).checked)
-                            "
+                            (change)="toggle(i, day, $any($event.target).checked)"
                           />
                           {{ day }}
                         </label>
@@ -200,7 +187,7 @@ import {
                   </button>
                 </td>
               </tr>
-              @if (form.errors()[i + ".entry"]; as message) {
+              @if (form.errors()[i + '.entry']; as message) {
                 <tr>
                   <td colspan="5">
                     <p class="error" role="alert">{{ message }}</p>
@@ -211,25 +198,16 @@ import {
           </tbody>
         </table>
       }
-      @if (form.errors()[""]; as message) {
+      @if (form.errors()['']; as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
       <div class="actions">
-        <button hx-button type="button" variant="outlined" (click)="addEntry()">
-          Add entry
-        </button>
+        <button hx-button type="button" variant="outlined" (click)="addEntry()">Add entry</button>
         @if (filled()) {
-          <button hx-button type="submit" [loading]="save().sending()">
-            Change schedule
-          </button>
+          <button hx-button type="submit" [loading]="save().sending()">Change schedule</button>
         }
         @if (setting().value) {
-          <button
-            hx-button
-            type="button"
-            severity="secondary"
-            (click)="remove()"
-          >
+          <button hx-button type="button" severity="secondary" (click)="remove()">
             Remove schedule
           </button>
         }
@@ -265,16 +243,12 @@ export class ScheduleForm {
 
   protected set(index: number, change: Partial<EntryDraft>): void {
     this.form.edit({
-      entries: this.form
-        .draft()
-        .entries.map((e, i) => (i === index ? { ...e, ...change } : e)),
+      entries: this.form.draft().entries.map((e, i) => (i === index ? { ...e, ...change } : e)),
     });
   }
 
   protected toggle(index: number, day: string, on: boolean): void {
-    const chosen = this.form
-      .draft()
-      .entries[index].days.filter((d) => d !== day);
+    const chosen = this.form.draft().entries[index].days.filter((d) => d !== day);
     this.set(index, { days: on ? [...chosen, day] : chosen });
   }
 
@@ -283,14 +257,12 @@ export class ScheduleForm {
   }
 
   protected removeEntry(index: number): void {
-    this.form.edit({
-      entries: this.form.draft().entries.filter((_, i) => i !== index),
-    });
+    this.form.edit({ entries: this.form.draft().entries.filter((_, i) => i !== index) });
   }
 
   protected submit(): void {
     const result = scheduleValue(this.form.draft());
-    if ("errors" in result) {
+    if ('errors' in result) {
       this.form.show(result.errors);
     } else {
       this.save().ask(result.value);
