@@ -428,6 +428,8 @@ export class RepositorySettings {
     if (save.sending()) {
       return;
     }
+    // Only what is refused now is marked, so that the focus goes there.
+    Object.values(this.forms).forEach((form) => form.clear());
     const over = (current: unknown) => ({
       ...(current as Repository),
       ...changes,

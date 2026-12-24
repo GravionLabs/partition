@@ -1170,6 +1170,25 @@ describe('the repositories on the page', () => {
     expect(described(box('release_workflow'))).toContain(message);
   });
 
+  it('focuses the field refused last, not one of an earlier section', async () => {
+    await openShop();
+    const refuse = (message: string) =>
+      dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    refuse('repos[0].accept_label: is not a label');
+    await type(box('accept_label'), 'x');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+    expect(document.activeElement).toBe(box('accept_label'));
+
+    refuse('repos[0].release.release_workflow: "x" is not the name of a workflow file');
+    box('releases').click();
+    await settle();
+    await type(box('release_workflow'), 'x');
+    await press('Save release', sheet());
+    await press('Change', dialog()!);
+    expect(document.activeElement).toBe(box('release_workflow'));
+  });
+
   it('lets an operator change their own repository, not base and user', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
     await openShop();

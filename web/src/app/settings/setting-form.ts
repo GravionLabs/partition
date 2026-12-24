@@ -68,6 +68,7 @@ export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unk
       }
     },
     show,
+    clear: () => errors.set({}),
     refuse: ({ field, message }: Refusal) => show({ [field]: message }),
   };
 }
