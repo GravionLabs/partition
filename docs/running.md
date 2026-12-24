@@ -66,6 +66,13 @@ This is the one place that names what partition does not do yet, with the issue 
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a release by a person, within limits | a person releases every issue, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
 | Accepted lessons reach later sessions | [`partition task start learn`](#learn-from-findings) proposes rules for findings that come back; partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
+| Sorting what users and a running product report | a person reads new issues; signals from operation do not reach the tracker | [#533](https://github.com/GravionLabs/partition/issues/533), [#535](https://github.com/GravionLabs/partition/issues/535) |
+| Breaking an idea down into ready issues | a planning task proposes a better text for one written issue | [#510](https://github.com/GravionLabs/partition/issues/510) |
+| A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
+| Checks of a change beside its review and the checks of the repository | a second session and those checks verify a change | [#527](https://github.com/GravionLabs/partition/issues/527) |
+| A check that pull requests which are green alone are green together | a red base is repaired after the merge | [#240](https://github.com/GravionLabs/partition/issues/240) |
+| A check of what a release published | a release ends with a green release run | [#540](https://github.com/GravionLabs/partition/issues/540) |
+| Deployment to an environment | the workflows of a repository publish, deploying is outside partition | [#541](https://github.com/GravionLabs/partition/issues/541) |
 
 ## Install from a release
 
@@ -226,6 +233,9 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
+- `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
+
+Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
 
 To divide the slots of a worker among repositories, add `shares` and, to keep idle slots free, `lend: false` ([worker.md](worker.md#shares)); the dispatcher has to be new enough to know them ([update](#update)):
 
@@ -1463,7 +1473,7 @@ partition status --dispatcher https://<server name>:8443 …
 
   A worker whose token was revoked ends and is tried again up to that limit; it does not recover.
 - **A stop by you stays a stop** until you start the unit, or, when it is enabled, until the next restart of the machine.
-- **A stop waits for sessions.** `systemctl --user stop 'partition-worker@*'` sends SIGTERM to the worker alone, which lets its sessions end within `grace` (10 minutes), and the command waits as long. systemd kills after 12 minutes (`TimeoutStopSec`): when you raise `grace`, raise it too.
+- **A stop waits for sessions.** `systemctl --user stop 'partition-worker@*'` sends SIGTERM to the worker alone, which lets its sessions end within `grace` (10 minutes), and the command waits as long. systemd kills after 12 minutes (`TimeoutStopSec`): when you raise `grace`, in the file or in the [settings of the store](worker.md#settings-of-the-dispatcher), raise it too.
 - **A restart of the machine** does not wait that long for your user manager: systemd limits the stop of the whole user. Stop the workers yourself before you restart.
 - **Updates stay with you.** [`partition update --restart`](#update-with-one-command) takes the pid files of the units, `$XDG_RUNTIME_DIR/partition-dispatcher/dispatcher.pid` and `$XDG_RUNTIME_DIR/partition-worker-server/worker.pid`, and leaves the start of a process to systemd. When a release changes the units, copy them again and run `systemctl --user daemon-reload`.
 
@@ -1557,7 +1567,7 @@ partition slots alice laptop             # maximum, limit and use
 partition slots alice laptop --clear
 ```
 
-The number goes from 0 to the maximum, which is `slots` of [`worker.yaml`](worker.md#configuration) as the worker registered it: whoever owns the machine says what it can bear. More than the maximum and a worker that is unknown or revoked are refused.
+The number goes from 0 to the maximum, which is the `slots` the worker registered: those of [`worker.yaml`](worker.md#configuration) or of the [settings in the store](worker.md#settings-of-the-dispatcher), never above `max_slots` of the file, so whoever owns the machine says what it can bear. More than the maximum and a worker that is unknown or revoked are refused.
 
 - It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
 - Running sessions go on. No new job is given out until fewer run than allowed.

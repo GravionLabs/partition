@@ -32,7 +32,8 @@ Restart=on-failure
 RestartSec=10s
 # The first SIGTERM goes to the worker alone: it lets its sessions end within
 # `grace` of its configuration (10 minutes by default). systemd kills only after
-# the time below, which has to be longer than `grace`: raise both together.
+# the time below, which has to be longer than `grace`, also one of the store:
+# raise both together.
 KillMode=mixed
 TimeoutStopSec=12min
 # A session that runs out of memory must not stop the worker.

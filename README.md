@@ -6,6 +6,48 @@ It is an **event-driven multi-user, multi-agent system**: everything that happen
 
 Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/partition/)
 
+## A software factory
+
+partition is the production line of a software factory: [what that is, and where partition stands](https://gravionlabs.github.io/partition/software-factory). A dashed box or line is planned and not built, six corners mean that a person decides.
+
+```mermaid
+flowchart TB
+  P{{"A person<br/>goals, rules, limits"}}
+  subgraph before["Before the line"]
+    I["Intake"]
+    S["Shaping<br/>planned: #510"]
+    R{{"Release of an issue"}}
+  end
+  subgraph line["The production line"]
+    B["Build"]
+    V["Verify"]
+    M["Merge"]
+  end
+  subgraph after["After the line"]
+    C["Candidate and test"]
+    A{{"Release of software"}}
+    D["Deployment<br/>planned: #541"]
+    O["Operation<br/>planned: #535"]
+    L["Learning"]
+  end
+
+  P ~~~ I
+  I -.-> S
+  S -.-> R
+  R --> B --> V --> M --> C --> A
+  A -.-> D
+  D -.-> O
+  V -- "changes" --> B
+  C -- "faults" --> I
+  O -. "faults and feedback" .-> I
+  M -- "learn" --> L
+  L -- "proposals" --> I
+  L -. "accepted lessons" .-> B
+
+  classDef planned stroke-dasharray: 5 5
+  class S,D,O planned
+```
+
 ## Try it
 
 One command shows the web app with invented data, on your own machine and without an account anywhere:

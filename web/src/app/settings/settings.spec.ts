@@ -153,7 +153,15 @@ describe('SettingsPage', () => {
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.snapshot = state(10, {
       workers: [worker('alice', 'mac'), worker('bob', 'server')],
-      cost_limit: { limit_usd: 10, time_zone: 'UTC' },
+      cost_limit: {
+        day: '2026-12-22',
+        time_zone: 'UTC',
+        limit_usd: 10,
+        spent_usd: 0,
+        state: 'below',
+        sessions_without_cost: 0,
+        without_cost: [],
+      },
     });
     dispatcher.settings = [
       cost(10, 3),

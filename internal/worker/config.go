@@ -37,7 +37,9 @@ type Config struct {
 	Name string `yaml:"name"`
 	// Tags are matched against the needs:<tag> labels of an item.
 	Tags []string `yaml:"tags"`
-	// Slots is how many sessions run at once.
+	// Slots is how many sessions run at once. The dispatcher may send another
+	// value, as for every key up to WorktreeDir but MaxSlots and Root
+	// (settings.go).
 	Slots int `yaml:"slots"`
 	// Shares divides the slots among repositories; without them any job fills
 	// any slot.
@@ -50,6 +52,11 @@ type Config struct {
 	Repositories string `yaml:"repositories"`
 	// WorktreeDir is the worktree directory inside a clone.
 	WorktreeDir string `yaml:"worktree_dir"`
+	// MaxSlots bounds the slots the dispatcher may send; nil sets no bound.
+	MaxSlots *int `yaml:"max_slots"`
+	// Root is the folder below which the paths of the dispatcher must lie;
+	// without it each of them is refused.
+	Root string `yaml:"root"`
 	// Harnesses are the coding agents of this machine.
 	Harnesses []Harness `yaml:"harnesses"`
 	// Fingerprint pins the certificate of the dispatcher, "sha256:<64 hex>".
@@ -64,6 +71,11 @@ type Config struct {
 	// SessionLogsExcept are repositories, owner/repo, whose sessions are not
 	// sent.
 	SessionLogsExcept []string `yaml:"session_logs_except"`
+
+	// source is the file this came from, keys are those of the settings it
+	// sets.
+	source string
+	keys   map[string]bool
 }
 
 // Share is how many slots are kept for one repository.
@@ -123,11 +135,20 @@ func LoadConfig(path string) (Config, error) {
 	if err := c.complete(); err != nil {
 		return Config{}, fmt.Errorf("config %s: %w", path, err)
 	}
+	// An exchange keeps the arguments, a relative one stays right.
+	if c.source, err = filepath.Abs(path); err != nil {
+		return Config{}, fmt.Errorf("config %s: %w", path, err)
+	}
 	return c, nil
 }
 
 // complete sets the defaults and checks the settings.
 func (c *Config) complete() error {
+	c.keys = map[string]bool{
+		keySlots: c.Slots != 0, keyShares: c.Shares != nil, keyLend: c.Lend != nil,
+		keyTimeLimit: c.TimeLimit != 0, keyGrace: c.Grace != 0,
+		keyRepositories: c.Repositories != "", keyWorktreeDir: c.WorktreeDir != "",
+	}
 	if c.Name == "" {
 		c.Name = DefaultName
 	}
@@ -146,6 +167,12 @@ func (c *Config) complete() error {
 	if c.Slots < 1 {
 		return errors.New("slots must be at least 1")
 	}
+	if c.MaxSlots != nil && *c.MaxSlots < 1 {
+		return errors.New("max_slots must be at least 1")
+	}
+	if c.MaxSlots != nil && c.Slots > *c.MaxSlots {
+		return errors.New("slots must not be above max_slots")
+	}
 	if err := c.checkShares(); err != nil {
 		return err
 	}
@@ -163,12 +190,19 @@ func (c *Config) complete() error {
 	if !filepath.IsLocal(c.WorktreeDir) {
 		return errors.New("worktree_dir must be a path inside the clone")
 	}
-	if rest, ok := strings.CutPrefix(c.Repositories, "~/"); ok {
+	for _, path := range []*string{&c.Repositories, &c.Root} {
+		rest, ok := strings.CutPrefix(*path, "~/")
+		if !ok {
+			continue
+		}
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return err
 		}
-		c.Repositories = filepath.Join(home, rest)
+		*path = filepath.Join(home, rest)
+	}
+	if c.Root != "" && !filepath.IsAbs(c.Root) {
+		return errors.New("root must be an absolute path or start with ~/")
 	}
 	if !filepath.IsAbs(c.Repositories) || !strings.Contains(c.Repositories, "{owner}") || !strings.Contains(c.Repositories, "{repo}") {
 		return errors.New("repositories must be an absolute path or start with ~/ and name {owner} and {repo}")

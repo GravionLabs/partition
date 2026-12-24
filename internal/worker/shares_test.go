@@ -105,7 +105,7 @@ func (f *shareFixture) idle() {
 
 func TestWithoutSharesNoRepositoriesAreSent(t *testing.T) {
 	f := newFixture(t)
-	if _, err := f.worker.pullShared(context.Background(), 1, map[string]int{}); err != nil {
+	if _, err := f.worker.pullShared(context.Background(), f.worker.inForce(), 1, map[string]int{}); err != nil {
 		t.Fatal(err)
 	}
 	f.dispatcher.snapshot(func() {
@@ -177,7 +177,7 @@ func TestAPullThatFindsNothingCostsAtMostOneMore(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newShareFixture(t, test.shares, test.lend)
-			if _, err := f.worker.pullShared(context.Background(), 4, map[string]int{}); err != nil {
+			if _, err := f.worker.pullShared(context.Background(), f.worker.inForce(), 4, map[string]int{}); err != nil {
 				t.Fatal(err)
 			}
 			f.dispatcher.snapshot(func() {

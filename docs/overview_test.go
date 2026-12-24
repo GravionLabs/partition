@@ -1,17 +1,16 @@
 package docs_test
 
 import (
-	"reflect"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/GravionLabs/partition/internal/dispatcher"
-	"github.com/GravionLabs/partition/internal/events"
-	"github.com/GravionLabs/partition/internal/fake"
 	"github.com/GravionLabs/partition/internal/flow"
-	"github.com/GravionLabs/partition/internal/github"
 )
 
 // readmeSection returns the section of README.md under a heading.
@@ -107,40 +106,63 @@ func TestReadmeNamesNoFlowVersion(t *testing.T) {
 	}
 }
 
-// The seams of the class diagram, each implemented by the GitHub client and by
-// the fake.
-var (
-	_ dispatcher.Tracker           = (*github.Client)(nil)
-	_ dispatcher.IssueTracker      = (*github.Client)(nil)
-	_ dispatcher.CodeHost          = (*github.Client)(nil)
-	_ dispatcher.PlanTracker       = (*github.Client)(nil)
-	_ dispatcher.ProposalTracker   = (*github.Client)(nil)
-	_ dispatcher.DependencyTracker = (*github.Client)(nil)
-	_ dispatcher.ReleaseHost       = (*github.Client)(nil)
-	_ dispatcher.SyncHost          = (*github.Client)(nil)
+// parseFolder returns the files of a folder of Go sources, without its tests.
+// The class diagram is compared with the sources: importing the dispatcher
+// would make every change of a document build the web app it embeds.
+func parseFolder(t *testing.T, folder string) []*ast.File {
+	t.Helper()
+	paths, err := filepath.Glob(folder + "/*.go")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("%s has no Go files: %v", folder, err)
+	}
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	return files
+}
 
-	_ dispatcher.Tracker           = (*fake.Tracker)(nil)
-	_ dispatcher.IssueTracker      = (*fake.Tracker)(nil)
-	_ dispatcher.CodeHost          = (*fake.CodeHost)(nil)
-	_ dispatcher.PlanTracker       = (*fake.Tracker)(nil)
-	_ dispatcher.ProposalTracker   = (*fake.Tracker)(nil)
-	_ dispatcher.DependencyTracker = (*fake.Tracker)(nil)
-	_ dispatcher.ReleaseHost       = (*fake.CodeHost)(nil)
-	_ dispatcher.SyncHost          = (*fake.CodeHost)(nil)
-)
+// interfaceMethods returns the methods of the interfaces of a folder by name.
+func interfaceMethods(t *testing.T, folder string) map[string][]string {
+	t.Helper()
+	found := map[string][]string{}
+	for _, file := range parseFolder(t, folder) {
+		ast.Inspect(file, func(node ast.Node) bool {
+			spec, ok := node.(*ast.TypeSpec)
+			if !ok {
+				return true
+			}
+			if typ, ok := spec.Type.(*ast.InterfaceType); ok {
+				for _, method := range typ.Methods.List {
+					for _, name := range method.Names {
+						found[spec.Name.Name] = append(found[spec.Name.Name], name.Name)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return found
+}
 
 func TestClassDiagramHasTheSeams(t *testing.T) {
 	t.Parallel()
-	seams := map[string]reflect.Type{
-		"Tracker":           reflect.TypeFor[dispatcher.Tracker](),
-		"IssueTracker":      reflect.TypeFor[dispatcher.IssueTracker](),
-		"CodeHost":          reflect.TypeFor[dispatcher.CodeHost](),
-		"PlanTracker":       reflect.TypeFor[dispatcher.PlanTracker](),
-		"ProposalTracker":   reflect.TypeFor[dispatcher.ProposalTracker](),
-		"DependencyTracker": reflect.TypeFor[dispatcher.DependencyTracker](),
-		"ReleaseHost":       reflect.TypeFor[dispatcher.ReleaseHost](),
-		"SyncHost":          reflect.TypeFor[dispatcher.SyncHost](),
-		"Log":               reflect.TypeFor[events.Log](),
+	seams := map[string][]string{"Log": interfaceMethods(t, "../internal/events")["Log"]}
+	declared := interfaceMethods(t, "../internal/dispatcher")
+	for _, name := range []string{"Tracker", "IssueTracker", "CodeHost", "PlanTracker", "ProposalTracker", "DependencyTracker", "ReleaseHost", "SyncHost"} {
+		seams[name] = declared[name]
+	}
+	for name, methods := range seams {
+		if len(methods) == 0 {
+			t.Fatalf("the sources have no interface %s", name)
+		}
 	}
 	blocks := mermaidBlocks(readmeSection(t, "Built to change"), "classDiagram")
 	if len(blocks) != 1 {
@@ -157,12 +179,10 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 			continue
 		}
 		seen[name] = true
-		var drawn, has []string
+		var drawn []string
+		has := slices.Clone(seam)
 		for _, match := range method.FindAllStringSubmatch(class[2], -1) {
 			drawn = append(drawn, match[1])
-		}
-		for m := range seam.Methods() {
-			has = append(has, m.Name)
 		}
 		slices.Sort(drawn)
 		slices.Sort(has)
