@@ -15,6 +15,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -58,6 +59,7 @@ const (
 	// item is the issue, the text the check and its commits.
 	WriteFlakyIssue   = "flaky_issue"
 	WriteFlakyComment = "flaky_comment"
+	WriteReport       = "report"
 )
 
 // Write is one write to the tracker.
@@ -86,7 +88,11 @@ type Tracker struct {
 	proposals []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
-	accepted   map[store.ItemRef]string
+	accepted map[store.ItemRef]string
+	// private are the repositories that are not public, reports the comment
+	// of the report of each item.
+	private    map[string]bool
+	reports    map[store.ItemRef]string
 	withdrawal map[store.ItemRef]int64
 	fail       error
 }
@@ -94,7 +100,7 @@ type Tracker struct {
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
 	return &Tracker{flaky: map[string]*flakyIssue{}, log: log, labels: map[store.ItemRef][]string{},
-		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{},
+		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
 
@@ -234,6 +240,37 @@ func (t *Tracker) Close(_ context.Context, item store.ItemRef, pull int) error {
 		t.writes = append(t.writes, Write{Item: item, Kind: WriteClose, Text: "#" + strconv.Itoa(pull)})
 	}
 	return nil
+}
+
+// Private makes a repository a private one; every other is public.
+func (t *Tracker) Private(repo string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.private[repo] = true
+}
+
+// ReportComment is the comment of the report of an item, empty for none.
+func (t *Tracker) ReportComment(item store.ItemRef) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reports[item]
+}
+
+// PublishReport keeps one comment per item and closes the issue unless the
+// report is withheld.
+func (t *Tracker) PublishReport(_ context.Context, item store.ItemRef, report protocol.Report) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return false, t.fail
+	}
+	withheld := report.HasSecurity() && !t.private[item.Repo]
+	t.reports[item] = report.Comment(withheld)
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteReport})
+	if !withheld {
+		t.closed[item] = true
+	}
+	return withheld, nil
 }
 
 type flakyIssue struct {

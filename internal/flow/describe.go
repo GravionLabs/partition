@@ -45,6 +45,9 @@ type Step struct {
 	Kind StepKind `json:"kind"`
 	// Role is the role of the session of the step; empty for a step without.
 	Role string `json:"role,omitempty"`
+	// OtherRoles are roles whose session an item may get in this step instead
+	// of that of Role.
+	OtherRoles []string `json:"other_roles,omitempty"`
 	// Optional says that a policy may switch the step off.
 	Optional bool `json:"optional,omitempty"`
 }

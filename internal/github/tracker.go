@@ -3,8 +3,8 @@ package github
 // The tracker questions: whether an item is accepted (the ready mark of ADR
 // 0022 of GravionLabs/skills, as planner/scripts/ready-mark.mts verifies it),
 // what holds it back and which tags it requires. The text of an issue is data.
-// Its only writes are the handover of an item, the close of a merged one and,
-// where a tracker has one, the status. The ready mark is written by a person
+// Its only writes are the handover of an item, the close of a merged one, the
+// comment of a report (report.go) and, where a tracker has one, the status. The ready mark is written by a person
 // only (ready.go).
 
 import (

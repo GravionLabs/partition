@@ -217,7 +217,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV9{}).Roles() {
+	for _, role := range append((DefaultV9{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -428,6 +428,13 @@ type defaultState struct {
 	Unproven string `json:"unproven,omitempty"`
 	// PausedSeconds is the paused time the deadlines already account for.
 	PausedSeconds int64 `json:"paused_seconds,omitempty"`
+	// Investigator is the role of the session that writes the report, Report
+	// the latest one, Returned whether it went back to it, Security whether a
+	// session ever marked a security flaw. Only the report flow sets them.
+	Investigator string           `json:"investigator,omitempty"`
+	Report       *protocol.Report `json:"report,omitempty"`
+	Returned     bool             `json:"returned,omitempty"`
+	Security     bool             `json:"security,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -660,12 +667,12 @@ func (d *decider) session(step string, job Job) Decision {
 }
 
 // tier is the tier of a session of a role before StrongFrom: that of the role,
-// else the strong tier for a review or a repair and the policy's tier for the others.
+// else the strong tier for a review, a repair or the check of a report and the policy's tier for the others.
 func (d *decider) tier(role string) string {
 	if t := d.policy.Roles[role].Tier; t != "" {
 		return t
 	}
-	if role == RoleReview || role == RoleRepair {
+	if role == RoleReview || role == RoleRepair || role == RoleCheckReport {
 		return d.policy.StrongTier
 	}
 	return d.policy.Tier

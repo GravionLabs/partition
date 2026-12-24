@@ -17,6 +17,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // StepNew is the step of an item no event has moved yet. Every flow starts
@@ -265,6 +267,8 @@ type Action struct {
 	Run int64 `json:"run,omitempty"`
 	// Task is the number of a task.
 	Task int `json:"task,omitempty"`
+	// Report is what a publish writes.
+	Report *protocol.Report `json:"report,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes
@@ -365,12 +369,14 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a read or merge of a release needs a pull request and a commit")
 		case a.Kind == ActionCloseRelease && (a.Name == "" || a.Reason == ""):
 			return errors.New("flow: a close of a release needs a branch and a reason")
+		case a.Kind == ActionPublishReport && a.Report == nil:
+			return errors.New("flow: a publish needs a report")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
 		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
-			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease:
+			a.Kind != ActionOpenRelease && a.Kind != ActionReadRelease && a.Kind != ActionMergeRelease && a.Kind != ActionCloseRelease && a.Kind != ActionPublishReport:
 			return fmt.Errorf("flow: unknown action %q", a.Kind)
 		}
 		for _, g := range a.Gates {
@@ -428,7 +434,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, Draft{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Release{})
 	if err != nil {

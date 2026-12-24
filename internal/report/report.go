@@ -590,7 +590,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 					item.handovers++
 					item.handedOverAt = append(item.handedOverAt, at)
 				}
-			case flow.StepClosed:
+			case flow.StepClosed, flow.StepDone:
 				stop(at)
 			default:
 				if since == nil {
@@ -639,7 +639,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
-	case flow.StepClosed:
+	case flow.StepClosed, flow.StepDone:
+		// A report that is answered closes its issue.
 		item.Outcome = Closed
 	}
 	if reverted {

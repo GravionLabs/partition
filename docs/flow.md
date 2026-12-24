@@ -31,7 +31,7 @@ type Flow interface {
 
 A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
 
-- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`) and `Optional`, set for the steps a policy may switch off.
+- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`), `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`), and `Optional`, set for the steps a policy may switch off.
 - A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
 - `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first.
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
@@ -40,7 +40,7 @@ The contract tests hold each description to the fixtures: every `item.step_chang
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v9, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v9, `draft` v1, [`report`](#the-report-flow) v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -242,6 +242,33 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 | `implement` | an unreadable result or one without a pull request | `handover` |
 
 The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
+
+## The report flow
+
+`report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `item.accepted` | `investigate`: a session with the role `review-app` when the issue has the label `flow:review`, else `research` |
+| `investigate` | result with a report | `check`: a session with the role `check-report`, which is given the issue and the report |
+| `check` | every finding confirmed | `publish` |
+| `check` | a finding not confirmed, the first time | `investigate` again, once, told what was not confirmed |
+| `check` | a finding not confirmed, the second time | `publish`, with the finding marked as not confirmed. A finding the check says nothing about counts as not confirmed |
+| `publish` | `item.report_published` | `done` |
+| `publish` | `item.report_published`, the report withheld | `handover` |
+| `investigate`, `check` | a session that ended `failed`, or `job.lease_lost` | the same session again, as long as the budget allows |
+| `investigate`, `check` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover` |
+| `investigate`, `check` | the budget used, or a result that cannot be used | `handover` |
+
+The rules for failed, lost and cancelled sessions, the budget and a pause are those of [`draft`](#the-draft-flow). Every session counts against the budget, also the check; the check is on the strong tier. No handover reason holds the summary of a session, as it could tell of a security flaw; it is in the log. Like `draft`, the flow does not react to `item.withdrawn`. `done` is final.
+
+**The report** has a summary (2000 characters), at most 6 sections (title 100, text 1500), at most 20 findings (`severity`, `security`, title 100, place 200, evidence 600, proposal 500), at most 20 sources (300) and at most 10 things that could not be tried (200). With these limits the comment fits into one issue comment; a result over a limit is refused with the name of the field ([protocol.md](protocol.md)). In the comment an `@` of a session names nobody.
+
+**The comment** starts with the mark `<!-- partition: report -->`. A write that is repeated after an interruption changes the comment of the app with that mark and adds none. A failed write is tried again by time. After it the issue is closed as completed, whether [`close_issues`](configuration.md) is on or not.
+
+**Security flaws.** When a session, of the report or of the check, marked a finding as a security flaw and the repository is not private, the comment only says that there is one: it has no text of any session. The issue stays open and the item goes to `handover` with the reason to open a private security advisory; the finding is in the log only. The mark stays when a later report drops the finding.
+
+The sessions change and push nothing. This is a rule of their prompts ([`research.md`](../internal/flow/prompts/research.md), [`review-app.md`](../internal/flow/prompts/review-app.md), [`check-report.md`](../internal/flow/prompts/check-report.md)), not a fence: they run with the login of the worker.
 
 ## Tasks
 
@@ -467,7 +494,8 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **The rule for workflow files is one of the dispatcher, not of a flow**: every version of `default` hands an item over at once for a refusal it does not know, with the reason, so no version had to change. An item that is given back gets a full review and, with the files still changed, the same handover. Once a person has merged the pull request the item ends as `merged`; on v1 and v2, whose handover is final, it stays in `handover`.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
-- **The close of an issue follows from a merge, not from a flow.** In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
+- **The comment of a report** is a `tracker.write` of the kind `publish_report` of the [report flow](#the-report-flow). Once it is written, `tracker.write_done` and `item.report_published` are appended in one transaction. Like a close it is also tried again without an event of its item: at once after a restart, else 1 minute after a failure, doubling up to 1 hour.
+- **The close of an issue follows from a merge, not from a flow**, but for the one of a report. In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
 
 Events the loop writes, all with the source `dispatcher`:
 

@@ -143,7 +143,7 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
 | 409 | `taken_over_already` | the item is taken over already |
-| 409 | `handed_over_or_ended` | the item is handed over, merged or closed |
+| 409 | `handed_over_or_ended` | the item is handed over, merged, closed or a report that is done |
 | 409 | `not_in_work` | no session of the item was started yet |
 | 409 | `not_decided_yet` | the item was given back or accepted again, and the dispatcher has not taken that yet: ask again |
 | 409 | `flow_without_take_over` | the flow version of the item does not know the take-over |

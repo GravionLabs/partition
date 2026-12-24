@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-investigation.schema.json",
+  "title": "result shape investigation",
+  "type": "object",
+  "required": [
+    "report"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "report": {
+      "type": "object",
+      "required": [
+        "summary",
+        "sections",
+        "findings",
+        "sources",
+        "untried"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "type": "string",
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 1500,
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "severity",
+              "security",
+              "title",
+              "place",
+              "evidence",
+              "proposal"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "severity": {
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "security": {
+                "type": "boolean"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              "place": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              },
+              "proposal": {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1
+          }
+        },
+        "untried": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "summary": {
+      "description": "The summary of the result file; a worker takes it out before it sends the result.",
+      "type": "string"
+    }
+  }
+}

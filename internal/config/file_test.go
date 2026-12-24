@@ -345,3 +345,28 @@ func TestLoadGitHubApp(t *testing.T) {
 		}
 	}
 }
+
+// Both labels of a report route to the flow, whose roles take a prompt, tier
+// and harness like those of any other.
+func TestRouteToReport(t *testing.T) {
+	entry := func(extra string) string {
+		content := strings.Replace(validFile, "routes:\n", "  answers:\n    flow: report\n"+extra+
+			"routes:\n  - {label: flow:research, policy: answers}\n  - {label: flow:review, policy: answers}\n", 1)
+		return writeFile(t, content)
+	}
+	f, err := LoadMoved(entry("    roles:\n      check-report: {tier: standard}\n"), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, label := range []string{"flow:research", "flow:review"} {
+		name, _, p, err := f.Route("GravionLabs/delivery-sandbox", []string{label})
+		if err != nil || name != "report" || p.Prompts["research"] == "" || p.Prompts["review-app"] == "" ||
+			p.Prompts["check-report"] == "" || p.Roles["check-report"].Tier != "standard" {
+			t.Errorf("%s: %s %+v, %v", label, name, p.Roles, err)
+		}
+	}
+	want := `flows.answers.roles.implement: flow report has no role "implement"`
+	if _, err := LoadMoved(entry("    roles:\n      implement: {tier: strong}\n"), flow.Builtin()); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
