@@ -1,5 +1,6 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withRouterConfig } from '@angular/router';
+import { provideHxLayoutState } from '@gravionlabs/helix-app';
 import { provideHxTheme } from '@gravionlabs/helix-ui';
 import { routes } from './app.routes';
 import { provideSignIn } from './auth/sign-in';
@@ -15,5 +16,7 @@ export const appConfig: ApplicationConfig = {
     // Light or dark as the system says, until the user chooses.
     // The brand color is in theme.ts.
     provideHxTheme(themeOptions),
+    // The collapsed navigation is read before the first render, so it does not open and close.
+    provideHxLayoutState(),
   ],
 };

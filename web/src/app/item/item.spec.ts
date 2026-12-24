@@ -77,7 +77,7 @@ describe('ItemPage', () => {
   it('shows what the item is, its steps, links and all parts of its past', async () => {
     await render();
 
-    expect(element.querySelector('helix-page-header h1')!.textContent).toContain('Add a <basket>');
+    expect(element.querySelector('hx-page-header h1')!.textContent).toContain('Add a <basket>');
     expect(page()).toContain('step review');
     expect(page()).toContain('2 of 5 sessions used, reviews not counted');
     expect(page()).toContain('flow default v1');

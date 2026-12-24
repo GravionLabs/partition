@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Ago } from './ago';
 import { KeepFocus } from './keep-focus';
@@ -11,7 +11,7 @@ import { board } from './view';
 /** The open items by step, the running ones above the waiting ones, high before low there. */
 @Component({
   selector: 'app-board',
-  imports: [Ago, HelixPageHeader, KeepFocus, PriorityMark, RepoFilter],
+  imports: [Ago, HxPageHeader, KeepFocus, PriorityMark, RepoFilter],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* At least as high as the page, so the columns reach its end. */
@@ -118,7 +118,7 @@ import { board } from './view';
     }
   `,
   template: `
-    <helix-page-header title="Board" subtitle="Where is every item?" />
+    <hx-page-header title="Board" subtitle="Where is every item?" />
     @if (view(); as view) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <p>
