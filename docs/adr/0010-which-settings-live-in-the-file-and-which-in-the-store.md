@@ -52,7 +52,7 @@ The owner decided on 2026-12-23 that this split is right. The rows of the table 
 - **The same checks.** A change is checked as `config check` checks the file today. A refused change writes nothing.
 - **Only an admin adds a repository**, since it lets partition start agents on the machines of the workers. The admin also sets its `user` and `base`. A repository starts switched off, so that no work is accepted before its settings and grants are complete.
 - **A user manages their own.** The user of a repository may change its labels, switches and release section, and switch it on or off. The user of a worker may change its schedule. The instance labels and the cost limit of the day are for an admin.
-- **A repository is switched off, not deleted.** It accepts no new item and starts no new task; items in work go on.
+- **A repository is switched off, not deleted.** It accepts no new item and starts no new task; items in work go on. (Note of 2026-12-24, owner decision: an admin may [remove one](#note-of-2026-12-24) that is switched off and has nothing open.)
 - **An item keeps the policy of its acceptance**, as today, with the `user` and `base` it had then. The switches apply to what happens after the change, as they apply after a restart today.
 - **The file may name a repository the store does not hold**, in `routes` and in the per-repository section. The dispatcher and `config check` say so and go on, so a change in the store cannot keep the dispatcher from starting.
 
@@ -121,3 +121,33 @@ The issues are made once the owner accepts this ADR.
 - **The file as default and the store as override**: rejected. A setting would have two places, and reading either one would not tell which value holds.
 - **Read the file again without an exchange**: not built. `partition restart` already applies a changed file and keeps the running sessions.
 - **Move now**: rejected. With one user and no write in the web app, the store would add commands and events and save little.
+
+## Note of 2026-12-24
+
+The settings of a worker, adding and removing a worker, and removing a repository. The owner accepted these decisions on 2026-12-24. They amend this ADR, whose table covers `partition.yaml` only. `worker.yaml` is read on the machine of the worker at start ([worker](../worker.md#configuration)).
+
+### Every key of `worker.yaml`
+
+| Key of `worker.yaml` | Place | Why |
+| :-- | :-- | :-- |
+| `slots`, `shares`, `lend`, `time_limit`, `grace` | store | change in operation |
+| `repositories`, `worktree_dir` | store, below `root` | wanted in the web app; the root keeps the machine in the hands of its owner |
+| `max_slots` (new, optional) | file | the bound the machine sets for `slots`; without it the store decides alone |
+| `root` (new) | file | the folder below which paths of the store may lie; without it the worker refuses every path of the store |
+| `tags`, `session_logs`, `session_logs_except` | file | what the machine is, and what leaves it |
+| `harnesses` | file | decides what is executed and with which rights |
+| `name`, `dispatcher_fingerprint`, the token | file | needed before the worker can ask |
+
+### Rules of the note
+
+- **Defaults.** The store holds defaults for all workers and values of one worker, key by key. The value of the worker wins. `shares` has no default.
+- **Who.** An admin changes everything. An operator changes the values of their own workers, not the defaults.
+- **When.** A change applies without a restart, from the next session on. A running session keeps what it started with. With fewer slots than sessions, the sessions end and no new one starts.
+- **The worker checks.** It refuses a value it cannot use (a path outside `root` or not writable, more than `max_slots`), key by key, keeps the value before and reports the reason. It never moves or deletes a clone, a worktree or a kept branch because a path changed.
+- **Taking over.** The dispatcher cannot read the file of a worker. So the keys that moved may stay in `worker.yaml`: they hold only as long as the store has neither a value nor a default for that key, and with a dispatcher that sends no settings. The worker logs which keys of its file do not count. This is the one exception to the rule "One place".
+- **Workers.** Only an admin adds a worker, renews its token and removes it, for every user. A token is shown once. Removing revokes the token; history and figures stay. partition starts no process on a machine from the web app.
+- **Removing a repository.** Only an admin, only when it is switched off and has no open item, task or release. Its events, merged items and figures stay, and so do the clones on the machines. It can be added again and starts switched off.
+
+### Consequences of the note
+
+- Worse: who can write the database can now move the checkouts below `root` and change how much a machine does.
