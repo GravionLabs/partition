@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strconv"
 
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -29,19 +28,17 @@ func (s *Source) observeBlocked(ctx context.Context, repo string, i issue, numbe
 		s.unblock(ctx, repo, number)
 		return nil
 	}
-	refs := make([]string, 0, len(blockers))
-	for _, b := range blockers {
-		of := b.repo()
-		if of == "" {
-			of = repo
-		}
-		refs = append(refs, of+"#"+strconv.Itoa(b.Number))
-	}
-	slices.Sort(refs)
+	refs := blockerRefs(repo, blockers)
 	// The configured spelling, which the user of the repository goes by.
 	_, set := s.pin(ctx)
 	name := spelled(set, repo)
 	now := s.client.now().UTC()
+	if p, ok := s.priorities(); ok {
+		released := true
+		if err := p.SaveBlockers(ctx, store.ItemRef{Repo: name, Number: number}, refs, &released); err != nil {
+			return err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.blocked[name] == nil {
@@ -58,8 +55,9 @@ func (s *Source) unblock(ctx context.Context, repo string, number int) {
 	_, set := s.pin(ctx)
 	name := spelled(set, repo)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	delete(s.blocked[name], number)
+	s.mu.Unlock()
+	s.unrelease(ctx, name, number)
 }
 
 // spelled is the configured spelling of a repository, or repo itself.
@@ -88,16 +86,21 @@ func (s *Source) blockedMark() uint64 {
 // closed, or without the accept label. One written after the mark stays, as a
 // webhook can list an issue that the read of the candidates did not see yet.
 // complete says that every candidate was read, so the repository is known.
-func (s *Source) dropBlocked(repo string, candidates map[int]bool, mark uint64, complete bool) {
+func (s *Source) dropBlocked(ctx context.Context, repo string, candidates map[int]bool, mark uint64, complete bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var dropped []int
 	for number, entry := range s.blocked[repo] {
 		if !candidates[number] && entry.seen <= mark {
 			delete(s.blocked[repo], number)
+			dropped = append(dropped, number)
 		}
 	}
 	if complete {
 		s.read[repo] = true
+	}
+	s.mu.Unlock()
+	for _, number := range dropped {
+		s.unrelease(ctx, repo, number)
 	}
 }
 

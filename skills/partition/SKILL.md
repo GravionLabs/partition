@@ -1,6 +1,6 @@
 ---
 name: partition
-description: Operate a running partition instance. Use for the state of partition, why an item waits or was handed over, giving an item back, adding a repository, slots, pause, schedules, cost limit, updating partition and the way back.
+description: Operate a running partition instance. Use for the state of partition, why an item waits or was handed over, giving an item back, adding a repository, slots, pause, priority of an issue, schedules, cost limit, updating partition and the way back.
 ---
 
 # Operate partition
@@ -14,7 +14,7 @@ partition delivers ready issues with a dispatcher and workers. This skill says w
 | What is the state, and why does an item wait? | [state.md](references/state.md) |
 | Why was an item handed over, and how is it given back? | [handover.md](references/handover.md) |
 | How is a repository added? | [repository.md](references/repository.md) |
-| Slots, pause, schedules, cost limit | [settings.md](references/settings.md) |
+| Slots, pause, priority, schedules, cost limit | [settings.md](references/settings.md) |
 | Update, restart, stop and the way back | [update.md](references/update.md) |
 
 Every command: [commands.md](../../docs/commands.md). `partition help` prints what the installed version takes; where it differs from this skill, it counts.

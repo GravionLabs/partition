@@ -273,7 +273,10 @@ type ClaimedJob struct {
 // of their paths with those of the items in work, then by the number of issues
 // that wait for their item, then by age. Overlap is a preference: it never
 // leaves a slot empty. A task has the last priority; one that waited for an
-// hour is ordered as priority 3. No match is nil.
+// hour is ordered as priority 3. The priority of an issue (priority.go) orders
+// its implement jobs only: those of a high one come after fixes and reviews and
+// before all others, those of a low one after tasks, however long each waited.
+// No match is nil.
 func (s *Store) ClaimJob(ctx context.Context, workerID int64, caps Capabilities) (*ClaimedJob, error) {
 	for range claimAttempts {
 		var job *ClaimedJob
@@ -418,6 +421,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	}
 	candidates, err := pgx.CollectRows(rows, scanCandidate)
 	if err != nil {
+		return nil, err
+	}
+	if err := orderByPriority(ctx, tx, candidates); err != nil {
 		return nil, err
 	}
 	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {

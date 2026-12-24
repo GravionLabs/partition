@@ -151,6 +151,12 @@
           "step": {
             "$ref": "common.schema.json#/$defs/name"
           },
+          "priority": {
+            "enum": ["high", "low"]
+          },
+          "raised_by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
           "handover_reason": {
             "$ref": "common.schema.json#/$defs/name"
           },
@@ -313,6 +319,12 @@
           },
           "user": {
             "type": "string"
+          },
+          "priority": {
+            "enum": ["high", "low"]
+          },
+          "raised_by": {
+            "$ref": "common.schema.json#/$defs/name"
           },
           "blockers": {
             "type": "array",

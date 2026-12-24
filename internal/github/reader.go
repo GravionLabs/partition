@@ -40,7 +40,7 @@ func (s *Source) Reconcile(ctx context.Context) error {
 		}
 		failures = append(failures, err)
 	}
-	return errors.Join(failures...)
+	return errors.Join(append(failures, s.reconcilePriorities(ctx))...)
 }
 
 // reconcileRepo is Reconcile for one repository. It is the read a Wake before
@@ -96,7 +96,7 @@ func (s *Source) reconcileWoken(ctx context.Context) error {
 		}
 		failures = append(failures, err)
 	}
-	return errors.Join(failures...)
+	return errors.Join(append(failures, s.reconcilePriorities(ctx))...)
 }
 
 // each runs fn for every number and collects the failures; a rate limit ends
@@ -182,7 +182,7 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 	})
 	var limit *RateLimitError
 	if accepting && ctx.Err() == nil && !errors.As(err, &limit) {
-		s.dropBlocked(repo, numbers, mark, err == nil)
+		s.dropBlocked(ctx, repo, numbers, mark, err == nil)
 	}
 	return err
 }
