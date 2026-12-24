@@ -6,10 +6,10 @@ import {
   Injector,
   linkedSignal,
   signal,
-} from '@angular/core';
-import type { ReadSetting } from '../data/read';
-import type { FieldErrors } from './values';
-import type { Refusal } from './setting-save';
+} from "@angular/core";
+import type { ReadSetting } from "../data/read";
+import type { FieldErrors } from "./values";
+import type { Refusal } from "./setting-save";
 
 /**
  * Gives the focus to the first field with an error, once the errors are rendered. Call it in an
@@ -20,7 +20,10 @@ export function injectInvalidFocus(): () => void {
   const injector = inject(Injector);
   return () => {
     afterNextRender(
-      () => host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      () =>
+        host.nativeElement
+          .querySelector<HTMLElement>('[aria-invalid="true"]')
+          ?.focus(),
       { injector },
     );
   };
@@ -30,12 +33,20 @@ export function injectInvalidFocus(): () => void {
  * What the forms of the page share: the draft, which follows the setting until the person types,
  * and the errors at the fields. Call it in an injection context.
  */
-export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unknown) => D) {
+export function injectForm<D>(
+  setting: () => ReadSetting,
+  fromValue: (value: unknown) => D,
+) {
   const focusInvalid = injectInvalidFocus();
-  const edited = signal<{ draft: D; revision: number; from: unknown } | null>(null);
+  const edited = signal<{ draft: D; revision: number; from: unknown } | null>(
+    null,
+  );
   const draft = computed(() => edited()?.draft ?? fromValue(setting().value));
   /** The errors belong to what was sent; typing takes them away. */
-  const errors = linkedSignal({ source: edited, computation: (): FieldErrors => ({}) });
+  const errors = linkedSignal({
+    source: edited,
+    computation: (): FieldErrors => ({}),
+  });
 
   const show = (found: FieldErrors) => {
     errors.set(found);

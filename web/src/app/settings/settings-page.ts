@@ -7,45 +7,51 @@ import {
   inject,
   signal,
   untracked,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+} from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
+import { ActivatedRoute, Router } from "@angular/router";
 import {
   HX_SETTINGS_GROUP_GENERAL,
   HxSettingItemTemplate,
   HxSettingsRegistry,
   HxSettingsView,
   type HxSettingsPage,
-} from '@gravionlabs/helix-app';
-import { HxButton, HxField } from '@gravionlabs/helix-ui';
-import { map } from 'rxjs';
-import { Api } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
-import type { ReadMe, ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
-import { injectNow } from '../room/page';
-import { CostLimitForm } from './cost-limit-form';
-import { RepositoryAddForm } from './repository-add-form';
-import { RepositoryCard } from './repository-card';
-import type { Repository } from './repository';
-import { ScheduleForm } from './schedule-form';
-import { rowStyles } from './setting-form';
-import { Sends } from './setting-save';
-import { describe } from './values';
+} from "@gravionlabs/helix-app";
+import { HxButton, HxField } from "@gravionlabs/helix-ui";
+import { map } from "rxjs";
+import { Api } from "../data/api";
+import { DashboardStore } from "../data/dashboard.store";
+import type { ReadMe, ReadSetting } from "../data/read";
+import { Ago } from "../room/ago";
+import { injectNow } from "../room/page";
+import { CostLimitForm } from "./cost-limit-form";
+import { RepositoryAddForm } from "./repository-add-form";
+import { RepositoryCard } from "./repository-card";
+import type { Repository } from "./repository";
+import { ScheduleForm } from "./schedule-form";
+import { rowStyles } from "./setting-form";
+import { Sends } from "./setting-save";
+import { describe } from "./values";
 
 /** Below this width the view shows one column: first the list, then the page. */
-export const narrowBelow = '(max-width: 640px)';
+export const narrowBelow = "(max-width: 640px)";
 
-const workersGroup = 'workers';
-const costPage = 'cost-limit';
-const repositoriesPage = 'repositories';
+const workersGroup = "workers";
+const costPage = "cost-limit";
+const repositoriesPage = "repositories";
 
 /** The id of the page of a worker, which is also its path below `/settings`. A worker name may
  * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
-const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
+const workerPage = (user: string, worker: string) =>
+  `workers/${user}/${worker}/schedule`;
 
-const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
-  `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
+const keyOf = (s: {
+  name: string;
+  repo?: string;
+  user?: string;
+  worker?: string;
+}) =>
+  `${s.name} ${s.repo?.toLowerCase() ?? ""} ${s.user ?? ""} ${s.worker ?? ""}`;
 
 interface Card {
   id: string;
@@ -60,16 +66,22 @@ interface Card {
 
 /** A page of the view; what it shows is rendered by the item template of the settings page. */
 function page(
-  entry: { id: string; group: string; title: string; order?: number; wide?: boolean },
+  entry: {
+    id: string;
+    group: string;
+    title: string;
+    order?: number;
+    wide?: boolean;
+  },
   section: string,
   item: string,
   label: string,
 ): HxSettingsPage {
   const sections = [
     {
-      id: 'main',
+      id: "main",
       title: section,
-      items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
+      items: [{ id: item, label, kind: "readonly" as const, value: () => "" }],
     },
   ];
   return { ...entry, sections: () => sections };
@@ -80,7 +92,7 @@ function page(
  * change, in the settings view of Helix. The address names the page of the view.
  */
 @Component({
-  selector: 'app-settings-page',
+  selector: "app-settings-page",
   imports: [
     Ago,
     CostLimitForm,
@@ -116,11 +128,19 @@ function page(
   ],
   template: `
     @if (failed()) {
-      <p role="alert">The settings cannot be read. The app tries again with the next state.</p>
+      <p role="alert">
+        The settings cannot be read. The app tries again with the next state.
+      </p>
     }
     @if (cards(); as cards) {
       @if (narrow() && shown()) {
-        <button hx-button class="back" type="button" variant="text" (click)="open('')">
+        <button
+          hx-button
+          class="back"
+          type="button"
+          variant="text"
+          (click)="open('')"
+        >
           <i class="pi pi-arrow-left" aria-hidden="true"></i> All settings
         </button>
       }
@@ -131,7 +151,7 @@ function page(
         [(collapsed)]="collapsed"
       >
         <ng-template hxSettingItem let-item>
-          @if (item.id === 'cost') {
+          @if (item.id === "cost") {
             @if (cards.cost; as card) {
               <hx-field label="In force" hint="What holds now" group>
                 <ul class="value">
@@ -143,7 +163,8 @@ function page(
               <hx-field label="Last change" hint="Who set it, and when" group>
                 <span class="changed">
                   @if (card.setting.at; as at) {
-                    Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                    Changed by {{ card.setting.by }},
+                    <app-ago [at]="at" [now]="now()" />
                   } @else {
                     Never changed.
                   }
@@ -167,10 +188,10 @@ function page(
                 </ul>
               </hx-field>
             }
-          } @else if (item.id === 'repositories') {
+          } @else if (item.id === "repositories") {
             <p>
-              Settings that stay in the file, such as routes, flows and who releases the issues of
-              faults, are not offered here: see
+              Settings that stay in the file, such as routes, flows and who
+              releases the issues of faults, are not offered here: see
               <code>docs/configuration.md</code>.
             </p>
             @for (card of cards.repositories; track card.id) {
@@ -195,7 +216,11 @@ function page(
           } @else {
             @for (card of cards.schedules; track card.id) {
               @if (card.id === item.id) {
-                <hx-field label="In force" [hint]="card.why || 'What holds now'" group>
+                <hx-field
+                  label="In force"
+                  [hint]="card.why || 'What holds now'"
+                  group
+                >
                   <ul class="value">
                     @for (line of card.lines; track $index) {
                       <li>{{ line }}</li>
@@ -205,7 +230,8 @@ function page(
                 <hx-field label="Last change" hint="Who set it, and when" group>
                   <span class="changed">
                     @if (card.setting.at; as at) {
-                      Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                      Changed by {{ card.setting.by }},
+                      <app-ago [at]="at" [now]="now()" />
                     } @else {
                       Never changed.
                     }
@@ -233,7 +259,8 @@ export class SettingsPage {
   private readonly api = inject(Api);
   protected readonly store = inject(DashboardStore);
   protected readonly now = injectNow();
-  protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  protected readonly timeZone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone;
   private readonly me = signal<ReadMe | null>(null);
   private readonly settings = signal<ReadSetting[] | null>(null);
   protected readonly failed = signal(false);
@@ -249,10 +276,10 @@ export class SettingsPage {
         url
           .slice(1)
           .map((s) => s.path)
-          .join('/'),
+          .join("/"),
       ),
     ),
-    { initialValue: '' },
+    { initialValue: "" },
   );
   protected readonly collapsed = signal<string[]>([]);
   private readonly media = window.matchMedia(narrowBelow);
@@ -261,7 +288,7 @@ export class SettingsPage {
   protected readonly costRead = computed(() => {
     const limit = this.store.state()?.cost_limit;
     return describe(
-      'daily_cost_limit',
+      "daily_cost_limit",
       limit ? { usd: limit.limit_usd, time_zone: limit.time_zone } : null,
     );
   });
@@ -272,23 +299,33 @@ export class SettingsPage {
     if (!me || !settings) {
       return null;
     }
-    const admin = me.roles.includes('admin');
-    const hasRole = admin || me.roles.includes('operator');
+    const admin = me.roles.includes("admin");
+    const hasRole = admin || me.roles.includes("operator");
     const of = new Map(settings.map((s) => [keyOf(s), s]));
-    const card = (name: ReadSetting['name'], user?: string, worker?: string): Card => {
+    const card = (
+      name: ReadSetting["name"],
+      user?: string,
+      worker?: string,
+    ): Card => {
       const id = keyOf({ name, user, worker });
-      const setting = of.get(id) ?? { name, user, worker, revision: 0, value: null };
+      const setting = of.get(id) ?? {
+        name,
+        user,
+        worker,
+        revision: 0,
+        value: null,
+      };
       const mayChange = hasRole && (admin || user === me.user);
       return {
         id,
-        page: workerPage(user ?? '', worker ?? ''),
+        page: workerPage(user ?? "", worker ?? ""),
         title: `${user} / ${worker}`,
         setting,
         mayChange,
         lines: describe(name, setting.value),
         why: mayChange
-          ? ''
-          : 'Read-only: your account has neither the operator nor the admin role.',
+          ? ""
+          : "Read-only: your account has neither the operator nor the admin role.",
       };
     };
     // The workers of the state, and those of a schedule the state does not name.
@@ -297,40 +334,53 @@ export class SettingsPage {
       workers.set(`${w.user} / ${w.name}`, [w.user, w.name]);
     }
     for (const s of settings) {
-      if (s.name === 'schedule' && s.value && s.user && s.worker) {
+      if (s.name === "schedule" && s.value && s.user && s.worker) {
         workers.set(`${s.user} / ${s.worker}`, [s.user, s.worker]);
       }
     }
     // Only an admin is shown the label of the instance.
-    const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
+    const accept = of.get(keyOf({ name: "accept_label" }))?.value;
     return {
       admin,
-      instanceAccept: admin ? ((accept as string | null | undefined) ?? 'ready') : null,
+      instanceAccept: admin
+        ? ((accept as string | null | undefined) ?? "ready")
+        : null,
       repositories: settings
-        .filter((s) => s.name === 'repository' && s.repo && s.value)
+        .filter((s) => s.name === "repository" && s.repo && s.value)
         .filter((s) => admin || (s.value as Repository).user === me.user)
         .sort((a, b) => a.repo!.localeCompare(b.repo!))
         .map((setting) => ({
           id: keyOf(setting),
           repo: setting.repo!,
           setting,
-          mayChange: hasRole && (admin || (setting.value as Repository).user === me.user),
+          mayChange:
+            hasRole &&
+            (admin || (setting.value as Repository).user === me.user),
         })),
-      cost: admin ? card('daily_cost_limit') : null,
-      schedules: [...workers.keys()].sort().map((key) => card('schedule', ...workers.get(key)!)),
+      cost: admin ? card("daily_cost_limit") : null,
+      schedules: [...workers.keys()]
+        .sort()
+        .map((key) => card("schedule", ...workers.get(key)!)),
     };
   });
 
   /** The pages of the view; they change only with the workers that are listed. */
   private readonly pages = computed(
-    () => this.cards()?.schedules.map((c) => ({ id: c.page, item: c.id, title: c.title })) ?? null,
+    () =>
+      this.cards()?.schedules.map((c) => ({
+        id: c.page,
+        item: c.id,
+        title: c.title,
+      })) ?? null,
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
   constructor() {
     const resize = () => this.narrow.set(this.media.matches);
-    this.media.addEventListener('change', resize);
-    inject(DestroyRef).onDestroy(() => this.media.removeEventListener('change', resize));
+    this.media.addEventListener("change", resize);
+    inject(DestroyRef).onDestroy(() =>
+      this.media.removeEventListener("change", resize),
+    );
     this.registerPages();
 
     // A change is an event, and the state is read anew for it.
@@ -350,21 +400,30 @@ export class SettingsPage {
       untracked(() => {
         const general = HX_SETTINGS_GROUP_GENERAL;
         const remove = [
-          this.registry.registerGroup({ id: workersGroup, title: 'Workers', order: 1100 }),
+          this.registry.registerGroup({
+            id: workersGroup,
+            title: "Workers",
+            order: 1100,
+          }),
           this.registry.registerPage(
             page(
-              { id: costPage, group: general, title: 'Cost limit', order: 1 },
-              'Cost limit of the day',
-              'cost',
-              'Limit in USD a day',
+              { id: costPage, group: general, title: "Cost limit", order: 1 },
+              "Cost limit of the day",
+              "cost",
+              "Limit in USD a day",
             ),
           ),
           this.registry.registerPage(
             page(
-              { id: repositoriesPage, group: general, title: 'Repositories', order: 2 },
-              'Listed repositories',
-              'repositories',
-              'Repositories',
+              {
+                id: repositoriesPage,
+                group: general,
+                title: "Repositories",
+                order: 2,
+              },
+              "Listed repositories",
+              "repositories",
+              "Repositories",
             ),
           ),
           ...workers.map((w) =>
@@ -372,9 +431,9 @@ export class SettingsPage {
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
-                'Schedule',
+                "Schedule",
                 w.item,
-                'Schedule',
+                "Schedule",
               ),
             ),
           ),
@@ -386,7 +445,7 @@ export class SettingsPage {
 
   /** Goes to a page of the view, so that the address names it. */
   protected open(id: string): void {
-    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)]);
+    void this.router.navigate(["/settings", ...id.split("/").filter(Boolean)]);
   }
 
   /** A setting never goes back to an earlier revision, whatever answer comes last. */
@@ -404,19 +463,22 @@ export class SettingsPage {
       const signal = AbortSignal.timeout(10_000);
       // Who the person is may change with their roles, so it is read each time.
       const [me, settings] = await Promise.all([
-        this.api.get('/v1/me', signal),
-        this.api.get('/v1/settings', signal),
+        this.api.get("/v1/me", signal),
+        this.api.get("/v1/settings", signal),
       ]);
       if (!me.ok || !settings.ok) {
         throw new Error(`status ${me.status}, ${settings.status}`);
       }
       this.me.set((await me.json()) as ReadMe);
-      const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
+      const read = ((await settings.json()) as { settings: ReadSetting[] })
+        .settings;
       // A repository that is not listed any more is not the person's to see.
       const listed = new Set(read.map(keyOf));
       this.settings.update((all) =>
         newest(
-          (all ?? []).filter((s) => s.name !== 'repository' || listed.has(keyOf(s))),
+          (all ?? []).filter(
+            (s) => s.name !== "repository" || listed.has(keyOf(s)),
+          ),
           read,
         ),
       );
