@@ -142,3 +142,22 @@ func TestInvalidReadMessagesAreRefused(t *testing.T) {
 		t.Error("a state without leases is taken")
 	}
 }
+
+func TestTheDocumentedFlowsAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Flows and routes\n")
+	example := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of the flows")
+	}
+	if err := ValidateReadFlows([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	// A route has no field beside those named, so none for a prompt or a path.
+	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"gates": []}`, `"gates": [], "prompt": "x"}`, 1))); err == nil {
+		t.Error("a route with another field is taken")
+	}
+}

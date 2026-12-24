@@ -845,6 +845,37 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
 }
 
+// RouteStart is one entry of routes with what its policy says about the flow.
+type RouteStart struct {
+	// Repo and Label are those of the route, as the file writes them.
+	Repo   string
+	Label  string
+	Policy string
+	Flow   string
+	// Version is the version new items start on.
+	Version  int
+	StepsOff []string
+	Gates    []string
+}
+
+// RouteStarts returns every route, in the order they are tried. It holds no
+// prompt and no path of the file.
+func (f *File) RouteStarts() []RouteStart {
+	out := make([]RouteStart, 0, len(f.Routes))
+	for _, route := range f.Routes {
+		r := f.policies[route.Policy]
+		version := r.version
+		if version == 0 {
+			version = r.latest
+		}
+		out = append(out, RouteStart{
+			Repo: route.Repo, Label: route.Label, Policy: route.Policy, Flow: r.flow, Version: version,
+			StepsOff: slices.Clone(r.policy.StepsOff), Gates: slices.Clone(r.policy.Gates),
+		})
+	}
+	return out
+}
+
 // Start is what new items of a repository start on by one of its routes.
 type Start struct {
 	Repo string
