@@ -99,11 +99,7 @@ func TestPublishedTextsNameNoKeyTheFileRefuses(t *testing.T) {
 	for _, page := range pages {
 		paths = append(paths, page)
 	}
-	for _, path := range filesBelow(t, "../site/src/content/docs") {
-		if !slices.Contains(pages, filepath.Base(path)) {
-			paths = append(paths, path)
-		}
-	}
+	paths = append(paths, ownPages(t, pages)...)
 	paths = append(paths, filesBelow(t, "../skills")...)
 	for _, path := range paths {
 		name := filepath.Base(path)
