@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
@@ -97,7 +100,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			t.Errorf("%s has no title", i.Ref)
 		}
 	}
-	if steps[flow.StepMerged] != 4 || steps[flow.StepHandover] != 2 || len(state.Leases) != 3 || len(state.WaitingJobs) != 3 {
+	if steps[flow.StepMerged] != 5 || steps[flow.StepHandover] != 2 || len(state.Leases) != 3 || len(state.WaitingJobs) != 3 {
 		t.Errorf("steps %v, %d leases, %d waiting jobs", steps, len(state.Leases), len(state.WaitingJobs))
 	}
 	for _, w := range state.Workers {
@@ -114,8 +117,35 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if totals.Merged != 4 || totals.Handovers != 2 || totals.MedianLead == nil || totals.Cost.USD == nil || totals.DoubleTakes != 0 {
+	if totals.Merged != 4 || totals.MergedByHand != 1 || totals.Handovers != 3 || totals.MedianLead == nil || totals.Cost.USD == nil || totals.DoubleTakes != 0 {
 		t.Errorf("figures of the day: %+v", totals)
+	}
+	// The item a person merged after its handover has the events of a real one.
+	person := store.ItemRef{Repo: demo.Shop, Number: 103}
+	logged, err := s.EventsAfter(ctx, person, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trail []string
+	for _, ev := range logged {
+		switch ev.Type {
+		case events.PullMerged, events.ItemClosed:
+			trail = append(trail, ev.Source+" "+ev.Type)
+		case flow.EventStepChanged:
+			var p struct{ From, To string }
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.From == flow.StepHandover || p.To == flow.StepHandover {
+				trail = append(trail, p.From+" to "+p.To)
+			}
+		case flow.EventMergeDone:
+			t.Error("the dispatcher merged the item of a person")
+		}
+	}
+	want := []string{"merge to handover", "github pull_request.merged", "github item.closed", "handover to merged"}
+	if !slices.Equal(trail, want) {
+		t.Errorf("events of %s: %v, want %v", person, trail, want)
 	}
 	blocked, err := demo.Blocked(ctx, s)
 	if err != nil || len(blocked) != 2 {

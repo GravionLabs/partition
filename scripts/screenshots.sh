@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Takes the pictures of the web app in docs/images/ from a demo with invented
+# data. Take them again after every change of the web app (web/) or of the data
+# of the demo (internal/demo/), and commit them; CI does not compare them.
+# Usage: screenshots.sh
+# Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
+# npm. It starts a demo in a project of its own on a free port and removes it
+# again, also when it fails; a demo that already runs is not touched.
+# PARTITION_DEMO_IMAGE is an image to run instead of building one,
+# PARTITION_CHROME the Chrome, PARTITION_SCREENSHOTS_PROJECT the Compose project,
+# which must not exist, and PARTITION_SCREENSHOTS_DIR where the pictures go.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+if [[ $# -gt 0 ]]; then
+	echo "usage: screenshots.sh" >&2
+	exit 2
+fi
+fail() {
+	echo "screenshots: $*" >&2
+	exit 1
+}
+
+command -v go >/dev/null || fail "go is needed"
+if ! docker compose version >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+	fail "Docker with Compose is not available"
+fi
+chrome=${PARTITION_CHROME:-}
+for name in google-chrome chromium chromium-browser; do
+	[[ -n "$chrome" ]] || chrome=$(command -v "$name" || true)
+done
+[[ -n "$chrome" ]] || fail "no Chrome on the PATH; name one with PARTITION_CHROME"
+
+project=${PARTITION_SCREENSHOTS_PROJECT:-partition-screenshots-$$-$RANDOM}
+filter=label=com.docker.compose.project=$project
+# What exists is not ours to remove.
+left="$(docker ps --all --quiet --filter "$filter")$(docker volume ls --quiet --filter "$filter")$(docker network ls --quiet --filter "$filter")"
+[[ -z "$left" ]] || fail "the project $project exists already"
+
+port=
+for _ in {1..50}; do
+	candidate=$((20000 + RANDOM % 12000))
+	if ! (exec 3<>"/dev/tcp/127.0.0.1/$candidate") 2>/dev/null; then
+		port=$candidate
+		break
+	fi
+done
+[[ -n "$port" ]] || fail "no free port"
+
+export PARTITION_DEMO_PROJECT=$project PARTITION_DEMO_PORT=$port
+built=
+if [[ -z "${PARTITION_DEMO_IMAGE:-}" ]]; then
+	# A name of its own, so that the image of a demo of a person stays.
+	built=$project:local
+	export PARTITION_DEMO_BUILD_TAG=$built
+fi
+
+pictures=$(mktemp -d)
+cleanup() {
+	status=$?
+	trap - EXIT
+	if ! PARTITION_DEMO_IMAGE=${PARTITION_DEMO_IMAGE:-$built} bash "$repo/scripts/demo.sh" down --volumes --timeout 5 >&2; then
+		echo "screenshots: could not remove the project $project" >&2
+		status=1
+	fi
+	[[ -z "$built" ]] || docker image rm --force "$built" >/dev/null 2>&1 || true
+	rm -rf "$pictures"
+	exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+started=$(bash "$repo/scripts/demo.sh")
+address=$(sed -n 's/^ *Address: *//p' <<<"$started")
+user=$(sed -n 's/^ *User: *//p' <<<"$started")
+password=$(sed -n 's/^ *Password: *//p' <<<"$started")
+
+(cd "$repo" && PARTITION_CHROME=$chrome PARTITION_PICTURES_ADDRESS=$address PARTITION_PICTURES_USER=$user \
+	PARTITION_PICTURES_PASSWORD=$password PARTITION_PICTURES_DIR=$pictures \
+	go test -count=1 -run '^TestTakeScreenshots$' ./deploy) >&2
+
+out=${PARTITION_SCREENSHOTS_DIR:-$repo/docs/images}
+mkdir -p "$out"
+cp "$pictures"/*.png "$out"/
+echo "screenshots: the pictures are in $out" >&2
