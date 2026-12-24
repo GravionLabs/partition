@@ -296,9 +296,33 @@ func TestAPriorityStartsNothingAndStopsNothing(t *testing.T) {
 		t.Errorf("claimed %v under a pause", job.Item)
 	}
 	e.unpause(repo)
+	// Neither a limit of slots nor that of the cost of the day gives way.
+	if _, err := e.store.LimitSlots(e.ctx, "owner", "mac", 0, time.Time{}, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if job := e.claim(w, free(1)); job != nil {
+		t.Errorf("claimed %v beyond the limit of slots", job.Item)
+	}
+	if _, _, err := e.store.UnlimitSlots(e.ctx, "owner", "mac", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	queued(e, 4, 3, 0, time.Minute)
+	e.priority(issueRef(4), PriorityHigh)
+	cost := 2.0
+	spent := e.claim(w, free(1))
+	if err := e.store.Complete(e.ctx, w.WorkerID, spent.LeaseRef, Completion{
+		Outcome: protocol.OutcomeSucceeded, Usage: &protocol.Usage{CostUSD: &cost},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.limited(1, nil)
+	if job := e.claim(w, free(1)); job != nil {
+		t.Errorf("claimed %v beyond the cost limit", job.Item)
+	}
+	e.setLimit(json.RawMessage("null"))
 	prioritized(e, repo, 3, 3, "gpu")
 	e.priority(issueRef(3), PriorityHigh)
-	if got := e.claimed(w); !slices.Equal(got, []int{2}) {
+	if got := e.claimed(w); !slices.Equal(got, []int{4}) {
 		t.Errorf("claimed %v, want only the job without a tag", got)
 	}
 }
