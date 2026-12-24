@@ -180,4 +180,9 @@ No River client works the queue: River's job lock is not visible to remote worke
 
 ## Tests
 
-The tests of `internal/store` and of the commands run against Postgres when `PARTITION_TEST_DATABASE_URL` is set; each test gets a database of its own ([`storetest`](../internal/store/storetest/)). `scripts/verify.sh` provides the server.
+The tests of the store, the dispatcher, the reports, the MCP server and the commands run against Postgres when `PARTITION_TEST_DATABASE_URL` is set, and `scripts/verify.sh` provides the server. Each test gets a database of its own ([`storetest`](../internal/store/storetest/)), which is dropped when the test ends:
+
+- **Migrated.** `NewMigratedDatabase(t, store.Migrate)` copies a template (`CREATE DATABASE … TEMPLATE …`). The first call of a test binary creates and migrates it, so the migrations run once per package, and then nobody may connect to it. A package that asks for one has `os.Exit(storetest.Run(m))` in its `TestMain`; without it the call fails. `Run` drops the template at the end, also when a test failed.
+- **Empty.** `NewDatabase(t)` creates an empty database, for the tests of the migrations themselves.
+
+Each run gives its template a random name (`partition_tpl_…`), so packages that run at the same time against one server do not disturb each other. A run that is aborted leaves its databases on the server; no later run uses them.

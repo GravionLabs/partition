@@ -78,6 +78,19 @@ routes:
   - policy: standard
 ```
 
+`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
+
+```yaml
+flows:
+  answers:
+    flow: report
+
+routes:
+  - {label: flow:research, policy: answers}
+  - {label: flow:review, policy: answers}
+  - policy: standard
+```
+
 A repair session looks at a technical disturbance before a person does, for example at red checks on a red base ([flow.md](flow.md#repair-sessions)). It runs checks again, pushes repairs and opens issues with the `gh` login of the worker. A policy can switch it off:
 
 ```yaml
@@ -198,7 +211,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
 | `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
 | `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
-| `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
+| `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
 | `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe` and `learn` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
@@ -212,13 +225,13 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
 | `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
-| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` none |
+| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `repositories.<owner/repo>.release.faults` | who releases the issues of faults; only `propose`, which also holds without an entry |
 | `routes[].repo` | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | the entry of `flows` that applies |
 | `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
-The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
+The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
 
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 

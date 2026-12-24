@@ -12,7 +12,7 @@ import (
 )
 
 func TestReleaseStartStatusAndStop(t *testing.T) {
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	cmd := func(wantCode int, args ...string) string {
 		t.Helper()
@@ -22,7 +22,6 @@ func TestReleaseStartStatusAndStop(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 	cmd(0, "user", "create", "owner")
 	if out := cmd(1, "release", "start", "o/r"); !strings.Contains(out, "o/r has no release section") {
 		t.Errorf("without a section: %q", out)

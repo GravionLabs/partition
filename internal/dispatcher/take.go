@@ -120,7 +120,7 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 // it can.
 func mayTake(ref store.ItemRef, item store.Item, all []store.Event) error {
 	switch item.Step {
-	case flow.StepMerged, flow.StepClosed:
+	case flow.StepMerged, flow.StepClosed, flow.StepDone:
 		return refused(protocol.RefusedEnded, "%s is not in work; its step is %s", ref, item.Step)
 	case flow.StepNew:
 		return refused(protocol.RefusedNotInWork, "%s is not in work yet; its step is %s", ref, item.Step)

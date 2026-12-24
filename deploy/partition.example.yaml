@@ -114,10 +114,19 @@ flows:
   # A second flow: it opens a pull request and hands it over to a person.
   # sketch:
   #   flow: draft
+  # A third one: it answers an issue with a report in a comment and closes it,
+  # without a pull request; a second session checks the report first. Its roles
+  # are research, review-app (label flow:review) and check-report.
+  # answers:
+  #   flow: report
+  #   roles:
+  #     check-report: {tier: strong}
 
 routes:
   # Issues with the label draft at acceptance; the first match wins.
   # - {label: draft, policy: sketch}
+  # - {label: flow:research, policy: answers}
+  # - {label: flow:review, policy: answers}
   # Issues with the label flow:bug at acceptance.
   # - {label: "flow:bug", policy: bug}
   # - {repo: acme/shop, policy: trial}

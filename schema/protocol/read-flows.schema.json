@@ -71,6 +71,13 @@
                         "type": "string",
                         "minLength": 1
                       },
+                      "other_roles": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
                       "optional": {
                         "type": "boolean"
                       }

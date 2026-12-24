@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |

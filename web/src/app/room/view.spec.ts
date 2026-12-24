@@ -167,6 +167,13 @@ describe('board', () => {
     expect(words('constructor')).toBe('Waits in the step constructor.');
   });
 
+  it('gives an answered report no card', () => {
+    const shown = board(state(1, { items: [item(1, 'done')] }), '');
+
+    expect(shown.columns).toEqual([]);
+    expect(shown.inactive).toBe(1);
+  });
+
   it('narrows the cards of both lanes to a repository', () => {
     const items = [item(1), { ...item(2), repo: 'acme/app' }, { ...item(3), repo: 'acme/app' }];
     const leases = [{ ...lease(2, '2026-12-22T09:00:00Z'), repo: 'acme/app' }];

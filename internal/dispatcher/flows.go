@@ -55,7 +55,7 @@ func readFlows(flows *flow.Registry) []protocol.ReadFlowEntry {
 			description := d.Describe()
 			for _, step := range description.Steps {
 				version.Steps = append(version.Steps, protocol.ReadFlowStep{
-					Name: step.Name, Kind: string(step.Kind), Role: step.Role, Optional: step.Optional,
+					Name: step.Name, Kind: string(step.Kind), Role: step.Role, OtherRoles: step.OtherRoles, Optional: step.Optional,
 				})
 			}
 			for _, t := range description.Transitions {

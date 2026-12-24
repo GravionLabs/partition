@@ -20,12 +20,7 @@ import (
 )
 
 func TestReleaseArchiveHoldsTheVersionedBinary(t *testing.T) {
-	dir := t.TempDir()
-	build := exec.Command("../../scripts/release-archives.sh", "9.8.7", dir)
-	build.Env = append(os.Environ(), "PARTITION_RELEASE_PLATFORMS="+runtime.GOOS+"/"+runtime.GOARCH, "PARTITION_RELEASE_WITHOUT_APP=1")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("release-archives.sh: %v\n%s", err, out)
-	}
+	dir := releaseArchive(t, "9.8.7")
 
 	name := "partition-9.8.7-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 	data, err := os.ReadFile(filepath.Join(dir, name))

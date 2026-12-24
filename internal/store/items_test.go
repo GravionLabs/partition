@@ -193,7 +193,7 @@ func TestHoldItemHoldsOffLockItemBeyondTheQueryTimeout(t *testing.T) {
 }
 
 func TestHoldItemNeedsNoSecondConnection(t *testing.T) {
-	u, err := url.Parse(storetest.NewDatabase(t))
+	u, err := url.Parse(storetest.NewMigratedDatabase(t, Migrate))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,9 +206,6 @@ func TestHoldItemNeedsNoSecondConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	s, err := New(pool, Options{QueryTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)

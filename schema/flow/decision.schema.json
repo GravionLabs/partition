@@ -36,7 +36,7 @@
       "type": "object",
       "required": ["kind"],
       "properties": {
-        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release", "read_base", "start_run", "read_run", "read_release_run", "start_test", "drop_test", "write_faults", "read_faults", "open_release", "read_release", "merge_release", "close_release"] },
+        "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release", "read_base", "start_run", "read_run", "read_release_run", "start_test", "drop_test", "write_faults", "read_faults", "open_release", "read_release", "merge_release", "close_release", "publish_report"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
@@ -46,7 +46,8 @@
         "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim" },
         "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires or a claim ends" },
         "run": { "type": "integer", "minimum": 1, "description": "the id of a run of a workflow" },
-        "task": { "$ref": "common.schema.json#/$defs/number", "description": "the number of a task" }
+        "task": { "$ref": "common.schema.json#/$defs/number", "description": "the number of a task" },
+        "report": { "$ref": "common.schema.json#/$defs/object", "description": "the report a publish writes" }
       },
       "allOf": [
         {
@@ -96,6 +97,10 @@
         {
           "if": { "properties": { "kind": { "const": "close_release" } } },
           "then": { "required": ["name", "reason"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "publish_report" } } },
+          "then": { "required": ["report"] }
         },
         {
           "if": { "properties": { "kind": { "const": "read_pull" } } },

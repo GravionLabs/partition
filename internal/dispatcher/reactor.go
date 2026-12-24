@@ -109,6 +109,11 @@ type Tracker interface {
 	// pull request. One that is closed already is left alone, and a repeated
 	// call repeats nothing.
 	Close(ctx context.Context, item store.ItemRef, pull int) error
+	// PublishReport writes the report as one comment with a mark, which a
+	// repeated call changes, and closes the issue as completed. A report with
+	// a security flaw of a public repository is withheld: the comment only
+	// says that there is one, and the issue stays open.
+	PublishReport(ctx context.Context, item store.ItemRef, report protocol.Report) (withheld bool, err error)
 }
 
 // InWork tells a claim which items are in work, those whose files the new
@@ -117,7 +122,7 @@ type Tracker interface {
 func InWork() store.InWork {
 	return store.InWork{
 		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
-		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed},
+		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed, flow.StepDone},
 	}
 }
 
@@ -442,6 +447,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	}
 	closes = append(closes, unmarks...)
 	closes = append(closes, drops...)
+	publishes, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionPublishReport, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = append(closes, publishes...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
 	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
@@ -694,7 +704,7 @@ func (r *Reactor) taskPolicy(set ReactorRepositories, item *store.Item) (flow.Po
 func refuseWrites(kind store.Kind, d flow.Decision) error {
 	for _, a := range d.Actions {
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, flow.ActionPublishReport:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -728,6 +738,13 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if kind != store.KindIssue {
 		if err := refuseWrites(kind, d); err != nil {
 			return err
+		}
+	}
+	if only, ok := f.(flow.Restricted); ok {
+		for _, a := range d.Actions {
+			if !only.Allows(a.Kind) {
+				return fmt.Errorf("the flow %s may not %s", f.Name(), a.Kind)
+			}
 		}
 	}
 	if err := flow.Check(in, policy, d); err != nil {
@@ -1214,7 +1231,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if w.Action.Kind == writeUnmark && unlabeled {
 				continue
 			}
-			failure := r.write(ctx, ref, w.Action)
+			var failure error
+			withheld := false
+			if w.Action.Kind == flow.ActionPublishReport {
+				withheld, failure = r.publish(ctx, ref, w.Action)
+			} else {
+				failure = r.write(ctx, ref, w.Action)
+			}
 			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
 			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
@@ -1228,8 +1251,19 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			} else {
 				r.log.Info("tracker written", "item", ref.String(), "kind", w.Action.Kind)
 			}
-			if err := record(typ, key, outcome); err != nil {
+			var err error
+			if w.Action.Kind == flow.ActionPublishReport && failure == nil {
+				// One transaction: the item waits for the event, and a done
+				// write is not done again.
+				err = r.recordPublished(context.WithoutCancel(ctx), held, ref, w.ID, outcome, withheld)
+			} else {
+				err = record(typ, key, outcome)
+			}
+			if err != nil {
 				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
+			}
+			if w.Action.Kind == flow.ActionPublishReport && failure == nil && !withheld {
+				r.closed(ref.Repo)
 			}
 			if w.Action.Kind == writeClose && failure == nil {
 				r.closed(ref.Repo)
@@ -1677,6 +1711,36 @@ func (r *Reactor) fireTimers(ctx context.Context) error {
 }
 
 var errNoTracker = errors.New("no tracker is configured")
+
+// publish writes the report of an item, see Tracker.PublishReport.
+func (r *Reactor) publish(ctx context.Context, ref store.ItemRef, a flow.Action) (bool, error) {
+	if r.tracker == nil {
+		return false, errNoTracker
+	}
+	if a.Report == nil {
+		return false, errors.New("the publish has no report")
+	}
+	return r.tracker.PublishReport(ctx, ref, *a.Report)
+}
+
+// recordPublished records a written report: the write as done and the event
+// the flow waits for.
+func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref store.ItemRef, id string, outcome map[string]any, withheld bool) error {
+	done, err := json.Marshal(outcome)
+	if err != nil {
+		return err
+	}
+	published, err := json.Marshal(flow.ReportPublished{Withheld: withheld})
+	if err != nil {
+		return err
+	}
+	return held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+id, done); err != nil {
+			return err
+		}
+		return r.appendTx(ctx, tx, ref, flow.EventReportPublished, "published/"+id, published)
+	})
+}
 
 func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) error {
 	if a.Kind == flow.ActionCloseRelease {
