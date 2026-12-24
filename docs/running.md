@@ -1322,9 +1322,10 @@ partition status --dispatcher https://<server name>:8443 …
 
 ### How they behave
 
-- **A failure restarts**, 10 seconds later. The dispatcher does not wait for the database: it fails and is started again until the database is there, for at least 5 minutes. After 35 starts within 15 minutes a unit stays down; `systemctl --user status` shows the last lines with the reason. Once the reason is gone:
+- **A failure restarts**, 10 seconds later. The dispatcher does not wait for the database: it fails and is started again until the database is there, for at least 5 minutes. After 35 starts within 15 minutes a unit stays down. `systemctl --user status` then shows that it failed, how the process ended and `Start request repeated too quickly`; it can leave out what partition wrote, which the journal keeps. Read it there, and once the reason is gone, start the unit again:
 
   ```sh
+  journalctl --user -u partition-dispatcher.service -n 30    # the reason
   systemctl --user reset-failed partition-dispatcher.service
   systemctl --user start partition-dispatcher.service
   ```
