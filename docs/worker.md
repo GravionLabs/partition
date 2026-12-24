@@ -63,6 +63,8 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `name` | sent with `register`, informational | `worker` |
 | `tags` | matched against the `needs:<tag>` labels | none |
 | `slots` | sessions at once | required |
+| `max_slots` | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it | none |
+| `root` | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory | none: each is refused |
 | `shares` | [divides the slots](#shares) among repositories: a list of `repo` (`owner/repo`) and `slots`, at least 1, their sum at most `slots` | none |
 | `lend` | whether a slot of an idle share goes to another repository; only with `shares` | `true` |
 | `repositories` | where clones live, with `{owner}` and `{repo}`; `~/` is the home directory | required |
@@ -76,11 +78,26 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
 
-The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), which the dispatcher sends with its answers. This worker does not apply them yet: its file counts.
+`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots` and `root` are only in the file.
+
+## Settings of the dispatcher
+
+The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), for all workers and for one, which the dispatcher sends with its answers to `register`, `pull` and `heartbeat`. The worker applies them while it runs, without a restart.
+
+- **One place.** A key the dispatcher sends a value for does not count in `worker.yaml`; the log names those (`keys of worker.yaml do not count`). A key it sends no value for has that of the file, also after the value was removed. A dispatcher that sends no settings changes nothing.
+- **From the next session on.** A session keeps what was in force at its start: its paths, its time limit and its grace. New `shares` and `lend` hold for the next pull. With more `slots` the worker pulls more; with fewer the running sessions end and no new one starts until there is room. `grace` is that of each running session when the worker [stops](#stop).
+- **The worker checks each value.** A value it cannot use is refused, the one before stays and the other keys still apply: `slots` above `max_slots`, `shares` whose sum is above the slots, a path without `root`, one that does not lie below `root` after symbolic links are resolved, or one that cannot be written to; for `repositories` this holds too for the folders of owners and the clones of the path that are already there. The log names it, and `refused_settings` of the [state](read.md#settings-of-the-workers) says why. A refused value is checked again with the next change or start. Shares that were in force stay as they are when `slots` get fewer than their sum: they never lead to more sessions than the slots.
+- **It registers again** after a change, with its slots, the applied revision and what it refused. Its leases stay. A registration that fails is tried again; sessions and pulls go on.
+
+### Paths
+
+`repositories` of the dispatcher is relative to `root`, `worktree_dir` relative to a clone. Without `root` both are refused. A `worktree_dir` of the dispatcher is taken only when the clones lie below `root`, also those `repositories` of the file names. A job whose clone or worktree directory left `root` through a link in the meantime fails, and the cleanup does not follow it.
+
+After a change of a path, new sessions use the new one. Nothing at the old one is moved or deleted: clones, worktrees and kept branches stay, and the log names the worktrees and kept branches left there (`left at a former path`), at the change and at each start. For that the worker keeps the paths that were in force in `<config file>.paths` beside `worker.yaml`, and drops one at a start when nothing is left there.
 
 ## Fewer slots for a while
 
-`slots` is the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
+The registered `slots`, of the file or of the [dispatcher](#settings-of-the-dispatcher), are the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.
 
 For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
 
@@ -113,18 +130,18 @@ lend: true
 - With `lend: false` the slots of a share without work stay free.
 - Slots without a share (`slots` above the sum) take any repository. A repository without a share gets only those and lent ones. With `lend: false` and such a slot free, the worker pulls once, for any repository; the shares stay reserved.
 - A [limit of the slots](running.md#limit-the-slots-of-a-worker) counts all sessions of the worker: shares never lead to more jobs than it allows. The shares are not scaled down, so which share gets the slots follows the order of the pulls.
-- Repositories are compared without case. The shares are read at start; they count the sessions of this worker only.
+- Repositories are compared without case. They count the sessions of this worker only.
 
 Shares need a dispatcher that knows them ([order of an update](running.md#update)). An older dispatcher ignores `repos` and may hand out a job of another repository. The worker runs it, so no lease is lost, and logs a warning once; the shares do not hold until the dispatcher is updated.
 
-Two workers on one machine need `repositories` folders of their own: each removes the leftover worktrees it finds there.
+Two workers on one machine need `repositories` folders of their own, also with paths of the dispatcher: each removes the leftover worktrees it finds there.
 
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the environment of the worker without `PARTITION_DATABASE_URL` and the variable of its service, and with `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` of this worker. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the environment of the worker without `PARTITION_DATABASE_URL` and the variable of its service, and with `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
-4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository.
+4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
 ## Kept branches
 

@@ -1,0 +1,13 @@
+---
+// A wide table of a page: it scrolls within itself on a narrow screen, not the whole page.
+const { label } = Astro.props;
+---
+
+<div class="scroll" tabindex="0" role="region" aria-label={label}>
+  <slot />
+</div>
+
+<style>
+  .scroll { overflow-x: auto; }
+  .scroll :global(table) { display: table; width: 100%; min-width: 560px; }
+</style>

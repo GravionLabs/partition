@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
 import type {
   ReadEvent,
+  ReadEventData,
   ReadReachable,
   ReadSetting,
   ReadState,
@@ -62,7 +63,7 @@ export const item = (number: number, step = 'implement') => ({
 export function event(
   position: number,
   type: string,
-  data: Record<string, unknown> = {},
+  data: ReadEventData = {},
   number = 42,
 ): ReadEvent {
   return {
