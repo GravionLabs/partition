@@ -21,7 +21,7 @@ The dispatcher serves a web app. Its start page answers one question first: what
 
 **Pages.** A control room (needs you, running, waiting with the reason, workers), a board by step, the workers, and one item with its timeline. The board takes its columns from the steps that occur, since every flow has its own.
 
-**Stack** (owner, 2026-12-22: Helix and its layout). Angular with `helix-ui`, in the frame of `helix-shell`: navigation, page header, status bar. The content stays plain, without a wall of tiles or charts on the start page. The source is in `web/`.
+**Stack** (owner, 2026-12-22: Helix and its layout). Angular with `helix-ui`, in the frame of `helix-shell`: navigation, page header, status bar. The content stays plain, without a wall of tiles or charts on the start page. The source is in `web/`. Helix has since replaced `helix-shell` (its ADR 0041): the app uses `@gravionlabs/helix-app`, the frame from its entry `/web`, and `helix-ui` (#405).
 
 **One binary.** The built app is embedded with `go:embed`. It is not committed; a binary built without it says so on its start page, so `go build` and `go test` need no Node.js.
 

@@ -35,6 +35,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
+| `partition settings worker` | show, set from a file or clear the settings of one worker | [settings of the workers](configuration.md#settings-of-the-workers) |
+| `partition settings worker-defaults` | show, set from a file or clear the defaults of all workers | [settings of the workers](configuration.md#settings-of-the-workers) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) and [of dependency alerts](github-app.md#dependency-alerts) | [repositories and labels](configuration.md#repositories-and-labels) |

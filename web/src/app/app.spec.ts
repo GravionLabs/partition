@@ -53,20 +53,64 @@ describe('App', () => {
   it('shows the frame: navigation, page header and status bar', async () => {
     const element = await render('/');
 
-    expect(element.querySelector('helix-nav-rail')?.textContent).toContain('Control room');
-    expect(element.querySelector('helix-page-header h1')?.textContent).toContain('Control room');
-    expect(element.querySelector('helix-status-bar')?.textContent).toContain('partition');
+    expect(element.querySelector('hx-nav-rail')?.textContent).toContain('Control room');
+    expect(element.querySelector('hx-page-header h1')?.textContent).toContain('Control room');
+    expect(element.querySelector('hx-status-bar')?.textContent).toContain('partition');
   });
 
   it('shows the icon in the navigation', async () => {
     const element = await render('/');
 
-    expect(element.querySelector('helix-nav-rail img')?.getAttribute('src')).toBe('favicon.svg');
+    expect(element.querySelector('hx-nav-rail img')?.getAttribute('src')).toBe('favicon.svg');
+  });
+
+  describe('the collapsed navigation', () => {
+    // jsdom has no localStorage here.
+    let stored: Map<string, string>;
+    beforeEach(() => {
+      stored = new Map();
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => void stored.set(key, value),
+        removeItem: (key: string) => void stored.delete(key),
+      });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const collapsed = (element: HTMLElement) =>
+      !!element.querySelector('hx-nav-rail .helix-nav-rail-collapsed');
+
+    it('stays collapsed after the update, and after the next load', async () => {
+      // What helix-shell wrote.
+      stored.set('helix.nav-rail.collapsed', 'true');
+
+      expect(collapsed(await render('/'))).toBe(true);
+      // Taken over once: the old value goes when the new one is written.
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(stored.has('helix.nav-rail.collapsed')).toBe(false);
+
+      TestBed.resetTestingModule();
+      dispatcher = new Dispatcher();
+      dispatcher.snapshot = state(1, { items: [item(42)] });
+
+      expect(collapsed(await render('/'))).toBe(true);
+    });
+
+    it.each([
+      ['nothing was saved', null],
+      ['it was open', 'false'],
+    ])('is open when %s', async (_, value) => {
+      if (value !== null) {
+        stored.set('helix.nav-rail.collapsed', value);
+      }
+
+      expect(collapsed(await render('/'))).toBe(false);
+    });
   });
 
   it('switches between light and dark', async () => {
     const element = await render('/');
-    const button = element.querySelector<HTMLButtonElement>('[aria-label="Dark mode"]');
+    const button = element.querySelector<HTMLButtonElement>('hx-dark-mode-action button');
     const dark = () => document.documentElement.classList.contains('app-dark');
     const before = dark();
 
@@ -87,7 +131,7 @@ describe('App', () => {
     const element = await render('/');
     const button = element.querySelector<HTMLButtonElement>('[aria-label="Sign out"]');
 
-    expect(element.querySelector('helix-topbar')?.textContent).toContain('Alice Doe');
+    expect(element.querySelector('hx-topbar')?.textContent).toContain('Alice Doe');
     button!.click();
     expect(session.signOuts).toBe(1);
   });
@@ -97,7 +141,7 @@ describe('App', () => {
 
     const element = await render('/');
 
-    expect(element.querySelector('helix-topbar [role="status"]')?.textContent).toContain(
+    expect(element.querySelector('hx-topbar [role="status"]')?.textContent).toContain(
       'Connection lost',
     );
   });
@@ -108,7 +152,7 @@ describe('App', () => {
     const element = await render('/');
 
     expect(element.querySelector('h1')?.textContent).toBe('Sign in');
-    expect(element.querySelector('helix-nav-rail')).toBeNull();
+    expect(element.querySelector('hx-nav-rail')).toBeNull();
     press(element, 'Sign in');
     expect(session.signIns).toBe(1);
   });
@@ -169,6 +213,6 @@ describe('App', () => {
 
     const element = await render('/');
 
-    expect(element.querySelector('h2')?.textContent).toBe('Nothing here yet');
+    expect(element.querySelector('app-control-room h2')?.textContent).toBe('Nothing here yet');
   });
 });

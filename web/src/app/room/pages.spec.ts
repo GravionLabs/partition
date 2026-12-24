@@ -55,7 +55,7 @@ const lanes = () =>
     [...name.querySelectorAll('h2, p')].map(clean).join(' '),
   );
 const link = (label: string) =>
-  [...element.querySelectorAll<HTMLAnchorElement>('helix-nav-rail a')].find((a) =>
+  [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>
     (a.textContent + (a.getAttribute('title') ?? '')).includes(label),
   )!;
 

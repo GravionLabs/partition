@@ -21,9 +21,9 @@
               "node_modules/primeicons/primeicons.css",
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
-              "node_modules/@gravionlabs/helix-shell/styles.css",
-              "node_modules/@gravionlabs/helix-shell/globals.css",
-              "node_modules/@gravionlabs/helix-app/styles.css"
+              "node_modules/@gravionlabs/helix-app/styles.css",
+              "node_modules/@gravionlabs/helix-app/web.css",
+              "node_modules/@gravionlabs/helix-app/web-globals.css"
             ]
           },
           "configurations": {

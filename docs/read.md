@@ -50,6 +50,10 @@ The state names the version of the dispatcher (`dispatcher_version`) and of each
 
 The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` once per start of a dispatcher, and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
 
+## Settings of the workers
+
+Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older release does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older release sends none of these fields.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.
@@ -272,17 +276,17 @@ The answer is `{"version":1,"user":"alice","worker":"mac","max":2,"used":0,"limi
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](running.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](running.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
 | `partition-admin` | every setting | every setting; only they add or remove a repository and change its `user` and `base` and the labels of the instance |
-| `partition-operator` | the schedules of their own workers and their own repositories | the schedules of their own workers; of their own repositories the labels, the switches, the release section and `on` |
-| none | the schedules of their own workers and their own repositories | nothing |
+| `partition-operator` | the schedules and settings of their own workers and their own repositories | the schedules and settings of their own workers, not the defaults; of their own repositories the labels, the switches, the release section and `on` |
+| none | the schedules and settings of their own workers and their own repositories | nothing |
 
 A repository is a person's own when its `user` is the user of their account. An account without a link to a user reads and changes nothing (403 `account_not_linked`).
 
-The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label` or `skip_labels`), for a schedule `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
+The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the person may see that the store holds. Each has `name` (`daily_cost_limit`, `schedule`, `repository`, `accept_label`, `skip_labels`, `worker_defaults` or `worker`), for a schedule and for `worker` `user` and `worker`, for a repository `repo`, then `value`, `revision`, `by` and `at` of its last change. `value` is `null` for a limit or schedule that was removed, else `{"usd":10,"time_zone":"UTC"}` or `{"time_zone":"Europe/Berlin","schedule":[{"days":["mon"],"from":"22:00","to":"06:00","slots":1}]}`. The value of `worker_defaults` and of `worker` is an object with any of the [keys of the settings of workers](configuration.md#settings-of-the-workers), `shares` in `worker` only, such as `{"slots":2,"time_limit":"2h"}`, and `null` after a removal. A setting that was never set is not listed; its revision is 0. The workers are in the [state](#exchanges).
 
 `accept_label` and `skip_labels` are the labels of the instance: a string and a list, `null` for the default, and an empty list skips nothing. The `value` of a `repository` is everything the store holds of it, and a change sends all of these keys:
 
@@ -303,7 +307,7 @@ curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type:
   https://<server name>:<port>/v1/settings
 ```
 
-The body of `POST` has `name`, for a schedule also `user` and `worker`, for a repository `repo`, then `revision` and `value` and nothing else, at most 16 KiB, sent as `application/json`. `revision` names the state the change was made from: that of the setting as it was read, 0 for one that was not listed. `value` `null` removes the limit or the schedule and sets a label back to its default. The value is checked as the command checks it, and the change is the event [`setting.changed`](#settings) with the signed-in user in `by`. A limit or schedule applies from the next claim on, a repository or label at once. The answer is `{"version":1,"setting":{...}}` with the setting as it is now. A change to the value the setting has, and removing what was never set, write no event.
+The body of `POST` has `name`, for a schedule and for `worker` also `user` and `worker`, for a repository `repo`, then `revision` and `value` and nothing else, at most 16 KiB, sent as `application/json`. `revision` names the state the change was made from: that of the setting as it was read, 0 for one that was not listed. `value` `null` removes the limit, the schedule or the settings of workers and sets a label back to its default. The value is checked as the command checks it, and the change is the event [`setting.changed`](#settings) with the signed-in user in `by`. A limit or schedule applies from the next claim on, a repository or label at once, and settings of workers are sent from the next exchange on. The answer is `{"version":1,"setting":{...}}` with the setting as it is now. A change to the value the setting has, and removing what was never set, write no event.
 
 A refusal changes nothing:
 

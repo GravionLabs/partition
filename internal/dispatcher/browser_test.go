@@ -164,7 +164,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('#waiting button').click()`)
 	b.Eval(`document.querySelector('app-control-room h2').scrollIntoView({ block: 'center' })`)
 	b.Screenshot("control-room.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	b.Screenshot("control-room-dark.png")
 
 	// The board and the workers, narrow: many columns scroll inside the board.
@@ -268,7 +268,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	key("Escape", 27)
 	b.Until("closed by Escape", `document.querySelector('[role="dialog"]') === null`, 5*time.Second)
 	b.Expect("the focus is back", `document.activeElement === `+button)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	ask()
 	b.Screenshot("hand-over-other-theme.png")
 	tab()
@@ -437,7 +437,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	top()
 	b.Screenshot("worker-slots-narrow.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	top()
 	b.Screenshot("worker-slots-narrow-other-theme.png")
 	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
@@ -461,17 +461,17 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	})()`)
 	still()
 	b.Screenshot("settings-dark.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("settings.png")
 	b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
 	still()
 	b.Screenshot("worker-slots.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("worker-slots-other-theme.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
 	// on a Mac, Ctrl elsewhere.
 	mod := 2
@@ -544,7 +544,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			.every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
 		[...document.querySelectorAll('app-repository-table input, app-repository-table button, [role="dialog"] input, [role="dialog"] button')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`
-	darkMode := `document.querySelector('[aria-label="Dark mode"]').click()`
+	darkMode := `document.querySelector('hx-dark-mode-action button').click()`
 	// pictures takes what is shown light and dark, at 1440 and 400 px.
 	pictures := func(name string) {
 		for _, theme := range []string{"light", "dark"} {
@@ -665,7 +665,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("every control of the labels has a name", named)
 	still()
 	b.Screenshot("labels.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("labels-dark.png")
 	size(400, 800)
@@ -673,7 +673,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Expect("no sideways scrolling of the labels at 400 px", fits)
 	b.Screenshot("labels-narrow-dark.png")
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	still()
 	b.Screenshot("labels-narrow.png")
 	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
@@ -869,10 +869,10 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	width(1440)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
 	b.Until("the charts", drawn, 30*time.Second)
-	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 6
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page hx-stat-card').length === 6
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
 	picture("dashboard.png", 1440)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	picture("dashboard-other-theme.png", 1440)
 
 	width(400)
@@ -880,7 +880,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	b.Until("nothing sideways at 400 px", fits, 10*time.Second)
 	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = false))`)
 	picture("dashboard-narrow-other-theme.png", 400)
-	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	picture("dashboard-narrow.png", 400)
 
 	b.NoPolicyViolation()
@@ -934,4 +934,62 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role
 	}))
 	t.Cleanup(ts.Close)
 	return ts
+}
+
+// The frame under the content security policy of the web listener: a
+// navigation that was collapsed before the update to helix-app stays
+// collapsed, and the menu of a narrow window opens and leads to a page.
+func TestTheFrameInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t, nil)
+	e.worker("owner", "mac", 1, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	b := browsertest.Start(t, chrome)
+	b.WatchPolicy()
+	width := func(px int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": 900, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	open := func(collapsed bool) {
+		t.Helper()
+		b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+		b.Until("a new page", `window.old === undefined && document.querySelector('hx-nav-rail aside') !== null`, 30*time.Second)
+		b.Expect("the navigation as it was left", fmt.Sprintf(
+			`document.querySelector('hx-nav-rail aside').classList.contains('helix-nav-rail-collapsed') === %t`, collapsed))
+		b.Eval(`window.old = true`)
+	}
+	toggle := `document.querySelector('.helix-nav-rail-collapse-button').click()`
+
+	width(1440)
+	open(false)
+	// What helix-shell wrote, and nothing of helix-app yet.
+	b.Eval(`localStorage.clear(); localStorage.setItem('helix.nav-rail.collapsed', 'true')`)
+	open(true)
+	b.Until("the old value is taken over", `localStorage.getItem('helix.nav-rail.collapsed') === null`, 5*time.Second)
+	open(true)
+	b.Eval(toggle)
+	b.Until("the open navigation", `!document.querySelector('.helix-nav-rail-collapsed')`, 5*time.Second)
+	open(false)
+	// The dark mode button of Helix.
+	b.Eval(`window.wasDark = document.documentElement.classList.contains('app-dark');
+		document.querySelector('hx-dark-mode-action button').click()`)
+	b.Until("the other theme", `document.documentElement.classList.contains('app-dark') !== window.wasDark`, 5*time.Second)
+	b.NoPolicyViolation()
+
+	width(400)
+	open(false)
+	b.Eval(`document.querySelector('.layout-menu-button').click()`)
+	b.Until("the menu", `document.querySelector('.layout-mobile-active') !== null`, 5*time.Second)
+	b.Eval(`document.querySelector('hx-nav-rail a[href="/board"]').click()`)
+	b.Until("the board without the menu", `location.pathname === '/board'
+		&& document.querySelector('.layout-mobile-active') === null`, 5*time.Second)
+	b.Expect("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400`)
+	b.NoPolicyViolation()
 }

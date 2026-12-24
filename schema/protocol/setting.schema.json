@@ -5,7 +5,7 @@
   "type": "object",
   "required": ["name", "revision", "value"],
   "properties": {
-    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels"] },
+    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels", "worker_defaults", "worker"] },
     "repo": { "$ref": "#/$defs/repo" },
     "user": { "$ref": "common.schema.json#/$defs/name" },
     "worker": { "$ref": "common.schema.json#/$defs/name" },
@@ -40,6 +40,23 @@
         "user": false,
         "worker": false,
         "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/repository" }] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "worker_defaults" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerDefaults" }] }
+      }
+    },
+    {
+      "required": ["user", "worker"],
+      "properties": {
+        "name": { "const": "worker" },
+        "repo": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/workerSettings" }] }
       }
     },
     {
@@ -101,6 +118,34 @@
         "test_needs": { "$ref": "#/$defs/labels" }
       },
       "additionalProperties": false
+    },
+    "workerSettings": {
+      "type": "object",
+      "properties": {
+        "slots": { "type": "integer", "maximum": 2147483647 },
+        "shares": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["repo", "slots"],
+            "properties": {
+              "repo": { "$ref": "#/$defs/text" },
+              "slots": { "type": "integer", "maximum": 2147483647 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "lend": { "type": "boolean" },
+        "time_limit": { "$ref": "#/$defs/text" },
+        "grace": { "$ref": "#/$defs/text" },
+        "repositories": { "$ref": "#/$defs/string" },
+        "worktree_dir": { "$ref": "#/$defs/string" }
+      },
+      "additionalProperties": false
+    },
+    "workerDefaults": {
+      "allOf": [{ "$ref": "#/$defs/workerSettings" }],
+      "properties": { "shares": false }
     },
     "costLimit": {
       "type": "object",

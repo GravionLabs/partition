@@ -135,6 +135,8 @@ A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-wh
 
 Migration `0014` adds the table and an index of these events. It is compatible from release 0.3.0: a version before reads neither. Who sees the events is in [read.md](read.md#settings).
 
+The settings of workers are the setting `worker_defaults` of the instance and the setting `worker` of one worker. `WorkerSettings` reads both in one statement with their revision: the position of the last `setting.changed` event of either, also of a removal, 0 without one. A worker says at each registration which revision it applies; the columns `applied_settings`, `max_slots` and `refused_settings` of `workers` (migration `0016`) keep that, NULL for a worker that does not follow settings. Migration `0016` is compatible from release 0.4.0: a version before reads none of them.
+
 ## Issues and tasks
 
 Every key of an item carries its kind, `issue`, `task` or [`release`](#releases) ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).

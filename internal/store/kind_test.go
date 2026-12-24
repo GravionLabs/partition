@@ -539,11 +539,13 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	// The registration of this code writes columns of a later migration; they
 	// are there only while the worker is set up.
 	if _, err := pool.Exec(ctx, `ALTER TABLE workers ADD COLUMN version text NOT NULL DEFAULT '',
-		ADD COLUMN version_changes integer NOT NULL DEFAULT 0`); err != nil {
+		ADD COLUMN version_changes integer NOT NULL DEFAULT 0,
+		ADD COLUMN applied_settings bigint, ADD COLUMN max_slots integer, ADD COLUMN refused_settings jsonb`); err != nil {
 		t.Fatal(err)
 	}
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
-	if _, err := pool.Exec(ctx, `ALTER TABLE workers DROP COLUMN version, DROP COLUMN version_changes`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE workers DROP COLUMN version, DROP COLUMN version_changes,
+		DROP COLUMN applied_settings, DROP COLUMN max_slots, DROP COLUMN refused_settings`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -570,7 +572,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	}
 
 	applied, err := Migrate(ctx, pool)
-	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15}) {
+	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16}) {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
 	issue := ItemRef{Repo: repo, Number: 43}

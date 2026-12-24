@@ -14,7 +14,7 @@ partition delivers ready issues with a dispatcher and workers. This skill says w
 | What is the state, and why does an item wait? | [state.md](references/state.md) |
 | Why was an item handed over, and how is it given back? | [handover.md](references/handover.md) |
 | How is a repository added or removed? | [repository.md](references/repository.md) |
-| Slots, pause, priority, schedules, cost limit | [settings.md](references/settings.md) |
+| Slots, pause, priority, schedules, settings of workers, cost limit | [settings.md](references/settings.md) |
 | Update, restart, stop and the way back | [update.md](references/update.md) |
 
 Every command: [commands.md](../../docs/commands.md). `partition help` prints what the installed version takes; where it differs from this skill, it counts.

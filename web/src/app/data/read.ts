@@ -13,6 +13,13 @@ export interface ReadWorker {
    * dispatcher of an older release sends neither. */
   slots_by?: 'maximum' | 'schedule' | 'by_hand';
   slots_until?: string;
+  /** What the worker says about the settings of the store (docs/read.md, "Settings of the
+   * workers"). A dispatcher of an older release sends none of it. */
+  follows_settings?: boolean;
+  settings_revision?: number;
+  settings_current?: boolean;
+  max_slots?: number;
+  refused_settings?: { key: string; reason: string }[];
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
 }
@@ -192,7 +199,14 @@ export interface ReadFindings {
 
 /** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
 export interface ReadSetting {
-  name: 'daily_cost_limit' | 'schedule' | 'repository' | 'accept_label' | 'skip_labels';
+  name:
+    | 'daily_cost_limit'
+    | 'schedule'
+    | 'repository'
+    | 'accept_label'
+    | 'skip_labels'
+    | 'worker_defaults'
+    | 'worker';
   repo?: string;
   user?: string;
   worker?: string;

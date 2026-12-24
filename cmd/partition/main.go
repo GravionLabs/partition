@@ -140,6 +140,11 @@ Commands:
   settings schedule <user> <worker> [(<file> | --clear) --by <user>]
                                  show, set from a file or clear the schedule of
                                  a worker; it applies from the next claim on
+  settings worker <user> <worker> [(<file> | --clear) --by <user>]
+                                 show, set from a file or clear the settings of
+                                 a worker: slots, shares, time limits, paths
+  settings worker-defaults [(<file> | --clear) --by <user>]
+                                 the same for the defaults of all workers
   settings repo add <owner/repo> --base <branch> --user <name> [keys]
     --by <user>                  add a repository; it starts switched off
   settings repo set <owner/repo> [keys] --by <user>
