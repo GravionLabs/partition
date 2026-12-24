@@ -18,6 +18,9 @@ type Web struct {
 	Audience string `yaml:"audience"`
 	// ClientID is the public client the app signs in with.
 	ClientID string `yaml:"client_id"`
+	// CLIClientID is the public client partition login signs in with, with
+	// the device flow; without it nobody signs in at the command line.
+	CLIClientID string `yaml:"cli_client_id"`
 	// KeysURL is the address of the key set of the issuer.
 	KeysURL string `yaml:"keys_url"`
 	// CAFile holds the certificates that verify KeysURL; without it the roots

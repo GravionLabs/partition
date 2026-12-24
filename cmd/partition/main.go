@@ -54,6 +54,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return statusCommand(args[1:], stdout, stderr)
 	case "mcp":
 		return mcpCommand(args[1:], os.Stdin, stdout, stderr)
+	case "login":
+		return loginCommand(args[1:], stdout, stderr)
+	case "logout":
+		return logoutCommand(args[1:], stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
 	case "update":
@@ -186,6 +190,13 @@ Commands:
   mcp --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
                                  speak MCP over stdio, so a coding agent
                                  reads that state, with a read token
+    [--write]                    with --write it also pauses, limits slots,
+    [--login-file <file>]        gives items back and sets the cost limit and
+                                 schedules, as the signed-in person
+  login --web <url>              sign in at the identity provider with a code
+    [--ca-file <file>]           in the browser and keep the refresh token,
+    [--login-file <file>]        mode 0600
+  logout [--login-file <file>]   end that sign-in and remove its file
   report --since <time> [--until <time>] [--repo <owner/repo>]
     [--compare <time> [--compare-until <time>]] [--findings]
     [--format markdown|json]     print time, sessions, outcome, cost and the
