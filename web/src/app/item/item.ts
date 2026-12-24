@@ -3,11 +3,12 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
+import { plainReason, Prose } from '../room/reason';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
 import { HandOver } from './hand-over';
 import { ItemEvents } from './item-events';
-import { steps, timeline, type Session } from './timeline';
+import { mergedByPerson, steps, timeline, type Session } from './timeline';
 
 const outcomes: Record<Session['outcome'], string> = {
   running: 'running now',
@@ -20,7 +21,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HandOver, HelixPageHeader, RouterLink],
+  imports: [HandOver, HelixPageHeader, Prose, RouterLink],
   providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -118,15 +119,18 @@ const outcomes: Record<Session['outcome'], string> = {
             @if (item.budget) {
               of {{ item.budget }}
             }
-            sessions used</span
+            sessions used{{ item.flow.name === 'default' ? ', reviews not counted' : '' }}</span
           >
           <span>flow {{ item.flow.name }} v{{ item.flow.version }}</span>
         }
       </p>
       @if (item()?.step === 'handover') {
         <p class="needs">
-          <strong>Needs you.</strong> {{ item()?.handover_reason || 'No reason was recorded.' }}
+          <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
         </p>
+        @if (byPerson()) {
+          <p>A person merged it after the handover.</p>
+        }
         @if (poimen(); as link) {
           <p>
             <a [href]="link" [attr.aria-label]="'Open in poimen: ' + ref().repo + ' #' + ref().number"
@@ -147,9 +151,15 @@ const outcomes: Record<Session['outcome'], string> = {
               [attr.aria-current]="step.current ? 'step' : null"
             >
               {{ step.name }}
+              @if (step.skipped) {
+                <span class="more">: {{ step.skipped }}</span>
+              }
             </li>
           }
         </ol>
+      }
+      @if (item()?.step === 'merged' && byPerson()) {
+        <p>A person merged it after the handover.</p>
       }
       @for (key of [ref().repo + '#' + ref().number]; track key) {
         <app-hand-over [item]="item()" (takenOver)="taken.set(key)" />
@@ -169,14 +179,14 @@ const outcomes: Record<Session['outcome'], string> = {
             <li [attr.data-entry]="entry.id">
               <time [attr.datetime]="entry.time">{{ when(entry.time) }}</time>
               @if (entry.kind === 'note') {
-                <p>{{ entry.text }}</p>
+                <p><app-prose [text]="entry.text" /></p>
               } @else {
                 <p class="title">{{ title(entry) }}</p>
                 @if (facts(entry); as facts) {
                   <p class="more">{{ facts }}</p>
                 }
                 @if (entry.summary) {
-                  <p>{{ entry.summary }}</p>
+                  <p><app-prose [text]="entry.summary" /></p>
                 }
                 @if (entry.findings.length) {
                   <ul>
@@ -238,8 +248,15 @@ export class ItemPage {
   );
   protected readonly bar = computed(() => {
     const item = this.item();
-    return item ? steps(item.flow.name, item.step, this.history.events()) : [];
+    // Before the whole history is read the bar would claim too little.
+    return item && this.history.status() === 'ready'
+      ? steps(item.flow.name, item.step, this.history.events())
+      : [];
   });
+  protected readonly byPerson = computed(() => !!mergedByPerson(this.history.events()));
+  protected readonly reason = computed(() =>
+    plainReason(this.item()?.handover_reason || 'No reason was recorded.'),
+  );
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
