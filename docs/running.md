@@ -693,7 +693,7 @@ cert ca --host <server name> --ca-cert /ca/ca.crt --ca-key /ca/ca.key
 cert server --ca-cert /ca/ca.crt --ca-key /ca/ca.key --cert /etc/partition/web.crt --key /etc/partition/web.key
 ```
 
-The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](#logs-seq-on-server) has: to keep it, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](#change-the-realm-later) to the new address.
+The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](#logs-seq-on-server) has: to keep it where no log viewer runs, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](#change-the-realm-later) to the new address.
 
 `compose stop` stops both; `docker stop` ends the dispatcher cleanly. There is no restart policy: after a reboot, start it again. `compose down` keeps the database, `down --volumes` deletes it.
 
