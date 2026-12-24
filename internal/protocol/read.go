@@ -22,7 +22,127 @@ const (
 	PathTotals = "/v1/totals"
 )
 
-// PathTakeOver is the one write of a signed-in person, a POST on the web
+// PathSettings is where a signed-in person reads the settings, with GET, and
+// changes one, with POST, on the web listener only (docs/read.md). The body of
+// a POST is a SettingChange.
+const PathSettings = "/v1/settings"
+
+// MaxSettingBytes is the largest body of a SettingChange.
+const MaxSettingBytes = 16 << 10
+
+// The settings a signed-in person reads and changes.
+const (
+	// SettingCostLimit is the setting of the instance.
+	SettingCostLimit = "daily_cost_limit"
+	// SettingSchedule is that of a worker.
+	SettingSchedule = "schedule"
+	// SettingRepository is that of a repository: everything the store holds
+	// of it.
+	SettingRepository = "repository"
+	// SettingAcceptLabel and SettingSkipLabels are the labels of the
+	// instance.
+	SettingAcceptLabel = "accept_label"
+	SettingSkipLabels  = "skip_labels"
+)
+
+// Why a request about settings is refused: the value of "error" in the
+// refusal, beside RefusedNoRight.
+const (
+	RefusedInvalid  = "invalid"
+	RefusedTooLarge = "too_large"
+	// RefusedInvalidValue: the check of the command refuses the value.
+	RefusedInvalidValue = "invalid_value"
+	// RefusedNoWorker: there is no such worker.
+	RefusedNoWorker = "no_worker"
+	// RefusedChangedSince: the setting changed since the state the change
+	// names.
+	RefusedChangedSince = "changed_since"
+)
+
+// Setting is a setting with the state it is in. Revision names that state: it
+// grows with every change and is 0 for a setting that was never set.
+type Setting struct {
+	Name     string `json:"name"`
+	Repo     string `json:"repo,omitempty"`
+	User     string `json:"user,omitempty"`
+	Worker   string `json:"worker,omitempty"`
+	Revision int64  `json:"revision"`
+	// Value is null for no limit or no schedule.
+	Value json.RawMessage `json:"value"`
+	By    string          `json:"by,omitempty"`
+	At    *time.Time      `json:"at,omitempty"`
+}
+
+// Settings is the answer of GET /v1/settings.
+type Settings struct {
+	Version  int       `json:"version"`
+	Settings []Setting `json:"settings"`
+}
+
+// SettingChange asks to change a setting from the state Revision names. User
+// and Worker are those of a schedule, Repo that of a repository.
+type SettingChange struct {
+	Name     string          `json:"name"`
+	Repo     string          `json:"repo,omitempty"`
+	User     string          `json:"user,omitempty"`
+	Worker   string          `json:"worker,omitempty"`
+	Revision int64           `json:"revision"`
+	Value    json.RawMessage `json:"value"`
+}
+
+// SettingChangeResponse is the answer of a change: the setting as it is.
+type SettingChangeResponse struct {
+	Version int     `json:"version"`
+	Setting Setting `json:"setting"`
+}
+
+// SettingConflict refuses a change of a setting that changed since, with the
+// setting as it is.
+type SettingConflict struct {
+	Error   string  `json:"error"`
+	Version int     `json:"version"`
+	Setting Setting `json:"setting"`
+}
+
+// DecodeSettingChange reads the body of a change. An unknown field is refused.
+func DecodeSettingChange(data []byte) (SettingChange, error) {
+	var change SettingChange
+	_, err := check("setting-change.schema.json", data)
+	if err == nil {
+		err = json.Unmarshal(data, &change)
+	}
+	if err != nil {
+		return SettingChange{}, fmt.Errorf("setting change: %w", err)
+	}
+	return change, nil
+}
+
+// ValidateSettings checks the settings against their schema.
+func ValidateSettings(data []byte) error {
+	if _, err := check("settings.schema.json", data); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	return nil
+}
+
+// ValidateSettingChangeResponse checks the answer of a change against its
+// schema.
+func ValidateSettingChangeResponse(data []byte) error {
+	if _, err := check("setting-change-response.schema.json", data); err != nil {
+		return fmt.Errorf("setting change response: %w", err)
+	}
+	return nil
+}
+
+// ValidateSettingConflict checks a refused change against its schema.
+func ValidateSettingConflict(data []byte) error {
+	if _, err := check("setting-conflict.schema.json", data); err != nil {
+		return fmt.Errorf("setting conflict: %w", err)
+	}
+	return nil
+}
+
+// PathTakeOver is the write of a signed-in person on an item, a POST on the web
 // listener only (docs/read.md). Its body is a TakeOverRequest.
 const PathTakeOver = "/v1/take-over"
 
@@ -82,6 +202,144 @@ func ValidateTakeOverResponse(data []byte) error {
 		return fmt.Errorf("take-over response: %w", err)
 	}
 	return nil
+}
+
+// The writes of a signed-in person on pauses, the slots of workers and
+// handed-over items, each a POST on the web listener only (docs/read.md).
+const (
+	PathPause    = "/v1/pause"
+	PathUnpause  = "/v1/unpause"
+	PathSlots    = "/v1/slots"
+	PathGiveBack = "/v1/give-back"
+)
+
+// MaxWriteBytes is the largest body of these writes.
+const MaxWriteBytes = 4 << 10
+
+// Why they are refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
+const (
+	// RefusedNoRepo: the repository is granted to no user.
+	RefusedNoRepo = "no_repo"
+	// RefusedNotHandedOver: the item is not handed over.
+	RefusedNotHandedOver = "not_handed_over"
+	// RefusedFinal: a handover is final on the flow of the item.
+	RefusedFinal = "handover_final"
+	// RefusedWithdrawn: the issue is closed or no longer ready.
+	RefusedWithdrawn = "withdrawn"
+	// RefusedSessionRuns: a session of the item still runs.
+	RefusedSessionRuns = "session_running"
+	// RefusedGivenBack: it was given back and that is not taken yet.
+	RefusedGivenBack = "given_back_already"
+)
+
+// PauseRequest asks to pause or unpause a repository, or with an empty Repo
+// the instance. Reason is that of a pause.
+type PauseRequest struct {
+	Repo   string `json:"repo,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// PauseResponse is the answer of a pause or unpause: whether anything
+// changed, and the pauses that hold the scope now.
+type PauseResponse struct {
+	Version int         `json:"version"`
+	Repo    string      `json:"repo,omitempty"`
+	Changed bool        `json:"changed"`
+	Pauses  []ReadPause `json:"pauses"`
+}
+
+// SlotsRequest asks to limit the slots of a worker, until a time or without
+// end; Slots nil removes the limit.
+type SlotsRequest struct {
+	User   string     `json:"user"`
+	Worker string     `json:"worker"`
+	Slots  *int       `json:"slots"`
+	Until  *time.Time `json:"until,omitempty"`
+}
+
+// SlotsResponse is the slots of a worker after a SlotsRequest.
+type SlotsResponse struct {
+	Version int    `json:"version"`
+	User    string `json:"user"`
+	Worker  string `json:"worker"`
+	Max     int    `json:"max"`
+	Used    int    `json:"used"`
+	// Limit is that set by hand, nil without one.
+	Limit *SlotsLimit `json:"limit"`
+}
+
+// SlotsLimit is a limit set by hand.
+type SlotsLimit struct {
+	Slots int        `json:"slots"`
+	Until *time.Time `json:"until,omitempty"`
+	By    string     `json:"by"`
+}
+
+// GiveBackRequest asks to give a handed-over item back.
+type GiveBackRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// GiveBackResponse is the answer of a GiveBackRequest.
+type GiveBackResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+}
+
+func decodeWrite[T any](schema string, data []byte) (T, error) {
+	var request T
+	_, err := check(schema, data)
+	if err == nil {
+		err = json.Unmarshal(data, &request)
+	}
+	if err != nil {
+		var zero T
+		return zero, fmt.Errorf("%s: %w", schema, err)
+	}
+	return request, nil
+}
+
+// DecodePause reads the body of a pause; an unknown field is refused, as by
+// the other decoders of these writes.
+func DecodePause(data []byte) (PauseRequest, error) {
+	return decodeWrite[PauseRequest]("pause.schema.json", data)
+}
+
+// DecodeUnpause reads the body of an unpause, which has no reason.
+func DecodeUnpause(data []byte) (PauseRequest, error) {
+	return decodeWrite[PauseRequest]("unpause.schema.json", data)
+}
+
+// DecodeSlots reads the body of a limit of slots.
+func DecodeSlots(data []byte) (SlotsRequest, error) {
+	return decodeWrite[SlotsRequest]("slots.schema.json", data)
+}
+
+// DecodeGiveBack reads the body of a give-back.
+func DecodeGiveBack(data []byte) (GiveBackRequest, error) {
+	return decodeWrite[GiveBackRequest]("give-back.schema.json", data)
+}
+
+// ValidatePauseResponse, ValidateSlotsResponse and ValidateGiveBackResponse
+// check an answer against its schema.
+func ValidatePauseResponse(data []byte) error {
+	_, err := check("pause-response.schema.json", data)
+	return err
+}
+
+// ValidateSlotsResponse checks the answer of a limit of slots.
+func ValidateSlotsResponse(data []byte) error {
+	_, err := check("slots-response.schema.json", data)
+	return err
+}
+
+// ValidateGiveBackResponse checks the answer of a give-back.
+func ValidateGiveBackResponse(data []byte) error {
+	_, err := check("give-back-response.schema.json", data)
+	return err
 }
 
 // MaxTotalsPeriod is the longest period of a ReadTotals.

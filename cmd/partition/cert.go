@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"io"
@@ -10,7 +11,7 @@ import (
 )
 
 const (
-	certInitUsage   = "partition cert init --host <name> [--cert <file>] [--key <file>]"
+	certInitUsage   = "partition cert init --host <name> [--cert <file>] [--key <file>] [--keep]"
 	certCAUsage     = "partition cert ca --host <name> [--ca-cert <file>] [--ca-key <file>]"
 	certServerUsage = "partition cert server [--ca-cert <file>] [--ca-key <file>] [--cert <file>] [--key <file>]"
 )
@@ -36,12 +37,20 @@ func certInit(args []string, stdout, stderr io.Writer) int {
 	host := flags.String("host", "", "the host name or IP address workers reach server at (required)")
 	certPath := flags.String("cert", "dispatcher.crt", "where to write the certificate")
 	keyPath := flags.String("key", "dispatcher.key", "where to write the key, mode 0600")
+	keep := flags.Bool("keep", false, "leave a certificate and key that are there as they are")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *host == "" {
 		fmt.Fprintf(stderr, "partition: usage: %s\n", certInitUsage)
 		return 2
+	}
+	if *keep {
+		if pair, err := tls.LoadX509KeyPair(*certPath, *keyPath); err == nil {
+			fmt.Fprintln(stdout, dispatcher.Fingerprint(pair.Certificate[0]))
+			fmt.Fprintf(stderr, "Kept %s and %s.\n", *certPath, *keyPath)
+			return 0
+		}
 	}
 	fingerprint, err := dispatcher.WriteCert(*host, *certPath, *keyPath, time.Now())
 	if err != nil {

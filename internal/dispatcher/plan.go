@@ -96,6 +96,7 @@ func (r *Reactor) planKeys(ctx context.Context, typ string) (map[string]json.Raw
 // startPlans starts the task of the latest request of each issue that has none.
 // The request is the cause, so a stop before the record starts no second task.
 func (r *Reactor) startPlans(ctx context.Context) error {
+	ctx, set := r.pin(ctx)
 	requests, plans, latest, err := r.planRequests(ctx)
 	if err != nil || len(requests) == 0 {
 		return err
@@ -106,7 +107,7 @@ func (r *Reactor) startPlans(ctx context.Context) error {
 	}
 	for i, ev := range requests {
 		p := plans[i]
-		if _, ok := started[keyPlanStarted+ev.Key]; ok || latest[planIssue{p.Repo, p.Issue}] != ev.Key {
+		if _, ok := started[keyPlanStarted+ev.Key]; ok || latest[planIssue{p.Repo, p.Issue}] != ev.Key || !set.Accepting(p.Repo) {
 			continue
 		}
 		task, _, err := StartTask(ctx, r.store, r.flows, TaskRequest{

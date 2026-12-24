@@ -1,8 +1,9 @@
 // A limit lowers how many of its slots a worker uses, while it runs. The slots
 // of its registration stay the maximum. One set by hand is in the event log
 // only: of the events of a worker the last one counts, so it survives a restart
-// and says who asked. Without one, the schedule of the worker counts, which is
-// worked out each time it is asked, so there is no timer.
+// and says who asked. Without one, the schedule of the worker counts, a setting
+// of the worker (ADR 0010). It is read and worked out each time it is asked, so
+// a change applies to the next claim and there is no timer.
 
 package store
 
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -50,13 +52,67 @@ type Schedule interface {
 	Until(t time.Time, max int) time.Time
 }
 
+// SettingSchedule is the setting of a worker with its schedule. Its value is a
+// config.WorkerSchedule, or null for none.
+const SettingSchedule = "schedule"
+
+// ScheduleValue is the value of SettingSchedule. The caller checks it.
+func ScheduleValue(w config.WorkerSchedule) (json.RawMessage, error) {
+	return json.Marshal(w)
+}
+
+// ParseSchedule reads a value of SettingSchedule, nil without a schedule.
+func ParseSchedule(value json.RawMessage) (*config.WorkerSchedule, error) {
+	var w *config.WorkerSchedule
+	if err := json.Unmarshal(value, &w); err != nil || w == nil {
+		return nil, err
+	}
+	if err := w.Check(); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// schedulesTx returns the schedules by worker, only that of one when it is
+// given. A value it cannot use is an error, so that no job is given out without
+// the schedule that was meant.
+func schedulesTx(ctx context.Context, tx pgx.Tx, one ...WorkerName) (map[WorkerName]Schedule, error) {
+	var user, worker string
+	if len(one) == 1 {
+		user, worker = one[0].User, one[0].Worker
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT user_name, worker, value FROM settings
+		WHERE repo = '' AND name = $1 AND worker <> '' AND ($2 = '' OR (user_name = $2 AND worker = $3))`,
+		SettingSchedule, user, worker)
+	if err != nil {
+		return nil, fmt.Errorf("store: schedules: %w", err)
+	}
+	schedules := map[WorkerName]Schedule{}
+	var name WorkerName
+	var value []byte
+	if _, err := pgx.ForEachRow(rows, []any{&name.User, &name.Worker, &value}, func() error {
+		w, err := ParseSchedule(value)
+		if err != nil {
+			return fmt.Errorf("%s/%s: %w", name.User, name.Worker, err)
+		}
+		if w != nil {
+			schedules[name] = w.Schedule
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("store: schedules: %w", err)
+	}
+	return schedules, nil
+}
+
 // holding is the limit that holds for a worker at now: the one set by hand,
-// else that of its schedule, nil where its maximum counts.
-func (s *Store) holding(user, worker string, hand *SlotLimit, now time.Time) *SlotLimit {
+// else that of its schedule, nil where its maximum counts. schedule may be nil.
+func holding(schedule Schedule, hand *SlotLimit, now time.Time) *SlotLimit {
 	if hand != nil {
 		return hand
 	}
-	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+	if schedule != nil {
 		if n, ok := schedule.At(now); ok {
 			return &SlotLimit{Slots: n, Scheduled: true}
 		}
@@ -65,11 +121,11 @@ func (s *Store) holding(user, worker string, hand *SlotLimit, now time.Time) *Sl
 }
 
 // holdsUntil is when what holding returns ends by itself; zero is never.
-func (s *Store) holdsUntil(user, worker string, limit *SlotLimit, max int, now time.Time) time.Time {
+func holdsUntil(schedule Schedule, limit *SlotLimit, max int, now time.Time) time.Time {
 	if limit != nil && !limit.Scheduled {
 		return limit.Until
 	}
-	if schedule := s.schedules[WorkerName{user, worker}]; schedule != nil {
+	if schedule != nil {
 		return schedule.Until(now, max)
 	}
 	return time.Time{}
@@ -102,6 +158,16 @@ type slotsPayload struct {
 	Limit    *int       `json:"limit,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
 	By       string     `json:"by"`
+	Via      Via        `json:"via,omitempty"`
+}
+
+// LimitError refuses a limit for its number or its end.
+type LimitError struct{ message string }
+
+func (e *LimitError) Error() string { return e.message }
+
+func limitError(format string, args ...any) error {
+	return &LimitError{fmt.Sprintf(format, args...)}
 }
 
 // slotLimitsTx returns the limits set by hand that hold at now, by worker id.
@@ -177,14 +243,14 @@ func (s *Store) WorkerSlots(ctx context.Context, user, worker string) (WorkerSlo
 // LimitSlots lets the worker run at most n sessions, until the given time or,
 // with a zero one, until it is changed. Running sessions go on. More than the
 // slots of the worker is refused. It returns the slots with the new limit.
-func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, until time.Time, by string) (WorkerSlots, error) {
+func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, until time.Time, by string, via ...Via) (WorkerSlots, error) {
 	if n < 0 {
-		return WorkerSlots{}, errors.New("store: a limit must not be negative")
+		return WorkerSlots{}, limitError("store: a limit must not be negative")
 	}
 	if !until.IsZero() && !until.After(s.now()) {
-		return WorkerSlots{}, fmt.Errorf("store: %s is not in the future", until.UTC().Format(time.RFC3339))
+		return WorkerSlots{}, limitError("store: %s is not in the future", until.UTC().Format(time.RFC3339))
 	}
-	p := slotsPayload{User: user, Worker: worker, Limit: &n, By: by}
+	p := slotsPayload{User: user, Worker: worker, Limit: &n, By: by, Via: viaOf(via)}
 	if !until.IsZero() {
 		t := utc(until)
 		p.Until = &t
@@ -195,8 +261,8 @@ func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, unti
 
 // UnlimitSlots removes the limit of a worker. changed is false when none
 // holds.
-func (s *Store) UnlimitSlots(ctx context.Context, user, worker, by string) (w WorkerSlots, changed bool, err error) {
-	return s.writeSlots(ctx, EventSlotsUnlimited, slotsPayload{User: user, Worker: worker, By: by})
+func (s *Store) UnlimitSlots(ctx context.Context, user, worker, by string, via ...Via) (w WorkerSlots, changed bool, err error) {
+	return s.writeSlots(ctx, EventSlotsUnlimited, slotsPayload{User: user, Worker: worker, By: by, Via: viaOf(via)})
 }
 
 func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w WorkerSlots, changed bool, err error) {
@@ -212,7 +278,7 @@ func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w W
 			return err
 		}
 		if p.Limit != nil && *p.Limit > w.Max {
-			return fmt.Errorf("store: %s/%s takes at most %d slots, not %d", p.User, p.Worker, w.Max, *p.Limit)
+			return limitError("store: %s/%s takes at most %d slots, not %d", p.User, p.Worker, w.Max, *p.Limit)
 		}
 		if typ == EventSlotsUnlimited && w.Limit == nil {
 			return nil

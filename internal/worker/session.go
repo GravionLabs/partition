@@ -14,6 +14,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/restart"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 var shapes = map[string]string{
 	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>"}`,
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
-		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional)}], ` +
+		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +
 		`(only when the task asks for evidence)}`,
 	protocol.ResultCommits: `{"branch": "<branch>", "head_commit": "<full id of its head commit>"}`,
@@ -33,6 +34,9 @@ var shapes = map[string]string{
 		`"events": [<positions of events, at least one>], "figure": "at most 100 characters", "direction": "up" or "down", ` +
 		`"size": "at most 100 characters", "text": "at most 1000 characters"}]} with at most 3 entries, none is a good result, ` +
 		`and no other field than "summary"`,
+	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
+		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
+		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
 	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +
 		`[{"criterion": <number in the given list>, "result": "works", "fails" or "untried", "done": "what was done"}]}], ` +
 		`"faults": [{"title": "...", "steps": "...", "expected": "...", "observed": "...", "item": <optional>, ` +
@@ -104,8 +108,9 @@ func (h harnessRun) command() *exec.Cmd {
 	cmd.Stdin = strings.NewReader(h.session.Prompt)
 	env := make([]string, 0, len(os.Environ())+3)
 	for _, v := range os.Environ() {
-		// The database of the dispatcher is not the session's business.
-		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") {
+		// The database of the dispatcher is not the session's business, nor
+		// is the service of the worker: a process it starts is none.
+		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") && !strings.HasPrefix(v, restart.EnvService+"=") {
 			env = append(env, v)
 		}
 	}

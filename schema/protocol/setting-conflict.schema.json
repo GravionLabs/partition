@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/setting-conflict.schema.json",
+  "title": "setting conflict",
+  "type": "object",
+  "required": ["error", "version", "setting"],
+  "properties": {
+    "error": { "const": "changed_since" },
+    "version": { "const": 1 },
+    "setting": { "$ref": "setting.schema.json" }
+  },
+  "additionalProperties": false
+}

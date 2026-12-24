@@ -1,0 +1,21 @@
+# The configuration of the demo (docs/running.md, "A demo"). The first start
+# puts the port of the demo for __PORT__. It has no github section, so the
+# dispatcher reads and writes nothing there. Every name is invented.
+request_timeout: 30s
+web:
+  issuer: https://localhost:__PORT__/realms/partition
+  audience: partition-dispatcher
+  client_id: partition-web
+  # The dispatcher reaches Keycloak at the proxy, whose certificate for that
+  # name is made at the first start.
+  keys_url: https://proxy:8443/realms/partition/protocol/openid-connect/certs
+  ca_file: ../tls/proxy.crt
+  roles_claim: realm_access.roles
+  admin_role: partition-admin
+  operator_role: partition-operator
+flows:
+  standard:
+    flow: default
+    steps: { repair: off }
+routes:
+  - {policy: standard}

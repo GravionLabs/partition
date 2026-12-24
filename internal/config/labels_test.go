@@ -30,7 +30,7 @@ func TestLabels(t *testing.T) {
 		"no skip labels":    {repo: ", skip_labels: []", accept: "ready"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, err := Load(writeFile(t, withLabels(c.github, c.repo)), flow.Builtin())
+			f, err := LoadMoved(writeFile(t, withLabels(c.github, c.repo)), flow.Builtin())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,7 +54,7 @@ func TestRefusedLabels(t *testing.T) {
 			want: `repos[1]: the accept label "ready" is also a skip label`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Load(writeFile(t, withLabels(c.github, c.repo)), flow.Builtin())
+			_, err := LoadMoved(writeFile(t, withLabels(c.github, c.repo)), flow.Builtin())
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error %v, want %q", err, c.want)
 			}
@@ -63,7 +63,7 @@ func TestRefusedLabels(t *testing.T) {
 }
 
 func TestCloseIssuesIsOffUnlessTheRepositorySetsIt(t *testing.T) {
-	f, err := Load(writeFile(t, withLabels("", ", close_issues: true")), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, withLabels("", ", close_issues: true")), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,13 +72,13 @@ func TestCloseIssuesIsOffUnlessTheRepositorySetsIt(t *testing.T) {
 			t.Errorf("CloseIssues(%s) = %v", repo, got)
 		}
 	}
-	if _, err := Load(writeFile(t, withLabels("", ", close_issues: sometimes")), flow.Builtin()); err == nil {
+	if _, err := LoadMoved(writeFile(t, withLabels("", ", close_issues: sometimes")), flow.Builtin()); err == nil {
 		t.Error("a value that is no boolean is accepted")
 	}
 }
 
 func TestFlakyIssuesAreOffByDefault(t *testing.T) {
-	f, err := Load(writeFile(t, withLabels("", ", flaky_issues: true")), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, withLabels("", ", flaky_issues: true")), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -102,6 +102,7 @@ func (r Report) Markdown(w io.Writer) error {
 	}
 	releasesMarkdown(&b, r.Releases)
 	r.Defects.markdown(&b)
+	r.Findings.markdown(&b)
 	r.Measured.markdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err

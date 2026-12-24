@@ -1,12 +1,15 @@
 package github
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
 )
 
 // The hash of body7 with LF line endings, computed with sha256sum.
@@ -289,6 +292,72 @@ func TestAPullRequestIntoAnotherBranchBelongsToNoItem(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// knownItems are the items a store knows: those watched, and the base each
+// item was accepted with.
+type knownItems struct {
+	watched []int
+	bases   map[int]string
+	err     error
+}
+
+func (k *knownItems) WatchedItems(context.Context, string) ([]int, error) {
+	return slices.Clone(k.watched), nil
+}
+
+func (k *knownItems) ItemBase(_ context.Context, item store.ItemRef) (string, error) {
+	return k.bases[item.Number], k.err
+}
+
+// An item keeps the base of its acceptance: after the base of its repository
+// changed, its pull request goes into the old one.
+func TestAPullRequestGoesByTheBaseOfItsItem(t *testing.T) {
+	for name, c := range map[string]struct {
+		accepted, into string
+		delivers       bool
+	}{
+		"into the accepted base": {accepted: "release/next", into: "release/next", delivers: true},
+		"into the new base":      {accepted: "release/next", into: "main"},
+		"without a stored base":  {into: "main", delivers: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			s, log := newSource(t, f)
+			s.UseBases(func(string) string { return "main" })
+			s.UseItems(&knownItems{bases: map[int]string{7: c.accepted}})
+			pr := pullJSON(9, "open", sha1)
+			pr["base"] = m{"ref": c.into}
+			deliver(t, s, "pull_request", m{"action": "opened", "repository": m{"full_name": repo}, "pull_request": pr}, secret)
+			if len(log.events) != 1 || (log.events[0].Item != nil) != c.delivers {
+				t.Errorf("events = %+v", log.events)
+			}
+		})
+	}
+}
+
+// An event without its item would stay so, as its key is written once.
+func TestAFailedReadOfTheBaseWritesNoPullRequestEvent(t *testing.T) {
+	f := newFake(t)
+	s, log := newSource(t, f)
+	failure := errors.New("no database")
+	s.UseItems(&knownItems{err: failure})
+	for _, p := range []pull{{Number: 9, Body: "Closes #7"}, {Number: 10, Body: "Closes #7", Merged: true}} {
+		p.Head.SHA = sha1
+		p.Head.Repo = &struct {
+			FullName string `json:"full_name"`
+		}{FullName: repo}
+		observe := s.observeHead
+		if p.Merged {
+			observe = s.observeClosed
+		}
+		if err := observe(context.Background(), ViaReader, repo, p); !errors.Is(err, failure) {
+			t.Errorf("#%d: %v", p.Number, err)
+		}
+	}
+	if len(log.events) != 0 {
+		t.Errorf("events = %q", log.keys())
 	}
 }
 

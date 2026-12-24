@@ -39,13 +39,19 @@ type File struct {
 	// Backup is run before the dispatcher migrates its database in an exchange;
 	// without it the dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
-	// DailyCostLimit stops new sessions when the known cost of a day has
-	// reached it; nil is no limit.
+	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
+	// LoadMoved returns a file that has it.
 	DailyCostLimit *DailyCostLimit `yaml:"daily_cost_limit"`
-	// Workers are the schedules of the slots of workers.
+	// Workers is a moved key: the schedules are in the store (ADR 0010). Only
+	// LoadMoved returns a file that has it.
 	Workers []Worker `yaml:"workers"`
-	// Repos are the repositories the dispatcher works on.
+	// Repos is a moved key: the repositories are in the store (ADR 0010). A
+	// file that LoadMoved returns has those of the key, one of WithStored those
+	// of the store.
 	Repos []Repo `yaml:"repos"`
+	// Repositories is the section per repository of the file, by owner/name:
+	// what stays in the file of a repository that the store holds.
+	PerRepo map[string]RepoFile `yaml:"repositories"`
 	// Flows are the named policies.
 	Flows map[string]FlowSpec `yaml:"flows"`
 	// Tasks sets the sessions of a kind of task; a kind without an entry has
@@ -54,7 +60,13 @@ type File struct {
 	// Routes say which named policy applies to a repository.
 	Routes []Route `yaml:"routes"`
 
-	path     string
+	path  string
+	moved []string
+	// accept and skip are the labels of the instance; stored says that they and
+	// Repos are those of the store.
+	accept   *string
+	skip     []string
+	stored   bool
 	policies map[string]resolved
 	// tasks holds the policy per kind of task, without user and base.
 	tasks map[string]flow.Policy
@@ -69,7 +81,8 @@ type Backup struct {
 // Dir is the directory of the file.
 func (f *File) Dir() string { return filepath.Dir(f.path) }
 
-// DailyCostLimit is daily_cost_limit of partition.yaml.
+// DailyCostLimit is a limit for the cost of a day, as daily_cost_limit of a
+// partition.yaml had it.
 type DailyCostLimit struct {
 	// USD is the cost of a day at which no new session starts.
 	USD float64 `yaml:"usd"`
@@ -79,7 +92,8 @@ type DailyCostLimit struct {
 	Location *time.Location `yaml:"-"`
 }
 
-func (l *DailyCostLimit) check() error {
+// Check refuses a limit that is not one and sets Location.
+func (l *DailyCostLimit) Check() error {
 	if !(l.USD > 0) || math.IsInf(l.USD, 1) {
 		return errors.New("daily_cost_limit.usd: is required and a positive amount")
 	}
@@ -113,47 +127,53 @@ type TaskSpec struct {
 // Repo is one entry of repos.
 type Repo struct {
 	// Repo is owner/name.
-	Repo string `yaml:"repo"`
+	Repo string `yaml:"repo" json:"-"`
 	// Base is the branch the work is meant for.
-	Base string `yaml:"base"`
+	Base string `yaml:"base" json:"base"`
 	// User owns the items of the repository: the user whose workers take
 	// their jobs.
-	User string `yaml:"user"`
+	User string `yaml:"user" json:"user"`
 	// AcceptLabel overrides github.accept_label.
-	AcceptLabel *string `yaml:"accept_label"`
+	AcceptLabel *string `yaml:"accept_label" json:"accept_label"`
 	// SkipLabels replaces github.skip_labels.
-	SkipLabels []string `yaml:"skip_labels"`
+	SkipLabels []string `yaml:"skip_labels" json:"skip_labels"`
 	// CloseIssues makes a merge by the dispatcher close the issue. GitHub does
 	// it itself only when Base is the default branch.
-	CloseIssues bool `yaml:"close_issues"`
+	CloseIssues bool `yaml:"close_issues" json:"close_issues"`
 	// FlakyIssues makes the dispatcher create an issue for a flaky check.
-	FlakyIssues bool `yaml:"flaky_issues"`
+	FlakyIssues bool `yaml:"flaky_issues" json:"flaky_issues"`
 	// RedBaseIssues makes a base that turns red start a task whose session
 	// looks for the cause and writes a bug issue.
-	RedBaseIssues bool `yaml:"red_base_issues"`
+	RedBaseIssues bool `yaml:"red_base_issues" json:"red_base_issues"`
 	// PlanIssues makes the plan label start a planning session.
-	PlanIssues bool `yaml:"plan_issues"`
+	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
-	PlanLabel *string `yaml:"plan_label"`
+	PlanLabel *string `yaml:"plan_label" json:"plan_label"`
 	// Proposals makes the dispatcher write an issue for each entry of the
 	// report of a watching session, without releasing it.
-	Proposals bool `yaml:"proposals"`
+	Proposals bool `yaml:"proposals" json:"proposals"`
 	// Release is the section release (ADR 0008); nil makes no releases.
-	Release *ReleaseSpec `yaml:"release"`
+	Release *ReleaseSpec `yaml:"release" json:"release"`
+
+	// Off says that the repository is switched off, in the store or because it
+	// was taken away while the dispatcher runs, see Live: it accepts no new
+	// item and starts no new task, and its items in work go on with its
+	// settings.
+	Off bool `yaml:"-" json:"-"`
 }
 
 // ReleaseSpec is the section release of a repository.
 type ReleaseSpec struct {
 	// CandidateWorkflow builds a candidate; empty takes the commit as one.
-	CandidateWorkflow string `yaml:"candidate_workflow"`
+	CandidateWorkflow string `yaml:"candidate_workflow" json:"candidate_workflow"`
 	// ReleaseWorkflow is followed after the merge; empty ends there.
-	ReleaseWorkflow string `yaml:"release_workflow"`
+	ReleaseWorkflow string `yaml:"release_workflow" json:"release_workflow"`
 	// Test says that a session tries the candidate; nil is true.
-	Test *bool `yaml:"test"`
+	Test *bool `yaml:"test" json:"test"`
 	// TestNeeds are the tags a worker that tries a candidate must have.
-	TestNeeds []string `yaml:"test_needs"`
+	TestNeeds []string `yaml:"test_needs" json:"test_needs"`
 	// Faults says who releases the issues of faults; only propose so far.
-	Faults string `yaml:"faults"`
+	Faults string `yaml:"faults" json:"-"`
 }
 
 // FaultsPropose leaves the release of the issue of a fault to a person.
@@ -182,7 +202,7 @@ func (r *ReleaseSpec) check(key string) error {
 // flow.ErrRepoNotConfigured for one without a release section.
 func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || f.Repos[i].Release == nil {
+	if i < 0 || f.Repos[i].Release == nil || f.Repos[i].Off {
 		return flow.Policy{}, fmt.Errorf("config %s: %s has no release section: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	r := f.Repos[i]
@@ -200,7 +220,7 @@ func (f *File) ReleasePolicy(repo string) (flow.Policy, error) {
 func (f *File) ReleaseRepositories() []string {
 	var names []string
 	for _, r := range f.Repos {
-		if r.Release != nil {
+		if r.Release != nil && !r.Off {
 			names = append(names, r.Repo)
 		}
 	}
@@ -272,10 +292,32 @@ type resolved struct {
 	policy  flow.Policy
 }
 
-// Load reads and checks partition.yaml: every flow, role, gate and prompt file
+// movedKeys are the keys of partition.yaml whose settings are in the store.
+var movedKeys = []string{"daily_cost_limit", "workers", "repos", "github.accept_label", "github.skip_labels"}
+
+// MovedKeys are the keys the file has although their settings are in the store.
+func (f *File) MovedKeys() []string { return f.moved }
+
+// Load reads and checks partition.yaml as LoadMoved does, and refuses a file
+// that has a moved key.
+func Load(path string, flows *flow.Registry) (*File, error) {
+	f, err := LoadMoved(path, flows)
+	if err != nil {
+		return nil, err
+	}
+	if len(f.moved) != 0 {
+		keys := strings.Join(f.moved, ", ")
+		return nil, fmt.Errorf("config %s: %s: is kept in the store now (ADR 0010): run `partition config import %s --by <user>`, "+
+			"then delete %s from the file", path, keys, path, keys)
+	}
+	return f, nil
+}
+
+// LoadMoved reads and checks partition.yaml, also one with moved keys, for
+// their import: every flow, role, gate and prompt file
 // it names must exist. The users it names are checked by CheckUsers. An error
 // names the file, the key and the reason.
-func Load(path string, flows *flow.Registry) (*File, error) {
+func LoadMoved(path string, flows *flow.Registry) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
@@ -289,6 +331,28 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("config %s: more than one YAML document", path)
 	}
+	// A key without a value is there too.
+	var keys map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &keys); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	for _, key := range movedKeys {
+		section, name, nested := strings.Cut(key, ".")
+		node, ok := keys[section]
+		if ok && nested {
+			var inner map[string]yaml.Node
+			if err := node.Decode(&inner); err != nil {
+				return nil, fmt.Errorf("config %s: %s: %w", path, section, err)
+			}
+			_, ok = inner[name]
+		}
+		if ok {
+			f.moved = append(f.moved, key)
+		}
+	}
+	if f.GitHub != nil {
+		f.accept, f.skip = f.GitHub.AcceptLabel, f.GitHub.SkipLabels
+	}
 	if err := f.check(flows); err != nil {
 		return nil, fmt.Errorf("config %s: %w", path, err)
 	}
@@ -296,8 +360,10 @@ func Load(path string, flows *flow.Registry) (*File, error) {
 }
 
 func (f *File) check(flows *flow.Registry) error {
-	listed, err := f.checkRepos()
-	if err != nil {
+	if _, err := f.checkRepos(); err != nil {
+		return err
+	}
+	if err := f.checkPerRepo(); err != nil {
 		return err
 	}
 	if len(f.Flows) == 0 {
@@ -320,8 +386,8 @@ func (f *File) check(flows *flow.Registry) error {
 			if route.Label == "" {
 				hasDefault = true
 			}
-		} else if !listed[strings.ToLower(route.Repo)] {
-			return fmt.Errorf("%s.repo: %q is not listed in repos", key, route.Repo)
+		} else if !validRepository(route.Repo) {
+			return fmt.Errorf("%s.repo: %q is not a repository (owner/name)", key, route.Repo)
 		}
 		if _, ok := f.Flows[route.Policy]; !ok {
 			return fmt.Errorf("%s.policy: no entry %q in flows", key, route.Policy)
@@ -334,7 +400,7 @@ func (f *File) check(flows *flow.Registry) error {
 		return errors.New("backup.command: is required")
 	}
 	if f.DailyCostLimit != nil {
-		if err := f.DailyCostLimit.check(); err != nil {
+		if err := f.DailyCostLimit.Check(); err != nil {
 			return err
 		}
 	}
@@ -372,15 +438,18 @@ func (f *File) check(flows *flow.Registry) error {
 
 // checkRepos checks repos and returns the lower-case names it lists.
 func (f *File) checkRepos() (map[string]bool, error) {
-	if len(f.Repos) == 0 {
-		return nil, errors.New("repos: names no repository")
-	}
-	if f.GitHub != nil && emptyLabel(f.GitHub.AcceptLabel) {
+	if emptyLabel(f.accept) {
+		if f.stored {
+			return nil, errors.New("accept_label: is empty")
+		}
 		return nil, errors.New("github.accept_label: is empty")
 	}
 	listed := map[string]bool{}
 	for i, r := range f.Repos {
 		key := fmt.Sprintf("repos[%d]", i)
+		if f.stored {
+			key = "repository " + r.Repo
+		}
 		switch {
 		case !validRepository(r.Repo):
 			return nil, fmt.Errorf("%s.repo: %q is not a repository (owner/name)", key, r.Repo)
@@ -404,9 +473,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, fmt.Errorf("%s.plan_label: has no effect without plan_issues: true", key)
 		case r.PlanIssues && strings.EqualFold(r.planLabel(), labels.Accept):
 			return nil, fmt.Errorf("%s: the accept label %q is also the plan label", key, labels.Accept)
-		case r.Proposals && strings.EqualFold(labels.Accept, ProposalLabel):
+		case strings.EqualFold(labels.Accept, ProposalLabel):
 			return nil, fmt.Errorf("%s: the accept label %q is the label of a proposal, which releases nothing", key, labels.Accept)
-		case r.Proposals && r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
+		case r.PlanIssues && strings.EqualFold(r.planLabel(), ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
 		if r.Release != nil {
@@ -433,13 +502,11 @@ func (f *File) Labels(repo string) Labels {
 
 func (f *File) labels(r Repo) Labels {
 	l := DefaultLabels()
-	if g := f.GitHub; g != nil {
-		if g.AcceptLabel != nil {
-			l.Accept = *g.AcceptLabel
-		}
-		if g.SkipLabels != nil {
-			l.Skip = g.SkipLabels
-		}
+	if f.accept != nil {
+		l.Accept = *f.accept
+	}
+	if f.skip != nil {
+		l.Skip = f.skip
 	}
 	if r.AcceptLabel != nil {
 		l.Accept = *r.AcceptLabel
@@ -616,10 +683,11 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 
 // TaskPolicy returns the policy of a task of a kind in a repository, with the
 // user and base of the repository; flow.ErrRepoNotConfigured for one that is
-// not listed.
+// not listed, and for one that is switched off unless the kind tries the
+// candidate of a release, which is work of a release that goes on.
 func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 {
+	if i < 0 || f.Repos[i].Off && kind != flow.KindCandidate {
 		return flow.Policy{}, fmt.Errorf("config %s: %s: %w", f.path, repo, flow.ErrRepoNotConfigured)
 	}
 	p, ok := f.tasks[kind]
@@ -734,7 +802,7 @@ func (r Repo) planLabel() string {
 // planning sessions or is not listed.
 func (f *File) PlanLabel(repo string) string {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
-	if i < 0 || !f.Repos[i].PlanIssues {
+	if i < 0 || !f.Repos[i].PlanIssues || f.Repos[i].Off {
 		return ""
 	}
 	return f.Repos[i].planLabel()
@@ -747,7 +815,7 @@ func (f *File) PlanLabel(repo string) string {
 func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 {
-		return "", 0, flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed in repos", f.path, repo)
+		return "", 0, flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed", f.path, repo)
 	}
 	for _, route := range f.Routes {
 		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
@@ -783,6 +851,9 @@ type Start struct {
 func (f *File) Starts() []Start {
 	var starts []Start
 	for _, repo := range f.Repos {
+		if repo.Off {
+			continue
+		}
 		labels := map[string]bool{}
 		for _, route := range f.Routes {
 			label := strings.ToLower(route.Label)
@@ -807,15 +878,19 @@ func (f *File) Starts() []Start {
 	return starts
 }
 
-// CheckUsers checks that every user of repos exists.
+// CheckUsers checks that the user of every repository exists.
 func (f *File) CheckUsers(ctx context.Context, exists func(context.Context, string) (bool, error)) error {
 	for i, r := range f.Repos {
+		key := fmt.Sprintf("config %s: repos[%d].user", f.path, i)
+		if f.stored {
+			key = "repository " + r.Repo + ": user"
+		}
 		ok, err := exists(ctx, r.User)
 		if err != nil {
-			return fmt.Errorf("config %s: repos[%d].user: %w", f.path, i, err)
+			return fmt.Errorf("%s: %w", key, err)
 		}
 		if !ok {
-			return fmt.Errorf("config %s: repos[%d].user: there is no user %q; add it with partition user create", f.path, i, r.User)
+			return fmt.Errorf("%s: there is no user %q; add it with partition user create", key, r.User)
 		}
 	}
 	return nil

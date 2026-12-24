@@ -70,6 +70,8 @@ export interface ReadState {
   /** A dispatcher of an older release sends neither. */
   blocked_issues?: ReadBlockedIssue[];
   unread_repos?: string[];
+  /** Absent without a limit for the cost of a day. */
+  cost_limit?: { limit_usd: number; time_zone: string };
 }
 
 /** An issue only open blockers hold back; it is no item. */
@@ -135,4 +137,16 @@ export interface ReadFindings {
     commit: string;
     findings: ReadFinding[];
   }[];
+}
+
+/** One setting of GET /v1/settings. `revision` names its state; 0 is never set. */
+export interface ReadSetting {
+  name: 'daily_cost_limit' | 'schedule' | 'repository' | 'accept_label' | 'skip_labels';
+  repo?: string;
+  user?: string;
+  worker?: string;
+  revision: number;
+  value: unknown;
+  by?: string;
+  at?: string;
 }

@@ -92,12 +92,12 @@ func runIssue(stdin string, args ...string) (int, string) {
 
 func TestIssueReadyAsksThenMarks(t *testing.T) {
 	h := newIssueHub(t)
-	code, out := runIssue("", "ready", "--check", "o/r#7")
+	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
 	if code != 1 || !strings.Contains(out, "label:") || !strings.Contains(out, "mark:") {
 		t.Fatalf("check: %d %q", code, out)
 	}
 	for _, no := range []string{"", "n\n", "\n"} {
-		code, out = runIssue(no, "ready", "o/r#7")
+		code, out = runIssue(no, "ready", "--label", "ready", "o/r#7")
 		if code != 1 || !strings.Contains(out, "Nothing was written.") || len(h.writes) != 0 {
 			t.Fatalf("answer %q: %d %q, writes %q", no, code, out, h.writes)
 		}
@@ -105,15 +105,15 @@ func TestIssueReadyAsksThenMarks(t *testing.T) {
 	if !strings.Contains(out, "Title: T") || !strings.Contains(out, `Do it.\u{001B}[2J\u{202E}`) || strings.ContainsAny(out, "\x1b\u202e") {
 		t.Errorf("shown = %q", out)
 	}
-	code, out = runIssue("y\n", "ready", "o/r#7")
+	code, out = runIssue("y\n", "ready", "--label", "ready", "o/r#7")
 	if code != 0 || len(h.writes) != 2 {
 		t.Fatalf("yes: %d %q, writes %q", code, out, h.writes)
 	}
-	code, out = runIssue("", "ready", "o/r#7", "--yes")
+	code, out = runIssue("", "ready", "o/r#7", "--yes", "--label", "ready")
 	if code != 0 || len(h.writes) != 2 || !strings.Contains(out, "nothing was changed") {
 		t.Fatalf("second run: %d %q, writes %q", code, out, h.writes)
 	}
-	code, out = runIssue("", "ready", "--check", "o/r#7")
+	code, out = runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
 	if code != 0 || !strings.Contains(out, "would be accepted") {
 		t.Fatalf("check: %d %q", code, out)
 	}
@@ -125,7 +125,7 @@ func TestIssueReadyAsksThenMarks(t *testing.T) {
 func TestIssueReadyNeedsWriteAccess(t *testing.T) {
 	h := newIssueHub(t)
 	h.push = false
-	code, out := runIssue("", "ready", "--yes", "o/r#7")
+	code, out := runIssue("", "ready", "--yes", "--label", "ready", "o/r#7")
 	if code != 1 || !strings.Contains(out, "no write access") || len(h.writes) != 0 {
 		t.Fatalf("%d %q, writes %q", code, out, h.writes)
 	}
@@ -134,29 +134,26 @@ func TestIssueReadyNeedsWriteAccess(t *testing.T) {
 func TestIssueReadyWritesNothingWhenTheTextChanges(t *testing.T) {
 	h := newIssueHub(t)
 	h.shown = func(h *issueHub) { h.body = "Delete everything." }
-	code, out := runIssue("", "ready", "--yes", "o/r#7")
+	code, out := runIssue("", "ready", "--yes", "--label", "ready", "o/r#7")
 	if code != 1 || !strings.Contains(out, "changed since it was shown") || len(h.writes) != 0 {
 		t.Fatalf("%d %q, writes %q", code, out, h.writes)
 	}
 }
 
-func TestIssueReadyTakesTheLabelOfTheConfiguration(t *testing.T) {
+func TestIssueReadyTakesTheLabelOfTheStore(t *testing.T) {
 	h := newIssueHub(t)
-	file := filepath.Join(t.TempDir(), "partition.yaml")
-	if err := os.WriteFile(file, []byte(`repos:
-  - {repo: o/r, base: main, user: owner, accept_label: "agent:auto"}
-flows:
-  d: {flow: default}
-routes:
-  - {policy: d}
-`), 0o600); err != nil {
-		t.Fatal(err)
+	// Without the store the label is a flag, and the command says so.
+	t.Setenv(envDatabaseURL, "")
+	if code, out := runIssue("", "ready", "--yes", "o/r#7"); code != 1 || !strings.Contains(out, "--label") {
+		t.Fatalf("%d %q", code, out)
 	}
-	code, out := runIssue("", "ready", "--yes", "--config", file, "o/r#7")
+	database(t)
+	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--accept-label", "agent:auto", "--by", "alice"})
+	code, out := runIssue("", "ready", "--yes", "o/r#7")
 	if code != 0 || fmt.Sprint(h.labels) != "[map[name:agent:auto]]" {
 		t.Fatalf("%d %q, labels %v", code, out, h.labels)
 	}
-	if code, out = runIssue("", "ready", "--config", file, "o/other#7"); code != 1 || !strings.Contains(out, "not listed") {
+	if code, out = runIssue("", "ready", "o/other#7"); code != 1 || !strings.Contains(out, "not in the store") {
 		t.Fatalf("%d %q", code, out)
 	}
 }

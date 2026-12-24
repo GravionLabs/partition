@@ -247,3 +247,91 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 	cmd(2, "task", "show", "nonsense")
 	cmd(2, "task", "show")
 }
+
+func TestTaskStartLearn(t *testing.T) {
+	database := storetest.NewDatabase(t)
+	t.Setenv(envDatabaseURL, database)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	cmd(0, "db", "migrate")
+
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	// reviewed writes a review of an item with one finding, days before now.
+	reviewed := func(days, number int, text string) {
+		t.Helper()
+		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		s, err := store.New(pool, store.Options{Now: func() time.Time { return at }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var job int64
+		if err := pool.QueryRow(ctx, `INSERT INTO river_job (args, kind, max_attempts, state, finalized_at)
+			VALUES ('{"session":{"role":"review"}}', 'session', 1, 'completed', now()) RETURNING id`).Scan(&job); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.AppendEvent(ctx, store.NewEvent{
+			Source: store.SourceDispatcher, Key: fmt.Sprintf("review/%d", number), Type: store.EventJobResult,
+			Item: &store.ItemRef{Repo: "o/r", Number: number},
+			Payload: json.RawMessage(fmt.Sprintf(`{"job":%d,"outcome":"succeeded","result":{"verdict":"changes",`+
+				`"findings":[{"text":%q,"kind":"wrong-behavior"}]}}`, job, text)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reviewed(30, 1, "ancient fault")
+	reviewed(3, 2, "recent fault")
+
+	// given checks what the last task was given: the start of its period, days
+	// before now, and the findings in their block.
+	given := func(days int, texts ...string) {
+		t.Helper()
+		var input string
+		if err := pool.QueryRow(ctx, `SELECT coalesce(payload->>'input', '') FROM events
+			WHERE type = 'task.requested' ORDER BY position DESC LIMIT 1`).Scan(&input); err != nil {
+			t.Fatal(err)
+		}
+		var from string
+		if _, err := fmt.Sscanf(input, "The period is from %s", &from); err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		start, err := time.Parse(time.RFC3339, from)
+		want := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		if err != nil || start.Sub(want).Abs() > time.Hour {
+			t.Errorf("the period starts at %q, want %d days ago", from, days)
+		}
+		_, block, found := strings.Cut(input, "<<<data findings ")
+		block, _, closed := strings.Cut(block, "\ndata findings ")
+		if !found || !closed {
+			t.Fatalf("no block of findings:\n%s", input)
+		}
+		for _, text := range []string{"ancient fault", "recent fault"} {
+			if strings.Contains(block, text) != slices.Contains(texts, text) {
+				t.Errorf("findings of %d days: want %v:\n%s", days, texts, block)
+			}
+		}
+	}
+
+	cmd(2, "task", "start", "learn", "o/r", "--since", "4f2a9c1")
+	cmd(2, "task", "start", "learn", "o/r", "--allow-cost")
+	if out := cmd(0, "task", "start", "learn", "o/r"); !strings.Contains(out, "Started o/r#task-1 of kind learn") {
+		t.Errorf("first: %q", out)
+	}
+	given(7, "recent fault")
+	if out := cmd(0, "task", "start", "learn", "o/r", "--since", "2026-12-01"); !strings.Contains(out, "is that task already") {
+		t.Errorf("second: %q", out)
+	}
+	cmd(0, "task", "start", "learn", "o/r", "--cause", "all", "--since",
+		time.Now().Add(-40*24*time.Hour).UTC().Format(time.RFC3339))
+	given(40, "ancient fault", "recent fault")
+}

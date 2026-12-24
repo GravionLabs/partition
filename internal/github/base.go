@@ -274,10 +274,11 @@ func (c *Client) sinceGreen(ctx context.Context, repo, branch, head string) (str
 // base.green when its state changed. A base that is neither, as one with
 // running or cancelled checks, changes nothing.
 func (s *Source) reconcileBase(ctx context.Context, repo string) error {
-	if s.base == nil || s.base(repo) == "" {
+	ctx, set := s.pin(ctx)
+	branch := set.Base(repo)
+	if branch == "" {
 		return nil
 	}
-	branch := s.base(repo)
 	state, err := s.client.readBase(ctx, repo, branch)
 	if err != nil {
 		return fmt.Errorf("base %s: %w", branch, err)

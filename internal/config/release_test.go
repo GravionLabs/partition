@@ -21,7 +21,7 @@ func withRelease(t *testing.T, section string) string {
 }
 
 func TestTheReleaseSectionGivesTheSettingsOfARelease(t *testing.T) {
-	f, err := Load(writeFile(t, withRelease(t, "{candidate_workflow: candidate.yml, release_workflow: release.yaml, test: false, test_needs: [browser], faults: propose}")), flow.Builtin())
+	f, err := LoadMoved(writeFile(t, withRelease(t, "{candidate_workflow: candidate.yml, release_workflow: release.yaml, test: false, test_needs: [browser], faults: propose}")), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +38,14 @@ func TestTheReleaseSectionGivesTheSettingsOfARelease(t *testing.T) {
 		t.Errorf("unlisted: %v", err)
 	}
 	// An empty section: the commit is the candidate, and it is tried.
-	f, err = Load(writeFile(t, withRelease(t, "{}")), flow.Builtin())
+	f, err = LoadMoved(writeFile(t, withRelease(t, "{}")), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p, err := f.ReleasePolicy(with); err != nil || !reflect.DeepEqual(*p.Release, flow.ReleaseSettings{Test: true, Faults: "propose"}) {
 		t.Errorf("empty section: %+v, %v", p.Release, err)
 	}
-	f, err = Load(writeFile(t, validFile), flow.Builtin())
+	f, err = LoadMoved(writeFile(t, validFile), flow.Builtin())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,12 +62,12 @@ func TestAReleaseSectionIsRefusedWithAReason(t *testing.T) {
 		"{release_workflow: release}":        "release.release_workflow",
 		"{candidate: candidate.yml}":         "field candidate not found",
 	} {
-		if _, err := Load(writeFile(t, withRelease(t, section)), flow.Builtin()); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := LoadMoved(writeFile(t, withRelease(t, section)), flow.Builtin()); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %q", section, err, want)
 		}
 	}
 	path := writeFile(t, strings.Replace(validFile, "flow: default", "flow: release", 1))
-	if _, err := Load(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "the flow of releases") {
+	if _, err := LoadMoved(path, flow.Builtin()); err == nil || !strings.Contains(err.Error(), "the flow of releases") {
 		t.Errorf("err = %v", err)
 	}
 }

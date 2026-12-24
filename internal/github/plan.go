@@ -24,11 +24,12 @@ func textHash(i issue) string { return bodyHash(i.Title + "\n" + i.Body) }
 // its repository, unless the last request of the issue has the same text and
 // label event. The caller holds the lock of the issue.
 func (s *Source) observePlan(ctx context.Context, via Via, repo string, number int, i issue) error {
-	label := s.planLabel(repo)
+	ctx, set := s.pin(ctx)
+	label := set.PlanLabel(repo)
 	if label == "" || i.State != "open" || !i.hasLabel(label) {
 		return nil
 	}
-	set, err := s.client.labelEvent(ctx, repo, number, label)
+	event, err := s.client.labelEvent(ctx, repo, number, label)
 	if err != nil {
 		return err
 	}
@@ -37,10 +38,10 @@ func (s *Source) observePlan(ctx context.Context, via Via, repo string, number i
 		return err
 	}
 	// The configured spelling, which the key goes by.
-	if name, ok := s.repos[strings.ToLower(repo)]; ok {
+	if name, ok := set.Name(repo); ok {
 		repo = name
 	}
-	plan := events.Plan{Repo: repo, Issue: number, Label: label, TextSHA256: textHash(i), LabelEvent: set}
+	plan := events.Plan{Repo: repo, Issue: number, Label: label, TextSHA256: textHash(i), LabelEvent: event}
 	after := int64(0)
 	if last, ok := latest[number]; ok {
 		var before events.Plan
@@ -53,7 +54,7 @@ func (s *Source) observePlan(ctx context.Context, via Via, repo string, number i
 		after = last.Position
 	}
 	return s.emit(ctx, via, events.PlanRequested,
-		events.PlanKey(repo, number, plan.TextSHA256, set, after), nil, plan)
+		events.PlanKey(repo, number, plan.TextSHA256, event, after), nil, plan)
 }
 
 // labelEvent returns the id of the latest event of the issue that set the

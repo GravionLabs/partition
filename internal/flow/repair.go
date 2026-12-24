@@ -241,7 +241,7 @@ func (d *decider) repaired(r sessionResult, summary string) Decision {
 	case "changes":
 		// The claim runs out by itself: a person has the diagnosis now.
 		d.st.Held = false
-		text := strings.Join(strings.Fields(strings.ReplaceAll(findingLines(r), "\n- ", "; ")), " ")
+		text := strings.Join(strings.Fields(strings.ReplaceAll(findingLines(r, false), "\n- ", "; ")), " ")
 		if text = strings.TrimPrefix(text, "- "); text == "" {
 			text = "it named no finding"
 		}

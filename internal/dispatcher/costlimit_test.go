@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,18 +14,30 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// limit gives the environment a store with a limit, and a server on it.
+// limit sets the limit for the cost of a day and gives the environment a
+// server that logs.
 func (e *reactEnv) limit(usd float64) {
 	e.t.Helper()
-	s, err := store.New(e.pool, store.Options{Now: e.clock.Now, CostLimit: &store.CostLimit{USD: usd}})
+	server, err := New(Options{Store: e.store, Now: e.clock.Now, Logger: slog.New(slog.NewTextHandler(e.log, nil))})
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	server, err := New(Options{Store: s, Now: e.clock.Now, Logger: slog.New(slog.NewTextHandler(e.log, nil))})
+	e.server = server
+	e.setLimit(usd)
+}
+
+func (e *reactEnv) setLimit(usd float64) {
+	e.t.Helper()
+	if err := e.store.CreateUser(e.ctx, "admin"); err != nil && !errors.Is(err, store.ErrExists) {
+		e.t.Fatal(err)
+	}
+	value, err := store.CostLimitValue(usd, "")
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.store, e.server = s, server
+	if _, err := e.store.SetSetting(e.ctx, store.SettingScope{}, store.SettingCostLimit, value, "admin", nil); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *reactEnv) finishCosting(job *store.ClaimedJob, result string, usd float64) {

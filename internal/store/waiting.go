@@ -37,6 +37,10 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 	if err != nil {
 		return err
 	}
+	schedules, err := schedulesTx(ctx, tx)
+	if err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->'session'->>'harness', w.last_seen, `+needsMet("w.tags")+`, w.slots,
 			(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
@@ -77,7 +81,7 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 			stage = 2
 		case !slices.Contains(usable, harness):
 			stage = 3
-		case !hasFreeSlot(live, allowedSlots(slots, s.holding(user, worker, limits[workerID], now))):
+		case !hasFreeSlot(live, allowedSlots(slots, holding(schedules[WorkerName{user, worker}], limits[workerID], now))):
 			stage = 4
 		default:
 			stage = 5

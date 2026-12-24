@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -16,15 +17,16 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
 func TestDispatchChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
-	const valid = `repos: [{repo: a/b, base: main, user: owner}]
-flows: {standard: {flow: default}}
+	const valid = `flows: {standard: {flow: default}}
 routes: [{policy: standard}]
 `
 	config := filepath.Join(dir, "partition.yaml")
@@ -46,7 +48,6 @@ routes: [{policy: standard}]
 		}
 		return path
 	}
-	noRepos := write("norepos.yaml", "repos: []\n", 0o600)
 	github := write("github.yaml", valid+"github: {}\n", 0o600)
 	t.Setenv("PARTITION_GITHUB_APP_ID", "1")
 	t.Setenv("PARTITION_GITHUB_APP_KEY_FILE", write("app.pem", "not a key", 0o600))
@@ -81,7 +82,6 @@ routes: [{policy: standard}]
 		{"bad config", full("192.168.1.10:8443", bad), 1, "field nope not found"},
 		{"missing config", full("192.168.1.10:8443", filepath.Join(dir, "none.yaml")), 1, "config:"},
 		{"no database", full("192.168.1.10:8443", config), 1, "PARTITION_DATABASE_URL is not set"},
-		{"no repository", full("192.168.1.10:8443", noRepos), 1, "names no repository"},
 		{"bad app key", full("192.168.1.10:8443", github), 1, "not a PEM file"},
 		{"reconcile zero", append(full("192.168.1.10:8443", config), "--reconcile", "0s"), 2, "is not positive"},
 		{"bad certificate", []string{"dispatch", "--listen", "192.168.1.10:8443", "--config", config, "--cert", config, "--key", key}, 1, "certificate:"},
@@ -166,7 +166,7 @@ func TestGitHubWithoutAnApp(t *testing.T) {
 		}
 		return path
 	}
-	const valid = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	const valid = "flows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
 	write("open.pem", "MIIsecret", 0o644)
 	write("bad.pem", "MIIsecret", 0o600)
 	write("block.pem", "-----BEGIN RSA PRIVATE KEY-----\nMIIsecret\n-----END RSA PRIVATE KEY-----\n", 0o600)
@@ -242,18 +242,19 @@ func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
 			t.Fatalf("%q = %d: %s", args, code, errOut.String())
 		}
 	}
+	ghostRepository(t, url)
 	for flowName, want := range map[string]string{
 		"waterfall": `flows.standard.flow: no flow "waterfall"`,
-		"default":   `repos[0].user: there is no user "owner"`,
+		"default":   `repository a/b: user: there is no user "owner"`,
 	} {
 		cfg := filepath.Join(dir, flowName+".yaml")
-		content := "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: " + flowName + "}}\nroutes: [{policy: standard}]\n"
+		content := "flows: {standard: {flow: " + flowName + "}}\nroutes: [{policy: standard}]\n"
 		if err := os.WriteFile(cfg, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		var stdout, stderr bytes.Buffer
 		code := run([]string{"dispatch", "--listen", "127.0.0.1:0", "--config", cfg, "--cert", crt, "--key", key}, &stdout, &stderr)
-		if code != 1 || !strings.Contains(stderr.String(), want) || !strings.Contains(stderr.String(), cfg) {
+		if code != 1 || !strings.Contains(stderr.String(), want) || (flowName == "waterfall" && !strings.Contains(stderr.String(), cfg)) {
 			t.Errorf("dispatch = %d, stderr %q; want 1 and %q", code, stderr.String(), want)
 		}
 		if strings.Contains(stdout.String(), "Dispatching") {
@@ -266,7 +267,7 @@ func TestConfigCheck(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "partition.yaml")
-	const valid = "repos: [{repo: a/b, base: main, user: owner}]\nflows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
+	const valid = "flows: {standard: {flow: default}}\nroutes: [{policy: standard}]\n"
 	if err := os.WriteFile(cfg, []byte(valid), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -275,32 +276,8 @@ func TestConfigCheck(t *testing.T) {
 		code := run(append([]string{"config"}, args...), &stdout, &stderr)
 		return code, stdout.String(), stderr.String()
 	}
-	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the checks of users and workers") {
+	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "Skipped the checks of repositories and users") {
 		t.Errorf("without a database: %d %q %q", code, stdout, stderr)
-	}
-	latest, _ := flow.Builtin().Latest("default")
-	pinned := filepath.Join(dir, "pinned.yaml")
-	two := "repos: [{repo: a/b, base: main, user: owner}, {repo: a/c, base: main, user: owner}]\n" +
-		"flows: {standard: {flow: default}, trial: {flow: default, version: 4}}\n" +
-		"routes: [{repo: a/c, policy: trial}, {label: bug, policy: trial}, {policy: standard}]\n"
-	if err := os.WriteFile(pinned, []byte(two), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	_, stdout, stderr := check("check", pinned)
-	for _, want := range []string{
-		fmt.Sprintf("New items of a/b, label bug: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
-		fmt.Sprintf("New items of a/b: flow default v%d (flows.standard).", latest.Version()),
-		fmt.Sprintf("New items of a/c: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
-	} {
-		if !strings.Contains(stdout, want) {
-			t.Errorf("stdout %q %q, want %q", stdout, stderr, want)
-		}
-	}
-	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 4", "version: 99", 1)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [1 2") {
-		t.Errorf("an unknown version: %d %q", code, stderr)
 	}
 	for _, args := range [][]string{nil, {"check"}, {"show", cfg}, {"check", cfg, "x"}} {
 		if code, _, stderr := check(args...); code != 2 || !strings.Contains(stderr, "usage: partition config check") {
@@ -323,7 +300,8 @@ func TestConfigCheck(t *testing.T) {
 	if code := run([]string{"db", "migrate"}, &out, &errOut); code != 0 {
 		t.Fatalf("db migrate = %d: %s", code, errOut.String())
 	}
-	if code, _, stderr := check("check", cfg); code != 1 || !strings.Contains(stderr, `repos[0].user: there is no user "owner"`) {
+	ghostRepository(t, url)
+	if code, _, stderr := check("check", cfg); code != 1 || !strings.Contains(stderr, `repository a/b: user: there is no user "owner"`) {
 		t.Errorf("an unknown user: %d %q", code, stderr)
 	}
 	if code := run([]string{"user", "create", "owner"}, &out, &errOut); code != 0 {
@@ -332,18 +310,59 @@ func TestConfigCheck(t *testing.T) {
 	if code, stdout, stderr := check("check", cfg); code != 0 || !strings.Contains(stdout, "passes all checks") {
 		t.Errorf("with the user: %d %q %q", code, stdout, stderr)
 	}
-	scheduled := filepath.Join(dir, "scheduled.yaml")
-	section := "workers: [{user: owner, worker: mac, time_zone: UTC, schedule: [{days: [mon], from: \"08:00\", to: \"18:00\", slots: 1}]}]\n"
-	if err := os.WriteFile(scheduled, []byte(valid+section), 0o600); err != nil {
+	ran(t, 0, []string{"settings", "repo", "add", "a/c", "--base", "main", "--user", "owner", "--by", "owner"})
+	ran(t, 0, []string{"user", "grant", "owner", "a/b"})
+	ran(t, 0, []string{"user", "grant", "owner", "a/c"})
+	ran(t, 0, []string{"settings", "repo", "on", "a/b", "--by", "owner"})
+	ran(t, 0, []string{"settings", "repo", "on", "a/c", "--by", "owner"})
+	var stdout, stderr string
+	latest, _ := flow.Builtin().Latest("default")
+	pinned := filepath.Join(dir, "pinned.yaml")
+	two := "flows: {standard: {flow: default}, trial: {flow: default, version: 4}}\n" +
+		"routes: [{repo: a/c, policy: trial}, {label: bug, policy: trial}, {policy: standard}]\n"
+	if err := os.WriteFile(pinned, []byte(two), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := check("check", scheduled); code != 1 || !strings.Contains(stderr, `no worker "mac" of user "owner"`) {
-		t.Errorf("an unknown worker: %d %q", code, stderr)
+	_, stdout, stderr = check("check", pinned)
+	for _, want := range []string{
+		fmt.Sprintf("New items of a/b, label bug: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+		fmt.Sprintf("New items of a/b: flow default v%d (flows.standard).", latest.Version()),
+		fmt.Sprintf("New items of a/c: flow default v4 (flows.trial, version set there; the latest is v%d).", latest.Version()),
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q %q, want %q", stdout, stderr, want)
+		}
 	}
-	if code := run([]string{"token", "create", "owner", "mac"}, &out, &errOut); code != 0 {
-		t.Fatalf("token create = %d: %s", code, errOut.String())
+	if err := os.WriteFile(pinned, []byte(strings.Replace(two, "version: 4", "version: 99", 1)), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if code, stdout, stderr := check("check", scheduled); code != 0 {
-		t.Errorf("a known worker: %d %q %q", code, stdout, stderr)
+	if code, _, stderr := check("check", pinned); code != 1 || !strings.Contains(stderr, "has no version 99; its versions are [1 2") {
+		t.Errorf("an unknown version: %d %q", code, stderr)
+	}
+}
+
+// ghostRepository puts a repository into the store whose user does not exist,
+// which the commands do not let in.
+func ghostRepository(t *testing.T, url string) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	set, err := dispatcher.RepositorySetting(config.Repo{Repo: "a/b", Base: "main", User: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ImportSettings(ctx, []store.Setting{set}, "admin"); err != nil {
+		t.Fatal(err)
 	}
 }

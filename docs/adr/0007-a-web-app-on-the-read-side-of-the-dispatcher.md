@@ -46,6 +46,16 @@ The read tokens of the read side stay for programs, such as poimen and `partitio
 
 **One write, last.** "Hand over to poimen" is the only write. For an item in `handover` it is a link. For an item in work, the dispatcher first ends its job and lease and moves it to `handover`, so nobody works on it twice. It needs the role `partition-operator`: for the own items, with `partition-admin` too for every item. The access token is in a header and in no cookie, so another site cannot make the browser send it.
 
+**Amendment of 2026-12-23** (owner decision, [ADR 0010](0010-which-settings-live-in-the-file-and-which-in-the-store.md)): "Hand over to poimen" is no longer the only write. The web app also writes the settings that live in the store, never `partition.yaml`. `partition-admin` writes every one of them, `partition-operator` those of their own repositories and workers. The token stays in a header, and an account without a link writes nothing.
+
+**Amendment of 2026-12-24** (Proposed, issue #363): the web listener also takes three writes that were commands on `server` only, so that the web app and other programs can offer them.
+
+- Pause and unpause, with a reason: the instance with `partition-admin`, a repository also with `partition-operator` when it is the person's own.
+- The limit of the slots of a worker, with an end, and its removal: `partition-operator` for their own workers, with `partition-admin` too for every worker.
+- Giving a handed-over item back, with the rights of "Hand over to poimen".
+
+Each uses the code of its command, changes nothing when refused, and its event names the person and `"via":"web"`. The token stays in a header, and an account without a link writes nothing.
+
 ## Consequences
 
 - One browser tab answers what `psql` answers today.

@@ -32,10 +32,11 @@ const (
 type Source struct {
 	client *Client
 	log    events.Log
-	// repos maps the lower-case name to the configured spelling, which keys use.
-	repos  map[string]string
-	list   []string
-	logger *slog.Logger
+	// list are the repositories of NewSource; current gives those the source
+	// works with, see UseRepositories.
+	list    []string
+	current func() Repositories
+	logger  *slog.Logger
 	// pinax is nil with the REST reader, see UsePinax.
 	pinax *Pinax
 	// labels gives the accept and skip labels of a repository, see UseLabels.
@@ -49,9 +50,9 @@ type Source struct {
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
 	counts map[Via]*SourceCount
-	// items gives the items a close of the issue still matters for, see
-	// UseItems; reopened holds those closed before whose issue was seen open.
-	items    func(ctx context.Context, repo string) ([]int, error)
+	// items is nil until UseItems; reopened holds the items closed before
+	// whose issue was seen open.
+	items    Items
 	reopened map[string]map[int]bool
 	// open holds the pull requests of the last list of each repository.
 	open map[string]map[int]bool
@@ -79,24 +80,22 @@ type SourceCount struct{ New, Duplicate int }
 
 // NewSource returns the source of the repositories.
 func NewSource(client *Client, log events.Log, repositories []string, logger *slog.Logger) (*Source, error) {
-	if client == nil || log == nil || len(repositories) == 0 {
-		return nil, errors.New("github: a source needs a client, a log and repositories")
+	if client == nil || log == nil {
+		return nil, errors.New("github: a source needs a client and a log")
 	}
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	s := &Source{
 		client: client, log: log, logger: logger, list: repositories,
-		repos: map[string]string{}, locks: map[string]*sync.Mutex{},
+		locks:  map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
 		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
 		labels:    func(string) config.Labels { return config.DefaultLabels() },
 		planLabel: func(string) string { return "" },
 	}
-	for _, repo := range repositories {
-		s.repos[strings.ToLower(repo)] = repo
-	}
+	s.current = func() Repositories { return fixed{s} }
 	return s, nil
 }
 
@@ -120,11 +119,23 @@ func (s *Source) UsePlanLabels(of func(repo string) string) {
 	s.planLabel = of
 }
 
-// UseItems makes the reader watch the issues of the items of returns for a
-// repository until it has seen them closed, also those whose acceptance was
-// withdrawn before. It is called before the first read.
-func (s *Source) UseItems(of func(ctx context.Context, repo string) ([]int, error)) {
-	s.items = of
+// Items is what a source asks the store about the items; *store.Store is one.
+type Items interface {
+	// WatchedItems returns the numbers of the items of a repository whose
+	// issue a close still matters for.
+	WatchedItems(ctx context.Context, repo string) ([]int, error)
+	// ItemBase returns the base branch an item was accepted with; empty when
+	// none is stored.
+	ItemBase(ctx context.Context, item store.ItemRef) (string, error)
+}
+
+// UseItems makes the reader watch the issues of the watched items until it has
+// seen them closed, also those whose acceptance was withdrawn before, and
+// makes a pull request deliver an item by the base the item was accepted with,
+// also after the base of its repository has changed. It is called before the
+// first observation.
+func (s *Source) UseItems(items Items) {
+	s.items = items
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -230,6 +241,7 @@ func (s *Source) acceptances(ctx context.Context, repo string) (map[int]acceptan
 // blocker that appears after the acceptance does not withdraw it. An issue that
 // only open blockers hold back appends nothing and is listed by Blocked.
 func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number int) error {
+	ctx, set := s.pin(ctx)
 	defer s.lock(repo, number)()
 	i, err := s.client.issue(ctx, repo, number)
 	gone := errors.Is(err, ErrNotFound)
@@ -252,7 +264,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	}
 	last := all[number]
 	current := bodyHash(i.Body)
-	labels := s.labels(repo)
+	labels := set.Labels(repo)
 	ready := !gone && i.State == "open" && i.hasLabel(labels.Accept) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
 	if ready {
 		if ready, err = s.client.markHolds(ctx, repo, number, current); err != nil {
@@ -274,7 +286,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		}
 	}
 	if !ready || (last.standing && last.hash == current) {
-		s.unblock(repo, number)
+		s.unblock(ctx, repo, number)
+		return nil
+	}
+	if !set.Accepting(repo) {
+		s.unblock(ctx, repo, number)
 		return nil
 	}
 	blockers, err := s.client.openBlockers(ctx, repo, number)
@@ -284,7 +300,7 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	if len(blockers) > 0 {
 		return s.observeBlocked(ctx, repo, i, number, blockers)
 	}
-	s.unblock(repo, number)
+	s.unblock(ctx, repo, number)
 	met, err := s.client.requiresMet(ctx, repo, i)
 	if err != nil || !met {
 		return err
@@ -340,13 +356,29 @@ func (p pull) fork(repo string) bool {
 	return p.Head.Repo == nil || !strings.EqualFold(p.Head.Repo.FullName, repo)
 }
 
-// itemOf is the item of a pull request: none when its base is not that of the
-// repository, as with a release pull request, else what pull.item finds.
-func (s *Source) itemOf(repo string, p pull) *store.ItemRef {
-	if s.base != nil && p.Base.Ref != s.base(repo) {
-		return nil
+// itemOf is the item of a pull request, what pull.item finds: none when its
+// base is not the one the item was accepted with or, for an item without a
+// stored one, that of the repository, as with a release pull request.
+func (s *Source) itemOf(ctx context.Context, repo string, p pull) (*store.ItemRef, error) {
+	item := p.item(repo)
+	if item == nil {
+		return nil, nil
 	}
-	return p.item(repo)
+	_, set := s.pin(ctx)
+	base := set.Base(repo)
+	if s.items != nil {
+		accepted, err := s.items.ItemBase(ctx, *item)
+		if err != nil {
+			return nil, fmt.Errorf("github: the base of %s: %w", item, err)
+		}
+		if accepted != "" {
+			base = accepted
+		}
+	}
+	if base != "" && p.Base.Ref != base {
+		return nil, nil
+	}
+	return item, nil
 }
 
 // item is the item a pull request delivers: Closes #<n> in its body or a
@@ -394,7 +426,11 @@ func (s *Source) observeHead(ctx context.Context, via Via, repo string, p pull) 
 	if _, seen := heads[p.Number]; seen {
 		typ = events.PullHeadChanged
 	}
-	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	item, err := s.itemOf(ctx, repo, p)
+	if err != nil {
+		return err
+	}
+	return s.emit(ctx, via, typ, events.HeadKey(repo, p.Number, p.Head.SHA), item, p.payload(repo))
 }
 
 func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull) error {
@@ -402,10 +438,14 @@ func (s *Source) observeClosed(ctx context.Context, via Via, repo string, p pull
 		return errors.New("github: a pull request needs a number and a head")
 	}
 	defer s.lock(repo, p.Number)()
-	if p.Merged || p.MergedAt != nil {
-		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), s.itemOf(repo, p), p.payload(repo))
+	item, err := s.itemOf(ctx, repo, p)
+	if err != nil {
+		return err
 	}
-	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), s.itemOf(repo, p), p.payload(repo))
+	if p.Merged || p.MergedAt != nil {
+		return s.emit(ctx, via, events.PullMerged, events.MergedKey(repo, p.Number), item, p.payload(repo))
+	}
+	return s.emit(ctx, via, events.PullClosed, events.ClosedKey(repo, p.Number, p.Head.SHA), item, p.payload(repo))
 }
 
 // passing are the conclusions of a check suite that do not fail it.

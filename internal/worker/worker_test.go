@@ -18,6 +18,7 @@ import (
 func TestJobRunsTheSessionAndSendsResultAndEvents(t *testing.T) {
 	f := newFixture(t)
 	t.Setenv("PARTITION_DATABASE_URL", "postgres://secret")
+	t.Setenv("PARTITION_SERVICE", "systemd:w.service")
 	f.run(job("ok"))
 
 	r := f.result()
@@ -34,7 +35,7 @@ func TestJobRunsTheSessionAndSendsResultAndEvents(t *testing.T) {
 		}
 	}
 	env := f.traced("env")
-	if !strings.Contains(env, "PARTITION_TIER=standard") || strings.Contains(env, "postgres://secret") {
+	if !strings.Contains(env, "PARTITION_TIER=standard") || strings.Contains(env, "postgres://secret") || strings.Contains(env, "PARTITION_SERVICE") {
 		t.Errorf("environment of the session:\n%s", env)
 	}
 	if got := f.traced("pwd"); got != filepath.Join(f.clone, ".worktrees", "partition-job-17-lease-31") {

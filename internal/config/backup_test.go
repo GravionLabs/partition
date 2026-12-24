@@ -21,7 +21,7 @@ func TestBackup(t *testing.T) {
 		if err := os.WriteFile(path, []byte(valid+tc.section), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		f, err := Load(path, flow.Builtin())
+		f, err := LoadMoved(path, flow.Builtin())
 		switch {
 		case tc.want != "":
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

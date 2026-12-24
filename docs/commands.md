@@ -2,7 +2,9 @@
 
 Every command of the `partition` binary. `partition help` prints them with their arguments.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `report` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the users when it is set; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `slots`, `settings`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories, users and workers when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+
+The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
 ## The programs that run
 
@@ -27,8 +29,19 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
 | `partition token revoke-read` | stop the read token of a user | [read token](read.md#read-token) |
 | `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
+| `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting | [checks](configuration.md#checks) |
-| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin | [certificate](running.md#2-certificate-on-server) |
+| `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](running.md#take-the-settings-over-into-the-store) |
+| `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
+| `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
+| `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
+| `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo set` | change the keys of a repository | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo on` | switch a repository on; its user needs the grant | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo off` | switch a repository off: no new item and no new task, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
 | `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](running.md#certificates-for-browsers) |
 | `partition cert server` | make or renew a certificate signed by that CA | [renew](running.md#renew) |
 
@@ -40,6 +53,7 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
+| `partition item show` | print the step of an item and the findings of its reviews | [findings of an item](running.md#see-the-findings-of-an-item) |
 | `partition pause` | start nothing new and merge nothing, in the instance or one repository; running sessions end | [pause](running.md#pause) |
 | `partition unpause` | end that pause | [pause](running.md#pause) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
@@ -49,10 +63,11 @@ Every command of the `partition` binary. `partition help` prints them with their
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue | [start a task](running.md#start-a-task) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
-| `partition report` | print time, sessions, outcome and cost of the items of a period | [report](running.md#report) |
+| `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; it only reads | [ask from a coding agent](running.md#ask-from-a-coding-agent) |
+| `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](running.md#report) |
 
 ## The binary
 

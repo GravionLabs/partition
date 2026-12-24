@@ -257,7 +257,7 @@ A session that was stopped has no final figures. It then reports the duration an
   "result": {
     "verdict": "changes",
     "commit": "bcaf42d19b8a11dc86e3bee085f1db4e51448d2d",
-    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40 }]
+    "findings": [{ "text": "The token is logged.", "path": "internal/worker/run.go", "line": 40, "kind": "security" }]
   },
   "summary": "One finding."
 }
@@ -358,12 +358,15 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | Shape | Fields |
 | :-- | :-- |
 | `pull_request` | `number`, `head_commit` |
-| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path` and `line`), optional `evidence` |
+| `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
+| `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
 
 `candidate_report` is the result of the [test of a release candidate](flow.md#the-test-of-a-candidate). It refuses any field it does not name ([`result-candidate_report.schema.json`](../schema/protocol/result-candidate_report.schema.json)). Whether an item or a criterion was given to the session is checked by the release, not here. The protocol version stays 1: a worker of an earlier version starts no harness and ends such a session as `failed` with the summary `The worker does not know the result schema of the job.`, which the release names when it asks a person.
+
+`proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
 `report` is the result of the [watching session](flow.md#observing-a-period). Unlike the other shapes it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
@@ -381,11 +384,33 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
 
+### Kind of a finding
+
+`kind` says what a finding is about, so findings can be counted. It is optional. A session gives it when its prompt asks for it, as the reviews of `default` v8 do ([flow.md](flow.md#kind-of-a-finding)), and takes the first that fits:
+
+| `kind` | A finding of it | Example |
+| :-- | :-- | :-- |
+| `criterion-missed` | an acceptance criterion of the issue is not met | "Criterion 2 asks for a `--json` flag, and there is none." |
+| `wrong-behavior` | the code does something wrong | "The total ignores the discount." |
+| `test-missing` | a change of behavior has no test | "Nothing tests the refusal of an empty name." |
+| `test-weak` | a test passes although what it is meant to test is broken | "The test passes with the fix taken back." |
+| `docs-outdated` | a document or comment does not say what the code does | "`docs/read.md` does not name the new field." |
+| `rule-broken` | a rule of the repository is not followed | "A key file is written with mode 0644." |
+| `design` | it works, but the way it is built will cause trouble | "The same list is kept in three places." |
+| `security` | a secret, data or access is not protected | "The token is logged." |
+| `other` | none of the above | "The commit holds a file of an editor." |
+
+The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and, like the shape of the evidence, is **not enforced**: a result with another value, also one that is no string, is taken and stored as it is, since a refused result would lose the review. Whoever reads such a finding, or one without a kind, gets no `kind` and counts it as `unknown`, not as `other`. The field is additive, and the protocol version stays 1. No decision of a flow depends on it.
+
 ## Read side
 
 What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
+
+The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json).
+
+A signed-in person [reads and changes settings](read.md#read-and-change-settings) with `GET /v1/settings` and `POST /v1/settings` on the web listener only: the cost limit, the schedules, the labels of the instance and the repositories. The shapes are [`settings.schema.json`](../schema/protocol/settings.schema.json), [`setting.schema.json`](../schema/protocol/setting.schema.json), [`setting-change.schema.json`](../schema/protocol/setting-change.schema.json), [`setting-change-response.schema.json`](../schema/protocol/setting-change-response.schema.json) and, for a change from an older state, [`setting-conflict.schema.json`](../schema/protocol/setting-conflict.schema.json).
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -414,6 +439,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
+- The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
 
 
@@ -462,7 +488,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 }
 ```
 
-The findings of an item: the reviews, the oldest first. `path` and `line` are left out when a finding names none; `line` is that of the reviewed `commit`:
+The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`:
 
 ```js
 {
@@ -472,7 +498,7 @@ The findings of an item: the reviews, the oldest first. `path` and `line` are le
   "reviews": [{
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
-    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27 }]
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }]
   }]
 }
 ```

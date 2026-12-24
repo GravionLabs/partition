@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/unpause.schema.json",
+  "title": "unpause request",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "repo": {
+      "$ref": "setting.schema.json#/$defs/repo"
+    }
+  },
+  "additionalProperties": false
+}

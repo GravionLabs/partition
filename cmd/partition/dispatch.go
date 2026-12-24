@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/demo"
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
@@ -89,6 +90,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if err := viewer.check(); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
+	if _, err := restart.OwnService(); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
@@ -185,43 +190,38 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	options := store.Options{}
-	if l := settings.DailyCostLimit; l != nil {
-		options.CostLimit = &store.CostLimit{USD: l.USD, Location: l.Location}
-	}
-	options.Schedules = schedules(settings)
-	s, err := store.New(pool, options)
+	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	if err := settings.CheckUsers(ctx, s.UserExists); err != nil {
+	// Whoever needs the repositories or their settings while the dispatcher
+	// runs asks here (ADR 0010).
+	repos, err := dispatcher.NewStoredRepositories(ctx, s, settings, logger)
+	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	if err := settings.CheckWorkers(ctx, s.WorkerExists); err != nil {
+	if err := repos.Current().CheckUsers(ctx, s.UserExists); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
+	}
+	for _, warning := range repos.Current().UnknownNames() {
+		logger.Warn("config " + *configPath + ": " + warning)
 	}
 	run, week := settings.ObserveCostLimits()
 	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	repoUsers := map[string]string{}
-	for _, r := range settings.Repos {
-		repoUsers[r.Repo] = r.User
-	}
 	var source *github.Source
 	if gh != nil {
-		if source, err = github.NewSource(gh.client, s, settings.Repositories(), logger); err != nil {
+		if source, err = github.NewSource(gh.client, s, repos.Current().Repositories(), logger); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
 			return 1
 		}
-		source.UseLabels(settings.Labels)
-		source.UseBases(settings.Base)
-		source.UsePlanLabels(settings.PlanLabel)
-		source.UseItems(s.WatchedItems)
+		source.UseRepositories(func() github.Repositories { return repos.Current() })
+		source.UseItems(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -230,8 +230,25 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	var blocked func() ([]store.BlockedIssue, []string)
+	var blockedOf func([]string) ([]store.BlockedIssue, []string)
 	if source != nil {
-		blocked = source.Blocked
+		blockedOf = source.BlockedOf
+	}
+	// Without GitHub the blocked issues of a demo are those it brought in.
+	demoed := false
+	if source == nil {
+		if demoed, err = demo.Loaded(ctx, s); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
+		if demoed {
+			issues, err := demo.Blocked(ctx, s)
+			if err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+			blocked = func() ([]store.BlockedIssue, []string) { return issues, nil }
+		}
 	}
 	var tracker dispatcher.Tracker
 	var host dispatcher.CodeHost
@@ -246,11 +263,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
-		Store: s, Route: settings.Route, TaskPolicy: settings.TaskPolicy, Tracker: tracker, CodeHost: host, Logger: logger,
-		CloseIssues: settings.CloseIssues, Closed: closed,
-		ReleasePolicy: settings.ReleasePolicy, Releases: releases,
-		Issues: issues, FlakyIssues: settings.FlakyIssues, RedBaseRepos: settings.RedBaseRepositories(), Plans: plans,
-		ProposalRepos: settings.ProposalRepositories(), Proposals: proposals,
+		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
+		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases,
+		Issues: issues, Plans: plans, Proposals: proposals,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -267,7 +282,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	serve := func(resumed bool) (*exchangePlan, error) {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
-			Logger: logger, RepoUsers: repoUsers, ReleaseRepos: settings.ReleaseRepositories(), Blocked: blocked, Web: webOptions,
+			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
+			Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
 		})
 		if err != nil {
 			return nil, err
@@ -334,8 +350,21 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			reactor.Run(reactorCtx)
 		}()
 		fmt.Fprintf(stdout, "Reacting to events of %s as %s says.\n",
-			strings.Join(settings.Repositories(), ", "), *configPath)
-		printStarts(stdout, settings)
+			strings.Join(repos.Current().Repositories(), ", "), *configPath)
+		printStarts(stdout, repos.Current())
+		// Said at each start, so that a missing limit is seen.
+		if day, err := s.CostDay(ctx); err != nil {
+			logger.Error("cost limit of the day: no job is given out", "error", err)
+		} else if day == nil {
+			fmt.Fprintln(stdout, "No cost limit of the day is set (partition settings cost-limit).")
+		} else {
+			fmt.Fprintf(stdout, "Cost limit of the day: %s.\n", costLimitText(day.LimitUSD, day.Start.Location()))
+		}
+		if demoed {
+			// It ends with ctx; an exchange of the binary does not apply to a demo.
+			go demo.KeepSeen(ctx, s, logger)
+			fmt.Fprintln(stdout, "This database holds the demo: its data is invented and it is not for operation.")
+		}
 		viewerCtx, stopViewer := context.WithCancel(ctx)
 		viewed := make(chan struct{})
 		go func() {
@@ -426,15 +455,6 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// schedules are those of workers of partition.yaml.
-func schedules(settings *config.File) map[store.WorkerName]store.Schedule {
-	out := map[store.WorkerName]store.Schedule{}
-	for _, w := range settings.Workers {
-		out[store.WorkerName{User: w.User, Worker: w.Worker}] = w.Schedule
-	}
-	return out
-}
-
 // loadWeb makes the sign-in of the web section.
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
@@ -519,8 +539,11 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 // configCommand runs partition config check: the checks of dispatch without
 // starting it.
 func configCommand(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 1 && args[1] == "import" {
+		return configImport(args[2:], stdout, stderr)
+	}
 	if len(args) != 3 || args[1] != "check" {
-		fmt.Fprintln(stderr, "partition: usage: partition config check <file>")
+		fmt.Fprintln(stderr, "partition: usage: partition config check <file>\n       "+configImportUsage)
 		return 2
 	}
 	path := args[2]
@@ -536,8 +559,7 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
-		printStarts(stdout, settings)
-		fmt.Fprintf(stdout, "Skipped the checks of users and workers: %s is not set.\n", envDatabaseURL)
+		fmt.Fprintf(stdout, "Skipped the checks of repositories and users: %s is not set.\n", envDatabaseURL)
 		fmt.Fprintf(stdout, "%s passes the other checks.\n", path)
 		return 0
 	}
@@ -549,17 +571,27 @@ func configCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	defer pool.Close()
 	s, err := store.New(pool, store.Options{})
+	var current *config.File
 	if err == nil {
-		err = settings.CheckUsers(ctx, s.UserExists)
+		var held []store.Setting
+		var stored config.Stored
+		if held, err = s.Settings(ctx); err == nil {
+			if stored, err = dispatcher.DecodeRepositories(held); err == nil {
+				current, err = settings.WithStored(stored)
+			}
+		}
 	}
 	if err == nil {
-		err = settings.CheckWorkers(ctx, s.WorkerExists)
+		err = current.CheckUsers(ctx, s.UserExists)
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	printStarts(stdout, settings)
+	for _, warning := range current.UnknownNames() {
+		fmt.Fprintf(stderr, "partition: warning: config %s: %s\n", path, warning)
+	}
+	printStarts(stdout, current)
 	fmt.Fprintf(stdout, "%s passes all checks.\n", path)
 	return 0
 }

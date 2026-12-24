@@ -35,6 +35,10 @@ const (
 	// KindCandidate tries the candidate of a release and returns a report
 	// (ADR 0008). It writes nothing. Only a release starts it.
 	KindCandidate = "candidate"
+	// KindLearn looks at the findings of the reviews of a period and returns
+	// rules that would keep them from coming back. It writes nothing; the
+	// dispatcher writes them as proposals. Only a person starts it.
+	KindLearn = "learn"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -46,6 +50,9 @@ const (
 
 // MaxReportEntries bounds the entries of the report of an observe task.
 const MaxReportEntries = 3
+
+// MaxRuleProposals bounds the issues written for one learn task.
+const MaxRuleProposals = 5
 
 // Steps of a task flow besides StepNew.
 const (
@@ -135,6 +142,8 @@ func (t Task) resultSchema() string {
 		return resultReport
 	case KindCandidate:
 		return protocol.ResultCandidateReport
+	case KindLearn:
+		return protocol.ResultProposals
 	}
 	return resultVerdict
 }
@@ -261,6 +270,13 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
+		if t.Kind == KindLearn {
+			var r protocol.ProposalsResult
+			if err := json.Unmarshal(p.Result, &r); err != nil || r.Proposals == nil {
+				return t.end(item, ev, st, StepFailed, "the session gave no proposals")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
 		var r sessionResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || (r.Verdict != "approve" && r.Verdict != "changes") {
 			return t.end(item, ev, st, StepFailed, "the session gave no verdict")
@@ -320,8 +336,9 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 		p.Prompts[kind] = string(data)
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
-	// planning by hand, and an observation judges the system it is part of.
-	if kind == KindRedBase || kind == KindPlan || kind == KindObserve {
+	// planning by hand, an observation judges the system it is part of, and
+	// learning generalizes from findings.
+	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn {
 		p.Tier = p.StrongTier
 	}
 	return p

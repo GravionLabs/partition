@@ -41,6 +41,8 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	var result json.RawMessage
 	var accepted *protocol.ReportResult
 	var refused []RefusedEntry
+	var rules []AcceptedRule
+	var refusedRules []RefusedRule
 	for _, ev := range all {
 		if ev.Source != store.SourceDispatcher {
 			continue
@@ -54,6 +56,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			Result  json.RawMessage `json:"result"`
 		}
 		var entry RefusedEntry
+		var rule RefusedRule
+		var kept struct {
+			Proposals []AcceptedRule `json:"proposals"`
+		}
 		switch ev.Type {
 		case flow.EventStepChanged:
 			into = &change
@@ -64,6 +70,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			into = accepted
 		case EventReportEntryRefused:
 			into = &entry
+		case EventRulesAccepted:
+			into = &kept
+		case EventRuleRefused:
+			into = &rule
 		default:
 			continue
 		}
@@ -77,6 +87,10 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 			summary, result = session.Summary, session.Result
 		case EventReportEntryRefused:
 			refused = append(refused, entry)
+		case EventRulesAccepted:
+			rules = kept.Proposals
+		case EventRuleRefused:
+			refusedRules = append(refusedRules, rule)
 		}
 	}
 
@@ -108,15 +122,78 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 				fmt.Fprintf(&b, "- entry %d, %s: %s\n", r.Entry, oneLine(r.Report.Subject), r.Reason)
 			}
 		}
+	case item.FlowName == flow.KindLearn:
+		if item.Step == flow.StepDone && len(rules) == 0 {
+			b.WriteString("\nNo proposal is kept.\n")
+		}
+		for i, a := range rules {
+			ids := make([]string, len(a.Findings))
+			for i, f := range a.Findings {
+				ids[i] = f.ID
+			}
+			fmt.Fprintf(&b, "\n%d. %s: %s\n   findings: %s\n   %s\n", i+1, oneLine(a.Rule.Measure), oneLine(a.Rule.Cause),
+				strings.Join(ids, ", "), strings.Join(strings.Fields(clean(a.Rule.Wording)), " "))
+		}
+		if len(refusedRules) > 0 {
+			b.WriteString("\nRefused proposals:\n")
+			for _, r := range refusedRules {
+				fmt.Fprintf(&b, "- entry %d, %s: %s\n", r.Entry, oneLine(r.Cause), r.Reason)
+			}
+		}
 	case item.FlowName != flow.KindObserve && len(result) > 0:
 		var verdict protocol.VerdictResult
 		if json.Unmarshal(result, &verdict) == nil && verdict.Verdict != "" {
 			fmt.Fprintf(&b, "Verdict: %s\n", oneLine(verdict.Verdict))
 			for _, f := range verdict.Findings {
-				fmt.Fprintf(&b, "- %s\n", oneLine(f.Text))
+				b.WriteString(findingLine(f))
 			}
 		}
 	}
 	_, err = io.WriteString(w, b.String())
 	return err
+}
+
+// ShowItem writes the step of an item and the findings of its reviews, the
+// oldest first.
+func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Writer) error {
+	item, err := s.GetItem(ctx, ref)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("there is no item %s", ref)
+	}
+	if err != nil {
+		return err
+	}
+	reviews, err := s.ReadReviews(ctx, store.Reader{All: true}, nil, ref, flow.RoleReview)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s of kind %s: %s\n", ref, item.FlowName, item.Step)
+	if len(reviews) == 0 {
+		b.WriteString("\nThe item has no review.\n")
+	}
+	for _, r := range reviews {
+		fmt.Fprintf(&b, "\nReview job-%d of commit %s: %s\n", r.JobID, oneLine(r.Result.Commit), oneLine(r.Result.Verdict))
+		for _, f := range r.Result.Findings {
+			b.WriteString(findingLine(f))
+		}
+	}
+	_, err = io.WriteString(w, b.String())
+	return err
+}
+
+// findingLine is one finding with its kind and place, when it names them.
+func findingLine(f protocol.Finding) string {
+	line := "- "
+	if f.Kind != "" {
+		line += "[" + string(f.Kind) + "] "
+	}
+	if f.Path != "" {
+		line += oneLine(f.Path)
+		if f.Line > 0 {
+			line += ":" + strconv.Itoa(f.Line)
+		}
+		line += ": "
+	}
+	return line + oneLine(f.Text) + "\n"
 }

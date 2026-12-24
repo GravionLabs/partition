@@ -13,7 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--format markdown|json]"
+const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--format markdown|json]"
 
 // parseTime reads an RFC 3339 time, or a day or minute in UTC.
 func parseTime(text string) (time.Time, error) {
@@ -34,6 +34,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	untilText := flags.String("until", "", "the end of the period, excluded (default now)")
 	compareText := flags.String("compare", "", "the start of a second period to compare with, of the same length")
 	compareUntilText := flags.String("compare-until", "", "the end of the second period, excluded")
+	findings := flags.Bool("findings", false, "also list every finding of the reviews")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	format := flags.String("format", "markdown", "markdown or json")
 	if err := flags.Parse(args); err != nil {
@@ -80,11 +81,21 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	var r interface{ Markdown(io.Writer) error }
+	var r interface {
+		Markdown(io.Writer) error
+		ListFindings()
+	}
 	if *compareText != "" {
-		r, err = report.Compare(ctx, s, since, until, compare, compareUntil, *repo)
+		var c report.Comparison
+		c, err = report.Compare(ctx, s, since, until, compare, compareUntil, *repo)
+		r = &c
 	} else {
-		r, err = report.Read(ctx, s, since, until, *repo)
+		var one report.Report
+		one, err = report.Read(ctx, s, since, until, *repo)
+		r = &one
+	}
+	if err == nil && *findings {
+		r.ListFindings()
 	}
 	if err != nil {
 		return fail(err)

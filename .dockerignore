@@ -1,0 +1,4 @@
+# The image takes one finished binary and nothing else (Dockerfile). A build in
+# the repository sends no other file, so no secret of a working copy either.
+**
+!partition

@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/setting.schema.json",
+  "title": "setting",
+  "type": "object",
+  "required": ["name", "revision", "value"],
+  "properties": {
+    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels"] },
+    "repo": { "$ref": "#/$defs/repo" },
+    "user": { "$ref": "common.schema.json#/$defs/name" },
+    "worker": { "$ref": "common.schema.json#/$defs/name" },
+    "revision": { "$ref": "#/$defs/revision" },
+    "value": true,
+    "by": { "$ref": "common.schema.json#/$defs/name" },
+    "at": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "name": { "const": "daily_cost_limit" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/costLimit" }] }
+      }
+    },
+    {
+      "required": ["user", "worker"],
+      "properties": {
+        "name": { "const": "schedule" },
+        "repo": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/schedule" }] }
+      }
+    },
+    {
+      "required": ["repo"],
+      "properties": {
+        "name": { "const": "repository" },
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/repository" }] }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "accept_label" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "#/$defs/label" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "skip_labels" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "#/$defs/labels" }
+      }
+    }
+  ],
+  "$defs": {
+    "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "text": { "type": "string", "maxLength": 200, "pattern": "^\\P{Cc}*$" },
+    "repo": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+    "string": { "type": "string", "pattern": "^\\P{Cc}*$" },
+    "label": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/string" }] },
+    "labels": { "anyOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/string" } }] },
+    "repository": {
+      "type": "object",
+      "required": [
+        "on", "base", "user", "accept_label", "skip_labels", "close_issues", "flaky_issues",
+        "red_base_issues", "plan_issues", "plan_label", "proposals", "release"
+      ],
+      "properties": {
+        "on": { "type": "boolean" },
+        "base": { "$ref": "#/$defs/string" },
+        "user": { "$ref": "#/$defs/string" },
+        "accept_label": { "$ref": "#/$defs/label" },
+        "skip_labels": { "$ref": "#/$defs/labels" },
+        "close_issues": { "type": "boolean" },
+        "flaky_issues": { "type": "boolean" },
+        "red_base_issues": { "type": "boolean" },
+        "plan_issues": { "type": "boolean" },
+        "plan_label": { "$ref": "#/$defs/label" },
+        "proposals": { "type": "boolean" },
+        "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] }
+      },
+      "additionalProperties": false
+    },
+    "release": {
+      "type": "object",
+      "required": ["candidate_workflow", "release_workflow", "test", "test_needs"],
+      "properties": {
+        "candidate_workflow": { "$ref": "#/$defs/string" },
+        "release_workflow": { "$ref": "#/$defs/string" },
+        "test": { "type": ["boolean", "null"] },
+        "test_needs": { "$ref": "#/$defs/labels" }
+      },
+      "additionalProperties": false
+    },
+    "costLimit": {
+      "type": "object",
+      "required": ["usd"],
+      "properties": {
+        "usd": { "type": "number" },
+        "time_zone": { "$ref": "#/$defs/text" }
+      },
+      "additionalProperties": false
+    },
+    "schedule": {
+      "type": "object",
+      "required": ["time_zone", "schedule"],
+      "properties": {
+        "time_zone": { "$ref": "#/$defs/text" },
+        "schedule": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["days", "from", "to", "slots"],
+            "properties": {
+              "days": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+              "from": { "$ref": "#/$defs/text" },
+              "to": { "$ref": "#/$defs/text" },
+              "slots": { "type": "integer", "maximum": 2147483647 }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

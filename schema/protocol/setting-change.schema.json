@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/setting-change.schema.json",
+  "title": "setting change request",
+  "type": "object",
+  "required": ["name", "revision", "value"],
+  "properties": {
+    "name": { "enum": ["daily_cost_limit", "schedule", "repository", "accept_label", "skip_labels"] },
+    "repo": { "$ref": "setting.schema.json#/$defs/repo" },
+    "user": { "$ref": "#/$defs/name" },
+    "worker": { "$ref": "#/$defs/name" },
+    "revision": { "$ref": "setting.schema.json#/$defs/revision" },
+    "value": true
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "name": { "const": "daily_cost_limit" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/costLimit" }] }
+      }
+    },
+    {
+      "required": ["user", "worker"],
+      "properties": {
+        "name": { "const": "schedule" },
+        "repo": false,
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/schedule" }] }
+      }
+    },
+    {
+      "required": ["repo"],
+      "properties": {
+        "name": { "const": "repository" },
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/repository" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "accept_label" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/label" }
+      }
+    },
+    {
+      "properties": {
+        "name": { "const": "skip_labels" },
+        "repo": false,
+        "user": false,
+        "worker": false,
+        "value": { "$ref": "setting.schema.json#/$defs/labels" }
+      }
+    }
+  ],
+  "$defs": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\P{Cc}+$" }
+  }
+}

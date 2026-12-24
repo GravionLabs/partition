@@ -62,8 +62,14 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeTotals(w, r, reader)
 			}
 		})
-		// The one write.
+		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
+		// The writes of a person (ADR 0007).
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathPause, s.pauseHandler(opts.Verifier, true))
+		mux.HandleFunc("POST "+protocol.PathUnpause, s.pauseHandler(opts.Verifier, false))
+		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
+		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
 	}
 	// Nothing else under /v1/ is a page of the app.
 	mux.Handle("/v1/", http.NotFoundHandler())

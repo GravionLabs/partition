@@ -36,7 +36,7 @@ partition db migrate before you start it.
 // directory has it.
 func backupName() string {
 	const name = "backup.command of partition.yaml"
-	settings, err := config.Load("partition.yaml", flow.Builtin())
+	settings, err := config.LoadMoved("partition.yaml", flow.Builtin())
 	if err != nil || settings.Backup == nil {
 		return name
 	}

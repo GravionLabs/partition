@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // Event types the default flow reacts to or writes. They are the types of
@@ -76,6 +78,9 @@ const TakenOverReason = "taken over by "
 type Resumed struct {
 	// By is the user who gave the item back.
 	By string `json:"by"`
+	// Owner and Via are as those of a TakenOver.
+	Owner string `json:"owner,omitempty"`
+	Via   string `json:"via,omitempty"`
 }
 
 // SourceDispatcher is the source of the events the dispatcher writes itself,
@@ -212,7 +217,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range (DefaultV7{}).Roles() {
+	for _, role := range (DefaultV9{}).Roles() {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -449,16 +454,12 @@ type (
 		Summary string          `json:"summary"`
 	}
 	sessionResult struct {
-		Number     int    `json:"number"`
-		Branch     string `json:"branch"`
-		HeadCommit string `json:"head_commit"`
-		Verdict    string `json:"verdict"`
-		Commit     string `json:"commit"`
-		Findings   []struct {
-			Text string `json:"text"`
-			Path string `json:"path"`
-			Line int    `json:"line"`
-		} `json:"findings"`
+		Number     int                `json:"number"`
+		Branch     string             `json:"branch"`
+		HeadCommit string             `json:"head_commit"`
+		Verdict    string             `json:"verdict"`
+		Commit     string             `json:"commit"`
+		Findings   []protocol.Finding `json:"findings"`
 		// Evidence is raw, so no shape of it makes the result unreadable.
 		Evidence json.RawMessage `json:"evidence"`
 	}
@@ -692,6 +693,9 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 		"{repo}", d.item.Repo, "{item}", strconv.Itoa(d.item.Number), "{base}", d.policy.Base,
 		"{branch}", d.st.Branch, "{pull}", pull, "{head}", d.st.Head, "{findings}", findings,
 	).Replace(text)
+	if d.version >= 9 && role == RoleImplement {
+		prompt += checkScope()
+	}
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
@@ -735,6 +739,9 @@ func (d *decider) startReview() Decision {
 	}
 	if d.version >= 6 {
 		job.Prompt += d.evidenceScope()
+	}
+	if d.version >= 8 {
+		job.Prompt += kindScope()
 	}
 	return d.session(StepReview, job)
 }
@@ -937,7 +944,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 	switch r.Verdict {
 	case "changes":
 		d.st.Approved, d.st.Settled, d.st.Unproven = "", "", ""
-		findings := findingLines(r)
+		findings := findingLines(r, d.version >= 8)
 		if findings == "" {
 			findings = "- the review asked for changes and named none\n"
 		}
@@ -969,11 +976,15 @@ func (d *decider) verdict(r sessionResult) Decision {
 	return d.handover("the review gave no verdict")
 }
 
-// findingLines lists the findings of a verdict, one line each.
-func findingLines(r sessionResult) string {
+// findingLines lists the findings of a verdict, one line each, with the kind of
+// those that have one when withKind is set.
+func findingLines(r sessionResult, withKind bool) string {
 	var b strings.Builder
 	for _, f := range r.Findings {
 		b.WriteString("- ")
+		if withKind && f.Kind != "" {
+			b.WriteString("[" + string(f.Kind) + "] ")
+		}
 		if f.Path != "" {
 			b.WriteString(f.Path)
 			if f.Line > 0 {

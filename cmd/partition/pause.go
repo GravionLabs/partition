@@ -64,7 +64,9 @@ func pauseCommand(args []string, stdout, stderr io.Writer) int {
 	if scope == "" {
 		scope = "the instance"
 	}
-	change := s.Unpause
+	change := func(ctx context.Context, repo, by string) (store.Pause, bool, error) {
+		return s.Unpause(ctx, repo, by)
+	}
 	if name == "pause" {
 		change = func(ctx context.Context, repo, by string) (store.Pause, bool, error) {
 			return s.Pause(ctx, repo, strings.TrimSpace(reason), by)

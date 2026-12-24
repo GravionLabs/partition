@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/events"
@@ -31,8 +30,9 @@ const (
 // still holds as open, the checks of its base and its bug issues. A failure of one item does not stop the others; a rate
 // limit stops the whole read.
 func (s *Source) Reconcile(ctx context.Context) error {
+	ctx, set := s.pin(ctx)
 	var failures []error
-	for _, repo := range s.list {
+	for _, repo := range set.Repositories() {
 		err := s.reconcileRepo(ctx, repo)
 		var limit *RateLimitError
 		if errors.As(err, &limit) {
@@ -67,7 +67,7 @@ func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 // never blocks. Calls before the read begins are one read; during a rate limit
 // the read after its reset is that one.
 func (s *Source) Wake(repo string) {
-	name, ok := s.repos[strings.ToLower(repo)]
+	name, ok := s.current().Name(repo)
 	if !ok {
 		return
 	}
@@ -82,6 +82,7 @@ func (s *Source) Wake(repo string) {
 
 // reconcileWoken reads the repositories Wake named. A rate limit stops it.
 func (s *Source) reconcileWoken(ctx context.Context) error {
+	ctx, _ = s.pin(ctx)
 	s.mu.Lock()
 	repos := slices.Sorted(maps.Keys(s.due))
 	s.mu.Unlock()
@@ -119,9 +120,17 @@ func each(numbers []int, fn func(int) error) error {
 // acceptance. With pinax the candidates come from its copy, and from REST when
 // pinax fails. It keeps the list of Blocked: a failed read leaves what it held.
 func (s *Source) reconcileItems(ctx context.Context, repo string) error {
+	ctx, set := s.pin(ctx)
+	accepting := set.Accepting(repo)
 	mark := s.blockedMark()
 	var numbers map[int]bool
-	if s.pinax != nil {
+	// A repository that accepts nothing has no candidates: only its items in
+	// work are read, and it is not listed as blocked or as read.
+	if !accepting {
+		numbers = map[int]bool{}
+		s.forgetBlocked(repo)
+	}
+	if accepting && s.pinax != nil {
 		var err error
 		numbers, err = s.copyCandidates(ctx, repo)
 		var limit *RateLimitError
@@ -155,7 +164,7 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		return err
 	}
 	// Issues to plan need no accept label; pinax is not asked for them.
-	if label := s.planLabel(repo); label != "" {
+	if label := set.PlanLabel(repo); accepting && label != "" {
 		planned, err := s.listLabeled(ctx, repo, label)
 		if err != nil {
 			return err
@@ -172,7 +181,7 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		return err
 	})
 	var limit *RateLimitError
-	if ctx.Err() == nil && !errors.As(err, &limit) {
+	if accepting && ctx.Err() == nil && !errors.As(err, &limit) {
 		s.dropBlocked(repo, numbers, mark, err == nil)
 	}
 	return err
@@ -187,7 +196,7 @@ func (s *Source) closable(ctx context.Context, repo string, all map[int]acceptan
 	if s.items == nil {
 		return nil, nil
 	}
-	items, err := s.items(ctx, repo)
+	items, err := s.items.WatchedItems(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +253,8 @@ func (s *Source) listOpen(ctx context.Context, repo string) (map[int]bool, error
 // listCandidates reads the open issues with the accept label of the repository
 // with REST.
 func (s *Source) listCandidates(ctx context.Context, repo string) (map[int]bool, error) {
-	return s.listLabeled(ctx, repo, s.labels(repo).Accept)
+	_, set := s.pin(ctx)
+	return s.listLabeled(ctx, repo, set.Labels(repo).Accept)
 }
 
 // listLabeled reads the open issues of the repository with the label.

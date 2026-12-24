@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
@@ -37,6 +38,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"report", "--since", "2026-12-22"}, 1, "PARTITION_DATABASE_URL is not set"},
 		{[]string{"item", "resume", "owner"}, 2, "usage: partition item resume <user> <owner/repo#n>"},
 		{[]string{"item", "take", "owner"}, 2, "usage: partition item take <user> <owner/repo#n>"},
+		{[]string{"item", "show"}, 2, "usage: partition item show <owner/repo#n>"},
 		{[]string{"user", "create", "owner"}, 1, "PARTITION_DATABASE_URL is not set"},
 	}
 	for _, tt := range tests {
@@ -64,7 +66,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -127,11 +129,46 @@ func TestStoreCommands(t *testing.T) {
 		t.Errorf("item take printed %q", out)
 	}
 
+	if out, _ := cmd(0, "item", "show", "GravionLabs/partition#8"); !strings.Contains(out, "of kind default:") ||
+		!strings.Contains(out, "The item has no review.") {
+		t.Errorf("item show printed %q", out)
+	}
+	if _, errOut := cmd(1, "item", "show", "GravionLabs/partition#99"); !strings.Contains(errOut, "there is no item") {
+		t.Errorf("item show of no item: stderr %q", errOut)
+	}
+
 	if out, _ := cmd(0, "report", "--since", "2026-12-22"); !strings.Contains(out, "| Merged by partition | 0 |") {
 		t.Errorf("report printed %q", out)
 	}
 	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--until", "2026-12-22T08:00", "--format", "json"); !json.Valid([]byte(out)) || !strings.Contains(out, `"until": "2026-12-22T08:00:00Z"`) {
 		t.Errorf("report as JSON printed %q", out)
+	}
+	for _, listed := range []bool{false, true} {
+		var option []string
+		if listed {
+			option = []string{"--findings"}
+		}
+		markdown := append([]string{"report", "--since", "2026-12-22"}, option...)
+		if out, _ := cmd(0, markdown...); strings.Contains(out, "### Findings") != listed {
+			t.Errorf("partition %s printed %q", strings.Join(markdown, " "), out)
+		}
+		var one struct {
+			Findings map[string]json.RawMessage `json:"findings"`
+		}
+		out, _ := cmd(0, append(markdown, "--format", "json")...)
+		if err := json.Unmarshal([]byte(out), &one); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := one.Findings["list"]; ok != listed {
+			t.Errorf("findings.list present = %t, want %t: %s", ok, listed, out)
+		}
+		// The period of the last hour is known, for the take of item 8.
+		now := time.Now().UTC()
+		both := append([]string{"report", "--since", now.Add(-time.Hour).Format(time.RFC3339),
+			"--compare", now.Add(-3 * time.Hour).Format(time.RFC3339), "--format", "json"}, option...)
+		if out, _ := cmd(0, both...); strings.Contains(out, `"finding_list"`) != listed {
+			t.Errorf("finding_list present, want %t: %s", listed, out)
+		}
 	}
 	compare := []string{"report", "--since", "2026-12-22", "--until", "2026-12-23", "--repo", "acme/website", "--compare", "2026-12-21"}
 	if out, _ := cmd(0, compare...); !strings.Contains(out, "Before: 2026-12-21 00:00 to 2026-12-22 00:00 UTC") ||

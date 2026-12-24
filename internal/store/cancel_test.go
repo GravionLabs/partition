@@ -36,7 +36,7 @@ func TestCancelJobsEndsWaitingAndRunningJobsOfTheItem(t *testing.T) {
 		t.Errorf("%d job.dropped, want 2", n)
 	}
 	// A lease that was taken back is not a lost one.
-	got, err := e.store.Records(e.ctx, e.clock.Now().Add(-time.Hour), e.clock.Now().Add(time.Hour), "", nil, "", nil, nil)
+	got, err := e.store.Records(e.ctx, e.clock.Now().Add(-time.Hour), e.clock.Now().Add(time.Hour), "", nil, "", nil, nil, ReviewQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}

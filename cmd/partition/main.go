@@ -48,8 +48,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
+	case "settings":
+		return settingsCommand(args[1:], stdout, stderr)
 	case "status":
 		return statusCommand(args[1:], stdout, stderr)
+	case "mcp":
+		return mcpCommand(args[1:], os.Stdin, stdout, stderr)
 	case "report":
 		return reportCommand(args[1:], stdout, stderr)
 	case "update":
@@ -64,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return restartCommand(args[1:], stdout, stderr)
 	case "notify":
 		return notifyCommand(args[1:], stdout, stderr)
+	case "demo":
+		return demoCommand(args[1:], stdout, stderr)
 	case "cert":
 		return certCommand(args, stdout, stderr)
 	default:
@@ -104,10 +110,12 @@ Commands:
   item resume <user> <owner/repo#n>
                                  give a handed-over item back: it goes on with
                                  a review of its pull request
-  item revert --reason <text> [--yes] [--config <file>] <owner/repo#n>
+  item revert --reason <text> [--yes] <owner/repo#n>
                                  open the pull request that takes the merge of
                                  an item back and put its issue back to you,
                                  with your own gh login
+  item show <owner/repo#n>       print the step of an item and the findings of
+                                 its reviews
   pause [--repo <owner/repo>]    start nothing new and merge nothing, in the
     [--reason <text>]            instance or one repository; running sessions
                                  end
@@ -115,6 +123,34 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
+  settings show                  print the settings of the store, with who
+                                 changed each and when
+  settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
+                                 set or end the cost limit of a day; it
+                                 applies from the next claim on
+  settings schedule <user> <worker> [(<file> | --clear) --by <user>]
+                                 show, set from a file or clear the schedule of
+                                 a worker; it applies from the next claim on
+  settings repo add <owner/repo> --base <branch> --user <name> [keys]
+    --by <user>                  add a repository; it starts switched off
+  settings repo set <owner/repo> [keys] --by <user>
+                                 change keys of a repository: --base, --user,
+                                 --accept-label, --skip-labels, --close-issues,
+                                 --flaky-issues, --red-base-issues,
+                                 --proposals, --plan-issues, --plan-label,
+                                 --release, --candidate-workflow,
+                                 --release-workflow, --test, --test-needs,
+                                 --inherit
+  settings repo on <owner/repo> --by <user>
+                                 switch a repository on; its user needs the
+                                 grant
+  settings repo off <owner/repo> --by <user>
+                                 switch it off: no new item and no new task,
+                                 items in work go on
+  settings repo show [<owner/repo>]
+                                 print the repositories of the store
+  settings labels [--accept <label>] [--skip <a,b>] [--inherit <keys>]
+    [--by <user>]                print or set the labels of the instance
   release start <owner/repo>     start a release of a repository with a release
                                  section; one that runs is returned
   release status <owner/repo>    show step, commit, items and what the release
@@ -134,22 +170,30 @@ Commands:
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
-                                 out what was merged since --since, and observe,
-                                 which reports what went wrong since --since
+                                 out what was merged since --since, observe,
+                                 which reports what went wrong since --since, and
+                                 learn, which proposes rules for findings that
+                                 come back since --since
   task show <owner/repo#task-n>  print the report of an ended task
-  issue ready [--yes] [--config <file>] <owner/repo#n>
+  issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
-  issue ready --check [--config <file>] <owner/repo#n>
+  issue ready --check [--label <label>] <owner/repo#n>
                                  say whether it would be accepted, and why not
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token
+  mcp --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
+                                 speak MCP over stdio, so a coding agent
+                                 reads that state, with a read token
   report --since <time> [--until <time>] [--repo <owner/repo>]
-    [--format markdown|json]     print time, sessions, outcome and cost of the
+    [--compare <time> [--compare-until <time>]] [--findings]
+    [--format markdown|json]     print time, sessions, outcome, cost and the
+                                 review findings of the
                                  items of a period
   cert init --host <name>        make a self-signed certificate and key,
-    [--cert <file>] [--key <file>] print the fingerprint workers pin
+    [--cert <file>] [--key <file>] print the fingerprint workers pin; with
+    [--keep]                       --keep a pair that is there stays
   cert ca --host <name>          make a CA for browsers, limited to one host
     [--ca-cert <file>]           name or IP address
     [--ca-key <file>]
@@ -163,8 +207,16 @@ Commands:
     --web-key <file>]            own
   notify test --config <file>    send one message to the address of
                                  notify.url_file
+  demo load --config <file>      fill an empty database with invented data, for
+    [--account-file <file>]      the demo only; it refuses a database that holds
+    [--since-midnight <d>]       any event, item or user, with --once one that
+    [--once]                     holds anything but the demo
   config check <file>            run the checks of dispatch on a
                                  partition.yaml without starting
+  config import <file> --by <user>
+                                 write the settings of a partition.yaml that
+                                 moved into the store, all or none; the file
+                                 is not changed
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
     [--check]                    with --check only check flags and files
@@ -175,5 +227,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, slots, report and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, slots, settings, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

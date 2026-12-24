@@ -1,43 +1,40 @@
 package store
 
 import (
-	"os"
-	"path/filepath"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
-	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
-// scheduled gives the store the schedule of partition.yaml for owner/mac: one
-// slot from 08:00 to 13:00 in UTC and none from 14:00 to 15:00.
+// scheduled gives the worker owner/mac a schedule in the store: one slot from
+// 08:00 to 13:00 in UTC and none from 14:00 to 15:00.
 func (e *env) scheduled() {
 	e.t.Helper()
-	path := filepath.Join(e.t.TempDir(), "partition.yaml")
-	if err := os.WriteFile(path, []byte(`
-repos: [{repo: o/r, base: main, user: owner}]
-flows: {standard: {flow: default}}
-routes: [{policy: standard}]
-workers:
-  - user: owner
-    worker: mac
-    time_zone: UTC
-    schedule:
-      - {days: [mon, tue, wed, thu, fri, sat, sun], from: "08:00", to: "13:00", slots: 1}
-      - {days: [mon, tue, wed, thu, fri, sat, sun], from: "14:00", to: "15:00", slots: 0}
-`), 0o600); err != nil {
-		e.t.Fatal(err)
-	}
-	settings, err := config.Load(path, flow.Builtin())
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	e.store, err = New(e.pool, Options{Now: e.clock.Now, LeaseDuration: 24 * time.Hour, Schedules: map[WorkerName]Schedule{
-		{User: "owner", Worker: "mac"}: settings.Workers[0].Schedule,
+	// A lease holds over the hours of the test.
+	e.store.leaseDuration = 24 * time.Hour
+	zero, one := 0, 1
+	every := []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+	e.schedule(&config.WorkerSchedule{TimeZone: "UTC", Entries: []config.ScheduleEntry{
+		{Days: every, From: "08:00", To: "13:00", Slots: &one},
+		{Days: every, From: "14:00", To: "15:00", Slots: &zero},
 	}})
-	if err != nil {
+}
+
+// schedule sets or, with nil, clears the schedule of owner/mac.
+func (e *env) schedule(w *config.WorkerSchedule) {
+	e.t.Helper()
+	value := json.RawMessage("null")
+	if w != nil {
+		var err error
+		if value, err = ScheduleValue(*w); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	if _, err := e.store.SetSetting(e.ctx, SettingScope{User: "owner", Worker: "mac"}, SettingSchedule, value, "owner", nil); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -52,8 +49,8 @@ func (e *env) at(hour int) time.Time {
 
 func TestTheScheduleOfAWorkerHoldsAtTheClaim(t *testing.T) {
 	e := newEnv(t)
-	e.scheduled()
 	id := e.worker("owner", "mac", []string{"o/r"}, claude(3))
+	e.scheduled()
 	for n := 1; n <= 6; n++ {
 		e.enqueue("o/r", n)
 	}
@@ -127,6 +124,43 @@ func TestTheScheduleOfAWorkerHoldsAtTheClaim(t *testing.T) {
 		t.Fatal(changed, err)
 	}
 	holds(&zero, true, hour(15))
+}
+
+// A change is read at the next claim of the same store; running sessions go on.
+func TestAChangedScheduleAppliesToTheNextClaim(t *testing.T) {
+	e := newEnv(t)
+	id := e.worker("owner", "mac", []string{"o/r"}, claude(3))
+	for n := 1; n <= 3; n++ {
+		e.enqueue("o/r", n)
+	}
+	e.at(12)
+	first := e.claim(id, free(3))
+	if first == nil {
+		t.Fatal("without a schedule no job")
+	}
+	e.scheduled()
+	if got := e.claim(id, free(2)); got != nil {
+		t.Fatalf("a schedule of one slot gave %+v", got)
+	}
+	if _, err := e.store.Heartbeat(e.ctx, id.WorkerID, first.LeaseRef); err != nil {
+		t.Fatal(err)
+	}
+	e.schedule(nil)
+	if w := e.state().Workers[0]; w.Limit != nil || !w.Until.IsZero() {
+		t.Errorf("cleared: %+v", w)
+	}
+	if e.claim(id, free(2)) == nil {
+		t.Fatal("the cleared schedule still counts")
+	}
+
+	// A value that cannot be used gives no job out.
+	if _, err := e.store.SetSetting(e.ctx, SettingScope{User: "owner", Worker: "mac"}, SettingSchedule,
+		json.RawMessage(`{"time_zone":"UTC"}`), "owner", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ClaimJob(e.ctx, id.WorkerID, free(1)); err == nil || !strings.Contains(err.Error(), "schedule") {
+		t.Errorf("err = %v", err)
+	}
 }
 
 func TestWorkerExists(t *testing.T) {

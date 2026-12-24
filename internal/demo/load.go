@@ -1,0 +1,468 @@
+package demo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/fake"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// lease is how long the leases of the demo hold: nobody sends a heartbeat, and
+// a running session is to stay one.
+const lease = 10 * 365 * 24 * time.Hour
+
+// spread is the time before the start over which what was finished today lies,
+// when the day is that long.
+const spread = 4 * time.Hour
+
+// How long the finished sessions of each role took.
+const (
+	implementTook = 18 * time.Minute
+	reviewTook    = 7 * time.Minute
+	fixTook       = 9 * time.Minute
+	failedTook    = 11 * time.Minute
+)
+
+// The tag no invented worker has, so that one job waits for it.
+const missingTag = "gpu"
+
+type loader struct {
+	store   *store.Store
+	reactor *dispatcher.Reactor
+	tracker *fake.Tracker
+	host    *fake.CodeHost
+	opts    Options
+	// clock is the time of the store, set for each step.
+	clock time.Time
+	pulls int
+}
+
+// worker is one invented worker.
+type worker struct {
+	id    int64
+	name  string
+	tags  []string
+	slots int
+}
+
+func newLoader(pool *pgxpool.Pool, settings *config.File, opts Options) (*loader, error) {
+	d := &loader{opts: opts, clock: opts.Now, pulls: 200}
+	now := func() time.Time { return d.clock }
+	var err error
+	if d.store, err = store.New(pool, store.Options{Now: now, LeaseDuration: lease}); err != nil {
+		return nil, err
+	}
+	d.tracker, d.host = fake.NewTracker(d.store), fake.NewCodeHost(d.store)
+	d.reactor, err = dispatcher.NewReactor(dispatcher.ReactorOptions{
+		Store: d.store, Route: settings.Route, Tracker: d.tracker, CodeHost: d.host, Now: now,
+	})
+	return d, err
+}
+
+// ago sets the clock to a time before the start of the demo.
+func (d *loader) ago(before time.Duration) { d.clock = d.opts.Now.Add(-before) }
+
+func (d *loader) pass(t time.Duration) { d.clock = d.clock.Add(t) }
+
+// today scales a time before the start into the day of the person.
+func (d *loader) today(before time.Duration) time.Duration {
+	day := max(d.opts.SinceMidnight, 0)
+	if day >= spread {
+		return before
+	}
+	return time.Duration(float64(before) * float64(day) / float64(spread))
+}
+
+func (d *loader) react(ctx context.Context) error { return d.reactor.ProcessAll(ctx) }
+
+func (d *loader) load(ctx context.Context) error {
+	if err := d.store.CreateUser(ctx, User); err != nil {
+		return err
+	}
+	for _, repo := range []string{Shop, Mobile} {
+		if err := d.store.GrantRepo(ctx, User, repo); err != nil {
+			return err
+		}
+	}
+	if err := Repositories(ctx, d.store); err != nil {
+		return err
+	}
+	if d.opts.Account != "" {
+		if err := d.store.LinkAccount(ctx, User, d.opts.Account); err != nil {
+			return err
+		}
+	}
+	atlas, comet := worker{name: "atlas", tags: []string{"linux"}, slots: 2}, worker{name: "comet", tags: []string{"macos"}, slots: 1}
+	for _, w := range []*worker{&atlas, &comet} {
+		if err := d.register(ctx, w); err != nil {
+			return err
+		}
+	}
+	// What is finished, then what runs, then what waits: a claim takes the
+	// oldest job there is.
+	for _, step := range []func() error{
+		func() error { return d.merged(ctx, atlas, comet) },
+		func() error { return d.handedOver(ctx, atlas, comet) },
+		func() error { return d.running(ctx, atlas, comet) },
+		func() error { return d.waiting(ctx) },
+		func() error { return d.blockedIssues(ctx) },
+	} {
+		if err := step(); err != nil {
+			return err
+		}
+	}
+	d.ago(0)
+	if err := d.store.TouchWorkers(ctx); err != nil {
+		return err
+	}
+	// The mark comes last: a load that stops in between is not taken for a demo.
+	return d.note(ctx, eventLoaded, keyLoaded, struct{}{})
+}
+
+// register makes a worker. Its token is thrown away, so nothing can ever sign
+// in as it and take a job.
+func (d *loader) register(ctx context.Context, w *worker) error {
+	token, err := d.store.CreateToken(ctx, User, w.name)
+	if err != nil {
+		return err
+	}
+	identity, err := d.store.Authenticate(ctx, token)
+	if err != nil {
+		return err
+	}
+	w.id = identity.WorkerID
+	return d.store.RegisterWorker(ctx, w.id, store.Registration{
+		Tags: w.tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"team"}}}, Slots: w.slots,
+	})
+}
+
+// accept accepts an invented issue and lets the flow start its first session.
+func (d *loader) accept(ctx context.Context, item store.ItemRef, title string, tags ...string) error {
+	if err := d.tracker.AcceptTitled(ctx, item, title, tags...); err != nil {
+		return err
+	}
+	return d.react(ctx)
+}
+
+// claim takes the next job for the worker; it must be that of the item.
+func (d *loader) claim(ctx context.Context, w worker, item store.ItemRef) (*store.ClaimedJob, error) {
+	job, err := d.store.ClaimJob(ctx, w.id, store.Capabilities{FreeSlots: 1})
+	if err != nil {
+		return nil, err
+	}
+	if job == nil || job.Item != item {
+		return nil, fmt.Errorf("demo: %s got no job of %s", w.name, item)
+	}
+	return job, nil
+}
+
+// progress reports the steps of a running session, as a worker does.
+func (d *loader) progress(ctx context.Context, w worker, job *store.ClaimedJob, tools ...string) error {
+	for i, tool := range tools {
+		d.pass(time.Minute)
+		event, err := json.Marshal(map[string]any{
+			"v": 1, "seq": i + 1, "ts": d.clock.UTC().Format(time.RFC3339), "run": fmt.Sprintf("demo-%d", job.LeaseRef.LeaseID),
+			"type": "step.started", "tone": "info", "step": map[string]any{"name": tool, "n": i + 1},
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := d.store.AppendSessionEvents(ctx, w.id, job.LeaseRef,
+			[]store.SessionEvent{{ID: fmt.Sprint(i + 1), Event: event}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// finish runs the job of the item on the worker for that long and ends it.
+func (d *loader) finish(ctx context.Context, w worker, item store.ItemRef, took time.Duration,
+	outcome protocol.Outcome, result any, summary string, cost float64) error {
+	job, err := d.claim(ctx, w, item)
+	if err != nil {
+		return err
+	}
+	if err := d.progress(ctx, w, job, "Read", "Edit", "Bash"); err != nil {
+		return err
+	}
+	d.pass(max(took-3*time.Minute, time.Minute))
+	var data json.RawMessage
+	if result != nil {
+		if data, err = json.Marshal(result); err != nil {
+			return err
+		}
+	}
+	ms := took.Milliseconds()
+	return d.store.Complete(ctx, w.id, job.LeaseRef, store.Completion{
+		Outcome: outcome, Result: data, Summary: summary,
+		Usage: &protocol.Usage{DurationMS: &ms, CostUSD: &cost},
+	})
+}
+
+// head is the invented commit of a pull request after so many pushes.
+func head(pull, push int) string { return fmt.Sprintf("%040x", pull*1000+push) }
+
+func branch(item store.ItemRef) string { return fmt.Sprintf("agent/%d-delivery", item.Number) }
+
+// implement ends the implement session with a new pull request.
+func (d *loader) implement(ctx context.Context, w worker, item store.ItemRef, summary string) (pull int, err error) {
+	d.pulls++
+	pull = d.pulls
+	if err := d.host.Push(ctx, item, pull, head(pull, 1), branch(item)); err != nil {
+		return 0, err
+	}
+	err = d.finish(ctx, w, item, implementTook, protocol.OutcomeSucceeded,
+		protocol.PullRequestResult{Number: pull, HeadCommit: head(pull, 1)}, summary, 1.42)
+	if err != nil {
+		return 0, err
+	}
+	return pull, d.react(ctx)
+}
+
+// review ends a review of the push: with findings it asks for changes, without
+// it approves.
+func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull, push int, findings ...string) error {
+	result := map[string]any{"verdict": "approve", "commit": head(pull, push), "findings": []any{},
+		"evidence": []any{map[string]any{"criterion": "1", "met": true, "test": "TestAcceptance"}}}
+	summary := "Approved: every acceptance criterion is met."
+	if len(findings) > 0 {
+		list := []any{}
+		for _, f := range findings {
+			list = append(list, map[string]any{"text": f})
+		}
+		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": list}
+		summary = "Changes requested."
+	}
+	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
+		return err
+	}
+	return d.react(ctx)
+}
+
+func (d *loader) fix(ctx context.Context, w worker, item store.ItemRef, pull, push int) error {
+	if err := d.host.Push(ctx, item, pull, head(pull, push), branch(item)); err != nil {
+		return err
+	}
+	err := d.finish(ctx, w, item, fixTook, protocol.OutcomeSucceeded,
+		map[string]any{"branch": branch(item), "head_commit": head(pull, push)}, "Addressed the findings.", 0.81)
+	if err != nil {
+		return err
+	}
+	return d.react(ctx)
+}
+
+func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
+	for _, m := range []struct {
+		item    store.ItemRef
+		title   string
+		w       worker
+		before  time.Duration
+		finding string
+	}{
+		{store.ItemRef{Repo: Shop, Number: 101}, "Show the delivery date in the cart", atlas, 3*time.Hour + 30*time.Minute, ""},
+		{store.ItemRef{Repo: Mobile, Number: 41}, "Remember the chosen language", comet, 2 * time.Hour,
+			"The language is lost after an update of the app; add a test for that."},
+		{store.ItemRef{Repo: Shop, Number: 102}, "Round prices to the minor unit of the currency", atlas, 55 * time.Minute, ""},
+		{store.ItemRef{Repo: Shop, Number: 104}, "Link the invoice from the order page", atlas, 12 * time.Minute, ""},
+	} {
+		// The sessions before the merge: implement and review, and with a finding
+		// a fix and a second review.
+		took := implementTook + reviewTook
+		if m.finding != "" {
+			took += fixTook + reviewTook
+		}
+		d.ago(d.today(m.before) + took)
+		if err := d.accept(ctx, m.item, m.title); err != nil {
+			return err
+		}
+		pull, err := d.implement(ctx, m.w, m.item, "Implemented with tests.")
+		if err != nil {
+			return err
+		}
+		push := 1
+		if m.finding != "" {
+			if err := d.review(ctx, m.w, m.item, pull, push, m.finding); err != nil {
+				return err
+			}
+			push++
+			if err := d.fix(ctx, m.w, m.item, pull, push); err != nil {
+				return err
+			}
+		}
+		if err := d.host.Checks(ctx, m.item.Repo, pull, events.ConclusionSuccess); err != nil {
+			return err
+		}
+		if err := d.react(ctx); err != nil {
+			return err
+		}
+		if err := d.review(ctx, m.w, m.item, pull, push); err != nil {
+			return err
+		}
+		// The review was the last session; the merge follows it at once.
+		if err := d.reached(ctx, m.item, flow.StepMerged); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reached says that the flow did what the demo expects of it.
+func (d *loader) reached(ctx context.Context, item store.ItemRef, step string) error {
+	state, err := d.store.GetItem(ctx, item)
+	if err != nil {
+		return fmt.Errorf("demo: %s: %w", item, err)
+	}
+	if state.Step != step {
+		return fmt.Errorf("demo: %s is in step %s, not %s", item, state.Step, step)
+	}
+	return nil
+}
+
+func (d *loader) handedOver(ctx context.Context, atlas, comet worker) error {
+	// Two failed sessions; the configuration switches the repair off.
+	failing := store.ItemRef{Repo: Shop, Number: 110}
+	d.ago(d.today(90*time.Minute) + 2*failedTook)
+	if err := d.accept(ctx, failing, "Send order mails from a queue"); err != nil {
+		return err
+	}
+	for range 2 {
+		if err := d.finish(ctx, atlas, failing, failedTook, protocol.OutcomeFailed, nil,
+			"The mail server of the tests cannot be reached.", 0.52); err != nil {
+			return err
+		}
+		if err := d.react(ctx); err != nil {
+			return err
+		}
+	}
+	if err := d.reached(ctx, failing, flow.StepHandover); err != nil {
+		return err
+	}
+
+	// A merge only a person may do.
+	person := store.ItemRef{Repo: Mobile, Number: 44}
+	d.ago(d.today(40*time.Minute) + implementTook + reviewTook)
+	if err := d.accept(ctx, person, "Build the app with the new pipeline"); err != nil {
+		return err
+	}
+	pull, err := d.implement(ctx, comet, person, "Moved the build to the new pipeline.")
+	if err != nil {
+		return err
+	}
+	if err := d.host.NeedPerson(person.Repo, pull, "the pull request changes a workflow file"); err != nil {
+		return err
+	}
+	if err := d.host.Checks(ctx, person.Repo, pull, events.ConclusionSuccess); err != nil {
+		return err
+	}
+	if err := d.react(ctx); err != nil {
+		return err
+	}
+	if err := d.review(ctx, comet, person, pull, 1); err != nil {
+		return err
+	}
+	return d.reached(ctx, person, flow.StepHandover)
+}
+
+// running leaves three sessions that fill every slot: one of each role.
+func (d *loader) running(ctx context.Context, atlas, comet worker) error {
+	start := func(w worker, item store.ItemRef, tools ...string) error {
+		job, err := d.claim(ctx, w, item)
+		if err != nil {
+			return err
+		}
+		return d.progress(ctx, w, job, tools...)
+	}
+
+	implement := store.ItemRef{Repo: Shop, Number: 111}
+	d.ago(9 * time.Minute)
+	if err := d.accept(ctx, implement, "Let a customer save a second address"); err != nil {
+		return err
+	}
+	if err := start(atlas, implement, "Read", "Grep", "Edit", "Bash"); err != nil {
+		return err
+	}
+
+	review := store.ItemRef{Repo: Shop, Number: 112}
+	d.ago(31 * time.Minute)
+	if err := d.accept(ctx, review, "Sort search results by popularity"); err != nil {
+		return err
+	}
+	if _, err := d.implement(ctx, atlas, review, "Implemented with tests."); err != nil {
+		return err
+	}
+	d.ago(6 * time.Minute)
+	if err := start(atlas, review, "Read", "Bash"); err != nil {
+		return err
+	}
+
+	fix := store.ItemRef{Repo: Mobile, Number: 45}
+	d.ago(52 * time.Minute)
+	if err := d.accept(ctx, fix, "Show the offline state on every screen"); err != nil {
+		return err
+	}
+	pull, err := d.implement(ctx, comet, fix, "Implemented with tests.")
+	if err != nil {
+		return err
+	}
+	if err := d.review(ctx, comet, fix, pull, 1, "The settings screen still shows no offline state."); err != nil {
+		return err
+	}
+	d.ago(4 * time.Minute)
+	return start(comet, fix, "Read", "Edit")
+}
+
+// waiting leaves three jobs no worker has taken. The store's queue has a clock
+// of its own, so they wait since the start of the demo.
+func (d *loader) waiting(ctx context.Context) error {
+	for _, w := range []struct {
+		item  store.ItemRef
+		title string
+		tags  []string
+	}{
+		{store.ItemRef{Repo: Shop, Number: 113}, "Export orders as CSV", nil},
+		{store.ItemRef{Repo: Shop, Number: 114}, "Suggest products from their pictures", []string{missingTag}},
+		{store.ItemRef{Repo: Mobile, Number: 46}, "Ask for a rating after the third order", nil},
+	} {
+		d.ago(2 * time.Minute)
+		if err := d.accept(ctx, w.item, w.title, w.tags...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d *loader) blockedIssues(ctx context.Context) error {
+	d.ago(0)
+	for _, b := range []blocked{
+		{Shop, 115, "Share a saved address between accounts", []string{Shop + "#111"}},
+		{Mobile, 47, "Queue changes made while offline", []string{Mobile + "#45", Shop + "#113"}},
+	} {
+		if err := d.note(ctx, eventBlocked, fmt.Sprintf("blocked/%s#%d", b.Repo, b.Number), b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// note appends an event only the demo writes; it is of no item.
+func (d *loader) note(ctx context.Context, typ, key string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, duplicate, err := d.store.AppendEvent(ctx, store.NewEvent{Source: source, Key: key, Type: typ, Payload: data})
+	if err == nil && duplicate {
+		err = errors.New("demo: " + key + " was loaded before")
+	}
+	return err
+}
