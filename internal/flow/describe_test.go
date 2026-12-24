@@ -2,6 +2,7 @@ package flow_test
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,15 +15,15 @@ import (
 // the fixtures shows. One that is added to a description, or that a new fixture
 // shows, changes this list.
 var unshown = map[string][]string{
-	"default-v1": {"checks>merged", "closed>implement", "fix>merged", "handover>closed", "review>merged"},
-	"default-v2": {"checks>handover", "checks>merged", "closed>implement", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
-	"default-v3": {"checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
-	"default-v4": {"checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>checks", "merge>implement", "new>implement", "review>merged"},
-	"default-v5": {"checks>handover", "checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>review", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>review", "merge>checks", "merge>implement", "new>implement", "review>fix", "review>merged"},
-	"default-v6": {"checks>handover", "checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v7": {"checks>handover", "checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v8": {"checks>handover", "checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
-	"default-v9": {"checks>handover", "checks>merged", "closed>checks", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v1": {"checks>merged", "closed>handover", "closed>implement", "fix>merged", "handover>closed", "review>merged"},
+	"default-v2": {"checks>handover", "checks>merged", "closed>handover", "closed>implement", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
+	"default-v3": {"checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>review", "new>implement", "review>merged"},
+	"default-v4": {"checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "handover>closed", "implement>checks", "merge>checks", "merge>implement", "new>implement", "review>merged"},
+	"default-v5": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>review", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>review", "merge>checks", "merge>implement", "new>implement", "review>fix", "review>merged"},
+	"default-v6": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v7": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v8": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
+	"default-v9": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"draft-v1":   {"handover>closed"},
 	"release-v1": {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
 }
@@ -43,6 +44,34 @@ func TestEveryFlowDescribesItself(t *testing.T) {
 			}
 			wellFormed(t, f, d)
 			shown(t, f, name, d, loadSuite(t, f))
+		})
+	}
+}
+
+// TestClosedItemIsHandedOverOnAcceptance decides a way no sequence shows and
+// AnyStep does not cover, as closed ends an item.
+func TestClosedItemIsHandedOverOnAcceptance(t *testing.T) {
+	for _, f := range flow.Builtin().All() {
+		if f.Name() != "default" {
+			continue
+		}
+		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) {
+			s := loadSuite(t, f)
+			policy := s.policy
+			policy.Prompts = maps.Clone(policy.Prompts)
+			delete(policy.Prompts, flow.RoleImplement)
+			item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepClosed}
+			ev := flow.Event{Type: flow.EventItemAccepted, Payload: json.RawMessage(`{}`)}
+			got := stepChanges(t, f.Decide(item, ev, policy))
+			if want := [][2]string{{flow.StepClosed, flow.StepHandover}}; !slices.Equal(got, want) {
+				t.Fatalf("step changes %v, want %v", got, want)
+			}
+			describer, ok := f.(flow.Describer)
+			if !ok || !slices.ContainsFunc(describer.Describe().Transitions, func(tr flow.Transition) bool {
+				return tr.From == flow.StepClosed && tr.To == flow.StepHandover
+			}) {
+				t.Error("closed>handover is not described")
+			}
 		})
 	}
 }
@@ -130,9 +159,14 @@ func stepChanges(t *testing.T, d flow.Decision) [][2]string {
 func shown(t *testing.T, f flow.Flow, name string, d flow.Description, s suite) {
 	t.Helper()
 	// described returns the transition of a change: that of the two steps, else
-	// the one from every step.
+	// the one from every step, which stands for none of the kind end and not
+	// for the target.
 	described := func(from, to string) (string, bool) {
-		for _, start := range []string{from, flow.AnyStep} {
+		starts := []string{from}
+		if from != to && !slices.ContainsFunc(d.Steps, func(s flow.Step) bool { return s.Name == from && s.Kind == flow.StepKindEnd }) {
+			starts = append(starts, flow.AnyStep)
+		}
+		for _, start := range starts {
 			if slices.ContainsFunc(d.Transitions, func(tr flow.Transition) bool { return tr.From == start && tr.To == to }) {
 				return start + ">" + to, true
 			}

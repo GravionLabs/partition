@@ -162,9 +162,15 @@ func describeDefault(version int) Description {
 			trouble(StepRepair, StepMerged, personMerged),
 		)
 	}
+	// A closed item is of the kind end, so the handover from every step does not
+	// cover it.
 	if version < 3 {
-		t = append(t, trouble(StepClosed, StepImplement, "the issue was accepted again"))
+		t = append(t,
+			trouble(StepClosed, StepImplement, "the issue was accepted again"),
+			trouble(StepClosed, StepHandover, "the issue was accepted again and cannot be started"),
+		)
 	} else {
+		t = append(t, trouble(StepClosed, StepHandover, "the issue was accepted again and review is off or the item cannot go on"))
 		// A person gives a handed-over item back; a closed one is accepted again.
 		for _, from := range []string{StepHandover, StepClosed} {
 			cause := "the item is given back or accepted again"
