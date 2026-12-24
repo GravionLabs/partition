@@ -19,6 +19,7 @@ import { Ago } from '../room/ago';
 import { injectNow, injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { span } from '../room/time';
+import { splits, timeNames, TimesExplained } from '../room/times';
 import { readEvery } from '../room/today';
 import { type Days, dollars, noData, periods, quiet, ranges, shares } from './figures';
 import { RepoTable } from './repo-table';
@@ -50,7 +51,7 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
 /** The figures of the last 7 or 30 days, for all repositories or one. */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [Ago, HelixPageHeader, HelixStatCard, RepoFilter, RepoTable, TrendChart],
+  imports: [Ago, HelixPageHeader, HelixStatCard, RepoFilter, RepoTable, TimesExplained, TrendChart],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -94,6 +95,9 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
     }
     h2 {
       font-size: 1.125rem;
+    }
+    app-times-explained {
+      margin-bottom: 1rem;
     }
     .note {
       font-size: 0.875rem;
@@ -144,6 +148,9 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
           </helix-stat-card>
         }
       </div>
+      @if (split()) {
+        <app-times-explained />
+      }
       <p class="note">
         {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
@@ -215,6 +222,10 @@ export class DashboardPage {
     const figures = this.figures();
     return figures ? quiet(figures.trends) : null;
   });
+  protected readonly split = computed(() => {
+    const totals = this.figures()?.totals;
+    return !!totals && splits(totals);
+  });
   /** What the figures of the cards can and cannot say. */
   protected readonly note = computed(() => {
     const cost = this.figures()?.totals.cost;
@@ -267,14 +278,22 @@ export class DashboardPage {
         change: compare(now, pick(before), text),
       };
     };
+    const time = (label: string, pick: (t: ReadTotals) => number | null | undefined): Card =>
+      card(
+        label,
+        (t) => pick(t) ?? null,
+        (seconds) => span(0, seconds * 1000),
+      );
     return [
       card('Merged', (t) => t.merged, String),
       card('Handed over', (t) => t.handovers, String),
-      card(
-        'Median time to merge',
-        (t) => t.median_lead_seconds,
-        (seconds) => span(0, seconds * 1000),
-      ),
+      time(timeNames.lead, (t) => t.median_lead_seconds),
+      ...(splits(totals)
+        ? [
+            time(timeNames.wait, (t) => t.median_waited_for_start_seconds),
+            time(timeNames.delivery, (t) => t.median_start_to_merged_seconds),
+          ]
+        : []),
       card(
         'Known cost',
         (t) => t.cost.usd,

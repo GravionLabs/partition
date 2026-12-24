@@ -368,7 +368,7 @@ describe('ControlRoom', () => {
   const today = () => element.querySelector('app-today')!.textContent!.replace(/\s+/g, ' ').trim();
   /** The lines of the figures, each as "name: value". */
   const figures = () =>
-    [...element.querySelectorAll('app-today dt')].map(
+    [...element.querySelectorAll('app-today > dl > dt')].map(
       (dt) => `${dt.textContent!.trim()}: ${dt.nextElementSibling!.textContent!.trim()}`,
     );
   const asked = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/totals');
@@ -379,6 +379,8 @@ describe('ControlRoom', () => {
       merged_by_hand: 2,
       handovers: 1,
       median_lead_seconds: 1200,
+      median_waited_for_start_seconds: 300,
+      median_start_to_merged_seconds: 840,
       cost: { usd: 9.1, sessions: 34, sessions_with_cost: 30 },
     });
     await render(full());
@@ -387,7 +389,9 @@ describe('ControlRoom', () => {
       'Merged: 12',
       'Merged by hand: 2',
       'Handed over: 1',
-      'Median to merge: 20 min',
+      'Accepted to merged: 20 min',
+      'Waited for start: 5 min',
+      'Start to merged: 14 min',
       'Cost, known for 30 of 34 sessions: $9.10',
     ]);
     expect(today()).toContain('Figures from now');
@@ -410,9 +414,46 @@ describe('ControlRoom', () => {
     expect(figures()).toEqual([
       'Merged: 0',
       'Handed over: 0',
-      'Median to merge: missing',
+      'Accepted to merged: missing',
+      'Waited for start: missing',
+      'Start to merged: missing',
       'Cost, known for 0 of 3 sessions: missing',
     ]);
+  });
+
+  it('explains the three times, opened by a button', async () => {
+    await render(full());
+
+    const explained = element.querySelector('app-today app-times-explained')!;
+    const text = explained.textContent!.replace(/\s+/g, ' ');
+    for (const part of [
+      'Accepted to mergedFrom when partition accepted an issue to its merge.',
+      'Waited for startFrom that acceptance to the start of the first session',
+      'Start to mergedFrom the start of that session to the merge.',
+      'Time behind a blocker is before the acceptance and in none of them.',
+      'Medians do not add up',
+    ]) {
+      expect(text).toContain(part);
+    }
+    // A button is reached with the keyboard and by touch.
+    const button = explained.querySelector<HTMLButtonElement>('button')!;
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    await settle();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows the present time only with a dispatcher that does not split it', async () => {
+    const old = totals({ median_lead_seconds: 1200 });
+    delete old.median_waited_for_start_seconds;
+    delete old.median_start_to_merged_seconds;
+    dispatcher.figures = old;
+    await render(full());
+
+    expect(figures()).toContain('Accepted to merged: 20 min');
+    expect(today()).not.toContain('Waited for start');
+    expect(today()).not.toContain('Start to merged');
+    expect(element.querySelector('app-times-explained')).toBeNull();
   });
 
   it('reads the figures of the repository of the filter, and anew after a while', async () => {

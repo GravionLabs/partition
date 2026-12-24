@@ -26,6 +26,9 @@ type Figures struct {
 	Merged *int `json:"merged_items"`
 	// MedianLead is of the items partition merged in the period.
 	MedianLead *Seconds `json:"median_lead_seconds"`
+	// MedianWait and MedianDelivery split the lead time at the first session.
+	MedianWait     *Seconds `json:"median_waited_for_start_seconds"`
+	MedianDelivery *Seconds `json:"median_start_to_merged_seconds"`
 	// SessionsPerItem and ReviewRoundsPerItem are the sessions and review
 	// rounds in the period of the items merged in it.
 	SessionsPerItem     *float64 `json:"sessions_per_merged_item"`
@@ -115,6 +118,8 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 	c.Difference = Figures{
 		Merged:              less(a.Merged, b.Merged),
 		MedianLead:          less(a.MedianLead, b.MedianLead),
+		MedianWait:          less(a.MedianWait, b.MedianWait),
+		MedianDelivery:      less(a.MedianDelivery, b.MedianDelivery),
 		SessionsPerItem:     less(a.SessionsPerItem, b.SessionsPerItem),
 		ReviewRoundsPerItem: less(a.ReviewRoundsPerItem, b.ReviewRoundsPerItem),
 		Handovers:           less(a.Handovers, b.Handovers),
@@ -177,7 +182,7 @@ func side(r Report) Side {
 	}
 	handovers, conflicts, losses, faults := t.Handovers, t.Conflicts, t.LeaseLosses, r.Defects.Faults
 	out.Figures = Figures{
-		Merged: &merged, MedianLead: t.MedianLead,
+		Merged: &merged, MedianLead: t.MedianLead, MedianWait: t.MedianWait, MedianDelivery: t.MedianDelivery,
 		SessionsPerItem: per(float64(sessions)), ReviewRoundsPerItem: per(float64(rounds)),
 		Handovers: &handovers, HandoversPerItem: per(float64(handovers)),
 		Conflicts: &conflicts, ConflictsPerItem: t.ConflictsPerMerged,
@@ -246,6 +251,10 @@ func (c Comparison) Markdown(w io.Writer) error {
 	count("Merged items", x.Merged, y.Merged, d.Merged)
 	row("Median time from accepted to merged", known(x.MedianLead, duration), known(y.MedianLead, duration),
 		signed(d.MedianLead, duration))
+	row("Median time waited for start", known(x.MedianWait, duration), known(y.MedianWait, duration),
+		signed(d.MedianWait, duration))
+	row("Median time from start to merged", known(x.MedianDelivery, duration), known(y.MedianDelivery, duration),
+		signed(d.MedianDelivery, duration))
 	mean("Sessions per merged item", x.SessionsPerItem, y.SessionsPerItem, d.SessionsPerItem)
 	mean("Review rounds per merged item", x.ReviewRoundsPerItem, y.ReviewRoundsPerItem, d.ReviewRoundsPerItem)
 	count("Handovers", x.Handovers, y.Handovers, d.Handovers)

@@ -111,6 +111,12 @@ type Item struct {
 	// Lead is the time from accepted to merged, also when the item was
 	// accepted before the period.
 	Lead *Seconds `json:"lead_seconds"`
+	// WaitedForStart is the time from the acceptance Lead counts from to the
+	// start of the first session after it, StartToMerged the time from there
+	// to the merge; the two add up to Lead. Both are nil unless partition
+	// merged the item and it had such a session.
+	WaitedForStart *Seconds `json:"waited_for_start_seconds"`
+	StartToMerged  *Seconds `json:"start_to_merged_seconds"`
 	// Working is the time of the period with a session, Waiting the time
 	// without one, while the item was neither merged nor with a person.
 	Working Seconds `json:"working_seconds"`
@@ -166,9 +172,13 @@ type Totals struct {
 	Closed     int `json:"closed"`
 	Open       int `json:"open"`
 	// MedianLead is of the items partition merged in the period.
-	MedianLead *Seconds       `json:"median_lead_seconds"`
-	Sessions   map[string]int `json:"sessions"`
-	Conflicts  int            `json:"conflicts"`
+	MedianLead *Seconds `json:"median_lead_seconds"`
+	// MedianWait and MedianDelivery are those of WaitedForStart and
+	// StartToMerged of these items that have them. Medians do not add up.
+	MedianWait     *Seconds       `json:"median_waited_for_start_seconds"`
+	MedianDelivery *Seconds       `json:"median_start_to_merged_seconds"`
+	Sessions       map[string]int `json:"sessions"`
+	Conflicts      int            `json:"conflicts"`
 	// ConflictsPerMerged is the conflicts in the period of the items merged in
 	// it, by partition or by hand, per such item; nil when none was merged.
 	ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
@@ -368,10 +378,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		}
 	}
 
-	var leads []time.Duration
+	var leads, waits, deliveries []time.Duration
 	mergedConflicts := 0
 	for ref, evs := range itemEvents {
-		item, err := buildItem(ref, evs, itemSessions[ref], period)
+		item, err := buildItem(ref, evs, itemSessions[ref], records.Starts[ref], period)
 		if err != nil {
 			return Report{}, err
 		}
@@ -405,6 +415,10 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		default:
 			out.Totals.Merged++
 			leads = append(leads, time.Duration(*item.Lead))
+			if item.WaitedForStart != nil {
+				waits = append(waits, time.Duration(*item.WaitedForStart))
+				deliveries = append(deliveries, time.Duration(*item.StartToMerged))
+			}
 		}
 		out.Items = append(out.Items, item)
 	}
@@ -424,6 +438,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	out.Totals.MedianLead = median(leads)
+	out.Totals.MedianWait, out.Totals.MedianDelivery = median(waits), median(deliveries)
 	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
 		per := float64(mergedConflicts) / float64(n)
 		out.Totals.ConflictsPerMerged = &per
@@ -534,7 +549,8 @@ func buildFlaky(records store.Records, period span) ([]Flaky, error) {
 }
 
 // buildItem follows the steps of an item through its events, in order.
-func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord, period span) (Item, error) {
+func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord,
+	starts []time.Time, period span) (Item, error) {
 	item := Item{Repo: ref.Repo, Number: ref.Number, Outcome: Open, Step: flow.StepNew, Sessions: map[string]int{}}
 	var open []span
 	var since *time.Time
@@ -636,6 +652,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		if item.AcceptedAt != nil {
 			lead := Seconds(item.MergedAt.Sub(*item.AcceptedAt))
 			item.Lead = &lead
+			if item.Outcome == Merged {
+				item.WaitedForStart, item.StartToMerged = split(*item.AcceptedAt, *item.MergedAt, starts)
+			}
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
@@ -671,6 +690,26 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 	item.Waiting = Seconds(total) - item.Working
 	item.open, item.working = open, working
 	return item, nil
+}
+
+// split cuts the lead time at the start of the first session of the item after
+// its acceptance; without one before the merge there is nothing to cut at.
+// starts are the oldest first.
+func split(accepted, merged time.Time, starts []time.Time) (wait, delivery *Seconds) {
+	for _, at := range starts {
+		if at.Before(accepted) {
+			continue
+		}
+		if at.After(merged) {
+			break
+		}
+		// Whole seconds, so that the two still add up to the lead time when
+		// all three are written rounded to seconds.
+		w := Seconds(at.Sub(accepted).Truncate(time.Second))
+		d := Seconds(merged.Sub(accepted)) - w
+		return &w, &d
+	}
+	return nil, nil
 }
 
 // spanOf is the time of a session; a live one lasts to the end of the period.

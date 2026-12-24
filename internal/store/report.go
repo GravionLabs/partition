@@ -59,6 +59,9 @@ type ReviewEvent struct {
 
 // Records are what a report over a period reads, in one snapshot.
 type Records struct {
+	// Starts are when the leases of each issue with an event of the period
+	// were taken, also before it, the oldest first.
+	Starts map[ItemRef][]time.Time
 	// Sessions are the leases that were live at some time of the period, of
 	// issues and tasks: a task takes a slot like any other. All else but
 	// TaskEvents counts issues only.
@@ -180,6 +183,28 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	})
 	if err != nil {
 		return out, fmt.Errorf("store: records: sessions: %w", err)
+	}
+
+	// The first session of an item can have ended before the period.
+	rows, err = tx.Query(ctx, `
+		SELECT l.item_repo, l.item_number, l.leased_at
+		FROM leases l
+		WHERE l.item_kind = 'issue' AND l.leased_at < $2 AND ($3 = '' OR l.item_repo = $3) AND (l.item_repo, l.item_number) IN (
+			SELECT item_repo, item_number FROM events
+			WHERE created_at >= $1 AND created_at < $2 AND type = ANY($4) AND item_repo IS NOT NULL AND item_kind = 'issue'
+		)
+		ORDER BY l.leased_at`, since, until, repo, types)
+	if err != nil {
+		return out, fmt.Errorf("store: records: session starts: %w", err)
+	}
+	var item ItemRef
+	var at time.Time
+	out.Starts = map[ItemRef][]time.Time{}
+	if _, err := pgx.ForEachRow(rows, []any{&item.Repo, &item.Number, &at}, func() error {
+		out.Starts[item] = append(out.Starts[item], at)
+		return nil
+	}); err != nil {
+		return out, fmt.Errorf("store: records: session starts: %w", err)
 	}
 
 	rows, err = tx.Query(ctx, `SELECT u.name || '/' || w.name, w.slots, u.name, w.revoked_at IS NOT NULL FROM workers w JOIN users u ON u.id = w.user_id ORDER BY 1`)
