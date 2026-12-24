@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The revisions of the protocol the server speaks, the newest first. That of
@@ -48,6 +49,9 @@ type Options struct {
 	// Person, when set, is who signed in; only then are there tools that
 	// change something.
 	Person Person
+	// GiveBackWait is how long give_back waits for the dispatcher to take
+	// the item; 0 is 15 seconds.
+	GiveBackWait time.Duration
 }
 
 // Server answers one client.

@@ -16,7 +16,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+)
+
+// The dispatcher takes a give-back after it has answered it, so give_back reads
+// the state until the item has left the handover, for at most this long.
+const (
+	defaultGiveBackWait = 15 * time.Second
+	giveBackPoll        = 250 * time.Millisecond
 )
 
 // Person is the sign-in of a person; *signin.Session is one.
@@ -283,13 +291,37 @@ func (s *Server) giveBackTool(ctx context.Context, data json.RawMessage) (*answe
 	if err := s.web(ctx, protocol.PathGiveBack, args, &response); err != nil {
 		return nil, err
 	}
-	after, err := item()
-	out := changed(before, after)
+	// Without "after" until the dispatcher has taken it: the state before that
+	// is the old one.
+	out := newAnswer()
+	out.fields["before"] = before
 	out.fields["given_back"] = name(response.Repo, response.Number)
-	if err != nil {
-		out.notes = append(out.notes, "after: it was given back, but the state could not be read")
+	wait := s.opts.GiveBackWait
+	if wait <= 0 {
+		wait = defaultGiveBackWait
 	}
-	return out, nil
+	deadline := time.Now().Add(wait)
+	for {
+		after, err := item()
+		if err != nil {
+			out.notes = append(out.notes, "after: it was given back, but the state could not be read")
+			return out, nil
+		}
+		if i, found := after.(protocol.ReadItem); !found || i.Step != flow.StepHandover {
+			out.fields["after"] = after
+			return out, nil
+		}
+		if !time.Now().Before(deadline) {
+			out.notes = append(out.notes, "after: it was given back, but the item still shows the handover: "+
+				"the dispatcher has not taken it yet, or has handed it over again. "+
+				"Read the state later; do not give it back again now.")
+			return out, nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(giveBackPoll):
+		}
+	}
 }
 
 // setting is a setting as the person sees it; one that was never set has
