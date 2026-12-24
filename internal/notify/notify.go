@@ -26,7 +26,8 @@ const (
 	ReasonWorkerSilent = "worker_silent"
 	ReasonWorkerBack   = "worker_back"
 	// ReasonReleaseConflict is a conflict of a release pull request that no
-	// session takes on any more; the number is that of the pull request.
+	// session takes on any more, or whose solution partition does not merge; the
+	// number is that of the pull request.
 	ReasonReleaseConflict = "release_conflict"
 	// ReasonMany stands for the cases there were too many of to send one by one.
 	ReasonMany = "many"
