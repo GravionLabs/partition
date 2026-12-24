@@ -693,8 +693,13 @@ type ReadTotals struct {
 	MergedByHand int       `json:"merged_by_hand"`
 	Handovers    int       `json:"handovers"`
 	// MedianLeadSeconds is null when partition merged no item in the period.
-	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
-	Cost              ReadCost `json:"cost"`
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
+	// lead time at the first session of each item; null when no merged item
+	// had one.
+	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
+	Cost                        ReadCost `json:"cost"`
 }
 
 // ReadCost is the cost of the sessions of a period that ended.
@@ -727,8 +732,13 @@ type ReadTrendFigures struct {
 	MergedByHand int `json:"merged_by_hand"`
 	Handovers    int `json:"handovers"`
 	// MedianLeadSeconds is null when partition merged no item.
-	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
-	Cost              ReadCost `json:"cost"`
+	MedianLeadSeconds *int64 `json:"median_lead_seconds"`
+	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
+	// lead time at the first session of each item; null when no merged item
+	// had one.
+	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
+	Cost                        ReadCost `json:"cost"`
 	// WorkingSeconds and WaitingSeconds are null when no item was open.
 	WorkingSeconds *int64 `json:"working_seconds"`
 	WaitingSeconds *int64 `json:"waiting_seconds"`

@@ -105,6 +105,9 @@ export interface ReadTotals {
   merged_by_hand: number;
   handovers: number;
   median_lead_seconds: number | null;
+  /** Absent from an older dispatcher. */
+  median_waited_for_start_seconds?: number | null;
+  median_start_to_merged_seconds?: number | null;
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
@@ -114,6 +117,8 @@ export interface ReadTrendFigures {
   merged_by_hand: number;
   handovers: number;
   median_lead_seconds: number | null;
+  median_waited_for_start_seconds?: number | null;
+  median_start_to_merged_seconds?: number | null;
   cost: ReadTotals['cost'];
   working_seconds: number | null;
   waiting_seconds: number | null;

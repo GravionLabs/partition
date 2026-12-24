@@ -13,6 +13,7 @@ import { Api } from '../data/api';
 import type { ReadTotals } from '../data/read';
 import { Ago } from './ago';
 import { span } from './time';
+import { splits, timeNames, TimesExplained } from './times';
 
 /** How often the figures are read while the page is visible. */
 export const readEvery = 60_000;
@@ -33,7 +34,7 @@ const dollars = new Intl.NumberFormat('en-US', {
 /** The figures of today, as plain lines of name and value. */
 @Component({
   selector: 'app-today',
-  imports: [Ago],
+  imports: [Ago, TimesExplained],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -53,7 +54,10 @@ const dollars = new Intl.NumberFormat('en-US', {
       margin: 0;
       text-align: right;
     }
-    p {
+    app-times-explained {
+      margin-top: 0.75rem;
+    }
+    :host > p {
       margin: 0.5rem 0 0;
       font-size: 0.875rem;
       opacity: 0.8;
@@ -71,12 +75,21 @@ const dollars = new Intl.NumberFormat('en-US', {
         }
         <dt>Handed over</dt>
         <dd>{{ t.handovers }}</dd>
-        <dt>Median to merge</dt>
-        <dd>{{ lead(t) }}</dd>
+        <dt>{{ names.lead }}</dt>
+        <dd>{{ time(t.median_lead_seconds) }}</dd>
+        @if (splits(t)) {
+          <dt>{{ names.wait }}</dt>
+          <dd>{{ time(t.median_waited_for_start_seconds) }}</dd>
+          <dt>{{ names.delivery }}</dt>
+          <dd>{{ time(t.median_start_to_merged_seconds) }}</dd>
+        }
         <dt>Cost, known for {{ t.cost.sessions_with_cost }} of {{ t.cost.sessions }} sessions</dt>
         <dd>{{ cost(t) }}</dd>
       </dl>
       <p>Figures from <app-ago [at]="t.read_at" [now]="now()" /></p>
+      @if (splits(t)) {
+        <app-times-explained />
+      }
     } @else if (failed()) {
       <p>The figures could not be read.</p>
     }
@@ -116,9 +129,11 @@ export class Today {
     });
   }
 
-  protected lead(totals: ReadTotals): string {
-    const seconds = totals.median_lead_seconds;
-    return seconds === null ? 'missing' : span(0, seconds * 1000);
+  protected readonly names = timeNames;
+  protected readonly splits = splits;
+
+  protected time(seconds: number | null | undefined): string {
+    return seconds == null ? 'missing' : span(0, seconds * 1000);
   }
 
   protected cost(totals: ReadTotals): string {
