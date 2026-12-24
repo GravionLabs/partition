@@ -86,7 +86,8 @@ func TestTheTotalsAreOfWhatTheReaderMaySee(t *testing.T) {
 
 	// The same request of two users, in turn: neither gets the other's answer.
 	for range 2 {
-		if got := of(owner, ""); got.Merged != 2 || got.MedianLeadSeconds == nil || *got.MedianLeadSeconds != 1200 {
+		if got := of(owner, ""); got.Merged != 2 || got.MedianLeadSeconds == nil || *got.MedianLeadSeconds != 1200 ||
+			got.MedianWaitedForStartSeconds != nil || got.MedianStartToMergedSeconds != nil {
 			t.Errorf("owner: %+v", got)
 		}
 		if got := of(guest, ""); got.Merged != 1 {

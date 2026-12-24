@@ -540,7 +540,7 @@ A part of the events of an item. Each entry is a message of the stream, the olde
 }
 ```
 
-The figures of a period. `since` belongs to the period, `until` does not; `repo` is left out without the parameter. `read_at` is when the figures were worked out. `median_lead_seconds` and `cost.usd` are `null` when there is nothing to work them out of:
+The figures of a period. `since` belongs to the period, `until` does not; `repo` is left out without the parameter. `read_at` is when the figures were worked out. `median_lead_seconds`, `median_waited_for_start_seconds`, `median_start_to_merged_seconds` ([what they count](read.md#figures-of-a-period)) and `cost.usd` are `null` when there is nothing to work them out of:
 
 ```js
 {
@@ -551,6 +551,7 @@ The figures of a period. `since` belongs to the period, `until` does not; `repo`
   "read_at": "2026-12-19T10:01:00Z",
   "merged": 12, "merged_by_hand": 1, "handovers": 1,
   "median_lead_seconds": 1200,
+  "median_waited_for_start_seconds": 240, "median_start_to_merged_seconds": 900,
   "cost": { "usd": 9.1, "sessions": 34, "sessions_with_cost": 30 }
 }
 ```

@@ -763,7 +763,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	width(1440)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
 	b.Until("the charts", drawn, 30*time.Second)
-	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 4
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 6
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
 	picture("dashboard.png", 1440)
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)

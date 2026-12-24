@@ -21,6 +21,9 @@ type TrendFigures struct {
 	Handovers    int
 	// MedianLead is of the items partition merged; nil when there is none.
 	MedianLead *Seconds
+	// MedianWait and MedianDelivery are of those of these items that had a
+	// session: the time to the first one and from there to the merge.
+	MedianWait, MedianDelivery *Seconds
 	// Cost is that of the sessions of items that started here and ended in the
 	// period.
 	Cost Cost
@@ -134,6 +137,7 @@ func startOfDay(date time.Time, location *time.Location) time.Time {
 type tally struct {
 	TrendFigures
 	leads            []time.Duration
+	waits, delivery  []time.Duration
 	open             bool
 	working, waiting time.Duration
 }
@@ -141,6 +145,7 @@ type tally struct {
 func (t *tally) figures() TrendFigures {
 	out := t.TrendFigures
 	out.MedianLead = median(t.leads)
+	out.MedianWait, out.MedianDelivery = median(t.waits), median(t.delivery)
 	if t.open {
 		working, waiting := Seconds(t.working), Seconds(t.waiting)
 		out.Working, out.Waiting = &working, &waiting
@@ -161,6 +166,10 @@ func (t *tally) add(item Item, in span) {
 		case Merged:
 			t.Merged++
 			t.leads = append(t.leads, time.Duration(*item.Lead))
+			if item.WaitedForStart != nil {
+				t.waits = append(t.waits, time.Duration(*item.WaitedForStart))
+				t.delivery = append(t.delivery, time.Duration(*item.StartToMerged))
+			}
 		case MergedByHand:
 			t.MergedByHand++
 		}

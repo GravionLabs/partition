@@ -77,6 +77,8 @@ export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   ...more,
 });
@@ -86,6 +88,8 @@ export const trendFigures = (more: Partial<ReadTrends['days'][number]> = {}) => 
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   working_seconds: null,
   waiting_seconds: null,

@@ -64,6 +64,7 @@ The figures are those of [`partition report`](running.md#report), worked out by 
 - `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
+- `median_waited_for_start_seconds` and `median_start_to_merged_seconds` split that time at the start of the first session after the acceptance it counts from: how long an item waited for a session, and how long it took from there to the merge. For each item the two add up to its time from accepted to merged; the medians do not add up. A merged item without such a session has neither and is left out of both. An item accepted anew, after its merge was taken back, counts from its new acceptance, as its lead time does. Time behind a blocker is before the acceptance and in none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
 A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
@@ -78,11 +79,13 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
   "time_zone": "Europe/Berlin", "read_at": "2030-03-31T10:00:00Z",
   "days": [{
     "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "repos": [{
     "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
@@ -99,7 +102,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`repos`** are the repositories with anything of this in the period.
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
-- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
 ## Flows and routes
 
