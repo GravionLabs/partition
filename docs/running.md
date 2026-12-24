@@ -764,6 +764,17 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 
 Every tool only reads and shows what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
 
+## A skill for Claude Code
+
+The skill [`partition`](../skills/partition/SKILL.md) tells a coding agent which command answers which question and which steps need your yes. To install it for every project of yours, link it from a clone of the repository or from the [source of the installed version](#the-files-of-deploy), in that directory:
+
+```sh
+mkdir -p ~/.claude/skills
+ln -sfn "$PWD/skills/partition" ~/.claude/skills/partition
+```
+
+Keep that directory: the skill links into its `docs/`. Run the `ln` again in the new directory after an update, and remove the skill with `rm ~/.claude/skills/partition`. With the [MCP server](#ask-from-a-coding-agent) added too, the agent reads the state through it.
+
 ## Notifications
 
 With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:

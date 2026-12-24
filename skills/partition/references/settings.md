@@ -1,0 +1,58 @@
+# Slots, pause, schedules and cost limit
+
+On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply without a restart. Look first:
+
+```sh
+partition settings show
+partition slots <user> <worker>
+partition settings schedule <user> <worker>
+```
+
+## Slots of a worker
+
+For now ([limit the slots](../../../docs/running.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
+
+```sh
+partition slots <user> <worker> <n>
+partition slots <user> <worker> <n> --until <time>
+partition slots <user> <worker> --clear
+```
+
+The maximum itself is `slots` in the configuration of the worker, which only the person changes, followed by a restart of the worker.
+
+## Schedule
+
+For times that repeat ([schedule of the slots](../../../docs/configuration.md#schedule-of-the-slots)). Setting it replaces the schedule before, so show that one first. A number set by hand comes before the schedule.
+
+```sh
+partition settings schedule <user> <worker> <file> --by <user>
+partition settings schedule <user> <worker> --clear --by <user>
+```
+
+## Pause
+
+Nothing new starts and nothing is merged; running sessions end ([pause](../../../docs/running.md#pause)). It holds until its unpause, also over a restart.
+
+```sh
+partition pause --reason <text>
+partition pause --repo <owner/repo> --reason <text>
+partition unpause
+partition unpause --repo <owner/repo>
+```
+
+Before an unpause, read who paused and why (`state` or `partition status`). The instance and each repository are paused on their own.
+
+## Daily cost limit
+
+No new session starts once the known cost of the day has reached it ([daily cost limit](../../../docs/running.md#daily-cost-limit)).
+
+```sh
+partition settings cost-limit <usd> --time-zone <zone> --by <user>
+partition settings cost-limit --clear --by <user>
+```
+
+Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again.
+
+## Only after a yes
+
+Unpause, and every other change here: it starts or stops work, or spends money. Say what will start or stop with it.
