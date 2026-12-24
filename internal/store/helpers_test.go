@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -33,6 +34,8 @@ func (c *fakeClock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
+func TestMain(m *testing.M) { os.Exit(storetest.Run(m)) }
+
 // env is a migrated store on a database of its own with a fake clock.
 type env struct {
 	t     *testing.T
@@ -44,16 +47,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, Migrate)
 	ctx := context.Background()
 	pool, err := Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	clock := &fakeClock{now: start}
 	s, err := New(pool, Options{Now: clock.Now})
 	if err != nil {

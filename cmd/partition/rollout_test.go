@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -29,8 +31,7 @@ func releases(t *testing.T, v string, build func(path, url string)) string {
 	name := "partition-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 	files := map[string][]byte{}
 	mux := http.NewServeMux()
-	server := httptest.NewServer(mux)
-	t.Cleanup(server.Close)
+	server := releaseSite(t, mux)
 	url := server.URL + "/releases"
 	next := filepath.Join(t.TempDir(), "partition")
 	build(next, url)
@@ -48,13 +49,33 @@ func releases(t *testing.T, v string, build func(path, url string)) string {
 	return url
 }
 
+// releaseServerOfTheRun has one address for all tests of releases, so that
+// the binaries that ask it are built once.
+var releaseServerOfTheRun struct {
+	once    sync.Once
+	server  *httptest.Server
+	handler atomic.Pointer[http.ServeMux]
+}
+
+// releaseSite serves mux there until the test ends. Tests that use it do not
+// run in parallel.
+func releaseSite(t *testing.T, mux *http.ServeMux) *httptest.Server {
+	t.Helper()
+	s := &releaseServerOfTheRun
+	s.once.Do(func() {
+		s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s.handler.Load().ServeHTTP(w, r)
+		}))
+	})
+	s.handler.Store(mux)
+	t.Cleanup(func() { s.handler.Store(http.NewServeMux()) })
+	return s.server
+}
+
 // buildUpdating builds version v that asks url for releases.
 func buildUpdating(t *testing.T, path, v, url string) {
 	t.Helper()
-	out, err := exec.Command("go", "build", "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url, "-o", path, ".").CombinedOutput()
-	if err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	goBuild(t, path, "-ldflags", "-X main.version="+v+" -X main.releasesURL="+url, ".")
 }
 
 // updating is a running partition update --restart.

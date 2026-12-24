@@ -40,7 +40,7 @@ var build struct {
 }
 
 func TestMain(m *testing.M) {
-	code := m.Run()
+	code := storetest.Run(m)
 	if build.path != "" {
 		os.RemoveAll(filepath.Dir(build.path))
 	}
@@ -332,16 +332,13 @@ func TestNamesAndSettings(t *testing.T) {
 
 func TestEmptyKeepsTheSchema(t *testing.T) {
 	t.Parallel()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := store.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		t.Fatal(err)

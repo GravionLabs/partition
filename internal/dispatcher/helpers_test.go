@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -75,6 +76,8 @@ func (b *logBuffer) lines(parts ...string) []string {
 	return found
 }
 
+func TestMain(m *testing.M) { os.Exit(storetest.Run(m)) }
+
 // env is a server on a migrated store of its own with a fake clock.
 type env struct {
 	t      *testing.T
@@ -90,16 +93,13 @@ type env struct {
 
 func newEnv(t *testing.T, opts Options) *env {
 	t.Helper()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	clock := &fakeClock{now: start}
 	s, err := store.New(pool, store.Options{Now: clock.Now})
 	if err != nil {

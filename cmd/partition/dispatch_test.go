@@ -232,15 +232,13 @@ func TestCertInit(t *testing.T) {
 }
 
 func TestDispatchRefusesAnUnknownFlowAndUser(t *testing.T) {
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	dir := t.TempDir()
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	var out, errOut bytes.Buffer
-	for _, args := range [][]string{{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, {"db", "migrate"}} {
-		if code := run(args, &out, &errOut); code != 0 {
-			t.Fatalf("%q = %d: %s", args, code, errOut.String())
-		}
+	if code := run([]string{"cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key}, &out, &errOut); code != 0 {
+		t.Fatalf("cert init = %d: %s", code, errOut.String())
 	}
 	ghostRepository(t, url)
 	for flowName, want := range map[string]string{
@@ -294,12 +292,9 @@ func TestConfigCheck(t *testing.T) {
 		t.Errorf("a missing app key: %d %q", code, stderr)
 	}
 
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	var out, errOut bytes.Buffer
-	if code := run([]string{"db", "migrate"}, &out, &errOut); code != 0 {
-		t.Fatalf("db migrate = %d: %s", code, errOut.String())
-	}
 	ghostRepository(t, url)
 	if code, _, stderr := check("check", cfg); code != 1 || !strings.Contains(stderr, `repository a/b: user: there is no user "owner"`) {
 		t.Errorf("an unknown user: %d %q", code, stderr)

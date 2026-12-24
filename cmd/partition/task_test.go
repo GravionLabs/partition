@@ -20,7 +20,7 @@ import (
 )
 
 func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
-	t.Setenv(envDatabaseURL, storetest.NewDatabase(t))
+	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(wantCode int, args ...string) string {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
@@ -29,7 +29,6 @@ func TestTaskStartStartsOneTaskPerCause(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 	start := []string{"task", "start", "answer", "o/r", "--cause", "red-abc"}
 	if out := cmd(0, start...); !strings.Contains(out, "Started o/r#task-1 of kind answer") {
 		t.Errorf("first: %q", out)
@@ -89,7 +88,7 @@ func TestStatusListsTasksApartFromTheItems(t *testing.T) {
 }
 
 func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
-	database := storetest.NewDatabase(t)
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
 	cmd := func(wantCode int, args ...string) string {
 		t.Helper()
@@ -99,7 +98,6 @@ func TestTaskStartAcceptanceSaysWhatWasMergedAndWhoIsMissing(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 	cmd(0, "user", "create", "owner")
 	cmd(0, "user", "grant", "owner", "o/r")
 	cmd(0, "token", "create", "owner", "mac")
@@ -216,7 +214,7 @@ func TestTaskStartChecksSinceAndNeeds(t *testing.T) {
 }
 
 func TestTaskStartObserveAndShow(t *testing.T) {
-	database := storetest.NewDatabase(t)
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
 	cmd := func(wantCode int, args ...string) string {
 		t.Helper()
@@ -226,7 +224,6 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 	cmd(2, "task", "start", "observe", "o/r")
 	cmd(2, "task", "start", "observe", "o/r", "--since", "4f2a9c1")
 	cmd(2, "task", "start", "answer", "o/r", "--allow-cost")
@@ -249,7 +246,7 @@ func TestTaskStartObserveAndShow(t *testing.T) {
 }
 
 func TestTaskStartLearn(t *testing.T) {
-	database := storetest.NewDatabase(t)
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
 	cmd := func(wantCode int, args ...string) string {
 		t.Helper()
@@ -259,7 +256,6 @@ func TestTaskStartLearn(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, database)

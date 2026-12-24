@@ -47,16 +47,13 @@ func demoConfig(t *testing.T) string {
 
 func demoStore(t *testing.T) (*pgxpool.Pool, *store.Store) {
 	t.Helper()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	pool, err := store.Connect(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(context.Background(), pool); err != nil {
-		t.Fatal(err)
-	}
 	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		t.Fatal(err)

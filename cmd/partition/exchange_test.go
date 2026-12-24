@@ -35,10 +35,20 @@ func buildMigrating(t *testing.T, path, v, sql string, ldflags ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	key := strings.Join(append([]string{"migrating", v, sql}, ldflags...), "\x00")
+	cached(t, path, key, func(out string) {
+		buildWithMigration(t, out, v, filepath.Join(migrations, fmt.Sprintf("%04d_test.sql", len(entries)+1)), sql, ldflags...)
+	})
+}
+
+// buildWithMigration builds version v with the content sql as the file
+// migration.
+func buildWithMigration(t *testing.T, path, v, migration, sql string, ldflags ...string) {
+	t.Helper()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "next.sql")
 	overlay, err := json.Marshal(map[string]map[string]string{"Replace": {
-		filepath.Join(migrations, fmt.Sprintf("%04d_test.sql", len(entries)+1)): file,
+		migration: file,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -69,11 +79,11 @@ const exchangeConfig = `flows: {standard: {flow: default}}
 routes: [{policy: standard}]
 `
 
-// startDispatcher builds version 1.0.0, sets up its database and starts it
+// startDispatcher builds version 1.0.0, sets up a migrated database and starts it
 // with the backup section.
 func startDispatcher(t *testing.T, backup string) *startedDispatcher {
 	t.Helper()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -82,7 +92,6 @@ func startDispatcher(t *testing.T, backup string) *startedDispatcher {
 	d := &startedDispatcher{t: t, dir: dir, binary: filepath.Join(dir, "partition"), pidFile: filepath.Join(dir, "dispatcher.pid"),
 		config: filepath.Join(dir, "partition.yaml"), out: &lines{}, ended: make(chan error, 1)}
 	build(t, d.binary, "1.0.0")
-	command(t, dir, d.binary, "db", "migrate")
 	command(t, dir, d.binary, "user", "create", "owner")
 	command(t, dir, d.binary, "user", "grant", "owner", "owner/repo")
 	command(t, dir, d.binary, "settings", "repo", "add", "owner/repo", "--base", "main", "--user", "owner", "--by", "owner")
@@ -437,16 +446,13 @@ func TestStartOnMigrationsOfANewerVersion(t *testing.T) {
 	old := version
 	t.Cleanup(func() { version = old })
 	version = "1.0.0"
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := store.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	var log bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
 	if _, err := pool.Exec(ctx, `INSERT INTO partition_migrations (version, compatible_from) VALUES (998, '1.0.0'), (999, '1.0.0')`); err != nil {

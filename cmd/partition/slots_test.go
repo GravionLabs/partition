@@ -27,7 +27,7 @@ func TestSlotsChecksItsArguments(t *testing.T) {
 }
 
 func TestSlots(t *testing.T) {
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	cmd := func(want int, args ...string) string {
 		t.Helper()
@@ -37,7 +37,6 @@ func TestSlots(t *testing.T) {
 		}
 		return stdout.String() + stderr.String()
 	}
-	cmd(0, "db", "migrate")
 	cmd(0, "user", "create", "owner")
 	cmd(0, "token", "create", "owner", "mac")
 	ctx := context.Background()
