@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
+  inject,
   input,
-} from "@angular/core";
-import { HxChart } from "@gravionlabs/helix-ui/chart";
+} from '@angular/core';
+import { HxChart } from '@gravionlabs/helix-ui/chart';
 
 export interface Series {
   label: string;
@@ -13,11 +15,11 @@ export interface Series {
 
 /** Besides its color, each line of a chart has its own dashes and point shape. */
 const dashes = [[], [6, 4], [2, 3], [10, 3, 2, 3]];
-const points = ["circle", "triangle", "rect", "rectRot", "star", "cross"];
+const points = ['circle', 'triangle', 'rect', 'rectRot', 'star', 'cross'];
 
 /** One figure per day, as a chart and, for keyboard and screen reader, as a table. */
 @Component({
-  selector: "app-trend-chart",
+  selector: 'app-trend-chart',
   imports: [HxChart],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -71,12 +73,7 @@ const points = ["circle", "triangle", "rect", "rectRot", "star", "cross"];
     />
     <details>
       <summary>Values of {{ heading() }}</summary>
-      <div
-        class="values"
-        tabindex="0"
-        role="region"
-        [attr.aria-label]="'Table of ' + heading()"
-      >
+      <div class="values" tabindex="0" role="region" [attr.aria-label]="'Table of ' + heading()">
         <table>
           <caption class="read">
             {{
@@ -112,11 +109,20 @@ export class TrendChart {
   readonly unit = input.required<string>();
   readonly days = input.required<string[]>();
   readonly series = input.required<Series[]>();
-  readonly type = input<"line" | "bar">("line");
+  readonly type = input<'line' | 'bar'>('line');
   /** How a table writes a value. */
   readonly format = input<(value: number) => string>(String);
   /** What a table says where there is no value. */
-  readonly missing = input("missing");
+  readonly missing = input('missing');
+
+  private readonly host: HTMLElement = inject(ElementRef).nativeElement;
+
+  /**
+   * hx-chart themes no axis title. chart.js calls this on every update, and hx-chart updates the
+   * chart when the theme changes.
+   */
+  private readonly titleColor = (): string =>
+    getComputedStyle(this.host).getPropertyValue('--h-text-muted-color').trim();
 
   protected readonly data = computed(() => ({
     labels: this.days(),
@@ -133,7 +139,10 @@ export class TrendChart {
   protected readonly options = computed(() => ({
     animation: false,
     scales: {
-      y: { beginAtZero: true, title: { display: true, text: this.unit() } },
+      y: {
+        beginAtZero: true,
+        title: { display: true, text: this.unit(), color: this.titleColor },
+      },
     },
     plugins: { legend: { labels: { usePointStyle: true } } },
   }));

@@ -1,6 +1,6 @@
-import { TestBed } from "@angular/core/testing";
-import { Router } from "@angular/router";
-import { HX_CHART_LOADER } from "@gravionlabs/helix-ui/chart";
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { HX_CHART_LOADER } from '@gravionlabs/helix-ui/chart';
 import {
   Dispatcher,
   FakeSession,
@@ -10,18 +10,19 @@ import {
   totals,
   trendFigures,
   trends,
-} from "../../testing/dispatcher";
-import { App } from "../app";
-import { appConfig } from "../app.config";
-import { BROWSER } from "../auth/browser";
-import { Session } from "../auth/session";
-import { FETCH } from "../data/api";
-import { Follower } from "../data/follower";
-import { ranges, shares } from "./figures";
+} from '../../testing/dispatcher';
+import { App } from '../app';
+import { appConfig } from '../app.config';
+import { BROWSER } from '../auth/browser';
+import { Session } from '../auth/session';
+import { FETCH } from '../data/api';
+import { Follower } from '../data/follower';
+import { ranges, shares } from './figures';
 
 interface Config {
   type: string;
   data: { labels: string[]; datasets: Record<string, unknown>[] };
+  options: { scales: { y: { title: { color: () => string } } } };
 }
 
 let dispatcher: Dispatcher;
@@ -35,7 +36,7 @@ async function settle(ms = 0): Promise<void> {
   TestBed.tick();
 }
 
-async function render(path = "/dashboard"): Promise<void> {
+async function render(path = '/dashboard'): Promise<void> {
   TestBed.configureTestingModule({
     providers: [
       appConfig.providers,
@@ -69,34 +70,25 @@ async function render(path = "/dashboard"): Promise<void> {
   await settle(1);
 }
 
-const clean = (e: Element) => e.textContent!.replace(/\s+/g, " ").trim();
-const page = () => element.querySelector("app-dashboard-page")!;
+const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
+const page = () => element.querySelector('app-dashboard-page')!;
 const cards = () =>
-  [...page().querySelectorAll("helix-stat-card")].map((card) =>
-    [
-      ...card.querySelectorAll(
-        ".helix-stat-card__label, .helix-stat-card__value, .change",
-      ),
-    ]
+  [...page().querySelectorAll('helix-stat-card')].map((card) =>
+    [...card.querySelectorAll('.helix-stat-card__label, .helix-stat-card__value, .change')]
       .map(clean)
-      .join(" | "),
+      .join(' | '),
   );
-const names = () =>
-  [...page().querySelectorAll("app-repo-table tbody th")].map(clean);
+const names = () => [...page().querySelectorAll('app-repo-table tbody th')].map(clean);
 const header = (title: string) =>
-  [
-    ...page().querySelectorAll<HTMLButtonElement>(
-      "app-repo-table thead button",
-    ),
-  ].find((b) => clean(b).startsWith(title))!;
+  [...page().querySelectorAll<HTMLButtonElement>('app-repo-table thead button')].find((b) =>
+    clean(b).startsWith(title),
+  )!;
 const asked = (path: string) =>
-  dispatcher.requests
-    .filter((r) => r.url.pathname === path)
-    .map((r) => r.url.searchParams);
+  dispatcher.requests.filter((r) => r.url.pathname === path).map((r) => r.url.searchParams);
 const select = async (id: string, value: string) => {
   const box = page().querySelector<HTMLSelectElement>(id)!;
   box.value = value;
-  box.dispatchEvent(new Event("change"));
+  box.dispatchEvent(new Event('change'));
   await settle(1);
   await settle(1);
 };
@@ -106,22 +98,22 @@ const day = (date: string, more = {}) => ({ day: date, ...trendFigures(more) });
 const busy = () =>
   trends({
     days: [
-      day("2026-12-21", {
+      day('2026-12-21', {
         merged: 2,
         handovers: 1,
         cost: { usd: 1.5, sessions: 4, sessions_with_cost: 3 },
         working_seconds: 5400,
         waiting_seconds: 1800,
       }),
-      day("2026-12-22"),
+      day('2026-12-22'),
     ],
     repos: [
       {
-        repo: "acme/app",
+        repo: 'acme/app',
         ...trendFigures({ merged: 1, handovers: 3, median_lead_seconds: 600 }),
       },
       {
-        repo: "acme/shop",
+        repo: 'acme/shop',
         ...trendFigures({
           merged: 5,
           merged_by_hand: 1,
@@ -133,20 +125,20 @@ const busy = () =>
     ],
     workers: [
       {
-        user: "alice",
-        name: "mac",
+        user: 'alice',
+        name: 'mac',
         slots_last_registered: 2,
         days: [
-          { day: "2026-12-21", busy_seconds: 86400 },
-          { day: "2026-12-22", busy_seconds: null },
+          { day: '2026-12-21', busy_seconds: 86400 },
+          { day: '2026-12-22', busy_seconds: null },
         ],
       },
     ],
   });
 
-describe("the dashboard", () => {
+describe('the dashboard', () => {
   beforeEach(() => {
-    vi.useFakeTimers({ now: Date.parse("2026-12-22T10:00:00Z") });
+    vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
     window.matchMedia = (query: string) =>
       ({
         matches: false,
@@ -174,98 +166,89 @@ describe("the dashboard", () => {
   afterEach(() => {
     TestBed.inject(Follower).stop();
     TestBed.resetTestingModule();
-    document.body.innerHTML = "";
+    document.body.innerHTML = '';
     vi.useRealTimers();
   });
 
-  it("is in the navigation", async () => {
-    await render("/");
-    const link = [
-      ...element.querySelectorAll<HTMLAnchorElement>("helix-nav-rail a"),
-    ].find((a) =>
-      (a.textContent + (a.getAttribute("title") ?? "")).includes("Dashboard"),
+  it('is in the navigation', async () => {
+    await render('/');
+    const link = [...element.querySelectorAll<HTMLAnchorElement>('helix-nav-rail a')].find((a) =>
+      (a.textContent + (a.getAttribute('title') ?? '')).includes('Dashboard'),
     )!;
     link.click();
     await settle(1);
     expect(page()).not.toBeNull();
   });
 
-  it("takes period and repository from the address", async () => {
-    await render("/dashboard?days=30&repo=acme/shop");
-    expect(page().querySelector<HTMLSelectElement>("#days")!.value).toBe("30");
-    expect(page().querySelector<HTMLSelectElement>("#repo")!.value).toBe(
-      "acme/shop",
-    );
-    const query = asked("/v1/trends").at(-1)!;
-    expect(query.get("repo")).toBe("acme/shop");
-    expect(query.get("since")).toBe(ranges(Date.now(), 30).current.since);
-    expect(query.get("time_zone")).toBeTruthy();
-    expect(asked("/v1/totals").map((q) => q.get("repo"))).toEqual([
-      "acme/shop",
-      "acme/shop",
-    ]);
+  it('takes period and repository from the address', async () => {
+    await render('/dashboard?days=30&repo=acme/shop');
+    expect(page().querySelector<HTMLSelectElement>('#days')!.value).toBe('30');
+    expect(page().querySelector<HTMLSelectElement>('#repo')!.value).toBe('acme/shop');
+    const query = asked('/v1/trends').at(-1)!;
+    expect(query.get('repo')).toBe('acme/shop');
+    expect(query.get('since')).toBe(ranges(Date.now(), 30).current.since);
+    expect(query.get('time_zone')).toBeTruthy();
+    expect(asked('/v1/totals').map((q) => q.get('repo'))).toEqual(['acme/shop', 'acme/shop']);
   });
 
-  it("puts a chosen period and repository into the address", async () => {
+  it('puts a chosen period and repository into the address', async () => {
     await render();
-    expect(asked("/v1/trends").at(-1)!.get("since")).toBe(
-      ranges(Date.now(), 7).current.since,
-    );
+    expect(asked('/v1/trends').at(-1)!.get('since')).toBe(ranges(Date.now(), 7).current.since);
 
-    await select("#days", "30");
-    await select("#repo", "acme/app");
+    await select('#days', '30');
+    await select('#repo', 'acme/app');
 
     const url = TestBed.inject(Router).url;
-    expect(url).toContain("days=30");
-    expect(url).toContain("repo=acme%2Fapp");
-    expect(asked("/v1/trends").at(-1)!.get("repo")).toBe("acme/app");
+    expect(url).toContain('days=30');
+    expect(url).toContain('repo=acme%2Fapp');
+    expect(asked('/v1/trends').at(-1)!.get('repo')).toBe('acme/app');
 
-    await select("#days", "7");
-    expect(TestBed.inject(Router).url).not.toContain("days");
+    await select('#days', '7');
+    expect(TestBed.inject(Router).url).not.toContain('days');
   });
 
-  it("names the figures, each with the change against the period before", async () => {
+  it('names the figures, each with the change against the period before', async () => {
     await render();
     expect(cards()).toEqual([
-      "Merged | 6 | Up 2 from 4 in the 7 days before.",
-      "Handed over | 3 | Unchanged from the 7 days before.",
-      "Median time to merge | 1 h | No change to show: no data for the 7 days before.",
-      "Known cost | $3.50 | Down $1.50 from $5.00 in the 7 days before.",
+      'Merged | 6 | Up 2 from 4 in the 7 days before.',
+      'Handed over | 3 | Unchanged from the 7 days before.',
+      'Median time to merge | 1 h | No change to show: no data for the 7 days before.',
+      'Known cost | $3.50 | Down $1.50 from $5.00 in the 7 days before.',
     ]);
   });
 
-  it("says where a period lacks data instead of a change", async () => {
+  it('says where a period lacks data instead of a change', async () => {
     dispatcher.figures = totals({ merged: 1, handovers: 0 });
     dispatcher.earlier = totals();
     await render();
     expect(cards()).toEqual([
-      "Merged | 1 | No change to show: no data for the 7 days before.",
-      "Handed over | 0 | No change to show: no data for the 7 days before.",
-      "Median time to merge | No data | No change to show: no data for this period.",
-      "Known cost | No data | No change to show: no data for this period.",
+      'Merged | 1 | No change to show: no data for the 7 days before.',
+      'Handed over | 0 | No change to show: no data for the 7 days before.',
+      'Median time to merge | No data | No change to show: no data for this period.',
+      'Known cost | No data | No change to show: no data for this period.',
     ]);
   });
 
-  it("says that the cost is a lower bound and the share an estimate", async () => {
+  it('says that the cost is a lower bound and the share an estimate', async () => {
     await render();
-    const note = () => clean(page().querySelector(".note")!);
+    const note = () => clean(page().querySelector('.note')!);
     const start =
-      "The cost is a lower bound: it is known for 5 of 6 sessions. " +
-      "The share of slots in use is an estimate: it is worked out with " +
-      "the slots of the last registration of each worker";
+      'The cost is a lower bound: it is known for 5 of 6 sessions. ' +
+      'The share of slots in use is an estimate: it is worked out with ' +
+      'the slots of the last registration of each worker';
     expect(note()).toContain(`${start}. Today counts up to now. Figures from `);
 
-    await select("#repo", "acme/app");
+    await select('#repo', 'acme/app');
     expect(note()).toContain(
       `${start}, and counts the sessions of this repository only. ` +
-        "Today counts up to now. Figures from ",
+        'Today counts up to now. Figures from ',
     );
   });
 
-  it("shows the cost of a day in whole cents", async () => {
+  it('shows the cost of a day in whole cents', async () => {
     dispatcher.trends = trends({
       days: [
-        day("2026-12-22", {
+        day('2026-12-22', {
           cost: {
             usd: 0.1 + 0.2 + 1.2345678,
             sessions: 3,
@@ -275,172 +258,154 @@ describe("the dashboard", () => {
       ],
     });
     await render();
-    const table = page().querySelectorAll("app-trend-chart table")[1];
-    expect(clean(table.querySelector("tbody td")!)).toBe("$1.53");
-    const chart = charts.find(
-      (c) => c.data.datasets[0]["label"] === "Known cost",
-    )!;
-    expect(chart.data.datasets[0]["data"]).toEqual([1.53]);
+    const table = page().querySelectorAll('app-trend-chart table')[1];
+    expect(clean(table.querySelector('tbody td')!)).toBe('$1.53');
+    const chart = charts.find((c) => c.data.datasets[0]['label'] === 'Known cost')!;
+    expect(chart.data.datasets[0]['data']).toEqual([1.53]);
   });
 
-  it("charts each day, with units and the values as a table", async () => {
+  it('charts each day, with units and the values as a table', async () => {
     await render();
-    const headings = [...page().querySelectorAll("app-trend-chart h2")].map(
-      clean,
-    );
+    const headings = [...page().querySelectorAll('app-trend-chart h2')].map(clean);
     expect(headings).toEqual([
-      "Merged and handed over per day (items)",
-      "Known cost per day (USD)",
-      "Working and waiting time per day (hours)",
-      "Share of slots in use per worker (percent, estimate)",
+      'Merged and handed over per day (items)',
+      'Known cost per day (USD)',
+      'Working and waiting time per day (hours)',
+      'Share of slots in use per worker (percent, estimate)',
     ]);
-    const tables = [...page().querySelectorAll("app-trend-chart table")].map(
-      (table) =>
-        [...table.querySelectorAll("tr")].map((row) =>
-          [...row.children].map(clean).join(" "),
-        ),
+    const tables = [...page().querySelectorAll('app-trend-chart table')].map((table) =>
+      [...table.querySelectorAll('tr')].map((row) => [...row.children].map(clean).join(' ')),
     );
-    expect(tables[0]).toEqual([
-      "Day Merged Handed over",
-      "Dec 21 2 1",
-      "Dec 22 0 0",
-    ]);
-    expect(tables[1]).toEqual([
-      "Day Known cost",
-      "Dec 21 $1.50",
-      "Dec 22 missing",
-    ]);
-    expect(tables[2]).toEqual([
-      "Day Working Waiting",
-      "Dec 21 1.5 0.5",
-      "Dec 22 missing missing",
-    ]);
-    expect(tables[3][0]).toBe("Day alice / mac");
-    expect(tables[3][2]).toBe("Dec 22 no session");
+    expect(tables[0]).toEqual(['Day Merged Handed over', 'Dec 21 2 1', 'Dec 22 0 0']);
+    expect(tables[1]).toEqual(['Day Known cost', 'Dec 21 $1.50', 'Dec 22 missing']);
+    expect(tables[2]).toEqual(['Day Working Waiting', 'Dec 21 1.5 0.5', 'Dec 22 missing missing']);
+    expect(tables[3][0]).toBe('Day alice / mac');
+    expect(tables[3][2]).toBe('Dec 22 no session');
     // The table is reached with the keyboard.
-    for (const region of page().querySelectorAll("app-trend-chart .values")) {
-      expect(region.getAttribute("tabindex")).toBe("0");
+    for (const region of page().querySelectorAll('app-trend-chart .values')) {
+      expect(region.getAttribute('tabindex')).toBe('0');
     }
-    expect(page().querySelectorAll("app-trend-chart summary")).toHaveLength(4);
-    expect(page().querySelectorAll("canvas[aria-label]")).toHaveLength(4);
+    expect(page().querySelectorAll('app-trend-chart summary')).toHaveLength(4);
+    expect(page().querySelectorAll('canvas[aria-label]')).toHaveLength(4);
   });
 
-  it("leaves colors to the theme and tells the lines apart by more", async () => {
+  it('leaves colors to the theme and tells the lines apart by more', async () => {
     await render();
-    const of = (label: string) =>
-      charts.find((c) => c.data.datasets[0]["label"] === label)!;
-    const [deliveries, cost, times] = [
-      of("Merged"),
-      of("Known cost"),
-      of("Working"),
-    ];
-    expect(cost.type).toBe("bar");
+    const of = (label: string) => charts.find((c) => c.data.datasets[0]['label'] === label)!;
+    const [deliveries, cost, times] = [of('Merged'), of('Known cost'), of('Working')];
+    expect(cost.type).toBe('bar');
     for (const chart of [deliveries, times]) {
       const [first, second] = chart.data.datasets;
-      expect(first["pointStyle"]).not.toBe(second["pointStyle"]);
-      expect(first["borderDash"]).not.toEqual(second["borderDash"]);
+      expect(first['pointStyle']).not.toBe(second['pointStyle']);
+      expect(first['borderDash']).not.toEqual(second['borderDash']);
     }
     for (const dataset of charts.flatMap((c) => c.data.datasets)) {
-      expect(dataset).not.toHaveProperty("borderColor");
-      expect(dataset).not.toHaveProperty("backgroundColor");
+      expect(dataset).not.toHaveProperty('borderColor');
+      expect(dataset).not.toHaveProperty('backgroundColor');
     }
+    // hx-chart themes no axis title, so its color is read from the token at each update.
+    const style = document.documentElement.style;
+    for (const color of ['rgb(1, 2, 3)', 'rgb(4, 5, 6)']) {
+      style.setProperty('--h-text-muted-color', color);
+      for (const chart of charts) {
+        expect(chart.options.scales.y.title.color()).toBe(color);
+      }
+    }
+    style.removeProperty('--h-text-muted-color');
   });
 
-  it("names the figures per repository and sorts by each of them", async () => {
+  it('names the figures per repository and sorts by each of them', async () => {
     await render();
-    expect(names()).toEqual(["acme/app", "acme/shop"]);
-    header("Repository").click();
+    expect(names()).toEqual(['acme/app', 'acme/shop']);
+    header('Repository').click();
     await settle();
-    expect(names()).toEqual(["acme/shop", "acme/app"]);
+    expect(names()).toEqual(['acme/shop', 'acme/app']);
     const first: Record<string, string> = {
-      Merged: "acme/shop",
-      "Merged by hand": "acme/shop",
-      "Handed over": "acme/app",
-      "Median to merge": "acme/app",
-      "Known cost": "acme/shop",
-      Working: "acme/shop",
-      Waiting: "acme/shop",
+      Merged: 'acme/shop',
+      'Merged by hand': 'acme/shop',
+      'Handed over': 'acme/app',
+      'Median to merge': 'acme/app',
+      'Known cost': 'acme/shop',
+      Working: 'acme/shop',
+      Waiting: 'acme/shop',
     };
     for (const [title, repo] of Object.entries(first)) {
       header(title).click();
       await settle();
       expect(names()[0], title).toBe(repo);
-      expect(header(title).parentElement!.getAttribute("aria-sort")).toBe(
-        "descending",
-      );
+      expect(header(title).parentElement!.getAttribute('aria-sort')).toBe('descending');
     }
     // Turned around, a figure without data still comes last.
-    header("Waiting").click();
+    header('Waiting').click();
     await settle();
-    expect(names()).toEqual(["acme/shop", "acme/app"]);
+    expect(names()).toEqual(['acme/shop', 'acme/app']);
   });
 
-  it("sets the filter by a row of the table", async () => {
+  it('sets the filter by a row of the table', async () => {
     await render();
-    page().querySelector<HTMLElement>("app-repo-table tbody tr td")!.click();
+    page().querySelector<HTMLElement>('app-repo-table tbody tr td')!.click();
     await settle(1);
-    expect(TestBed.inject(Router).url).toContain("repo=acme%2Fapp");
-    expect(asked("/v1/trends").at(-1)!.get("repo")).toBe("acme/app");
+    expect(TestBed.inject(Router).url).toContain('repo=acme%2Fapp');
+    expect(asked('/v1/trends').at(-1)!.get('repo')).toBe('acme/app');
   });
 
-  it("has a text of its own for an empty period", async () => {
-    dispatcher.trends = trends({ days: [day("2026-12-22")] });
+  it('has a text of its own for an empty period', async () => {
+    dispatcher.trends = trends({ days: [day('2026-12-22')] });
     dispatcher.figures = totals();
     await render();
-    expect(clean(page())).toContain("Nothing happened in these 7 days");
-    expect(clean(page())).not.toContain("did not run");
-    expect(page().querySelector("app-trend-chart")).toBeNull();
-    expect(cards()[0]).toContain("No data");
+    expect(clean(page())).toContain('Nothing happened in these 7 days');
+    expect(clean(page())).not.toContain('did not run');
+    expect(page().querySelector('app-trend-chart')).toBeNull();
+    expect(cards()[0]).toContain('No data');
   });
 
-  it("has a text of its own for a period in which partition did not run", async () => {
+  it('has a text of its own for a period in which partition did not run', async () => {
     dispatcher.trends = trends({
-      days: [day("2026-12-22", { waiting_seconds: 60, working_seconds: 0 })],
+      days: [day('2026-12-22', { waiting_seconds: 60, working_seconds: 0 })],
     });
     await render();
-    expect(clean(page())).toContain("partition did not run in these 7 days");
-    expect(clean(page())).not.toContain("Nothing happened");
+    expect(clean(page())).toContain('partition did not run in these 7 days');
+    expect(clean(page())).not.toContain('Nothing happened');
   });
 
-  it("has a text of its own for an answer that fails, and reads again", async () => {
+  it('has a text of its own for an answer that fails, and reads again', async () => {
     dispatcher.trendAnswers.push(Dispatcher.answer({}, 500));
     await render();
-    expect(clean(page())).toContain("The figures could not be read.");
-    expect(clean(page())).not.toContain("Nothing happened");
-    expect(page().querySelector("helix-stat-card")).toBeNull();
+    expect(clean(page())).toContain('The figures could not be read.');
+    expect(clean(page())).not.toContain('Nothing happened');
+    expect(page().querySelector('helix-stat-card')).toBeNull();
 
     await settle(60_000);
     await settle(1);
-    expect(clean(page())).not.toContain("could not be read");
+    expect(clean(page())).not.toContain('could not be read');
     expect(cards()).toHaveLength(4);
   });
 
-  it("keeps what was read when a later read fails", async () => {
+  it('keeps what was read when a later read fails', async () => {
     await render();
-    dispatcher.trendAnswers.push(new Error("offline"));
+    dispatcher.trendAnswers.push(new Error('offline'));
     await settle(60_000);
-    expect(clean(page())).toContain("The figures could not be read.");
+    expect(clean(page())).toContain('The figures could not be read.');
     expect(cards()).toHaveLength(4);
   });
 });
 
-describe("shares", () => {
+describe('shares', () => {
   const worker = (slots: number, busy_seconds: number | null) => ({
-    user: "alice",
-    name: "mac",
+    user: 'alice',
+    name: 'mac',
     slots_last_registered: slots,
-    days: [{ day: "2026-12-22", busy_seconds }],
+    days: [{ day: '2026-12-22', busy_seconds }],
   });
   const midnight = new Date(2026, 11, 22).getTime();
-  const after = (hours: number) =>
-    new Date(midnight + hours * 3_600_000).toISOString();
+  const after = (hours: number) => new Date(midnight + hours * 3_600_000).toISOString();
 
-  it("is of the slots and the part of the day that has passed", () => {
+  it('is of the slots and the part of the day that has passed', () => {
     expect(shares(worker(2, 3600), after(2))).toEqual([25]);
     expect(shares(worker(1, 43200), after(48))).toEqual([50]);
   });
 
-  it("is missing without a session or a slot", () => {
+  it('is missing without a session or a slot', () => {
     expect(shares(worker(2, null), after(2))).toEqual([null]);
     expect(shares(worker(0, 60), after(2))).toEqual([null]);
   });

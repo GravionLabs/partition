@@ -1,4 +1,4 @@
-import { DOCUMENT } from "@angular/common";
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,29 +8,21 @@ import {
   inject,
   signal,
   untracked,
-} from "@angular/core";
-import { toSignal } from "@angular/core/rxjs-interop";
-import { ActivatedRoute, Router } from "@angular/router";
-import { HelixPageHeader, HelixStatCard } from "@gravionlabs/helix-shell";
-import { map } from "rxjs";
-import { Api } from "../data/api";
-import type { ReadTotals, ReadTrends } from "../data/read";
-import { Ago } from "../room/ago";
-import { injectNow, injectRepoFilter } from "../room/page";
-import { RepoFilter } from "../room/repo-filter";
-import { span } from "../room/time";
-import { readEvery } from "../room/today";
-import {
-  type Days,
-  dollars,
-  noData,
-  periods,
-  quiet,
-  ranges,
-  shares,
-} from "./figures";
-import { RepoTable } from "./repo-table";
-import { TrendChart } from "./trend-chart";
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { HelixPageHeader, HelixStatCard } from '@gravionlabs/helix-shell';
+import { map } from 'rxjs';
+import { Api } from '../data/api';
+import type { ReadTotals, ReadTrends } from '../data/read';
+import { Ago } from '../room/ago';
+import { injectNow, injectRepoFilter } from '../room/page';
+import { RepoFilter } from '../room/repo-filter';
+import { span } from '../room/time';
+import { readEvery } from '../room/today';
+import { type Days, dollars, noData, periods, quiet, ranges, shares } from './figures';
+import { RepoTable } from './repo-table';
+import { TrendChart } from './trend-chart';
 
 interface Figures {
   trends: ReadTrends;
@@ -44,29 +36,21 @@ interface Card {
   change: string;
 }
 
-const shortDay = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
+const shortDay = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
 });
 
 const hours = (seconds: number | null) =>
   seconds === null ? null : Math.round(seconds / 360) / 10;
 
-const cents = (usd: number | null) =>
-  usd === null ? null : Math.round(usd * 100) / 100;
+const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 100) / 100);
 
 /** The figures of the last 7 or 30 days, for all repositories or one. */
 @Component({
-  selector: "app-dashboard-page",
-  imports: [
-    Ago,
-    HelixPageHeader,
-    HelixStatCard,
-    RepoFilter,
-    RepoTable,
-    TrendChart,
-  ],
+  selector: 'app-dashboard-page',
+  imports: [Ago, HelixPageHeader, HelixStatCard, RepoFilter, RepoTable, TrendChart],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -117,38 +101,30 @@ const cents = (usd: number | null) =>
     }
   `,
   template: `
-    <helix-page-header
-      title="Dashboard"
-      subtitle="How do deliveries develop?"
-    />
+    <helix-page-header title="Dashboard" subtitle="How do deliveries develop?" />
     <div class="filters">
       <div class="period">
         <label for="days">Period</label>
         <select id="days" (change)="period($any($event.target).value)">
           @for (length of periods; track length) {
-            <option [value]="length" [selected]="length === days()">
-              Last {{ length }} days
-            </option>
+            <option [value]="length" [selected]="length === days()">Last {{ length }} days</option>
           }
         </select>
       </div>
       <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
     </div>
     @if (failed()) {
-      <p role="alert">
-        The figures could not be read. They are asked for again every minute.
-      </p>
+      <p role="alert">The figures could not be read. They are asked for again every minute.</p>
     }
     @if (figures(); as f) {
-      @if (nothing() === "empty") {
+      @if (nothing() === 'empty') {
         <p role="status">
-          Nothing happened in these {{ days() }} days: no item was open and no
-          session ran.
+          Nothing happened in these {{ days() }} days: no item was open and no session ran.
         </p>
-      } @else if (nothing() === "idle") {
+      } @else if (nothing() === 'idle') {
         <p role="status">
-          partition did not run in these {{ days() }} days: no session ran. What
-          is shown happened without it.
+          partition did not run in these {{ days() }} days: no session ran. What is shown happened
+          without it.
         </p>
       }
       <div class="cards">
@@ -162,7 +138,7 @@ const cents = (usd: number | null) =>
         {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
-      @if (nothing() !== "empty") {
+      @if (nothing() !== 'empty') {
         <div class="charts">
           <app-trend-chart
             heading="Merged and handed over per day (items)"
@@ -214,7 +190,7 @@ export class DashboardPage {
   private readonly document = inject(DOCUMENT);
   protected readonly days = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
-      map((query): Days => (query.get("days") === "30" ? 30 : 7)),
+      map((query): Days => (query.get('days') === '30' ? 30 : 7)),
     ),
     { initialValue: 7 as Days },
   );
@@ -233,11 +209,9 @@ export class DashboardPage {
   protected readonly note = computed(() => {
     const cost = this.figures()?.totals.cost;
     if (!cost) {
-      return "";
+      return '';
     }
-    const only = this.filter.repo()
-      ? ", and counts the sessions of this repository only"
-      : "";
+    const only = this.filter.repo() ? ', and counts the sessions of this repository only' : '';
     return (
       `The cost is a lower bound: it is known for ${cost.sessions_with_cost} ` +
       `of ${cost.sessions} sessions. The share of slots in use is an estimate: ` +
@@ -259,7 +233,7 @@ export class DashboardPage {
       text: (value: number) => string,
     ): string => {
       if (now === null) {
-        return "No change to show: no data for this period.";
+        return 'No change to show: no data for this period.';
       }
       if (then === null || noData(before)) {
         return `No change to show: no data for ${past}.`;
@@ -267,7 +241,7 @@ export class DashboardPage {
       if (now === then) {
         return `Unchanged from ${past}.`;
       }
-      const way = now > then ? "Up" : "Down";
+      const way = now > then ? 'Up' : 'Down';
       return `${way} ${text(Math.abs(now - then))} from ${text(then)} in ${past}.`;
     };
     const card = (
@@ -279,41 +253,38 @@ export class DashboardPage {
       const now = noData(totals) ? null : pick(totals);
       return {
         label,
-        value: now === null ? "No data" : text(now),
+        value: now === null ? 'No data' : text(now),
         change: compare(now, pick(before), text),
       };
     };
     return [
-      card("Merged", (t) => t.merged, String),
-      card("Handed over", (t) => t.handovers, String),
+      card('Merged', (t) => t.merged, String),
+      card('Handed over', (t) => t.handovers, String),
       card(
-        "Median time to merge",
+        'Median time to merge',
         (t) => t.median_lead_seconds,
         (seconds) => span(0, seconds * 1000),
       ),
       card(
-        "Known cost",
+        'Known cost',
         (t) => t.cost.usd,
         (usd) => dollars.format(usd),
       ),
     ];
   });
   protected readonly labels = computed(
-    () =>
-      this.figures()?.trends.days.map((d) =>
-        shortDay.format(Date.parse(d.day)),
-      ) ?? [],
+    () => this.figures()?.trends.days.map((d) => shortDay.format(Date.parse(d.day))) ?? [],
   );
   protected readonly deliveries = computed(() => {
     const days = this.figures()?.trends.days ?? [];
     return [
-      { label: "Merged", values: days.map((d) => d.merged) },
-      { label: "Handed over", values: days.map((d) => d.handovers) },
+      { label: 'Merged', values: days.map((d) => d.merged) },
+      { label: 'Handed over', values: days.map((d) => d.handovers) },
     ];
   });
   protected readonly costs = computed(() => [
     {
-      label: "Known cost",
+      label: 'Known cost',
       // The dispatcher sums without rounding; a chart shows whole cents.
       values: this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
     },
@@ -321,8 +292,8 @@ export class DashboardPage {
   protected readonly times = computed(() => {
     const days = this.figures()?.trends.days ?? [];
     return [
-      { label: "Working", values: days.map((d) => hours(d.working_seconds)) },
-      { label: "Waiting", values: days.map((d) => hours(d.waiting_seconds)) },
+      { label: 'Working', values: days.map((d) => hours(d.working_seconds)) },
+      { label: 'Waiting', values: days.map((d) => hours(d.waiting_seconds)) },
     ];
   });
   protected readonly use = computed(() => {
@@ -335,7 +306,7 @@ export class DashboardPage {
   /** The request that is out; a newer one ends it. */
   private request = new AbortController();
   /** The period and repository of what is shown. */
-  private shown = "";
+  private shown = '';
 
   constructor() {
     effect(() => {
@@ -344,23 +315,23 @@ export class DashboardPage {
       untracked(() => void this.read(days, repo));
     });
     const visible = () => {
-      if (this.document.visibilityState === "visible") {
+      if (this.document.visibilityState === 'visible') {
         void this.read(this.days(), this.filter.repo());
       }
     };
     const poll = setInterval(visible, readEvery);
-    this.document.addEventListener("visibilitychange", visible);
+    this.document.addEventListener('visibilitychange', visible);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(poll);
-      this.document.removeEventListener("visibilitychange", visible);
+      this.document.removeEventListener('visibilitychange', visible);
       this.request.abort();
     });
   }
 
   protected period(days: string): void {
     void this.router.navigate([], {
-      queryParams: { days: days === "30" ? 30 : null },
-      queryParamsHandling: "merge",
+      queryParams: { days: days === '30' ? 30 : null },
+      queryParamsHandling: 'merge',
     });
   }
 
@@ -369,10 +340,7 @@ export class DashboardPage {
     const request = (this.request = new AbortController());
     const { current, before } = ranges(Date.now(), days);
     const named: Record<string, string> = repo ? { repo } : {};
-    const get = async <T>(
-      path: string,
-      query: Record<string, string>,
-    ): Promise<T> => {
+    const get = async <T>(path: string, query: Record<string, string>): Promise<T> => {
       const response = await this.api.get(
         `${path}?${new URLSearchParams({ ...query, ...named })}`,
         request.signal,
@@ -389,12 +357,12 @@ export class DashboardPage {
       this.figures.set(null);
       this.failed.set(false);
     }
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     try {
       const [trends, totals, earlier] = await Promise.all([
-        get<ReadTrends>("/v1/trends", { ...current, time_zone: zone }),
-        get<ReadTotals>("/v1/totals", current),
-        get<ReadTotals>("/v1/totals", before),
+        get<ReadTrends>('/v1/trends', { ...current, time_zone: zone }),
+        get<ReadTotals>('/v1/totals', current),
+        get<ReadTotals>('/v1/totals', before),
       ]);
       if (!request.signal.aborted) {
         this.figures.set({ trends, totals, before: earlier });
