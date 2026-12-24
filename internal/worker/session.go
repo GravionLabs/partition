@@ -38,6 +38,14 @@ var shapes = map[string]string{
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
 		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
+	protocol.ResultInvestigation: `{"report": {"summary": "at most 2000 characters", ` +
+		`"sections": [{"title": "at most 100 characters", "text": "at most 1500 characters"}] (at most 6), ` +
+		`"findings": [{"severity": "critical", "high", "medium" or "low", "security": true or false, "title": "at most 100 characters", ` +
+		`"place": "at most 200 characters", "evidence": "at most 600 characters", "proposal": "at most 500 characters"}] (at most 20), ` +
+		`"sources": ["at most 300 characters"] (at most 20), "untried": ["at most 200 characters"] (at most 10)}} ` +
+		`and no other field than "summary"`,
+	protocol.ResultReportCheck: `{"checks": [{"finding": <number of the finding>, "confirmed": true or false, ` +
+		`"security": true or false, "note": "at most 200 characters"}]} with one entry per finding, and no other field than "summary"`,
 	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +
 		`[{"criterion": <number in the given list>, "result": "works", "fails" or "untried", "done": "what was done"}]}], ` +
 		`"faults": [{"title": "...", "steps": "...", "expected": "...", "observed": "...", "item": <optional>, ` +

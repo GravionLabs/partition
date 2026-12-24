@@ -177,7 +177,7 @@ export interface Board {
   columns: Column[];
   /** Merged items are done: they are counted and get no card. */
   merged: number;
-  /** So are the items whose issue was closed or taken back. */
+  /** So are the items whose issue was closed or taken back, and answered reports. */
   inactive: number;
 }
 
@@ -241,7 +241,7 @@ export function board(state: ReadState, repo: string): Board {
       merged++;
       continue;
     }
-    if (i.inactive || i.step === 'closed') {
+    if (i.inactive || i.step === 'closed' || i.step === 'done') {
       inactive++;
       continue;
     }

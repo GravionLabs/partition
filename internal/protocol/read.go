@@ -797,6 +797,9 @@ type ReadFlowStep struct {
 	Kind string `json:"kind"`
 	// Role is that of the session of the step; absent for a step without.
 	Role string `json:"role,omitempty"`
+	// OtherRoles are roles whose session an item may get in this step instead
+	// of that of Role.
+	OtherRoles []string `json:"other_roles,omitempty"`
 	// Optional says that a policy may switch the step off.
 	Optional bool `json:"optional,omitempty"`
 }

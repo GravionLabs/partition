@@ -21,7 +21,7 @@ import type { ReadItem, ReadMe } from '../data/read';
 export const takeOverWithin = 30_000;
 
 /** The steps of an item that is not in work. */
-const notInWork = ['new', 'handover', 'merged', 'closed'];
+const notInWork = ['new', 'handover', 'merged', 'closed', 'done'];
 
 const noRight =
   'You may not take this item over. It needs the operator role, its repository granted to you, ' +

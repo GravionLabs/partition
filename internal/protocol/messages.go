@@ -60,6 +60,10 @@ const (
 	ResultCandidateReport = "candidate_report"
 	// ResultProposals is the result of a learn task.
 	ResultProposals = "proposals"
+	// ResultInvestigation is the report of a session of the report flow.
+	ResultInvestigation = "investigation"
+	// ResultReportCheck is what the second session says about that report.
+	ResultReportCheck = "report_check"
 )
 
 // Message is a request or response of the protocol.

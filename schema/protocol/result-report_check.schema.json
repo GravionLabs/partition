@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-report_check.schema.json",
+  "title": "result shape report_check",
+  "type": "object",
+  "required": [
+    "checks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "checks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "finding",
+          "confirmed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "finding": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "security": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "summary": {
+      "description": "The summary of the result file; a worker takes it out before it sends the result.",
+      "type": "string"
+    }
+  }
+}

@@ -251,3 +251,19 @@ func TestAnswersAreCutAndSaySo(t *testing.T) {
 		}
 	}
 }
+
+// An answered report is done: it neither waits nor needs a person.
+func TestTheStateLeavesOutAnAnsweredReport(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, Items: []protocol.ReadItem{
+			{Repo: "o/r", Number: 1, Step: "done", Title: "answered-title"},
+			{Repo: "o/r", Number: 2, Step: "checks", Title: "waiting-title"},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	answers := session(t, server.URL, pinOf(server), call(1, "state", "{}"))
+	state, isError := result(t, answers[0])
+	if isError || !strings.Contains(state, "waiting-title") || strings.Contains(state, "answered-title") {
+		t.Errorf("%v: %s", isError, state)
+	}
+}

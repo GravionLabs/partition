@@ -264,6 +264,17 @@ func TestAHandoverAndWhatAPersonMadeOfIt(t *testing.T) {
 	}
 }
 
+func TestAnAnsweredReportIsClosedAndStops(t *testing.T) {
+	w := newWorld(t)
+	w.accept(0, ref(1))
+	w.step(1, ref(1), flow.StepPublish)
+	w.step(11, ref(1), flow.StepDone)
+	i := w.report(0, 60, "").item(t, 1)
+	if i.Outcome != Closed || i.Working+i.Waiting != minutes(11) {
+		t.Errorf("%s, working %v, waiting %v", i.Outcome, i.Working, i.Waiting)
+	}
+}
+
 func TestALostLeaseCountsAndItsLateUsageToo(t *testing.T) {
 	w := newWorld(t)
 	w.accept(0, ref(1))

@@ -26,6 +26,7 @@ var unshown = map[string][]string{
 	"default-v9":  {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>repair", "implement>review", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "new>implement", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"default-v10": {"checks>handover", "checks>merged", "closed>checks", "closed>handover", "closed>implement", "closed>merged", "closed>review", "fix>merged", "fix>repair", "handover>checks", "handover>closed", "handover>implement", "handover>merged", "implement>checks", "implement>implement", "implement>merged", "implement>repair", "merge>checks", "merge>fix", "merge>implement", "merge>merged", "merge>repair", "merge>review", "repair>fix", "repair>implement", "repair>merged", "review>merged"},
 	"draft-v1":    {"handover>closed"},
+	"report-v1":   {"handover>closed"},
 	"release-v1":  {"*>failed", "approval>preparing", "approval>released", "approval>releasing", "building>preparing", "fixing>stopped", "merging>stopped", "new>stopped", "preparing>released", "preparing>releasing", "releasing>failed"},
 }
 
@@ -100,6 +101,7 @@ func wellFormed(t *testing.T, f flow.Flow, d flow.Description) {
 		if s.Role != "" {
 			roles = append(roles, s.Role)
 		}
+		roles = append(roles, s.OtherRoles...)
 		if s.Optional {
 			off = append(off, s.Name)
 		}
