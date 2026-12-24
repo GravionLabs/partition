@@ -54,6 +54,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/research-log.md` | the findings before that folder, closed      |
 | `docs/*_test.go`       | tests of the documents                       |
 | `site/`                | the public site: own pages, and pages written from `docs/` |
+| `skills/partition/`    | skill for operating partition with a coding agent |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
