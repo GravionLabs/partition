@@ -31,6 +31,11 @@ const (
 	// check of its base branch failed, and the base is green again.
 	BaseRed   = "base.red"
 	BaseGreen = "base.green"
+	// ReleaseConflicting and ReleaseClean are events of a repository, not of
+	// an item, so they wake no flow: a pull request from a release/* branch
+	// into the default branch conflicts, and no longer does.
+	ReleaseConflicting = "release.conflicting"
+	ReleaseClean       = "release.clean"
 	// CheckFlaky is an event of a repository, not of an item, so it wakes no
 	// flow: a check failed on a commit and later passed on the same one.
 	CheckFlaky = "check.flaky"
@@ -349,12 +354,39 @@ type GreenBase struct {
 	Commit string `json:"commit"`
 }
 
+// ReleasePull is the payload of ReleaseConflicting and ReleaseClean: the pull
+// request and the pair of heads GitHub answered for.
+type ReleasePull struct {
+	Repo   string `json:"repo"`
+	Pull   int    `json:"pull"`
+	Branch string `json:"branch"`
+	Head   string `json:"head"`
+	// BaseBranch is the default branch, Base its head.
+	BaseBranch string `json:"base_branch"`
+	Base       string `json:"base"`
+}
+
+// ReleaseConflictKey is the key of ReleaseConflicting: once per pull request
+// and pair of heads.
+func ReleaseConflictKey(repo string, pull int, head, base string) string {
+	return subject(repo, pull) + ReleaseConflicting + "/" + head + "/" + base
+}
+
+// ReleaseCleanKey is the key of the ReleaseClean that ends the conflict at the
+// position.
+func ReleaseCleanKey(repo string, pull int, conflict int64) string {
+	return subject(repo, pull) + ReleaseClean + "/" + strconv.FormatInt(conflict, 10)
+}
+
 // States of a pull request in PullState.
 const (
 	StateOpen   = "OPEN"
 	StateClosed = "CLOSED"
 	StateMerged = "MERGED"
 )
+
+// Mergeable is the Mergeable of a pull request without a conflict.
+const Mergeable = "MERGEABLE"
 
 // Conflicting is the Mergeable of a pull request that conflicts with its
 // base.
