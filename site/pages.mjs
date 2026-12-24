@@ -9,6 +9,7 @@ const repository = 'https://github.com/GravionLabs/partition';
 /** The published files of docs/ and their descriptions, in the order of the sidebar. */
 export const pages = {
   running: 'Start the database, the dispatcher and the workers by hand.',
+  handover: 'What a person does with an item that is handed to them.',
   commands: 'Every command of partition, with its purpose.',
   configuration: 'The file partition.yaml: repositories, flows, policies and routes.',
   'github-app': 'The GitHub App, the events of GitHub and their keys.',
@@ -31,6 +32,15 @@ export function target(link) {
   return `${repository}/${file.endsWith('/') ? 'tree' : 'blob'}/main/${file}${anchor}`;
 }
 
+/**
+ * The path of a picture of docs/ as seen from the written page: Astro makes it
+ * a part of the site, below its base, and fails the build when it is missing.
+ */
+export function picture(link) {
+  if (/^([a-z]+:|\/)/i.test(link)) return link;
+  return posix.join('../../../../docs', link);
+}
+
 /** The page of the site for the Markdown of a file of docs/. */
 export function page(markdown, description) {
   const [, title, body] = /^# (.+)\n([\s\S]*)$/.exec(markdown) ?? [];
@@ -41,7 +51,8 @@ export function page(markdown, description) {
     if (fenced) return line;
     // An ADR named only in brackets goes with its brackets.
     const plain = line.replace(/ \(\[[^\]]*\]\(adr\/[^)]*\)\)/g, '');
-    return plain.replace(/\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)/g, (_, text, link) => {
+    return plain.replace(/(!?)\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)/g, (_, image, text, link) => {
+      if (image) return `![${text}](${picture(link)})`;
       const to = target(link);
       return to === undefined ? text : `[${text}](${to})`;
     });

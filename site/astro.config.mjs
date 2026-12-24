@@ -14,6 +14,8 @@ export default defineConfig({
   // `guide.md` is built as `guide.html` and published as `/guide`.
   build: { format: 'preserve' },
   trailingSlash: 'never',
+  // The pictures are those of docs/: the development server may read them and the site, nothing else.
+  vite: { server: { fs: { allow: ['.', '../docs/images'] } } },
   // Adds `base` to the links of a page; Astro 7 needs the unified processor for remark plugins.
   markdown: { processor: unified({ remarkPlugins: [[remarkBaseLinks, { base }]] }) },
   integrations: [
