@@ -47,8 +47,8 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "a compared document", files: []string{"docs/read.md"}, web: "none",
 			tests: []string{"docs", "internal/protocol"}, not: []string{"deploy", "scripts"}},
 		{name: "the flow", files: []string{"internal/flow/default.go"}, web: "build",
-			tests: []string{"internal/flow", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/select"},
-			not:   []string{"docs", "internal/notify"}},
+			tests: []string{"internal/flow", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/select", "docs"},
+			not:   []string{"internal/notify"}},
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
 			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
@@ -296,14 +296,16 @@ func TestTheRulesKnowWhatTheTestsRead(t *testing.T) {
 		}
 		for _, m := range literal.FindAllStringSubmatch(string(data), -1) {
 			target := path.Join(folder, m[1])
-			// A file, or the first of a folder; what is not there is no read.
-			i := slices.IndexFunc(files, func(f string) bool { return f == target || strings.HasPrefix(f, target+"/") })
-			if i < 0 || strings.HasPrefix(files[i], folder+"/") {
-				continue
-			}
-			read++
-			if p := decide(r, packages, []string{files[i]}); p.all == "" && p.tests[folder] == "" {
-				t.Errorf("%s reads %s, but a change of it does not test %s: %v", test, m[1], folder, slices.Collect(maps.Keys(p.tests)))
+			// A file, those of a folder or those of a glob; what is not there is no read.
+			for _, file := range files {
+				glob, _ := path.Match(target, file)
+				if file != target && !glob && !strings.HasPrefix(file, target+"/") || strings.HasPrefix(file, folder+"/") {
+					continue
+				}
+				read++
+				if p := decide(r, packages, []string{file}); p.all == "" && p.tests[folder] == "" {
+					t.Errorf("%s reads %s, but a change of %s does not test %s: %v", test, m[1], file, folder, slices.Collect(maps.Keys(p.tests)))
+				}
 			}
 		}
 	}

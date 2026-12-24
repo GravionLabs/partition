@@ -77,7 +77,7 @@ type plan struct {
 }
 
 // match says whether a pattern of a rule covers a path: a folder ends in a
-// slash, "**/" stands for any folder.
+// slash, "**/" stands for any folder, "*" for a part of a name.
 func match(pattern, file string) bool {
 	if name, ok := strings.CutPrefix(pattern, "**/"); ok {
 		ok, _ := path.Match(name, path.Base(file))
@@ -86,7 +86,8 @@ func match(pattern, file string) bool {
 	if strings.HasSuffix(pattern, "/") {
 		return strings.HasPrefix(file, pattern)
 	}
-	return pattern == file
+	ok, _ := path.Match(pattern, file)
+	return ok
 }
 
 func matches(patterns []string, file string) bool {
