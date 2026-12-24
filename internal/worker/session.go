@@ -14,6 +14,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/restart"
 )
 
 const (
@@ -107,8 +108,9 @@ func (h harnessRun) command() *exec.Cmd {
 	cmd.Stdin = strings.NewReader(h.session.Prompt)
 	env := make([]string, 0, len(os.Environ())+3)
 	for _, v := range os.Environ() {
-		// The database of the dispatcher is not the session's business.
-		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") {
+		// The database of the dispatcher is not the session's business, nor
+		// is the service of the worker: a process it starts is none.
+		if !strings.HasPrefix(v, "PARTITION_DATABASE_URL=") && !strings.HasPrefix(v, restart.EnvService+"=") {
 			env = append(env, v)
 		}
 	}

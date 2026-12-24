@@ -25,6 +25,11 @@ const (
 	pollPause = 100 * time.Millisecond
 	// termGrace is how long a process that did not come up has to end.
 	termGrace = 10 * time.Second
+	// stopLimit is how long a manager may take to stop a service: it waits
+	// longer than the grace of a worker before it kills.
+	stopLimit = 15 * time.Minute
+	// startLimit is that of the command that starts one.
+	startLimit = time.Minute
 )
 
 // Rollout exchanges running processes for the installed version, one after the
@@ -38,6 +43,8 @@ type Rollout struct {
 	// does not count.
 	Limit time.Duration
 	Out   io.Writer
+	// Manager is SystemManager when nil.
+	Manager Manager
 
 	processes []*process
 	// migrated is the state of a process whose exchange changed the database.
@@ -53,6 +60,24 @@ type process struct {
 	// nothing.
 	state restart.State
 	env   []string
+	// service is the zero value for a process started by hand. Its manager
+	// may start it again at any time, with another pid.
+	service restart.Service
+}
+
+func (p *process) byHand() bool { return p.service == restart.Service{} }
+
+// owner returns what the pid file of p names, and whether that is a process of
+// p: the one found, or, for a service, whichever runs.
+func (p *process) owner() (restart.Owner, bool) {
+	o, err := restart.Read(p.pidFile)
+	if err != nil {
+		return o, false
+	}
+	if p.byHand() {
+		return o, o.PID == p.pid
+	}
+	return o, restart.Running(o.PID)
 }
 
 // Start is a process to start again on the version that was put back.
@@ -94,6 +119,9 @@ func (r *Rollout) Find(ctx context.Context, pidFiles []string) error {
 			if started, err := resolve(s.Path); err != nil || started != path {
 				return fmt.Errorf("process %d of %s runs %s, not %s, which this command replaces", owner.PID, file, s.Path, path)
 			}
+			if p.service, err = restart.ParseService(s.Service); err != nil {
+				return fmt.Errorf("process %d of %s: %w", owner.PID, file, err)
+			}
 		}
 		r.processes = append(r.processes, p)
 	}
@@ -118,21 +146,38 @@ const (
 // Run exchanges the processes in their order. A Start is returned when the
 // version before was put back and a process is to be started on it.
 func (r *Rollout) Run(ctx context.Context) (*Start, error) {
+	// A service may have been started again since Find.
+	for _, p := range r.processes {
+		if owner, ok := p.owner(); ok {
+			p.pid = owner.PID
+		}
+	}
 	// Before any is asked: one that migrated can come after the one that fails.
 	r.recall()
 	for _, p := range r.processes {
-		if owner, err := restart.Read(p.pidFile); err == nil && owner.PID == p.pid && owner.Version == r.Target {
+		if owner, ok := p.owner(); ok && owner.Version == r.Target {
+			p.pid = owner.PID
 			r.say("%s: process %d has partition %s already.", p.pidFile, p.pid, r.Target)
 			continue
 		}
 		p.env = environment(p.pid)
 		// What it said before is no answer to this request.
 		asked := p.state.At
-		if _, err := restart.Request(ctx, p.pidFile); err != nil {
+		owner, err := restart.Request(ctx, p.pidFile)
+		_, running := p.owner()
+		switch {
+		case err == nil:
+			if !p.byHand() {
+				p.pid = owner.PID
+			}
+			r.say("%s: asked process %d to go on as partition %s.", p.pidFile, p.pid, r.Target)
+		case !p.byHand() && !running:
+			// Its manager starts the installed binary.
+			r.say("%s: process %d ended; %s starts %s again.", p.pidFile, p.pid, p.service.Manager, p.service.Name)
+		default:
 			r.summary()
 			return nil, err
 		}
-		r.say("%s: asked process %d to go on as partition %s.", p.pidFile, p.pid, r.Target)
 		switch r.wait(ctx, p, asked) {
 		case up:
 			r.say("%s: process %d has partition %s.", p.pidFile, p.pid, r.Target)
@@ -189,16 +234,27 @@ func (r *Rollout) wait(ctx context.Context, p *process, asked int64) outcome {
 		// Before the files: what it wrote before it ended is then read.
 		alive := restart.Running(p.pid)
 		owner, ownerErr := restart.Read(p.pidFile)
-		if s, err := restart.ReadState(p.pidFile); err == nil && s.PID == p.pid && s.At != asked {
-			p.state = s
+		if s, err := restart.ReadState(p.pidFile); err == nil && s.At != asked {
+			same := s.PID == p.pid
+			if same {
+				p.state = s
+			}
 			// While it migrates, a failed backup or migration can still
-			// leave the database as it was.
-			if len(s.Migrations) != 0 && s.Phase != restart.PhaseMigrating {
+			// leave the database as it was. A service that was started again
+			// says what the process before it migrated.
+			if (same || (!p.byHand() && s.Service == p.service.String())) &&
+				len(s.Migrations) != 0 && s.Phase != restart.PhaseMigrating {
 				r.migrated = &s
 			}
 		}
-		if alive && ownerErr == nil && owner.PID == p.pid && owner.Version == r.Target {
-			return up
+		if ownerErr == nil && owner.Version == r.Target {
+			switch {
+			case p.byHand() && alive && owner.PID == p.pid:
+				return up
+			case !p.byHand() && restart.Running(owner.PID):
+				p.pid = owner.PID
+				return up
+			}
 		}
 		fresh := p.state.At != asked
 		now := ""
@@ -221,13 +277,18 @@ func (r *Rollout) wait(ctx context.Context, p *process, asked int64) outcome {
 			now = "waiting; this process says nothing about itself, its terminal does"
 		}
 		if !alive {
-			switch p.state.Phase {
-			case restart.PhaseExchanging, restart.PhaseMigrating:
-				return failed
+			if p.byHand() {
+				switch p.state.Phase {
+				case restart.PhaseExchanging, restart.PhaseMigrating:
+					return failed
+				}
+				return unknown
 			}
-			return unknown
+			now = "waiting for " + p.service.Manager + " to start " + p.service.Name + " again as partition " + r.Target
 		}
-		if p.state.Phase == restart.PhaseExchanging || p.state.Phase == restart.PhaseMigrating {
+		// A manager starts the installed binary, whatever the one that ended
+		// said last.
+		if !alive || p.state.Phase == restart.PhaseExchanging || p.state.Phase == restart.PhaseMigrating {
 			if left.IsZero() {
 				left = time.Now()
 			}
@@ -255,6 +316,9 @@ func (r *Rollout) fail(ctx context.Context, p *process) (*Start, error) {
 	if p.state.Phase == restart.PhaseMigrating && r.migrated == nil {
 		r.migrated = &p.state
 	}
+	if !p.byHand() {
+		return nil, r.failService(ctx, p)
+	}
 	if r.migrated != nil && !r.runsOnSchema(p) {
 		err := r.putBack(ctx, p)
 		r.summary()
@@ -275,6 +339,102 @@ func (r *Rollout) fail(ctx context.Context, p *process) (*Start, error) {
 	}
 	r.say("Starting %s again on partition %s, in this terminal; stop it with Ctrl-C: %s", p.pidFile, p.before, strings.Join(p.state.Args, " "))
 	return &Start{path: path, dir: p.state.Dir, args: p.state.Args, env: p.env}, nil
+}
+
+// failService handles a service that did not come up. Only its manager stops
+// and starts it: a process that is only killed it would start again, and one
+// started here would be a second one.
+func (r *Rollout) failService(ctx context.Context, p *process) error {
+	manager := r.Manager
+	if manager == nil {
+		manager = SystemManager{}
+	}
+	service := p.service
+	stopStep, startStep := bySteps(service)
+	blocked := r.migrated != nil && !r.runsOnSchema(p)
+	r.say("%s: stopping %s through %s.", p.pidFile, service.Name, service.Manager)
+	stopCtx, cancel := context.WithTimeout(ctx, stopLimit)
+	defer cancel()
+	err := manager.Stop(stopCtx, service)
+	if err == nil {
+		err = p.gone(stopCtx)
+	}
+	switch {
+	case blocked:
+		// Says the steps of the way back and changes nothing.
+		back := r.putBack(ctx, p)
+		r.summary()
+		if err != nil {
+			return fmt.Errorf("%w\n%s was not stopped: %v. Stop it by hand: %s. Start it in step 4 with: %s",
+				back, service.Name, err, stopStep, startStep)
+		}
+		return fmt.Errorf("%w\n%s is stopped. Start it in step 4 with: %s", back, service.Name, startStep)
+	case err != nil:
+		r.summary()
+		return fmt.Errorf("%s did not stop %s: %w\nNothing is put back or started; partition %s stays installed. "+
+			"By hand: 1. %s; 2. partition update --back; 3. %s", service.Manager, service.Name, err, r.Target, stopStep, startStep)
+	}
+	// The service is down: a Ctrl-C must not leave it so.
+	ctx2 := context.WithoutCancel(ctx)
+	if err := r.putBack(ctx2, p); err != nil {
+		r.summary()
+		return fmt.Errorf("%w\n%s is stopped. Start it with: %s", err, service.Name, startStep)
+	}
+	startCtx, cancelStart := context.WithTimeout(ctx2, startLimit)
+	defer cancelStart()
+	if err := manager.Start(startCtx, service); err != nil {
+		r.summary()
+		return fmt.Errorf("partition %s is put back, but %s did not start %s: %w\nStart it by hand: %s",
+			p.before, service.Manager, service.Name, err, startStep)
+	}
+	r.say("%s: %s started %s on partition %s.", p.pidFile, service.Manager, service.Name, p.before)
+	r.await(ctx, p)
+	r.summary()
+	return fmt.Errorf("the update is not complete: partition %s did not come up; %s was started on partition %s",
+		r.Target, service.Name, p.before)
+}
+
+// gone waits for the processes of a stopped service to end. One that goes on is
+// not of the service that was stopped.
+func (p *process) gone(ctx context.Context) error {
+	for deadline := time.Now().Add(termGrace); ; {
+		pid := p.pid
+		if !restart.Running(pid) {
+			owner, ok := p.owner()
+			if !ok {
+				return nil
+			}
+			pid = owner.PID
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("process %d still runs, so it is not of this service", pid)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pollPause):
+		}
+	}
+}
+
+// await waits until the service that was started again is up, at most for the
+// limit; summary says whether it is.
+func (r *Rollout) await(ctx context.Context, p *process) {
+	limit := r.Limit
+	if limit == 0 {
+		limit = DefaultLimit
+	}
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); {
+		if owner, ok := p.owner(); ok && owner.Version == p.before {
+			p.pid = owner.PID
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pollPause):
+		}
+	}
 }
 
 // runsOnSchema reports whether the version p had runs on the database as the
@@ -309,8 +469,8 @@ func (r *Rollout) putBack(ctx context.Context, p *process) error {
 			strings.Join(m.Migrations, ", "), p.before)
 	}
 	for _, q := range r.processes {
-		if owner, err := restart.Read(q.pidFile); err == nil && q != p && owner.PID == q.pid && owner.Version == r.Target {
-			r.say("Process %d still runs partition %s; partition restart --pid-file %s has it go on as %s.", q.pid, r.Target, q.pidFile, p.before)
+		if owner, ok := q.owner(); ok && q != p && owner.Version == r.Target {
+			r.say("Process %d still runs partition %s; partition restart --pid-file %s has it go on as %s.", owner.PID, r.Target, q.pidFile, p.before)
 		}
 	}
 	return nil
@@ -319,12 +479,12 @@ func (r *Rollout) putBack(ctx context.Context, p *process) error {
 // summary says which process has which version.
 func (r *Rollout) summary() {
 	for _, p := range r.processes {
-		owner, err := restart.Read(p.pidFile)
-		if err != nil || owner.PID != p.pid || !restart.Running(p.pid) {
+		owner, ok := p.owner()
+		if !ok || !restart.Running(owner.PID) {
 			r.say("  %s: process %d does not run; it had partition %s.", p.pidFile, p.pid, p.before)
 			continue
 		}
-		r.say("  %s: process %d has partition %s.", p.pidFile, p.pid, owner.Version)
+		r.say("  %s: process %d has partition %s.", p.pidFile, owner.PID, owner.Version)
 	}
 }
 
