@@ -42,7 +42,7 @@ const pageState = `(() => {
 	const text = document.body.innerText;
 	const gate = document.querySelector('app-gate h1')?.textContent.trim();
 	if (gate && gate !== 'partition') return 'error: ' + gate;
-	for (const message of ['Connection lost', 'could not be read', 'No such item']) {
+	for (const message of ['Connection lost', 'could not be read', 'cannot be read', 'No such item']) {
 		if (text.includes(message)) return 'error: ' + message;
 	}
 	const ready = window.__pending === 0 && document.fonts.status === 'loaded'
@@ -118,6 +118,7 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
 		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
+		{"settings", "/settings", `document.querySelector('app-settings-page app-repository-card') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
 		{"item-merged-by-person", "/items/acme/shop/103",
 			item + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, pictureWidth},
@@ -186,6 +187,7 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 	for _, body := range []string{
 		`<app-gate><h1>The dispatcher cannot be reached</h1></app-gate>`,
 		`<ul><li>one</li></ul><p>The figures could not be read.</p>`,
+		`<ul><li>one</li></ul><p>The settings cannot be read.</p>`,
 		`<span>Connection lost</span><ul><li>one</li></ul>`,
 		`<h1>No such item</h1>`,
 	} {

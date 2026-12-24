@@ -79,6 +79,7 @@ import type { FieldErrors } from './values';
     </form>
     <app-setting-save
       [subject]="name() || 'a repository'"
+      key="add a repository"
       [setting]="setting()"
       [notes]="notes"
       [fieldOf]="fieldOf"
@@ -128,6 +129,10 @@ export class RepositoryAddForm {
   }
 
   protected submit(): void {
+    // What was added is said with the name that was sent, so it holds until the answer.
+    if (this.save().sending()) {
+      return;
+    }
     const repo = this.name();
     const base = this.draft().base.trim();
     const user = this.draft().user.trim();

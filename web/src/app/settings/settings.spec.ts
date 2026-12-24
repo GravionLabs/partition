@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, origin, state } from '../../testing/dispatcher';
@@ -16,10 +17,13 @@ import {
   type Repository,
 } from './repository';
 import { saveWithin } from './setting-save';
+import { narrowBelow } from './settings-page';
 import { costValue, refusedField, scheduleValue } from './values';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
+/** Whether the window is narrow. */
+let narrow = false;
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -28,7 +32,16 @@ async function settle(ms = 0): Promise<void> {
   TestBed.tick();
 }
 
-async function render(): Promise<void> {
+const mac = 'workers/alice/mac/schedule';
+const server = 'workers/bob/server/schedule';
+
+/** Goes to a page of the settings by its address. */
+async function open(path: string): Promise<void> {
+  void TestBed.inject(Router).navigateByUrl(path ? `/settings/${path}` : '/settings');
+  await settle(1);
+}
+
+async function render(path = ''): Promise<void> {
   TestBed.configureTestingModule({
     providers: [
       appConfig.providers,
@@ -41,9 +54,18 @@ async function render(): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl('/settings');
-  await settle(1);
+  await open(path);
 }
+
+/** The page the view shows, without its navigation. */
+const main = () => page().querySelector<HTMLElement>('.hx-settings-main')!;
+/** The controls of the page, without the search and the tree of the view. */
+const controls = () => main().querySelector('form, input, button');
+const crumb = () => text(main().querySelector('h1')!);
+const tree = () =>
+  [...page().querySelectorAll('[role="treeitem"] .hx-tree-node-label')].map((e) => text(e));
+const search = async (query: string) =>
+  type(page().querySelector<HTMLInputElement>('.hx-settings-search')!, query);
 
 const worker = (user: string, name: string) => ({
   user,
@@ -65,7 +87,8 @@ const cost = (usd: number, revision: number, by = 'bob'): ReadSetting => ({
 
 const page = () => element.querySelector('app-settings-page')!;
 const text = (e: Element = page()) => e.textContent!.replace(/\s+/g, ' ').trim();
-const form = (label: string) => page().querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
+const form = (label: string) =>
+  page().querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
 const costForm = () => form('Cost limit of the day');
 const field = (name: string, of: Element = costForm()) =>
   of.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
@@ -98,9 +121,10 @@ const described = (input: HTMLElement) =>
 
 function fakeBrowser(): void {
   vi.useFakeTimers({ now: Date.parse('2026-12-22T10:00:00Z') });
+  narrow = false;
   window.matchMedia = (query: string) =>
     ({
-      matches: false,
+      matches: narrow && query === narrowBelow,
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -145,14 +169,192 @@ describe('SettingsPage', () => {
   it('shows the cost limit and the schedules, with who changed them and when', async () => {
     await render();
 
-    expect(text()).toContain('10 USD a day');
-    expect(text()).toContain('Changed by bob, 1 d ago');
-    expect(text()).toContain('alice / mac');
-    expect(text()).toContain('mon, tue 22:00–06:00: 1 slot');
-    expect(text()).toContain('Changed by alice, 1 h ago');
-    expect(text()).toContain('bob / server');
-    expect(text()).toContain('No schedule');
-    expect(text()).toContain('Never changed.');
+    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('Changed by bob, 1 d ago');
+    await open(mac);
+    expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
+    expect(text(main())).toContain('Changed by alice, 1 h ago');
+    await open(server);
+    expect(text(main())).toContain('No schedule');
+    expect(text(main())).toContain('Never changed.');
+  });
+
+  it('has a page for the cost limit, one for the repositories and one per worker', async () => {
+    await render();
+
+    expect(crumb()).toBe('General › Cost limit');
+    expect(tree()).toEqual([
+      'General',
+      'Cost limit',
+      'Repositories',
+      'Workers',
+      'alice / mac',
+      'bob / server',
+    ]);
+  });
+
+  it('finds a page by the name of the worker', async () => {
+    await render();
+    await search('server');
+
+    expect(tree()).toEqual(['Workers', 'bob / server']);
+    await search('nobody');
+    expect(tree()).toEqual([]);
+    expect(text()).toContain('No settings match.');
+  });
+
+  it('names the page in the address, for a link, the back button and a reload', async () => {
+    await render(server);
+    const router = TestBed.inject(Router);
+    expect(crumb()).toBe('Workers › bob / server');
+
+    const node = [...page().querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+      (e) => text(e) === 'alice / mac',
+    )!;
+    router.setUpLocationChangeListener();
+    node.querySelector<HTMLElement>('.hx-tree-node-label')!.click();
+    await settle(1);
+    expect(router.url).toBe(`/settings/${mac}`);
+    expect(crumb()).toBe('Workers › alice / mac');
+
+    TestBed.inject(Location).back();
+    await settle(1);
+    expect(router.url).toBe(`/settings/${server}`);
+    expect(crumb()).toBe('Workers › bob / server');
+  });
+
+  it('shows the first page for an address that names none', async () => {
+    await render('workers/carol/gone/schedule');
+
+    expect(crumb()).toBe('General › Cost limit');
+    await open('nothing');
+    expect(crumb()).toBe('General › Cost limit');
+  });
+
+  it('shows one sentence and Add entry for a worker without a schedule', async () => {
+    await render(server);
+
+    expect(text(main())).toContain('No schedule: the maximum of the worker counts');
+    expect(main().querySelector('input, table')).toBeNull();
+    expect([...main().querySelectorAll('button')].map((b) => text(b))).toEqual(['Add entry']);
+
+    await press('Add entry');
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
+    expect(button('Change schedule', main())).not.toBeUndefined();
+
+    await press('Remove', main());
+    expect(main().querySelector('input, table')).toBeNull();
+  });
+
+  it('shows the entries of a schedule as rows of one table', async () => {
+    await render(mac);
+    await press('Add entry');
+
+    expect(main().querySelectorAll('table')).toHaveLength(1);
+    expect([...main().querySelectorAll('th')].map((h) => text(h))).toEqual([
+      'Days',
+      'From (HH:MM)',
+      'To (or 24:00)',
+      'Slots',
+      'Remove',
+    ]);
+    expect(main().querySelectorAll('tr.entry')).toHaveLength(2);
+  });
+
+  it('does not take what was typed for one worker to another', async () => {
+    await render(mac);
+    await type(field('timeZone', form('Schedule of alice / mac')), 'Mars/Base');
+    await open(server);
+    await press('Add entry');
+
+    expect(field('timeZone', form('Schedule of bob / server')).value).not.toBe('Mars/Base');
+  });
+
+  it('keeps what was typed when another worker appears', async () => {
+    await render(mac);
+    await type(field('timeZone', form('Schedule of alice / mac')), 'Mars/Base');
+    dispatcher.snapshot = state(11, {
+      workers: [worker('alice', 'mac'), worker('bob', 'server'), worker('carol', 'pi')],
+    });
+    await settle(15_000);
+
+    expect(tree()).toContain('carol / pi');
+    expect(field('timeZone', form('Schedule of alice / mac')).value).toBe('Mars/Base');
+  });
+
+  it('keeps what became of a change for a page that was left before the answer came', async () => {
+    await render();
+    let answer!: (response: Response) => void;
+    dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
+    await press('Remove limit');
+    await press('Change', dialog()!);
+    await open(mac);
+    await open('');
+
+    // Still on its way, so it is not sent a second time.
+    await type(field('usd'), '20');
+    await press('Change limit');
+    expect(dialog()).toBeNull();
+    await open(mac);
+    answer(answered({ error: 'no_right' }, 403));
+    await settle(1);
+    await open('');
+
+    expect(text(main())).toContain('You may not change this setting.');
+    expect(posts()).toHaveLength(1);
+
+    // It is said once.
+    await open(mac);
+    await open('');
+    expect(text(main())).not.toContain('You may not change this setting.');
+  });
+
+  it.each([
+    ['saved', () => answered({ setting: cost(20, 4, 'alice') }, 200), 'Saved.'],
+    [
+      'changed by someone else',
+      () => answered({ error: 'changed_since', setting: cost(15, 4, 'carol') }, 409),
+      'carol changed this setting meanwhile. Nothing was changed.',
+    ],
+    [
+      'refused at a field',
+      () => answered({ error: 'invalid_value', message: 'usd: is too much' }, 400),
+      'The change was refused: usd: is too much',
+    ],
+  ])('says on return that a change left behind was %s', async (_, response, said) => {
+    await render();
+    let answer!: (response: Response) => void;
+    dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
+    await type(field('usd'), '20');
+    await press('Change limit');
+    await press('Change', dialog()!);
+    await open(mac);
+    answer(response());
+    await settle(1);
+    await open('');
+
+    expect(text(main())).toContain(said);
+    expect(dialog()).toBeNull();
+  });
+
+  it('is one column when the window is narrow: the list, then the page, and a way back', async () => {
+    narrow = true;
+    await render();
+    const rows = () => [...page().querySelectorAll<HTMLButtonElement>('.hx-settings-list button')];
+
+    expect(rows().map((b) => text(b))).toContain('bob / server');
+    expect(main()).toBeNull();
+
+    rows()
+      .find((b) => text(b) === 'bob / server')!
+      .click();
+    await settle(1);
+    expect(TestBed.inject(Router).url).toBe(`/settings/${server}`);
+    expect(crumb()).toBe('Workers › bob / server');
+
+    await press('All settings');
+    expect(TestBed.inject(Router).url).toBe('/settings');
+    expect(main()).toBeNull();
   });
 
   it('lets an operator change their own schedules only, and says why', async () => {
@@ -161,8 +363,10 @@ describe('SettingsPage', () => {
     await render();
 
     expect(costForm()).toBeNull();
-    expect(text()).toContain('10 USD a day');
-    expect(text()).toContain('only an admin changes the cost limit');
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('10 USD a day');
+    expect(text(main())).toContain('only an admin changes the cost limit');
+    await open(mac);
     expect(form('Schedule of alice / mac')).not.toBeNull();
   });
 
@@ -172,10 +376,12 @@ describe('SettingsPage', () => {
     dispatcher.settings = dispatcher.settings.slice(1);
     await render();
 
-    expect(page().querySelector('form, input, button')).toBeNull();
-    expect(text()).toContain('neither the operator nor the admin role');
-    expect(text()).toContain('mon, tue 22:00–06:00: 1 slot');
-    expect(text()).toContain('No limit');
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('No limit');
+    await open(mac);
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('neither the operator nor the admin role');
+    expect(text(main())).toContain('mon, tue 22:00–06:00: 1 slot');
   });
 
   it('shows old and new value before a change is sent', async () => {
@@ -235,28 +441,29 @@ describe('SettingsPage', () => {
   });
 
   it('puts a refusal of a schedule at the entry and field it names', async () => {
-    await render();
-    const mac = () => form('Schedule of alice / mac');
+    await render(mac);
+    const schedule = () => form('Schedule of alice / mac');
     const message = 'schedule[0].to: "25:00" is not a time HH:MM';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
-    await type(field('to', mac()), '25:00');
-    await press('Change schedule', mac());
+    await type(field('to', schedule()), '25:00');
+    await press('Change schedule', schedule());
     await press('Change', dialog()!);
 
-    expect(field('to', mac()).value).toBe('25:00');
-    expect(described(field('to', mac()))).toContain(message);
+    expect(field('to', schedule()).value).toBe('25:00');
+    expect(described(field('to', schedule()))).toContain(message);
   });
 
   it('writes, adds and removes a schedule', async () => {
-    await render();
-    const server = () => form('Schedule of bob / server');
-    await type(field('timeZone', server()), 'UTC');
-    server().querySelector<HTMLInputElement>('[data-day="sun"]')!.click();
-    server().querySelector<HTMLInputElement>('[data-day="sat"]')!.click();
-    await type(field('from', server()), '00:00');
-    await type(field('to', server()), '24:00');
-    await type(field('slots', server()), '0');
-    await press('Change schedule', server());
+    await render(server);
+    const schedule = () => form('Schedule of bob / server');
+    await press('Add entry', schedule());
+    await type(field('timeZone', schedule()), 'UTC');
+    schedule().querySelector<HTMLInputElement>('[data-day="sun"]')!.click();
+    schedule().querySelector<HTMLInputElement>('[data-day="sat"]')!.click();
+    await type(field('from', schedule()), '00:00');
+    await type(field('to', schedule()), '24:00');
+    await type(field('slots', schedule()), '0');
+    await press('Change schedule', schedule());
     expect(values('new')).toEqual(['sat, sun 00:00–24:00: 0 slots', 'Time zone UTC']);
     await press('Change', dialog()!);
     expect(posts()[0]).toEqual({
@@ -270,7 +477,7 @@ describe('SettingsPage', () => {
       },
     });
 
-    await press('Remove schedule', server());
+    await press('Remove schedule', schedule());
     expect(values('new')).toEqual(['No schedule: the maximum of the worker counts']);
     await press('Change', dialog()!);
     expect(posts()[1]).toMatchObject({ revision: 1, value: null });
@@ -319,18 +526,21 @@ describe('SettingsPage', () => {
 
   it('gives every control a name and works with buttons of the keyboard', async () => {
     await render();
-    const controls = [...page().querySelectorAll<HTMLInputElement>('input, button')];
-    expect(controls.length).toBeGreaterThan(20);
-    for (const control of controls) {
-      const name =
-        control.getAttribute('aria-label') ||
-        [...(control.labels ?? [])].map((l) => text(l)).join(' ') ||
-        (control.tagName === 'BUTTON' ? text(control) : '');
-      expect(name, control.outerHTML).not.toBe('');
-      // Native controls, none taken out of the order of the Tab key.
-      expect(control.getAttribute('tabindex')).not.toBe('-1');
+    let seen = 0;
+    for (const path of ['', mac]) {
+      await open(path);
+      for (const control of main().querySelectorAll<HTMLInputElement>('input, button')) {
+        const name =
+          control.getAttribute('aria-label') ||
+          [...(control.labels ?? [])].map((l) => text(l)).join(' ') ||
+          (control.tagName === 'BUTTON' ? text(control) : '');
+        expect(name, control.outerHTML).not.toBe('');
+        // Native controls, none taken out of the order of the Tab key.
+        expect(control.getAttribute('tabindex')).not.toBe('-1');
+        seen++;
+      }
     }
-    expect([...page().querySelectorAll('legend')].map((l) => text(l))).toContain('Entry 1');
+    expect(seen).toBeGreaterThan(15);
   });
 });
 
@@ -361,7 +571,7 @@ describe('the repositories on the page', () => {
 
   it('lists each repository with user, base, on or off and what is switched on', async () => {
     dispatcher.settings.push({ ...shop({ on: true, user: 'bob' }, 2), repo: 'acme/api' });
-    await render();
+    await render('repositories');
 
     const cards = [...page().querySelectorAll('app-repository-card')].map((c) => text(c));
     expect(cards).toHaveLength(2);
@@ -377,7 +587,7 @@ describe('the repositories on the page', () => {
 
   it('adds a repository and says that it starts off and what is missing', async () => {
     dispatcher.settings = [];
-    await render();
+    await render('repositories');
     expect(text()).toContain('A new repository starts switched off');
     expect(text()).toContain('partition user grant <user> <owner/name>');
 
@@ -404,7 +614,7 @@ describe('the repositories on the page', () => {
   });
 
   it('checks a new repository before it asks', async () => {
-    await render();
+    await render('repositories');
     await type(field('repo', addForm()), 'ACME/Shop');
     await type(field('base', addForm()), 'main');
     await type(field('user', addForm()), 'alice');
@@ -423,7 +633,7 @@ describe('the repositories on the page', () => {
 
   it('puts a refusal of a new repository at its field and focuses it', async () => {
     dispatcher.settings = [];
-    await render();
+    await render('repositories');
     const message = 'repos[0].user: "nobody" is not a user';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await type(field('repo', addForm()), 'acme/new');
@@ -438,9 +648,80 @@ describe('the repositories on the page', () => {
     expect(document.activeElement).toBe(user);
   });
 
+  /** Asks for an addition and holds the answer back until the returned function is called. */
+  async function addUnanswered(): Promise<(response: Response) => void> {
+    dispatcher.settings = [];
+    await render('repositories');
+    let answer!: (response: Response) => void;
+    dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
+    await type(field('repo', addForm()), 'acme/new');
+    await type(field('base', addForm()), 'main');
+    await type(field('user', addForm()), 'alice');
+    await press('Add repository', addForm());
+    await press('Change', dialog()!);
+    return answer;
+  }
+
+  it.each([
+    [
+      'refused at a field',
+      () => answered({ error: 'invalid_value', message: 'user: is not a user' }, 400),
+      'Adding acme/new: The change was refused: user: is not a user',
+    ],
+    [
+      'added by someone else',
+      () => answered({ error: 'changed_since', setting: shop({}, 1, 'carol') }, 409),
+      'Adding acme/new: carol added it meanwhile. Nothing was changed.',
+    ],
+    [
+      'saved',
+      () => answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/new' } }, 200),
+      'Added acme/new. It is switched off.',
+    ],
+  ])('says on return that an addition left behind was %s', async (_, response, said) => {
+    const answer = await addUnanswered();
+    await open('');
+    answer(response());
+    await settle(1);
+    await open('repositories');
+
+    expect(text(main())).toContain(said);
+    expect(dialog()).toBeNull();
+  });
+
+  it('asks no second addition while one is on its way, whatever is typed', async () => {
+    const answer = await addUnanswered();
+    await type(field('repo', addForm()), 'acme/other');
+    addForm().requestSubmit();
+    await settle(1);
+    expect(dialog()).toBeNull();
+    await open('');
+    await open('repositories');
+    await type(field('repo', addForm()), 'acme/other');
+    await type(field('base', addForm()), 'main');
+    await type(field('user', addForm()), 'alice');
+    await press('Add repository', addForm());
+    expect(dialog()).toBeNull();
+    expect(posts()).toHaveLength(1);
+    answer(answered({ error: 'no_right' }, 403));
+    await settle(1);
+
+    expect(text(main())).toContain('Adding acme/new: You may not change this setting.');
+  });
+
+  it('reports an addition under the name that was sent', async () => {
+    const answer = await addUnanswered();
+    await type(field('repo', addForm()), 'acme/other');
+    addForm().requestSubmit();
+    answer(answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/new' } }, 200));
+    await settle(1);
+
+    expect(text(main())).toContain('Added acme/new. It is switched off.');
+  });
+
   it('does not ask again when someone else added the repository meanwhile', async () => {
     dispatcher.settings = [];
-    await render();
+    await render('repositories');
     await type(field('repo', addForm()), 'acme/shop');
     await type(field('base', addForm()), 'main');
     await type(field('user', addForm()), 'alice');
@@ -458,7 +739,7 @@ describe('the repositories on the page', () => {
 
   it('says what follows and asks before base or user change', async () => {
     dispatcher.settings = [shop({ on: true })];
-    await render();
+    await render('repositories');
     await type(box('base'), 'release/next');
     await type(box('user'), 'bob');
     await press('Change repository', card());
@@ -484,7 +765,7 @@ describe('the repositories on the page', () => {
 
   it('says what follows and asks before it switches on', async () => {
     dispatcher.settings.push({ name: 'accept_label', revision: 1, value: 'agent:auto' });
-    await render();
+    await render('repositories');
     expect(text(card())).toContain('partition user grant alice acme/shop');
     await switchOn();
 
@@ -497,7 +778,7 @@ describe('the repositories on the page', () => {
   });
 
   it('shows a refusal to switch on beside the button', async () => {
-    await render();
+    await render('repositories');
     const message = 'repository acme/shop: it is not switched on before its user has the grant';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await switchOn();
@@ -507,7 +788,7 @@ describe('the repositories on the page', () => {
   });
 
   it('keeps what someone else changed and asks again', async () => {
-    await render();
+    await render('repositories');
     await type(box('accept_label'), 'go');
     await press('Change repository', card());
     const theirs = shop({ close_issues: false, base: 'next' }, 6, 'carol');
@@ -524,7 +805,7 @@ describe('the repositories on the page', () => {
   });
 
   it('sends only what the person changed over what holds now', async () => {
-    await render();
+    await render('repositories');
     await type(box('accept_label'), 'go');
     dispatcher.settings = [shop({ base: 'next' }, 6, 'carol')];
     await settle(15_000);
@@ -536,7 +817,7 @@ describe('the repositories on the page', () => {
   });
 
   it('puts a refusal at its field', async () => {
-    await render();
+    await render('repositories');
     const message = 'repos[0].release.release_workflow: "x" is not the name of a workflow file';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     box('releases').click();
@@ -551,7 +832,7 @@ describe('the repositories on the page', () => {
 
   it('lets an operator change their own repository, not base and user', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
-    await render();
+    await render('repositories');
 
     expect(addForm()).toBeNull();
     expect(box('base')).toBeNull();
@@ -562,15 +843,15 @@ describe('the repositories on the page', () => {
 
   it('is read-only without a role', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
-    await render();
+    await render('repositories');
 
-    expect(page().querySelector('form, input, button')).toBeNull();
+    expect(controls()).toBeNull();
     expect(text(card())).toContain('neither the operator nor the admin role');
   });
 
   it('gives every control a name and keeps them in the order of the Tab key', async () => {
-    await render();
-    const controls = [...page().querySelectorAll<HTMLElement>('input, button, summary')];
+    await render('repositories');
+    const controls = [...main().querySelectorAll<HTMLElement>('input, button, summary')];
     for (const control of controls) {
       const name =
         control.getAttribute('aria-label') ||

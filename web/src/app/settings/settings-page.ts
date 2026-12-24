@@ -2,12 +2,23 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
   untracked,
 } from '@angular/core';
-import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  HX_SETTINGS_GROUP_GENERAL,
+  HxSettingItemTemplate,
+  HxSettingsRegistry,
+  HxSettingsView,
+  type HxSettingsPage,
+} from '@gravionlabs/helix-app';
+import { HxButton, HxField } from '@gravionlabs/helix-ui';
+import { map } from 'rxjs';
 import { Api } from '../data/api';
 import { DashboardStore } from '../data/dashboard.store';
 import type { ReadMe, ReadSetting } from '../data/read';
@@ -18,13 +29,27 @@ import { RepositoryAddForm } from './repository-add-form';
 import { RepositoryCard } from './repository-card';
 import type { Repository } from './repository';
 import { ScheduleForm } from './schedule-form';
+import { rowStyles } from './setting-form';
+import { Sends } from './setting-save';
 import { describe } from './values';
+
+/** Below this width the view shows one column: first the list, then the page. */
+export const narrowBelow = '(max-width: 640px)';
+
+const workersGroup = 'workers';
+const costPage = 'cost-limit';
+const repositoriesPage = 'repositories';
+
+/** The id of the page of a worker, which is also its path below `/settings`. A worker name may
+ * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
+const workerPage = (user: string, worker: string) => `workers/${user}/${worker}/schedule`;
 
 const keyOf = (s: { name: string; repo?: string; user?: string; worker?: string }) =>
   `${s.name} ${s.repo?.toLowerCase() ?? ''} ${s.user ?? ''} ${s.worker ?? ''}`;
 
 interface Card {
   id: string;
+  page: string;
   title: string;
   setting: ReadSetting;
   mayChange: boolean;
@@ -33,137 +58,172 @@ interface Card {
   why: string;
 }
 
+/** A page of the view; what it shows is rendered by the item template of the settings page. */
+function page(
+  entry: { id: string; group: string; title: string; order?: number; wide?: boolean },
+  section: string,
+  item: string,
+  label: string,
+): HxSettingsPage {
+  const sections = [
+    {
+      id: 'main',
+      title: section,
+      items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
+    },
+  ];
+  return { ...entry, sections: () => sections };
+}
+
 /**
  * The cost limit of the day, the schedules of the workers and the repositories, to read and to
- * change.
+ * change, in the settings view of Helix. The address names the page of the view.
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [Ago, CostLimitForm, HelixPageHeader, RepositoryCard, RepositoryAddForm, ScheduleForm],
+  imports: [
+    Ago,
+    CostLimitForm,
+    HxButton,
+    HxField,
+    HxSettingItemTemplate,
+    HxSettingsView,
+    RepositoryCard,
+    RepositoryAddForm,
+    ScheduleForm,
+  ],
+  providers: [Sends],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: `
-    :host {
-      display: block;
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    section {
-      max-width: 48rem;
-      margin-bottom: 2rem;
-    }
-    h2 {
-      margin: 0 0 0.5rem;
-      font-size: 1.125rem;
-    }
-    h3 {
-      margin: 1.5rem 0 0.5rem;
-      font-size: 1rem;
-    }
-    ul {
-      margin: 0 0 0.5rem;
-      padding: 0;
-      list-style: none;
-    }
-    .changed,
-    .why {
-      opacity: 0.8;
-    }
-  `,
+  styles: [
+    rowStyles,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+        overflow-wrap: anywhere;
+      }
+      .back {
+        align-self: flex-start;
+      }
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+    `,
+  ],
   template: `
-    <helix-page-header title="Settings" subtitle="What holds, and who set it?" />
     @if (failed()) {
       <p role="alert">The settings cannot be read. The app tries again with the next state.</p>
     }
     @if (cards(); as cards) {
-      <section aria-labelledby="cost-limit">
-        <h2 id="cost-limit">Cost limit of the day</h2>
-        @if (cards.cost; as card) {
-          <ul class="value">
-            @for (line of card.lines; track $index) {
-              <li>{{ line }}</li>
-            }
-          </ul>
-          <p class="changed">
-            @if (card.setting.at; as at) {
-              Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+      @if (narrow() && shown()) {
+        <button hx-button class="back" type="button" variant="text" (click)="open('')">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i> All settings
+        </button>
+      }
+      <hx-settings-view
+        [narrow]="narrow()"
+        [page]="shown()"
+        (pageChange)="open($event)"
+        [(collapsed)]="collapsed"
+      >
+        <ng-template hxSettingItem let-item>
+          @if (item.id === 'cost') {
+            @if (cards.cost; as card) {
+              <hx-field label="In force" hint="What holds now" group>
+                <ul class="value">
+                  @for (line of card.lines; track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+              </hx-field>
+              <hx-field label="Last change" hint="Who set it, and when" group>
+                <span class="changed">
+                  @if (card.setting.at; as at) {
+                    Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                  } @else {
+                    Never changed.
+                  }
+                </span>
+              </hx-field>
+              <app-cost-limit-form
+                [setting]="card.setting"
+                [timeZone]="timeZone"
+                (answered)="take($event)"
+              />
             } @else {
-              Never changed.
+              <hx-field
+                label="In force"
+                hint="Read-only: only an admin changes the cost limit, and only an admin is shown who changed it last."
+                group
+              >
+                <ul class="value">
+                  @for (line of costRead(); track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+              </hx-field>
             }
-          </p>
-          <app-cost-limit-form
-            [setting]="card.setting"
-            [timeZone]="timeZone"
-            (answered)="take($event)"
-          />
-        } @else {
-          <ul class="value">
-            @for (line of costRead(); track $index) {
-              <li>{{ line }}</li>
+          } @else if (item.id === 'repositories') {
+            <p>
+              Settings that stay in the file, such as routes, flows and who releases the issues of
+              faults, are not offered here: see
+              <code>docs/configuration.md</code>.
+            </p>
+            @for (card of cards.repositories; track card.id) {
+              <app-repository-card
+                [setting]="card.setting"
+                [admin]="cards.admin"
+                [mayChange]="card.mayChange"
+                [instanceAccept]="cards.instanceAccept"
+                [now]="now()"
+                (answered)="take($event)"
+              />
+            } @empty {
+              <p>There is no repository you may see.</p>
             }
-          </ul>
-          <p class="why">
-            Read-only: only an admin changes the cost limit, and only an admin is shown who changed
-            it last.
-          </p>
-        }
-      </section>
-      <section aria-labelledby="schedules">
-        <h2 id="schedules">Schedules of the workers</h2>
-        @for (card of cards.schedules; track card.id) {
-          <h3>{{ card.title }}</h3>
-          <ul class="value">
-            @for (line of card.lines; track $index) {
-              <li>{{ line }}</li>
+            @if (cards.admin) {
+              <app-repository-add-form
+                [repositories]="cards.repositories"
+                [instanceAccept]="cards.instanceAccept"
+                (answered)="take($event)"
+              />
             }
-          </ul>
-          <p class="changed">
-            @if (card.setting.at; as at) {
-              Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
-            } @else {
-              Never changed.
-            }
-          </p>
-          @if (card.mayChange) {
-            <app-schedule-form
-              [setting]="card.setting"
-              [worker]="card.title"
-              [timeZone]="timeZone"
-              (answered)="take($event)"
-            />
           } @else {
-            <p class="why">{{ card.why }}</p>
+            @for (card of cards.schedules; track card.id) {
+              @if (card.id === item.id) {
+                <hx-field label="In force" [hint]="card.why || 'What holds now'" group>
+                  <ul class="value">
+                    @for (line of card.lines; track $index) {
+                      <li>{{ line }}</li>
+                    }
+                  </ul>
+                </hx-field>
+                <hx-field label="Last change" hint="Who set it, and when" group>
+                  <span class="changed">
+                    @if (card.setting.at; as at) {
+                      Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                    } @else {
+                      Never changed.
+                    }
+                  </span>
+                </hx-field>
+                @if (card.mayChange) {
+                  <app-schedule-form
+                    [setting]="card.setting"
+                    [worker]="card.title"
+                    [timeZone]="timeZone"
+                    (answered)="take($event)"
+                  />
+                }
+              }
+            }
           }
-        } @empty {
-          <p>There is no worker whose schedule you may see.</p>
-        }
-      </section>
-      <section aria-labelledby="repositories">
-        <h2 id="repositories">Repositories</h2>
-        <p>
-          Settings that stay in the file, such as routes, flows and who releases the issues of
-          faults, are not offered here: see
-          <code>docs/configuration.md</code>.
-        </p>
-        @for (card of cards.repositories; track card.id) {
-          <app-repository-card
-            [setting]="card.setting"
-            [admin]="cards.admin"
-            [mayChange]="card.mayChange"
-            [instanceAccept]="cards.instanceAccept"
-            [now]="now()"
-            (answered)="take($event)"
-          />
-        } @empty {
-          <p>There is no repository you may see.</p>
-        }
-        @if (cards.admin) {
-          <app-repository-add-form
-            [repositories]="cards.repositories"
-            [instanceAccept]="cards.instanceAccept"
-            (answered)="take($event)"
-          />
-        }
-      </section>
+        </ng-template>
+      </hx-settings-view>
     } @else if (!failed()) {
       <p role="status">Reading the settings …</p>
     }
@@ -179,6 +239,24 @@ export class SettingsPage {
   protected readonly failed = signal(false);
   private reading = false;
   private again = false;
+
+  private readonly router = inject(Router);
+  private readonly registry = inject(HxSettingsRegistry);
+  /** The page the address names, `''` for `/settings`. */
+  protected readonly shown = toSignal(
+    inject(ActivatedRoute).url.pipe(
+      map((url) =>
+        url
+          .slice(1)
+          .map((s) => s.path)
+          .join('/'),
+      ),
+    ),
+    { initialValue: '' },
+  );
+  protected readonly collapsed = signal<string[]>([]);
+  private readonly media = window.matchMedia(narrowBelow);
+  protected readonly narrow = signal(this.media.matches);
 
   protected readonly costRead = computed(() => {
     const limit = this.store.state()?.cost_limit;
@@ -203,6 +281,7 @@ export class SettingsPage {
       const mayChange = hasRole && (admin || user === me.user);
       return {
         id,
+        page: workerPage(user ?? '', worker ?? ''),
         title: `${user} / ${worker}`,
         setting,
         mayChange,
@@ -242,12 +321,72 @@ export class SettingsPage {
     };
   });
 
+  /** The pages of the view; they change only with the workers that are listed. */
+  private readonly pages = computed(
+    () => this.cards()?.schedules.map((c) => ({ id: c.page, item: c.id, title: c.title })) ?? null,
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+
   constructor() {
+    const resize = () => this.narrow.set(this.media.matches);
+    this.media.addEventListener('change', resize);
+    inject(DestroyRef).onDestroy(() => this.media.removeEventListener('change', resize));
+    this.registerPages();
+
     // A change is an event, and the state is read anew for it.
     effect(() => {
       this.store.state();
       untracked(() => void this.read());
     });
+  }
+
+  /** Puts the pages into the registry of the view, and takes them out again with this page. */
+  private registerPages(): void {
+    effect((onCleanup) => {
+      const workers = this.pages();
+      if (!workers) {
+        return;
+      }
+      untracked(() => {
+        const general = HX_SETTINGS_GROUP_GENERAL;
+        const remove = [
+          this.registry.registerGroup({ id: workersGroup, title: 'Workers', order: 1100 }),
+          this.registry.registerPage(
+            page(
+              { id: costPage, group: general, title: 'Cost limit', order: 1 },
+              'Cost limit of the day',
+              'cost',
+              'Limit in USD a day',
+            ),
+          ),
+          this.registry.registerPage(
+            page(
+              { id: repositoriesPage, group: general, title: 'Repositories', order: 2 },
+              'Listed repositories',
+              'repositories',
+              'Repositories',
+            ),
+          ),
+          ...workers.map((w) =>
+            this.registry.registerPage(
+              page(
+                // Wide: an entry of the table takes one line.
+                { id: w.id, group: workersGroup, title: w.title, wide: true },
+                'Schedule',
+                w.item,
+                'Schedule',
+              ),
+            ),
+          ),
+        ];
+        onCleanup(() => remove.forEach((unregister) => unregister()));
+      });
+    });
+  }
+
+  /** Goes to a page of the view, so that the address names it. */
+  protected open(id: string): void {
+    void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)]);
   }
 
   /** A setting never goes back to an earlier revision, whatever answer comes last. */

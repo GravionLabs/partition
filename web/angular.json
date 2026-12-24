@@ -22,7 +22,8 @@
               "node_modules/@gravionlabs/helix-ui/tokens.css",
               "node_modules/@gravionlabs/helix-ui/styles.css",
               "node_modules/@gravionlabs/helix-shell/styles.css",
-              "node_modules/@gravionlabs/helix-shell/globals.css"
+              "node_modules/@gravionlabs/helix-shell/globals.css",
+              "node_modules/@gravionlabs/helix-app/styles.css"
             ]
           },
           "configurations": {

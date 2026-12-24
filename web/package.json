@@ -20,6 +20,7 @@
     "@angular/forms": "~22.3.4",
     "@angular/platform-browser": "~22.3.4",
     "@angular/router": "~22.3.4",
+    "@gravionlabs/helix-app": "23.15.0",
     "@gravionlabs/helix-shell": "23.15.0",
     "@gravionlabs/helix-ui": "23.15.0",
     "@ngrx/signals": "^22.0.1",
