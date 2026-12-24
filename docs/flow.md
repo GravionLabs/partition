@@ -23,8 +23,20 @@ type Flow interface {
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
+- A flow also implements `Describer`, as every flow of `flow.Builtin()` does: `Describe() Description` gives its steps and the ways between them as data. Nothing decides with it, see below.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
+
+### Description
+
+A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
+
+- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`) and `Optional`, set for the steps a policy may switch off.
+- A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
+- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first.
+- The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
+
+The contract tests hold each description to the fixtures: every `item.step_changed` of a sequence, and every one a sample event of `contract.json` leads to, is a described transition. The transitions no sequence shows are listed by name in [`describe_test.go`](../internal/flow/describe_test.go), so a change of a description or of the fixtures shows.
 
 ## Registry and versions
 
