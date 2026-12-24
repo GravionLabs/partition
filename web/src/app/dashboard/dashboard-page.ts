@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HelixPageHeader, HelixStatCard } from '@gravionlabs/helix-shell';
+import { HxPageHeader, HxStatCard } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Api } from '../data/api';
 import type { ReadTotals, ReadTrends } from '../data/read';
@@ -51,7 +51,7 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
 /** The figures of the last 7 or 30 days, for all repositories or one. */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [Ago, HelixPageHeader, HelixStatCard, RepoFilter, RepoTable, TimesExplained, TrendChart],
+  imports: [Ago, HxPageHeader, HxStatCard, RepoFilter, RepoTable, TimesExplained, TrendChart],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -105,7 +105,7 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
     }
   `,
   template: `
-    <helix-page-header title="Dashboard" subtitle="How do deliveries develop?" />
+    <hx-page-header title="Dashboard" subtitle="How do deliveries develop?" />
     <div class="filters">
       <div class="period">
         <label for="days">Period</label>
@@ -143,9 +143,9 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
       }
       <div class="cards">
         @for (card of cards(); track card.label) {
-          <helix-stat-card [label]="card.label" [value]="card.value">
+          <hx-stat-card [label]="card.label" [value]="card.value">
             <p class="change">{{ card.change }}</p>
-          </helix-stat-card>
+          </hx-stat-card>
         }
       </div>
       @if (split()) {

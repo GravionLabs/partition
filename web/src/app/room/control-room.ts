@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { injectFolds } from './folds';
@@ -14,7 +14,7 @@ import { Workers } from './workers';
 /** The start page: what needs a person, what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
-  imports: [HelixPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
+  imports: [HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
   providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -100,7 +100,7 @@ import { Workers } from './workers';
     }
   `,
   template: `
-    <helix-page-header title="Control room" subtitle="What needs a person?" />
+    <hx-page-header title="Control room" subtitle="What needs a person?" />
     @if (nothing()) {
       <h2>Nothing here yet</h2>
       <p>

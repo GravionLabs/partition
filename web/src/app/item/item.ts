@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { plainReason, Prose } from '../room/reason';
@@ -23,7 +23,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HandOver, HelixPageHeader, PriorityChoice, Prose, RouterLink],
+  imports: [HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
   providers: [ItemEvents, Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -101,10 +101,10 @@ const outcomes: Record<Session['outcome'], string> = {
   template: `
     <p><a routerLink="/" queryParamsHandling="preserve">Back to the control room</a></p>
     @if (history.status() === 'none') {
-      <helix-page-header title="No such item" />
+      <hx-page-header title="No such item" />
       <p>There is no item at this address, or you may not see it.</p>
     } @else {
-      <helix-page-header [title]="item()?.title || '#' + ref().number" />
+      <hx-page-header [title]="item()?.title || '#' + ref().number" />
       <p class="facts">
         <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer"
           >{{ ref().repo }} #{{ ref().number }}</a
