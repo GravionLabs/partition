@@ -64,6 +64,7 @@ The figures are those of [`partition report`](running.md#report), worked out by 
 - `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
+- `median_waited_for_start_seconds` and `median_start_to_merged_seconds` split that time at the start of the first session after the acceptance it counts from: how long an item waited for a session, and how long it took from there to the merge. For each item the two add up to its time from accepted to merged; the medians do not add up. A merged item without such a session has neither and is left out of both. An item accepted anew, after its merge was taken back, counts from its new acceptance, as its lead time does. Time behind a blocker is before the acceptance and in none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
 A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
@@ -78,11 +79,13 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
   "time_zone": "Europe/Berlin", "read_at": "2030-03-31T10:00:00Z",
   "days": [{
     "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "repos": [{
     "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
@@ -99,7 +102,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`repos`** are the repositories with anything of this in the period.
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
-- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
 ## Flows and routes
 
@@ -143,6 +146,38 @@ A stream of a person ends, at the latest with the next comment,
 The reader then opens a new stream with a new token after the last `id` it handled, and loses no event. A change of roles or of the link can change what a person sees: read the state again after it, since events before the position are not sent again.
 
 A person may have 8 streams open at once, over all their accounts; another one is refused with 429.
+
+## Repositories the GitHub App can reach
+
+`GET /v1/github/repositories` on the [web listener](running.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
+```
+
+```json
+{"version":1,
+ "repositories":[{"repo":"acme/api","default_branch":"main","archived":false,"stored":true}],
+ "unread":[{"account":"other","url":"https://github.com/settings/installations/2","error":"github: token of the installation: …"}],
+ "missing":{
+  "note":"A repository is missing when the app is not installed for it: not on its account, or on selected repositories only.",
+  "install_url":"https://github.com/apps/my-partition/installations/new",
+  "selected":[{"account":"acme","url":"https://github.com/organizations/acme/settings/installations/1"}]},
+ "read_at":"2026-12-24T10:00:00Z"}
+```
+
+- **`repositories`** are sorted by name. `stored` says that the store holds the [repository](configuration.md#repositories-and-labels) already, switched on or off; names are compared without case.
+- **`unread`** are the installations that could not be read, with the reason; their repositories are not in the list, those of the others are.
+- **`missing`** says when a repository can be missing. `install_url` is where the app is installed, for another account or more repositories; `selected` are the installations on selected repositories only, each with the address where they are chosen.
+- **`read_at`** is when GitHub was read. GitHub is asked only when the list is asked for, and an answer is kept for 5 minutes; `stored` is asked of the store each time. `?refresh=true` reads anew. Requests at the same time read GitHub once, so one that asks anew while a read runs gets that one. An answer in which every installation that was tried failed is not kept, and neither is a failed read.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | `refresh` is neither `true` nor `false` |
+| 404 | `no_github` | the instance has no GitHub App |
+| 502 | `github_read_failed` | the app or its installations could not be read, or not within `request_timeout`; the log says why |
+
+The read of the whole list takes at most `request_timeout`. A request that waits for it longer than that gets 503 `request timeout`, and the listener goes on serving. Schema: [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json).
 
 ## Take an item over
 

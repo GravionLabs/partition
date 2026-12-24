@@ -46,7 +46,7 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 		t.Fatalf("sides %+v", c)
 	}
 	d := c.Difference
-	if *d.Merged != 0 || *d.MedianLead != minutes(-10) || *d.SessionsPerItem != -2 || *d.ReviewRoundsPerItem != -1 ||
+	if *d.Merged != 0 || *d.MedianLead != minutes(-10) || *d.MedianWait != minutes(-1) || *d.MedianDelivery != minutes(-9) || *d.SessionsPerItem != -2 || *d.ReviewRoundsPerItem != -1 ||
 		*d.Handovers != 1 || *d.ConflictsPerItem != -1 || *d.LeaseLosses != 0 || *d.Faults != 0 || *d.CostUSD != 1.25 ||
 		*d.CostPerItemUSD != 1.25 {
 		js, _ := json.Marshal(d)
@@ -56,6 +56,8 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 	for _, want := range []string{
 		"| Merged items | 1 | 1 | 0 |",
 		"| Median time from accepted to merged | 20m00s | 10m00s | -10m00s |",
+		"| Median time waited for start | 2m00s | 1m00s | -1m00s |",
+		"| Median time from start to merged | 18m00s | 9m00s | -9m00s |",
 		"| Sessions per merged item | 3.00 | 1.00 | -2.00 |",
 		"| Handovers | 0 | 1 | +1 |",
 		"| Cost | $1.75 (known for 2 of 3 sessions) | $3.00 (known for 1 of 2 sessions) | +$1.25 |",

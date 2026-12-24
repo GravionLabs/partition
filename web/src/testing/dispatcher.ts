@@ -77,6 +77,8 @@ export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   ...more,
 });
@@ -86,6 +88,8 @@ export const trendFigures = (more: Partial<ReadTrends['days'][number]> = {}) => 
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
+  median_waited_for_start_seconds: null,
+  median_start_to_merged_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
   working_seconds: null,
   waiting_seconds: null,
@@ -161,6 +165,8 @@ export class Dispatcher {
   settings: ReadSetting[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
   readonly changes: Answer[] = [];
+  /** Answers of POST /v1/slots, in order; without one the change is done. */
+  readonly slots: Answer[] = [];
   /** Answers of POST /v1/priority, in order; without one the change is done. */
   readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
@@ -205,6 +211,14 @@ export class Dispatcher {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/slots') {
+      const answer = this.slots.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { user, worker } = JSON.parse(String(init.body));
+      return answer ?? json({ version: 1, user, worker, max: 2, used: 0, limit: null });
     }
     if (url.pathname === '/v1/priority') {
       const answer = this.priorities.shift();

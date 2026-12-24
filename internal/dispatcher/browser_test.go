@@ -415,7 +415,31 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("no sideways scrolling of the settings at 400 px", fits)
 	still()
 	b.Screenshot("settings-narrow.png")
+
+	// The same page limits the slots by hand.
+	limit := `document.querySelector('form[aria-label="Limit of owner / mac"]')`
+	for _, field := range []string{"slots", "until"} {
+		b.Expect("the field "+field, limit+`.querySelector('input[name="`+field+`"]') !== null`)
+	}
+	b.Eval(limit + `.querySelector('input[name="slots"]').select()`)
+	b.Call("Input.insertText", map[string]any{"text": "1"})
+	b.Eval(limit + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question of the limit", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Change').click()`)
+	b.Until("the limit holds", `document.querySelector('app-worker-slots').textContent.includes('Decided by: a limit set by hand')
+		&& document.querySelector('app-worker-slots').textContent.includes('May use now: 1 slot')`, 20*time.Second)
+	b.Expect("no sideways scrolling with the limit at 400 px", fits)
+	// The slots are at the top of the page.
+	top := func() {
+		b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+		still()
+	}
+	top()
+	b.Screenshot("worker-slots-narrow.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	top()
+	b.Screenshot("worker-slots-narrow-other-theme.png")
+	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
 	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
@@ -439,6 +463,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	still()
 	b.Screenshot("settings.png")
+	b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+	still()
+	b.Screenshot("worker-slots.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("worker-slots-other-theme.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
 	// on a Mac, Ctrl elsewhere.
@@ -464,6 +495,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.reload", map[string]any{})
 	b.Until("the page after a reload", shows("General › Repositories"), 30*time.Second)
 	policy("at 1440 px")
+	held, err := e.store.WorkerSlots(e.ctx, "owner", "mac")
+	if err != nil || held.Limit == nil || held.Limit.Slots != 1 {
+		t.Errorf("the limit is not stored: %+v %v", held, err)
+	}
 	stored, err := e.store.ChangedSettings(e.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -552,6 +587,42 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("settings-cost-dark.png")
 	policy("on the cost limit")
+
+	// The labels of the instance: an admin changes the accept label and is told
+	// first what follows.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/labels"})
+	form = `document.querySelector('form[aria-label="Accept label of the instance"]')`
+	b.Until("the labels", form+` !== null`, 30*time.Second)
+	b.Expect("every control of the labels has a name", named)
+	still()
+	b.Screenshot("labels.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("labels-dark.png")
+	size(400, 800)
+	b.Until("one column", `document.querySelector('app-settings-page [role="tree"]') === null`, 5*time.Second)
+	still()
+	b.Expect("no sideways scrolling of the labels at 400 px", fits)
+	b.Screenshot("labels-narrow-dark.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("labels-narrow.png")
+	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
+	still()
+	b.Expect("the labels with a fixed name are in the flow of the page", `(() => {
+		const list = document.querySelector('app-settings-page dl');
+		const heading = list.previousElementSibling.getBoundingClientRect();
+		return list.getBoundingClientRect().top >= heading.bottom && list.offsetParent !== null;
+	})()`)
+	b.Screenshot("labels-fixed-narrow.png")
+	typeIn("accept_label", "go")
+	confirm(form + `.querySelector('button[type="submit"]')`)
+	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('without the label go')`)
+	still()
+	b.Screenshot("labels-ask-narrow.png")
+	key("Enter", 13)
+	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
+	policy("on the labels")
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
@@ -692,7 +763,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 	width(1440)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
 	b.Until("the charts", drawn, 30*time.Second)
-	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 4
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 6
 		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
 	picture("dashboard.png", 1440)
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)

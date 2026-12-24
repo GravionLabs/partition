@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-repositories.schema.json",
+  "title": "repositories the GitHub App can reach",
+  "type": "object",
+  "required": ["version", "repositories", "unread", "missing", "read_at"],
+  "properties": {
+    "version": { "const": 1 },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "default_branch", "archived", "stored"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "default_branch": { "type": "string" },
+          "archived": { "type": "boolean" },
+          "stored": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "unread": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["account", "url", "error"],
+        "properties": {
+          "account": { "type": "string" },
+          "url": { "type": "string" },
+          "error": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "missing": {
+      "type": "object",
+      "required": ["note", "install_url", "selected"],
+      "properties": {
+        "note": { "type": "string", "minLength": 1 },
+        "install_url": { "type": "string" },
+        "selected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["account", "url"],
+            "properties": {
+              "account": { "type": "string" },
+              "url": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "read_at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

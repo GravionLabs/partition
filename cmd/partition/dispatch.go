@@ -21,6 +21,7 @@ import (
 	"github.com/GravionLabs/partition/internal/dispatcher"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/github"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/restart"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -288,7 +289,8 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		server, err := dispatcher.New(dispatcher.Options{
 			Store: s, Version: version, Resumed: resumed, RequestTimeout: time.Duration(settings.RequestTimeout),
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
-			Repositories: func() dispatcher.ReadRepositories { return repos.Current() },
+			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
+			ReachableRepositories: reachableRepositories(gh),
 		})
 		if err != nil {
 			return nil, err
@@ -458,6 +460,15 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// reachableRepositories is how the dispatcher lists the repositories of the
+// GitHub App; nil without one.
+func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.ReachableRepositories, error) {
+	if gh == nil {
+		return nil
+	}
+	return gh.client.ReachableRepositories
 }
 
 // loadWeb makes the sign-in of the web section.

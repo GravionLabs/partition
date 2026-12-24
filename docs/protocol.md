@@ -421,7 +421,7 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json) and [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
@@ -540,7 +540,7 @@ A part of the events of an item. Each entry is a message of the stream, the olde
 }
 ```
 
-The figures of a period. `since` belongs to the period, `until` does not; `repo` is left out without the parameter. `read_at` is when the figures were worked out. `median_lead_seconds` and `cost.usd` are `null` when there is nothing to work them out of:
+The figures of a period. `since` belongs to the period, `until` does not; `repo` is left out without the parameter. `read_at` is when the figures were worked out. `median_lead_seconds`, `median_waited_for_start_seconds`, `median_start_to_merged_seconds` ([what they count](read.md#figures-of-a-period)) and `cost.usd` are `null` when there is nothing to work them out of:
 
 ```js
 {
@@ -551,6 +551,7 @@ The figures of a period. `since` belongs to the period, `until` does not; `repo`
   "read_at": "2026-12-19T10:01:00Z",
   "merged": 12, "merged_by_hand": 1, "handovers": 1,
   "median_lead_seconds": 1200,
+  "median_waited_for_start_seconds": 240, "median_start_to_merged_seconds": 900,
   "cost": { "usd": 9.1, "sessions": 34, "sessions_with_cost": 30 }
 }
 ```

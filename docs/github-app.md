@@ -52,6 +52,12 @@ To share the app with another tool, name a JSON file of this form in `github.app
 { "app": { "appId": "123456", "keyFile": "~/.config/partition/app.pem" } }
 ```
 
+## List the repositories of the app
+
+An admin lists the repositories the app can reach with [`GET /v1/github/repositories`](read.md#repositories-the-github-app-can-reach). For it the dispatcher reads `GET /app`, for the address where the app is installed, and `GET /app/installations` as the app, then `GET /installation/repositories` of each installation, every page.
+
+The token for that last read asks for **Metadata: read** and nothing else and names no repository, so it covers those of its installation. It is used for this read alone and is neither held nor logged. The permission is one the app has already; nothing is to be added to it.
+
 ## Configuration
 
 The `github` section of `partition.yaml` ([configuration.md](configuration.md)):

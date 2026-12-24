@@ -12,6 +12,8 @@
     "merged_by_hand",
     "handovers",
     "median_lead_seconds",
+    "median_waited_for_start_seconds",
+    "median_start_to_merged_seconds",
     "cost"
   ],
   "properties": {
@@ -24,6 +26,8 @@
     "merged_by_hand": { "type": "integer", "minimum": 0 },
     "handovers": { "type": "integer", "minimum": 0 },
     "median_lead_seconds": { "type": ["integer", "null"], "minimum": 0 },
+    "median_waited_for_start_seconds": { "type": ["integer", "null"], "minimum": 0 },
+    "median_start_to_merged_seconds": { "type": ["integer", "null"], "minimum": 0 },
     "cost": {
       "type": "object",
       "required": ["usd", "sessions", "sessions_with_cost"],

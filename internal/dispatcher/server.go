@@ -89,6 +89,9 @@ type Options struct {
 	// PersonStreams is how many event streams a signed-in person may have
 	// open on the web listener at once.
 	PersonStreams int
+	// ReachableRepositories reads the repositories the GitHub App can reach,
+	// see github.Client.ReachableRepositories; nil without a GitHub App.
+	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -128,6 +131,9 @@ type Server struct {
 	keptTotals  totalsCache
 	keptTrends  totalsCache
 	costLogged  costLogged
+	// listReachable reads GitHub for reachable; nil without a GitHub App.
+	listReachable func(context.Context) (protocol.ReachableRepositories, error)
+	reachable     reachableList
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -157,6 +163,8 @@ func New(opts Options) (*Server, error) {
 		streamWrite:  opts.StreamWriteTimeout,
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
+
+		listReachable: opts.ReachableRepositories,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}

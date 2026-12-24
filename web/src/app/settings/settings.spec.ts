@@ -8,7 +8,7 @@ import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
-import type { ReadSetting } from '../data/read';
+import type { ReadSetting, ReadWorker } from '../data/read';
 import {
   newRepository,
   repositoryChanges,
@@ -17,8 +17,9 @@ import {
   type Repository,
 } from './repository';
 import { saveWithin } from './setting-save';
+import { nowAndNext } from './slots';
 import { narrowBelow } from './settings-page';
-import { costValue, refusedField, scheduleValue } from './values';
+import { costValue, refusedField, scheduleValue, type ScheduleEntry } from './values';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -187,6 +188,7 @@ describe('SettingsPage', () => {
       'General',
       'Cost limit',
       'Repositories',
+      'Labels',
       'Workers',
       'alice / mac',
       'bob / server',
@@ -901,6 +903,299 @@ describe('the values of a repository', () => {
   });
 });
 
+describe('SettingsPage, the slots of a worker', () => {
+  const schedule = {
+    time_zone: 'Europe/Berlin',
+    schedule: [{ days: ['tue'], from: '08:00', to: '18:00', slots: 1 }],
+  };
+  const set = (value = schedule): ReadSetting => ({
+    name: 'schedule',
+    user: 'alice',
+    worker: 'mac',
+    revision: 1,
+    value,
+    by: 'alice',
+    at: '2026-12-22T09:00:00Z',
+  });
+  const byHand = {
+    ...worker('alice', 'mac'),
+    used: 1,
+    free: 0,
+    limit: 0,
+    limit_until: '2026-12-22T12:00:00Z',
+    slots_by: 'by_hand' as const,
+    slots_until: '2026-12-22T12:00:00Z',
+  };
+  const limit = () => form('Limit of alice / mac');
+  const input = (name: string) => field(name, limit());
+  const shown = () => text(main());
+  const at = (time: string) =>
+    new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium' }).format(
+      Date.parse(time),
+    );
+  const workers = (...list: ReadWorker[]) => {
+    dispatcher.snapshot = state(10, { workers: list });
+  };
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['operator'] };
+    dispatcher.settings = [set()];
+    workers(worker('alice', 'mac'));
+  });
+
+  afterEach(tearDown);
+
+  it.each([
+    ['the maximum', {}, ['May use now: 2 slots', 'Decided by: the maximum']],
+    [
+      'the schedule',
+      { limit: 1, slots_by: 'schedule' as const },
+      ['May use now: 1 slot', 'Decided by: the schedule'],
+    ],
+    [
+      'a limit by hand',
+      byHand,
+      ['May use now: 0 slots', 'In use: 1 slot', 'Decided by: a limit set by hand, until'],
+    ],
+  ])('shows the slots and that %s decides', async (_, more, lines) => {
+    workers({ ...worker('alice', 'mac'), slots_by: 'maximum', ...more });
+    await render(mac);
+
+    expect(shown()).toContain('Maximum: 2 slots');
+    for (const line of lines) {
+      expect(shown()).toContain(line);
+    }
+  });
+
+  it('sets a limit without an end, after showing old and new value', async () => {
+    await render(mac);
+    dispatcher.states.push(Dispatcher.answer(state(11, { workers: [byHand] }), 200));
+    await type(input('slots'), '0');
+    await press('Set limit', limit());
+
+    expect(values('old')).toEqual(['No limit by hand']);
+    expect(values('new')).toEqual(['0 slots, without an end']);
+    expect(posts()).toEqual([]);
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([{ user: 'alice', worker: 'mac', slots: 0 }]);
+    expect(shown()).toContain('The limit is set.');
+    expect(shown()).toContain('May use now: 0 slots');
+    expect(input('slots').value).toBe('');
+  });
+
+  it('sets a limit until a time, up to the maximum', async () => {
+    await render(mac);
+    await type(input('slots'), '2');
+    await type(input('until'), '2026-12-23T06:00');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(posts()).toEqual([
+      {
+        user: 'alice',
+        worker: 'mac',
+        slots: 2,
+        until: new Date('2026-12-23T06:00').toISOString(),
+      },
+    ]);
+  });
+
+  it('removes a limit set by hand, and offers that only then', async () => {
+    await render(mac);
+    expect(button('Remove limit', limit())).toBeUndefined();
+
+    workers(byHand);
+    await settle(15_000);
+    await press('Remove limit', limit());
+    expect(values('new')).toEqual(['No limit by hand']);
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+
+    await press('Remove limit', limit());
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ user: 'alice', worker: 'mac', slots: null }]);
+    expect(shown()).toContain('The limit is removed.');
+  });
+
+  it.each(['', '-1', '1.5', 'two'])('sends no limit of "%s"', async (slots) => {
+    await render(mac);
+    await type(input('slots'), slots);
+    await press('Set limit', limit());
+
+    expect(dialog()).toBeNull();
+    expect(input('slots').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('does not take a time filled in only in part for no end', async () => {
+    await render(mac);
+    await type(input('slots'), '1');
+    Object.defineProperty(input('until'), 'validity', { value: { badInput: true } });
+    await press('Set limit', limit());
+
+    expect(dialog()).toBeNull();
+    expect(input('until').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it.each([
+    ['slots', 'store: alice/mac takes at most 2 slots, not 3'],
+    ['until', 'store: 2026-12-22T09:00:00Z is not in the future'],
+  ])('puts a refusal at the field %s and keeps the input', async (name, message) => {
+    await render(mac);
+    dispatcher.slots.push(Dispatcher.answer({ error: 'invalid_value', message }, 400));
+    await type(input('slots'), '3');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(input(name).getAttribute('aria-invalid')).toBe('true');
+    expect(described(input(name))).toContain(message);
+    expect(document.activeElement).toBe(input(name));
+    expect(input('slots').value).toBe('3');
+  });
+
+  it.each([
+    [Dispatcher.answer({ error: 'no_right' }, 403), 'You may not limit the slots'],
+    [Dispatcher.answer({ error: 'no_worker' }, 404), 'There is no such worker any more.'],
+    [Dispatcher.answer({}, 500), 'The dispatcher failed'],
+    [new TypeError('offline'), 'No answer came'],
+  ])('says what became of a limit that was not taken (%#)', async (answer, said) => {
+    await render(mac);
+    dispatcher.slots.push(answer);
+    await type(input('slots'), '1');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+
+    expect(shown()).toContain(said);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('keeps what became of a limit for a page left before the answer', async () => {
+    workers(worker('alice', 'mac'), worker('bob', 'server'));
+    await render(mac);
+    let answer!: (response: Response) => void;
+    dispatcher.slots.push(new Promise<Response>((resolve) => (answer = resolve)));
+    await type(input('slots'), '1');
+    await press('Set limit', limit());
+    await press('Change', dialog()!);
+    await open(server);
+    answer(Dispatcher.answer({ error: 'no_right' }, 403));
+    await settle(1);
+    expect(shown()).not.toContain('You may not limit');
+    await open(mac);
+
+    expect(shown()).toContain('You may not limit the slots');
+  });
+
+  it('says that a limit by hand holds beside the schedule, and which number applies', async () => {
+    workers(byHand);
+    await render(mac);
+
+    expect(shown()).toContain('A limit set by hand holds beside the schedule.');
+    expect(shown()).toContain('While both hold, the number set by hand applies');
+    expect(shown()).toContain('Now: the limit set by hand applies: 0 slots.');
+    expect(shown()).toContain(
+      `the limit ends on ${at('2026-12-22T12:00:00Z')}; then the schedule counts again.`,
+    );
+  });
+
+  it('names the entries, what applies now and what comes next', async () => {
+    workers({
+      ...worker('alice', 'mac'),
+      limit: 1,
+      slots_by: 'schedule',
+      slots_until: '2026-12-22T17:00:00Z',
+    });
+    await render(mac);
+
+    expect(shown()).toContain('tue 08:00–18:00: 1 slot');
+    expect(shown()).toContain('Now: an entry of the schedule applies: 1 slot.');
+    expect(shown()).toContain(
+      `Next: on ${at('2026-12-22T17:00:00Z')} the maximum applies again: 2 slots.`,
+    );
+  });
+
+  it('marks a silent worker with the time of its last heartbeat', async () => {
+    workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T09:00:00Z' });
+    await render(mac);
+
+    expect(main().querySelector('.silent')).not.toBeNull();
+    expect(shown()).toContain('Last heartbeat 1 h ago');
+    expect(main().querySelector('.heartbeat time')!.getAttribute('datetime')).toBe(
+      '2026-12-22T09:00:00Z',
+    );
+
+    workers({ ...worker('alice', 'mac'), last_seen: '2026-12-22T10:00:10Z' });
+    await settle(15_000);
+    expect(main().querySelector('.silent')).toBeNull();
+  });
+
+  it.each([
+    [['operator'], 'alice', true, true],
+    [['operator', 'admin'], 'bob', true, true],
+    [['admin'], 'bob', 'the operator role is missing; the admin role alone', true],
+    [['admin'], 'alice', 'the operator role is missing; the admin role alone', true],
+    [['operator'], 'bob', 'the admin role is missing', 'the admin role is missing'],
+    [[], 'alice', 'the operator role is missing.', 'neither the operator nor the admin role'],
+    [[], 'bob', 'the operator and admin roles are missing', 'neither the operator nor the admin'],
+  ])('offers %j on a worker of %s what the roles allow', async (roles, user, ofLimit, ofSchedule) => {
+    dispatcher.me = { user: 'alice', roles };
+    dispatcher.settings = [];
+    workers(worker(user, 'mac'));
+    await render(`workers/${user}/mac/schedule`);
+
+    if (ofLimit === true) {
+      expect(form(`Limit of ${user} / mac`)).not.toBeNull();
+    } else {
+      expect(form(`Limit of ${user} / mac`)).toBeNull();
+      expect(shown()).toContain(ofLimit);
+    }
+    if (ofSchedule === true) {
+      expect(form(`Schedule of ${user} / mac`)).not.toBeNull();
+    } else {
+      expect(form(`Schedule of ${user} / mac`)).toBeNull();
+      expect(shown()).toContain(ofSchedule);
+    }
+  });
+});
+
+describe('what applies now and next', () => {
+  const next = (more: Partial<ReadWorker>, entries: ScheduleEntry[] | null, zone = 'UTC') =>
+    nowAndNext(
+      { ...worker('a', 'b'), ...more },
+      entries && { time_zone: zone, schedule: entries },
+    ).join(' ');
+  const night = { days: ['sun'], from: '22:00', to: '06:00', slots: 5 };
+
+  it('names the entry that starts, never with more than the maximum', () => {
+    expect(
+      next({ slots_by: 'maximum', slots_until: '2026-12-27T22:00:00Z' }, [night]),
+    ).toContain('the entry from 22:00 to 06:00 applies: 2 slots.');
+  });
+
+  it('finds the end of an entry on the next day, also from Sunday to Monday', () => {
+    expect(
+      next({ slots_by: 'schedule', limit: 1, slots_until: '2026-12-28T06:00:00Z' }, [night]),
+    ).toContain('the maximum applies again: 2 slots.');
+  });
+
+  it('names no number for a change no entry explains or a zone it does not know', () => {
+    const until = { slots_by: 'maximum' as const, slots_until: '2026-12-27T03:00:00Z' };
+    expect(next(until, [night])).toContain('another number may apply.');
+    expect(next(until, [night], 'Mars/Base')).toContain('another number may apply.');
+  });
+
+  it('says so when nothing changes by itself', () => {
+    expect(next({ slots_by: 'maximum' }, null)).toBe(
+      'Now: without a schedule the maximum applies: 2 slots. Next: nothing changes by itself.',
+    );
+    expect(next({ slots_by: 'by_hand', limit: 1 }, null)).toContain(
+      'holds until someone removes it; then the maximum counts again.',
+    );
+  });
+});
+
 describe('the values of the settings', () => {
   it('reads an amount only in one way', () => {
     expect(costValue({ usd: ' 0.5 ', timeZone: 'UTC' })).toEqual({
@@ -923,5 +1218,226 @@ describe('the values of the settings', () => {
     expect(refusedField('schedule[1].days: names no day')).toBe('1.days');
     expect(refusedField('schedule[1]: overlaps schedule[0] on mon')).toBe('1.entry');
     expect(refusedField('schedule: names no entry')).toBe('');
+  });
+});
+
+describe('SettingsPage, the labels', () => {
+  const accept = (value: string | null, revision = 1, by = 'bob'): ReadSetting => ({
+    name: 'accept_label',
+    revision,
+    value,
+    by,
+    at: '2026-12-22T09:00:00Z',
+  });
+  const skip = (value: string[] | null, revision = 1): ReadSetting => ({
+    name: 'skip_labels',
+    revision,
+    value,
+    by: 'bob',
+    at: '2026-12-22T09:00:00Z',
+  });
+  const repository = (repo: string, label: string | null): ReadSetting => ({
+    name: 'repository',
+    repo,
+    revision: 1,
+    value: { ...newRepository('main', 'alice'), accept_label: label },
+  });
+  const acceptForm = () => form('Accept label of the instance');
+  const skipForm = () => form('Skip labels of the instance');
+  const input = (name: 'accept_label' | 'skip_labels') =>
+    field(name, name === 'accept_label' ? acceptForm() : skipForm());
+  const choose = async (of: HTMLFormElement, choice: 'default' | 'none' | 'own') => {
+    of.querySelector<HTMLInputElement>(`input[type="radio"][value="${choice}"]`)!.click();
+    await settle();
+  };
+  const chosen = (of: HTMLFormElement) =>
+    of.querySelector<HTMLInputElement>('input[type="radio"]:checked')!.value;
+  const submitAccept = () => press('Change accept label');
+  const submitSkip = () => press('Change skip labels');
+  const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [];
+  });
+
+  afterEach(tearDown);
+
+  it('is a page of General that the search finds', async () => {
+    await render('labels');
+
+    expect(crumb()).toBe('General › Labels');
+    await search('skip');
+    expect(tree()).toEqual(['General', 'Labels']);
+  });
+
+  it('sets and removes the accept label, from the defaults that were never set', async () => {
+    await render('labels');
+    expect(text(main())).toContain('The default: ready');
+    expect(text(main())).toContain('Never changed.');
+    expect(chosen(acceptForm())).toBe('default');
+
+    await type(input('accept_label'), ' go ');
+    expect(chosen(acceptForm())).toBe('own');
+    await submitAccept();
+    expect(values('old')).toEqual(['The default: ready']);
+    expect(values('new')).toEqual(['go']);
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ name: 'accept_label', revision: 0, value: 'go' }]);
+    expect(text(main())).toContain('Saved. It holds at once.');
+    expect(input('accept_label').value).toBe('go');
+
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: null,
+    });
+  });
+
+  it('tells no skip label from the default', async () => {
+    dispatcher.settings = [skip([])];
+    await render('labels');
+    expect(text(main())).toContain('No skip label');
+    expect(chosen(skipForm())).toBe('none');
+
+    await choose(skipForm(), 'default');
+    await submitSkip();
+    expect(values('old')).toEqual(['No skip label']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    await press('Change', dialog()!);
+    expect(chosen(skipForm())).toBe('default');
+
+    await choose(skipForm(), 'none');
+    await submitSkip();
+    await press('Change', dialog()!);
+    await type(input('skip_labels'), ' a, ,b ');
+    await submitSkip();
+    await press('Change', dialog()!);
+    expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b']]);
+  });
+
+  it('asks nothing for an empty label and for what is already set', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Nothing is changed yet.');
+    await type(input('accept_label'), '  ');
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Write the label, or choose the default.');
+    await choose(skipForm(), 'own');
+    await submitSkip();
+    expect(described(input('skip_labels'))).toContain('Write a label, or choose no skip label');
+    expect(dialog()).toBeNull();
+  });
+
+  it('says what a new accept label does, and names the repositories that keep their own', async () => {
+    dispatcher.settings = [
+      repository('acme/shop', null),
+      repository('acme/web', 'web-go'),
+      repository('acme/api', 'api-go'),
+    ];
+    await render('labels');
+    await type(input('accept_label'), 'go');
+    await submitAccept();
+
+    expect(notes()).toEqual([
+      'Open issues without the label go are not accepted any more.',
+      'These repositories have a label of their own and stay as they are: ' +
+        'acme/api (api-go), acme/web (web-go).',
+    ]);
+    expect(posts()).toEqual([]);
+  });
+
+  it('warns about the default too, and not when the label stays the same', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    expect(notes()).toEqual(['Open issues without the label ready are not accepted any more.']);
+    await press('Cancel', dialog()!);
+
+    await type(input('accept_label'), 'GO');
+    await submitAccept();
+    expect(notes()).toEqual([]);
+  });
+
+  it.each(['operator', 'none'])('shows no form to a person with the role %s', async (role) => {
+    dispatcher.me = { user: 'alice', roles: role === 'none' ? [] : [role] };
+    await render('labels');
+
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('only an admin changes them');
+    expect(text(main())).toContain('agent:handover');
+  });
+
+  it('lists the labels with a fixed name, and says the ready mark is needed', async () => {
+    await render('labels');
+
+    expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
+      expect.arrayContaining(['agent:handover', 'agent:proposal', 'agent:plan']),
+    );
+    expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
+    expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
+    expect(text(main())).toContain(
+      'Whatever the accept label is, an issue also needs the ready mark',
+    );
+  });
+
+  it('shows a refusal of the dispatcher at the field of its label', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered(
+        {
+          error: 'invalid_value',
+          message: 'repository acme/shop: the accept label "ready" is also a skip label',
+        },
+        400,
+      ),
+    );
+    await type(input('skip_labels'), 'ready');
+    await submitSkip();
+    await press('Change', dialog()!);
+
+    expect(input('skip_labels').getAttribute('aria-invalid')).toBe('true');
+    expect(described(input('skip_labels'))).toContain('is also a skip label');
+    expect(input('skip_labels').value).toBe('ready');
+    expect(input('accept_label').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('asks again when someone else changed the label meanwhile', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered({ error: 'changed_since', setting: accept('theirs', 1, 'carol') }, 409),
+    );
+    await type(input('accept_label'), 'mine');
+    await submitAccept();
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile.');
+    expect(values('old')).toEqual(['theirs']);
+    expect(values('new')).toEqual(['mine']);
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: 'mine',
+    });
+  });
+
+  it('says that the label changed while a person was typing', async () => {
+    await render('labels');
+    await type(input('accept_label'), 'mine');
+    dispatcher.settings = [accept('theirs')];
+    dispatcher.snapshot = state(11);
+    await settle(15_000);
+
+    expect(text(acceptForm())).toContain('The setting changed while you were typing.');
+    expect(input('accept_label').value).toBe('mine');
   });
 });

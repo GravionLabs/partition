@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-22
-- Issues: #103, #216
+- Issues: #103, #216, #397
 - Builds on: [ADR 0004](0004-events-dispatcher-workers-and-jobs.md), [ADR 0006](0006-sessions-that-deliver-no-issue.md)
 
 ## Context
@@ -45,7 +45,7 @@ Items go on being delivered and merged meanwhile. Their flow does not change.
 | A schedule | regular releases | needs a rule for an empty or unfinished base |
 | A number of merged items | follows the work | counts items, not whether they belong together |
 
-**Decision:** at first a person asks, with `partition release start <owner/repo>`. A second start returns the release that runs. Later partition also starts a release by itself when a milestone is done: by the milestone, not by the clock. Neither a schedule nor a number of items starts one. Only the start needs no person then; the approval stays with one.
+**Decision:** at first a person asks, with `partition release start <owner/repo>`. A second start returns the release that runs. Later partition also starts a release by itself when a milestone is done: by the milestone, not by the clock. Neither a schedule nor a number of items starts one. Only the start needs no person then; the approval stays with one. (Note of 2026-12-24, proposed: a [label on an issue](#note-of-2026-12-24) asks for a release too.)
 
 #### When a milestone is done
 
@@ -307,3 +307,93 @@ An `approve` out of `asking` passes `approval` without a second question, since 
 - At the beginning, with `faults: propose`, the loop waits for the owner once per candidate with faults. That is not where it is meant to stay.
 - With `faults: release`, a fault that a session got wrong is delivered and merged like any other issue. The limits bound how many.
 - Candidates cost a build and a test session each, at most 3 of each per release until a person says to go on.
+
+## Note of 2026-12-24
+
+**Status: Proposed.** It holds once the owner accepts it. It adds a third way to start a release to [Start](#start). The owner decided on 2026-12-24 that an issue can say that a candidate is wanted; the label and the rules below are proposed. Each paragraph "Not taken" names the alternatives to the choice before it.
+
+The label `release:candidate` on a PBI, a Bug or a Feature asks for a release of the repository of that issue. The level is read from the title or the label of the issue, as elsewhere.
+
+*Not taken:* a line in the text of the issue, which changes the text that its ready mark covers; a command in a comment, which shows in no list of issues; a label name set in `partition.yaml` as `plan_label` is, which no repository has asked for.
+
+### When the label starts a release
+
+- **A PBI or Bug:** when it is merged, that is when a pull request that closes it is merged into the base, by partition or by a person.
+- **A Feature:** when it is done by the rule of [When a milestone is done](#when-a-milestone-is-done): all issues below it are closed and what was made for them is merged into the base. A Feature with no issue below it has to be closed itself.
+
+The dispatcher then starts a release when the work of the issue has a merge that `main` does not have and no release of the repository is open. The release takes its commit as every release does, and waits until that commit holds the merges of the issue and its checks are green. Its cause is the issue.
+
+*Not taken:* a start at once, when the label is set, which builds a candidate without the work the label stands on; a Feature that counts each time one of its PBIs is merged, which builds candidates of half a feature.
+
+### Who may ask
+
+A person with write access to the repository, as for a ready mark. The dispatcher reads the events of the issue, takes the latest one that set the label and asks GitHub for the permission of its actor on the repository. It counts when the actor is a user, not an app or a bot, and the permission is `write` or `admin`. It checks when it first sees the label and again right before the start, and the label must still be on the issue then. When GitHub names no such event, the label is refused. A read that fails is no refusal: it is tried again.
+
+So a person with the role `triage`, who may set labels, starts nothing. The app of partition never sets the label, on a fault issue neither, and no session sets it. A session runs with the login of a person ([ADR 0006](0006-sessions-that-deliver-no-issue.md)) and could: that is a rule of its prompt and not fenced, as for the approval.
+
+*Not taken:* every label counts, as for the `flow:` labels of [ADR 0012](0012-kinds-of-work-and-the-flow-each-one-takes.md), although a start costs a build and a test session; a list of names in `partition.yaml`, a second place for who has access; a marker comment with a hash, as `ready` has, since the label says nothing about the text.
+
+### At most one release for a label
+
+A label is **used up** once. Then the dispatcher records that in the event log under the id of the label event, comments on the issue with the release, and takes the label off. So a restart or a second read starts nothing twice. A refusal is recorded in the same way, so its comment is written once. A person who wants another release sets the label again.
+
+A label is used up when
+
+- it starts a release, or
+- a release that started otherwise takes a commit that holds the work of its issue: by hand, by a milestone or by another label. That holds also when this release has ended meanwhile, if it took the commit after the label was set.
+
+The work of an issue is what was merged for it and, for a Feature, for every issue below it. A commit holds it when each of these merges is in the commit or on `main`. Merges of another repository are in no release of this one; the summary for the approval names them.
+
+A release that ends as `failed` or `stopped` is not started again by a label it used up, also when it ends before it takes a commit: a person says `release start` or sets the label again. A label set after such a release has ended asks anew.
+
+*Not taken:* the label stays on the issue, so it does not show whether it was answered, and asking again takes two steps; a label that waits until its work is on `main`, which starts a release after release while one fails or is stopped.
+
+### The cases
+
+| Case | What happens |
+| :-- | :-- |
+| A release is open and its commit holds the work | the label is used up by that release; nothing more starts |
+| A release is open and its commit does not hold the work, or it has none yet | the label waits. A later commit of that release that holds the work uses it up; else a release starts when this one ends |
+| Two issues with the label are merged shortly after each other | one release when the commit it takes holds both, which uses up both. When the second is merged after the commit, it is the case above. All that waits when a release ends is answered by one start |
+| The label comes after the merge | as at the merge: a release starts, or the open one is followed as above |
+| The work is on `main` already | refused: it is released already, or a person has brought it to `main` |
+| The label is taken away before it is used up | nothing starts |
+| The label is taken away after it was used up | nothing: partition took it off itself. A release is stopped with `release stop` only, since it may hold other work |
+| The issue is handed over | it is not merged, so the label waits. It starts once the issue is merged, by a person or after it was given back |
+| The issue is closed as not planned or as a duplicate | refused: its label asks for nothing any more. Below a Feature it counts as done |
+| A PBI or Bug is closed as completed with nothing merged and no open pull request | refused: there is nothing to release |
+| A Feature is done with nothing merged in its repository | refused: there is nothing to release |
+| A PBI or Bug is closed and its pull request is open, or the pull request is closed without a merge and the issue is open | the label waits |
+| An issue is added below a Feature before the start | it holds the start like every other |
+| An issue is added below a Feature after the start | it neither stops nor holds the release; the summary for the approval names it when it is not in the candidate |
+| An issue below a Feature has the label too | each label is answered on its own, by the rules above |
+| partition or the repository is paused, or the repository is switched off | the label waits |
+| The issue is no PBI, Bug or Feature | refused |
+
+*Not taken:* a quiet time after a merge to collect further ones, which delays every release for a case the choice of the newest commit mostly covers; a queue of one release for each label, which builds and tests commits that one release holds already; stopping a release when the label is taken away.
+
+### What a person sees
+
+- **Waiting:** `partition release status <owner/repo>` and the read side name each issue whose label waits, and what it waits for: the merge, the open issues of a Feature, a handover, the open release, a pause.
+- **Refused:** the dispatcher comments on the issue once with the reason and takes the label off. Setting it again asks again.
+- **Used up:** the comment with the release and the label taken off.
+
+*Not taken:* further labels for waiting and refused, which have to be kept in step with the state; a refusal that only `release status` shows, which the person who set the label may never look at.
+
+### A repository without a release section
+
+It starts nothing. The label is refused with that reason as soon as the dispatcher sees it, so nobody waits for a release that cannot come. A repository with a release section needs no further setting for the label.
+
+*Not taken:* the label is ignored without a word; it waits for a release section that may never be written; a setting `start: label` beside `start: milestone`. A milestone exists for other reasons and needs a repository to ask, while the label is set for this one only, by a person who may.
+
+### Label and milestone
+
+They are two ways to the same start, and neither needs the other. `start: milestone` switches on the start by milestone and says nothing about the label. An issue with the label does not wait for its milestone: its release may come first and holds whatever else was merged by then. The milestone follows its own rule and starts nothing when its merges are on `main` by then. One start answers both when both wait: it uses up the labels whose work it holds and is the start of the done milestone.
+
+*Not taken:* the label counts only in a repository with `start: milestone`; the label of one issue starts the release of its whole milestone early, which would wait for work nobody asked about.
+
+### The approval
+
+It stays with a person. A label starts a release as `release start` does: the candidate, the test, the faults and their limits are the same, and nothing is merged into `main` without `partition release approve` or a merge by a person.
+
+*Not taken:* a release by label that is merged when its candidate passes, for the reasons in [Approval](#approval).

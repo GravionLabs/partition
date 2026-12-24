@@ -6,6 +6,13 @@ export interface ReadWorker {
   slots: number;
   used: number;
   free: number;
+  /** The number of its slots it may use, absent where its maximum counts, and when that ends. */
+  limit?: number;
+  limit_until?: string;
+  /** Why the number holds and when that changes by itself (docs/read.md, "Slot limits"). A
+   * dispatcher of an older release sends neither. */
+  slots_by?: 'maximum' | 'schedule' | 'by_hand';
+  slots_until?: string;
   last_seen?: string;
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
 }
@@ -105,6 +112,9 @@ export interface ReadTotals {
   merged_by_hand: number;
   handovers: number;
   median_lead_seconds: number | null;
+  /** Absent from an older dispatcher. */
+  median_waited_for_start_seconds?: number | null;
+  median_start_to_merged_seconds?: number | null;
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
@@ -114,6 +124,8 @@ export interface ReadTrendFigures {
   merged_by_hand: number;
   handovers: number;
   median_lead_seconds: number | null;
+  median_waited_for_start_seconds?: number | null;
+  median_start_to_merged_seconds?: number | null;
   cost: ReadTotals['cost'];
   working_seconds: number | null;
   waiting_seconds: number | null;
