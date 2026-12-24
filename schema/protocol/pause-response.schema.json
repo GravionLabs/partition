@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/pause-response.schema.json",
+  "title": "pause response",
+  "type": "object",
+  "required": [
+    "version",
+    "changed",
+    "pauses"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "pauses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "by",
+          "since"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "by": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -78,6 +78,9 @@ const TakenOverReason = "taken over by "
 type Resumed struct {
 	// By is the user who gave the item back.
 	By string `json:"by"`
+	// Owner and Via are as those of a TakenOver.
+	Owner string `json:"owner,omitempty"`
+	Via   string `json:"via,omitempty"`
 }
 
 // SourceDispatcher is the source of the events the dispatcher writes itself,

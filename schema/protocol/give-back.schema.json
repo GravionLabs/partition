@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/give-back.schema.json",
+  "title": "give-back request",
+  "type": "object",
+  "required": [
+    "repo",
+    "number"
+  ],
+  "properties": {
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    }
+  },
+  "additionalProperties": false
+}

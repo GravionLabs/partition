@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/pause.schema.json",
+  "title": "pause request",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 1000
+    }
+  },
+  "additionalProperties": false
+}

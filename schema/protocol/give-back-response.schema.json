@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/give-back-response.schema.json",
+  "title": "give-back response",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "number"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false
+}
