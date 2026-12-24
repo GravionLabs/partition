@@ -46,6 +46,10 @@ const (
 	// instance.
 	SettingAcceptLabel = "accept_label"
 	SettingSkipLabels  = "skip_labels"
+	// SettingWorkerDefaults are the settings of every worker, a setting of the
+	// instance; SettingWorker those of one worker, which count before them.
+	SettingWorkerDefaults = "worker_defaults"
+	SettingWorker         = "worker"
 )
 
 // Why a request about settings is refused: the value of "error" in the
@@ -541,10 +545,20 @@ type ReadWorker struct {
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the
 	// dispatcher are both known and are not the same.
-	VersionDiffers bool     `json:"version_differs,omitempty"`
-	Tags           []string `json:"tags"`
-	Slots          int      `json:"slots"`
-	Used           int      `json:"used"`
+	VersionDiffers bool `json:"version_differs,omitempty"`
+	// FollowsSettings says that the worker names the revision of the settings
+	// it applies; one of an older release does not. The four fields after it
+	// are only of a worker that does, and a dispatcher of an older release
+	// sends none of the five.
+	FollowsSettings  bool   `json:"follows_settings"`
+	SettingsRevision *int64 `json:"settings_revision,omitempty"`
+	// SettingsCurrent says whether the applied revision is the one that holds.
+	SettingsCurrent *bool            `json:"settings_current,omitempty"`
+	MaxSlots        int              `json:"max_slots,omitempty"`
+	RefusedSettings []RefusedSetting `json:"refused_settings,omitempty"`
+	Tags            []string         `json:"tags"`
+	Slots           int              `json:"slots"`
+	Used            int              `json:"used"`
 	// Free is what the worker may still take, under its limit if it has one.
 	Free int `json:"free"`
 	// Limit is the number of its slots it may use, absent where its maximum

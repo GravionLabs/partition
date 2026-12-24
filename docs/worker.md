@@ -74,6 +74,8 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 
 A harness has `harness`, `accounts` (exactly one: a job names none), `command` (default: the harness name), `args` (added to every session) and `tiers` (per tier of a job a `model`, used when the job names none, and more `args`).
 
+The store of the dispatcher can hold [settings of workers](configuration.md#settings-of-the-workers), which the dispatcher sends with its answers. This worker does not apply them yet: its file counts.
+
 ## Fewer slots for a while
 
 `slots` is the maximum. [`partition slots`](running.md#limit-the-slots-of-a-worker) on `server` lets a running worker use fewer of them, from 0, without a restart; the worker needs no change and goes on pulling.

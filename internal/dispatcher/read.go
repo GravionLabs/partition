@@ -239,6 +239,11 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
 		worker.SlotsBy = protocol.SlotsByMaximum
+		if w.Applied != nil {
+			current := *w.Applied == w.Revision
+			worker.FollowsSettings, worker.SettingsRevision, worker.SettingsCurrent = true, w.Applied, &current
+			worker.MaxSlots, worker.RefusedSettings = w.MaxSlots, w.Refused
+		}
 		if !w.Until.IsZero() {
 			until := w.Until.UTC()
 			worker.SlotsUntil = &until

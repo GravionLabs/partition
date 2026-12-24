@@ -48,7 +48,7 @@ The worker announces its name, its tags, its harnesses with their accounts, its 
 The answer names the user and the worker the token belongs to:
 
 ```json register.response
-{ "protocol_version": 1, "accepted": true, "user": "alice", "worker": "laptop" }
+{ "protocol_version": 1, "accepted": true, "user": "alice", "worker": "laptop", "settings": { "revision": 0 } }
 ```
 
 or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protocol_version`.
@@ -56,6 +56,52 @@ or gives the reason of the refusal: `unknown_token`, `revoked_token` or `protoco
 ```json register.response
 { "protocol_version": 1, "accepted": false, "reason": "revoked_token" }
 ```
+
+A worker that follows the [settings of the store](#settings-of-a-worker) also sends `revision`, `max_slots` and `refused`, all optional:
+
+```json register.request
+{
+  "protocol_version": 1,
+  "name": "laptop",
+  "tags": ["macos"],
+  "harnesses": [{ "harness": "claude", "accounts": ["personal"] }],
+  "slots": 2,
+  "max_slots": 4,
+  "revision": 41,
+  "refused": [{ "key": "repositories", "reason": "the folder is not writable" }]
+}
+```
+
+| Field | Meaning |
+| :-- | :-- |
+| `revision` | that of the settings the worker applies, 0 before it got any. A worker that sends none does not follow settings, and `max_slots` and `refused` of it are not kept |
+| `max_slots` | the bound its machine sets for the slots, at least 1 |
+| `refused` | the keys it did not apply, at most 32, each with `key` (1 to 64 characters) and `reason` (at most 200), both without control characters |
+
+A worker may register again while it runs, for example to say that it applies a new revision. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
+
+## Settings of a worker
+
+The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `lease_lost`) have an optional `settings`: the [settings of workers](configuration.md#settings-of-the-workers) of the store that hold for this worker, its own before the defaults, key by key.
+
+```json pull.response
+{
+  "protocol_version": 1,
+  "job": null,
+  "settings": {
+    "revision": 41,
+    "slots": 2,
+    "shares": [{ "repo": "acme/shop", "slots": 1 }],
+    "lend": false,
+    "time_limit": "2h",
+    "grace": "5m",
+    "repositories": "Source/{owner}/{repo}",
+    "worktree_dir": ".worktrees"
+  }
+}
+```
+
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older release, and the worker goes on with what it has. The number of slots the dispatcher counts with is still the `slots` of the registration.
 
 ## pull
 
@@ -427,7 +473,7 @@ The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take
 
 The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
 
-A signed-in person [reads and changes settings](read.md#read-and-change-settings) with `GET /v1/settings` and `POST /v1/settings` on the web listener only: the cost limit, the schedules, the labels of the instance and the repositories. The shapes are [`settings.schema.json`](../schema/protocol/settings.schema.json), [`setting.schema.json`](../schema/protocol/setting.schema.json), [`setting-change.schema.json`](../schema/protocol/setting-change.schema.json), [`setting-change-response.schema.json`](../schema/protocol/setting-change-response.schema.json) and, for a change from an older state, [`setting-conflict.schema.json`](../schema/protocol/setting-conflict.schema.json).
+A signed-in person [reads and changes settings](read.md#read-and-change-settings) with `GET /v1/settings` and `POST /v1/settings` on the web listener only: the cost limit, the schedules, the settings of the workers, the labels of the instance and the repositories. The shapes are [`settings.schema.json`](../schema/protocol/settings.schema.json), [`setting.schema.json`](../schema/protocol/setting.schema.json), [`setting-change.schema.json`](../schema/protocol/setting-change.schema.json), [`setting-change-response.schema.json`](../schema/protocol/setting-change-response.schema.json) and, for a change from an older state, [`setting-conflict.schema.json`](../schema/protocol/setting-conflict.schema.json).
 
 Same listener, certificate and pinning as above, with `Authorization: Bearer <read token>`. A missing, unknown or revoked token and a worker token have status 401.
 
@@ -458,6 +504,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
+- `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
 - `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
