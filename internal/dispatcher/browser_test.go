@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -413,10 +414,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("settings.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
-	// Ctrl+F reaches the search, which finds a page by the name of the worker.
+	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
+	// on a Mac, Ctrl elsewhere.
+	mod := 2
+	if runtime.GOOS == "darwin" {
+		mod = 4
+	}
 	b.Eval(`document.querySelector('.hx-settings-tree [role="treeitem"]').focus()`)
 	for _, kind := range []string{"keyDown", "keyUp"} {
-		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "f", "code": "KeyF", "windowsVirtualKeyCode": 70, "modifiers": 2})
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "f", "code": "KeyF", "windowsVirtualKeyCode": 70, "modifiers": mod})
 	}
 	b.Expect("the keyboard reaches the search", `document.activeElement.classList.contains('hx-settings-search')`)
 	b.Call("Input.insertText", map[string]any{"text": "mac"})
