@@ -30,7 +30,7 @@ export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
-  { key: 'dependency_issues', label: 'Issues for red dependency updates' },
+  { key: 'dependency_issues', label: 'Issues for red dependency updates and alerts' },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
 ] as const;
