@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/worker-refused.schema.json",
+  "title": "removal of a worker refused for its running sessions",
+  "type": "object",
+  "required": ["error", "sessions"],
+  "properties": {
+    "error": { "const": "running_sessions" },
+    "sessions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["repo", "number", "kind", "role"],
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "kind": { "type": "string" },
+          "role": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

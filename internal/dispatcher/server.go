@@ -92,6 +92,9 @@ type Options struct {
 	// ReachableRepositories reads the repositories the GitHub App can reach,
 	// see github.Client.ReachableRepositories; nil without a GitHub App.
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// WorkerListener is how a worker reaches this dispatcher, for the steps of
+	// a new worker; without it no worker is added on the web listener.
+	WorkerListener WorkerListener
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -132,8 +135,9 @@ type Server struct {
 	keptTrends  totalsCache
 	costLogged  costLogged
 	// listReachable reads GitHub for reachable; nil without a GitHub App.
-	listReachable func(context.Context) (protocol.ReachableRepositories, error)
-	reachable     reachableList
+	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
+	reachable      reachableList
+	workerListener WorkerListener
 	// stopping ends when the server stops: the open streams end.
 	stopping context.Context
 	stop     context.CancelFunc
@@ -164,7 +168,8 @@ func New(opts Options) (*Server, error) {
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
 
-		listReachable: opts.ReachableRepositories,
+		listReachable:  opts.ReachableRepositories,
+		workerListener: opts.WorkerListener,
 	}
 	if s.repositories == nil {
 		set := &fixedRead{users: opts.RepoUsers, releases: opts.ReleaseRepos}
