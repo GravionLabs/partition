@@ -358,6 +358,11 @@ type pull struct {
 	Base struct {
 		Ref string `json:"ref"`
 	} `json:"base"`
+	// User is who opened the pull request.
+	User *struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"user"`
 }
 
 var (
@@ -416,7 +421,11 @@ func (p pull) item(repo string) *store.ItemRef {
 }
 
 func (p pull) payload(repo string) events.Pull {
-	return events.Pull{Pull: p.Number, Head: p.Head.SHA, HeadRef: p.Head.Ref, BaseRef: p.Base.Ref, Fork: p.fork(repo)}
+	out := events.Pull{Pull: p.Number, Head: p.Head.SHA, HeadRef: p.Head.Ref, BaseRef: p.Base.Ref, Fork: p.fork(repo)}
+	if p.User != nil {
+		out.Author, out.AuthorType = p.User.Login, p.User.Type
+	}
+	return out
 }
 
 // heads returns the last head event of each pull request.

@@ -37,7 +37,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition settings schedule` | show, set from a file or clear the schedule of the slots of a worker, without a restart | [schedule of the slots](configuration.md#schedule-of-the-slots) |
 | `partition settings labels` | print or set the accept and skip labels of the instance | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo add` | add a repository, switched off | [repositories and labels](configuration.md#repositories-and-labels) |
-| `partition settings repo set` | change the keys of a repository | [repositories and labels](configuration.md#repositories-and-labels) |
+| `partition settings repo set` | change the keys of a repository, such as `--dependency-issues` for [issues of red dependency updates](github-app.md#dependency-updates) | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo on` | switch a repository on; its user needs the grant | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo off` | switch a repository off: no new item and no new task, items in work go on | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
