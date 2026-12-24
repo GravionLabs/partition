@@ -18,7 +18,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/browsertest/` | drives Chrome in the tests of the web app   |
 | `internal/github/`     | GitHub: event source, tracker, code host     |
 | `internal/logs/`       | log lines to the viewer                      |
-| `internal/mcp/`        | MCP server of `partition mcp`, only reads    |
+| `internal/mcp/`        | MCP server of `partition mcp`; reads, and writes for a signed-in person |
 | `internal/notify/`     | short messages to the owner over HTTPS       |
 | `internal/pinned/`     | HTTPS to the dispatcher with a pinned cert   |
 | `internal/config/`     | `partition.yaml` and the files it names      |
@@ -26,6 +26,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `internal/flow/`       | the flow interface, gates and the flows      |
 | `internal/report/`     | the figures of a period from the event log   |
 | `internal/restart/`    | exchanges a process for the installed binary |
+| `internal/signin/`     | sign-in of a person at the command line      |
 | `internal/update/`     | installs a release in place of the binary    |
 | `internal/fake/`       | fake tracker and code host, tests and demo   |
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |

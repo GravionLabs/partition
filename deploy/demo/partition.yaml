@@ -6,6 +6,7 @@ web:
   issuer: https://localhost:__PORT__/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
+  cli_client_id: partition-cli
   # The dispatcher reaches Keycloak at the proxy, whose certificate for that
   # name is made at the first start.
   keys_url: https://proxy:8443/realms/partition/protocol/openid-connect/certs

@@ -27,6 +27,8 @@ type WebOptions struct {
 	Issuer       string
 	IssuerOrigin string
 	ClientID     string
+	// CLIClientID is the client of partition login, empty without one.
+	CLIClientID string
 }
 
 // webHandler is the handler of the web listener. Only the access token of a
@@ -38,7 +40,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	if opts != nil {
 		connect = []string{opts.IssuerOrigin}
 		mux.HandleFunc("GET "+pathWebConfig, func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID})
+			config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
+			if opts.CLIClientID != "" {
+				config["cli_client_id"] = opts.CLIClientID
+			}
+			writeJSON(w, http.StatusOK, config)
 		})
 		mux.HandleFunc("GET "+pathMe, s.me(opts.Verifier))
 		// The read side, for the person of an access token.

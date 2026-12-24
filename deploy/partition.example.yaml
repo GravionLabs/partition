@@ -52,6 +52,7 @@ github:
 #   issuer: https://server:8445/realms/partition
 #   audience: partition-dispatcher
 #   client_id: partition-web
+#   cli_client_id: partition-cli
 #   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
 #   # Without it the roots of the system verify keys_url.
 #   ca_file: ~/.config/partition/ca.pem

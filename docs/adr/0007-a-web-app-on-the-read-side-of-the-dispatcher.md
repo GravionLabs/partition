@@ -56,6 +56,14 @@ The read tokens of the read side stay for programs, such as poimen and `partitio
 
 Each uses the code of its command, changes nothing when refused, and its event names the person and `"via":"web"`. The token stays in a header, and an account without a link writes nothing.
 
+**Amendment of 2026-12-24** (Proposed, issue #364): a person also signs in at the command line, so that `partition mcp` changes what that person may change. The owner decided on 2026-12-24 that the server acts with the roles of the person; a write token of partition was not taken, since it would be a second system of rights beside the roles.
+
+- `partition login` uses the device flow (RFC 8628) at a second public client of the provider, `web.cli_client_id`, with the same audience and without the password flow. `GET /config.json` names both clients. The dispatcher checks nothing new: issuer, audience and roles, not the client.
+- The refresh token is kept in a file with mode 0600, the access token in memory. A replaced refresh token is stored before anything else, under a lock of the file.
+- The sign-in asks for `offline_access`, so it outlives the session of the browser; providers such as Entra ID give no refresh token without it. `partition logout` ends it.
+- The tools that change something exist only with `partition mcp --write` and a sign-in: pause and unpause, the slots of a worker, giving an item back, the cost limit and the schedules. Repositories and labels are left out: with them an agent could get issues accepted or releases run, which cannot be taken back.
+- An agent reads text of others, which could ask it to change something. So each tool changes one thing and is marked as changing, for the harness to ask the person. That question is the guard; partition cannot enforce it.
+
 ## Consequences
 
 - One browser tab answers what `psql` answers today.
