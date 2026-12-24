@@ -21,7 +21,7 @@ import { HxButton, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Api } from '../data/api';
 import { DashboardStore } from '../data/dashboard.store';
-import type { ReadMe, ReadSetting } from '../data/read';
+import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
@@ -31,7 +31,9 @@ import type { Repository } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
-import { describe } from './values';
+import { nowAndNext } from './slots';
+import { describe, type Schedule } from './values';
+import { WorkerSlots } from './worker-slots';
 
 /** Below this width the view shows one column: first the list, then the page. */
 export const narrowBelow = '(max-width: 640px)';
@@ -39,6 +41,9 @@ export const narrowBelow = '(max-width: 640px)';
 const workersGroup = 'workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
+
+/** The item of the slots on the page of the worker whose schedule item is `item`. */
+const slotsItem = (item: string) => `slots ${item}`;
 
 /** The id of the page of a worker, which is also its path below `/settings`. A worker name may
  * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
@@ -58,26 +63,59 @@ interface Card {
   why: string;
 }
 
+/** The page of a worker: its schedule, its slots as the state has them and its limit by hand. */
+interface WorkerCard extends Card {
+  user: string;
+  /** Absent for a worker only its schedule names. */
+  worker?: ReadWorker;
+  /** Why the person may not set a limit; empty when they may. */
+  limitWhy: string;
+  /** What applies now and what comes next. */
+  next: string[];
+}
+
+/** Which role the limit of a worker lacks (docs/read.md, "Limit the slots of a worker"). */
+function limitWhy(roles: string[], own: boolean): string {
+  const operator = roles.includes('operator');
+  const admin = roles.includes('admin');
+  if (operator && (own || admin)) {
+    return '';
+  }
+  if (own) {
+    return admin
+      ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
+      : 'Read-only: the operator role is missing.';
+  }
+  if (operator) {
+    return "Read-only: the admin role is missing, which another user's worker needs too.";
+  }
+  return admin
+    ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
+    : "Read-only: the operator and admin roles are missing, which another user's worker needs.";
+}
+
 /** A page of the view; what it shows is rendered by the item template of the settings page. */
 function page(
-  entry: { id: string; group: string; title: string; order?: number; wide?: boolean },
-  section: string,
-  item: string,
-  label: string,
+  entry: {
+    id: string;
+    group: string;
+    title: string;
+    order?: number;
+    wide?: boolean;
+  },
+  ...parts: [section: string, item: string, label: string][]
 ): HxSettingsPage {
-  const sections = [
-    {
-      id: 'main',
-      title: section,
-      items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
-    },
-  ];
+  const sections = parts.map(([title, item, label]) => ({
+    id: title.toLowerCase(),
+    title,
+    items: [{ id: item, label, kind: 'readonly' as const, value: () => '' }],
+  }));
   return { ...entry, sections: () => sections };
 }
 
 /**
- * The cost limit of the day, the schedules of the workers and the repositories, to read and to
- * change, in the settings view of Helix. The address names the page of the view.
+ * The cost limit of the day, the slots and schedules of the workers and the repositories, to read
+ * and to change, in the settings view of Helix. The address names the page of the view.
  */
 @Component({
   selector: 'app-settings-page',
@@ -91,6 +129,7 @@ function page(
     RepositoryCard,
     RepositoryAddForm,
     ScheduleForm,
+    WorkerSlots,
   ],
   providers: [Sends],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -143,7 +182,8 @@ function page(
               <hx-field label="Last change" hint="Who set it, and when" group>
                 <span class="changed">
                   @if (card.setting.at; as at) {
-                    Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                    Changed by {{ card.setting.by }},
+                    <app-ago [at]="at" [now]="now()" />
                   } @else {
                     Never changed.
                   }
@@ -194,8 +234,25 @@ function page(
             }
           } @else {
             @for (card of cards.schedules; track card.id) {
+              @if (slotsItem(card.id) === item.id) {
+                <app-worker-slots
+                  [user]="card.user"
+                  [worker]="card.worker"
+                  [why]="card.limitWhy"
+                  [now]="now()"
+                />
+              }
               @if (card.id === item.id) {
-                <hx-field label="In force" [hint]="card.why || 'What holds now'" group>
+                @if (card.next.length) {
+                  <hx-field label="Now and next" hint="As the dispatcher says it" group>
+                    <ul class="value next">
+                      @for (line of card.next; track $index) {
+                        <li>{{ line }}</li>
+                      }
+                    </ul>
+                  </hx-field>
+                }
+                <hx-field label="In force" [hint]="card.why || 'The schedule that is set'" group>
                   <ul class="value">
                     @for (line of card.lines; track $index) {
                       <li>{{ line }}</li>
@@ -205,7 +262,8 @@ function page(
                 <hx-field label="Last change" hint="Who set it, and when" group>
                   <span class="changed">
                     @if (card.setting.at; as at) {
-                      Changed by {{ card.setting.by }}, <app-ago [at]="at" [now]="now()" />
+                      Changed by {{ card.setting.by }},
+                      <app-ago [at]="at" [now]="now()" />
                     } @else {
                       Never changed.
                     }
@@ -230,6 +288,7 @@ function page(
   `,
 })
 export class SettingsPage {
+  protected readonly slotsItem = slotsItem;
   private readonly api = inject(Api);
   protected readonly store = inject(DashboardStore);
   protected readonly now = injectNow();
@@ -277,7 +336,13 @@ export class SettingsPage {
     const of = new Map(settings.map((s) => [keyOf(s), s]));
     const card = (name: ReadSetting['name'], user?: string, worker?: string): Card => {
       const id = keyOf({ name, user, worker });
-      const setting = of.get(id) ?? { name, user, worker, revision: 0, value: null };
+      const setting = of.get(id) ?? {
+        name,
+        user,
+        worker,
+        revision: 0,
+        value: null,
+      };
       const mayChange = hasRole && (admin || user === me.user);
       return {
         id,
@@ -288,7 +353,9 @@ export class SettingsPage {
         lines: describe(name, setting.value),
         why: mayChange
           ? ''
-          : 'Read-only: your account has neither the operator nor the admin role.',
+          : hasRole
+            ? "Read-only: the admin role is missing, which another user's worker needs."
+            : 'Read-only: your account has neither the operator nor the admin role.',
       };
     };
     // The workers of the state, and those of a schedule the state does not name.
@@ -317,13 +384,29 @@ export class SettingsPage {
           mayChange: hasRole && (admin || (setting.value as Repository).user === me.user),
         })),
       cost: admin ? card('daily_cost_limit') : null,
-      schedules: [...workers.keys()].sort().map((key) => card('schedule', ...workers.get(key)!)),
+      schedules: [...workers.keys()].sort().map((key): WorkerCard => {
+        const [user, name] = workers.get(key)!;
+        const schedule = card('schedule', user, name);
+        const worker = this.store.state()?.workers.find((w) => w.user === user && w.name === name);
+        return {
+          ...schedule,
+          user,
+          worker,
+          limitWhy: limitWhy(me.roles, user === me.user),
+          next: worker ? nowAndNext(worker, schedule.setting.value as Schedule | null) : [],
+        };
+      }),
     };
   });
 
   /** The pages of the view; they change only with the workers that are listed. */
   private readonly pages = computed(
-    () => this.cards()?.schedules.map((c) => ({ id: c.page, item: c.id, title: c.title })) ?? null,
+    () =>
+      this.cards()?.schedules.map((c) => ({
+        id: c.page,
+        item: c.id,
+        title: c.title,
+      })) ?? null,
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
@@ -350,21 +433,27 @@ export class SettingsPage {
       untracked(() => {
         const general = HX_SETTINGS_GROUP_GENERAL;
         const remove = [
-          this.registry.registerGroup({ id: workersGroup, title: 'Workers', order: 1100 }),
+          this.registry.registerGroup({
+            id: workersGroup,
+            title: 'Workers',
+            order: 1100,
+          }),
           this.registry.registerPage(
-            page(
-              { id: costPage, group: general, title: 'Cost limit', order: 1 },
+            page({ id: costPage, group: general, title: 'Cost limit', order: 1 }, [
               'Cost limit of the day',
               'cost',
               'Limit in USD a day',
-            ),
+            ]),
           ),
           this.registry.registerPage(
             page(
-              { id: repositoriesPage, group: general, title: 'Repositories', order: 2 },
-              'Listed repositories',
-              'repositories',
-              'Repositories',
+              {
+                id: repositoriesPage,
+                group: general,
+                title: 'Repositories',
+                order: 2,
+              },
+              ['Listed repositories', 'repositories', 'Repositories'],
             ),
           ),
           ...workers.map((w) =>
@@ -372,9 +461,8 @@ export class SettingsPage {
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
-                'Schedule',
-                w.item,
-                'Schedule',
+                ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
+                ['Schedule', w.item, 'Schedule'],
               ),
             ),
           ),
