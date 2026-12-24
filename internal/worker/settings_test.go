@@ -194,7 +194,7 @@ func (f *shareFixture) idleResults(n int) {
 	time.Sleep(200 * time.Millisecond)
 }
 
-func TestNewSharesAndLendHoldForTheNextPulls(t *testing.T) {
+func TestANewLendHoldsForTheNextPulls(t *testing.T) {
 	f := startSlots(t, 2)
 	f.send(1, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(false)})
 	f.queue("owner/b", 1)
@@ -204,6 +204,19 @@ func TestNewSharesAndLendHoldForTheNextPulls(t *testing.T) {
 		t.Fatalf("started %v without lending", got)
 	}
 	f.send(2, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(true)})
+	f.await(0, 1)
+}
+
+func TestNewSharesHoldForTheNextPulls(t *testing.T) {
+	f := startSlots(t, 2)
+	f.send(1, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(false)})
+	f.queue("owner/b", 1)
+	f.run()
+	f.idle()
+	if got := f.started(); got["b"] != 0 {
+		t.Fatalf("started %v without a share", got)
+	}
+	f.send(2, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/b", Slots: 2}}, Lend: ptr(false)})
 	f.await(0, 1)
 }
 
