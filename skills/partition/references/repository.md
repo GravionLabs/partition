@@ -1,0 +1,44 @@
+# Add a repository
+
+On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set ([repositories and labels](../../../docs/configuration.md#repositories-and-labels)). `--by` names the user who makes the change.
+
+## Before
+
+Look, and ask the person for what is open:
+
+```sh
+partition settings repo show
+partition settings labels
+```
+
+- The owner and name of the repository, the branch the work is meant for, and the user whose workers take the jobs.
+- The GitHub App is [installed](../../../docs/github-app.md#create-your-app) on the repository. The person does that on GitHub.
+- A worker of that user runs, and the `gh` login of its machine may push to the repository.
+
+## Steps
+
+1. Add it. It starts switched off.
+
+   ```sh
+   partition settings repo add <owner/repo> --base <branch> --user <name> --by <user>
+   ```
+
+2. Let the workers of the user take its jobs.
+
+   ```sh
+   partition user grant <name> <owner/repo>
+   ```
+
+3. Switch it on. From now on its accepted issues are delivered and merged without a person.
+
+   ```sh
+   partition settings repo on <owner/repo> --by <user>
+   ```
+
+4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](../../../docs/running.md#mark-an-issue-as-ready).
+
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A `--release` section needs a restart of the dispatcher before a release starts ([update.md](update.md)). No command deletes a repository; `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+
+## Only after a yes
+
+Adding a repository, the grant, switching on or off and every change of its keys. Show all commands of the steps with their values first.
