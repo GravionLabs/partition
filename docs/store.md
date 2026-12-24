@@ -50,7 +50,7 @@ A running dispatcher [exchanges itself](running.md#exchange-the-running-dispatch
 
 The priority of an issue ([running.md](running.md#priority-of-an-issue)) is in the event log, as `priority.changed` of the dispatcher and of no item, with `repo`, `number`, `old`, `new`, `by`, `via` and, for an end without a person, `reason` (`merged` or `closed`, `by` is then `partition`). The last event of an issue counts; changes hold one advisory lock. `PutItem` ends a priority in the transaction that moves an item to `merged` or `closed`; the reader ends it when it sees the issue closed.
 
-`issue_blockers` (migration `0015`, compatible) holds the open blockers of an issue as last read, and `released`, whether its last read found it released. The reader writes it for the issues that wait for blockers and for those reached from an issue with a priority. A claim raises the blockers of high issues from it, following only links between repositories of one user, each issue once, so a circle ends. Priorities are applied when a job is claimed and are on no job: they change the order only.
+`issue_blockers` (migration `0015`, compatible) holds the open blockers of an issue as last read, and `released`, whether its last read found it marked as ready. The reader writes it for the issues that wait for blockers and for those reached from an issue with a priority. A claim raises the blockers of high issues from it, following only links between repositories of one user, each issue once, so a circle ends. Priorities are applied when a job is claimed and are on no job: they change the order only.
 
 ## Compatible migrations
 

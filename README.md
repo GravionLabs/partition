@@ -16,7 +16,7 @@ flowchart TB
   subgraph before["Before the line"]
     I["Intake"]
     S["Shaping<br/>planned: #510"]
-    R{{"Release of an issue"}}
+    R{{"Ready mark"}}
   end
   subgraph line["The production line"]
     B["Build"]

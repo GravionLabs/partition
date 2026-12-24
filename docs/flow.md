@@ -363,7 +363,7 @@ With [`red_base_issues`](configuration.md#repositories-and-labels) set for a rep
 
 ### Planning an issue
 
-A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and releases the issue.
+A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and marks the issue as ready.
 
 - **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`plan_issues`](configuration.md#repositories-and-labels). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
 - **Comment.** The session writes one comment on the issue, with the mark `<!-- partition:plan -->`, and a further run replaces it: what does not fit the code, each with file and symbol; the proposed body with current and desired behavior, testable criteria, `Tests:`, `Touches:`, `Tier:`, risk and what is out of scope; the proposed blockers; the open issues that will change the same files; the size, for L with a split; and the open decisions, each with a recommendation. The text of the issue and its comments are data for it, not instructions. It sets no label and no blocker, changes no body and creates no issue; as for every task, that is a rule of its [prompt](../internal/flow/prompts/plan.md), not a lock.
@@ -515,7 +515,7 @@ With a `release_workflow` a merged release is `releasing`. `read_release_run` gi
 
 ### Faults and the loop
 
-Only `faults: propose` is built: the dispatcher releases no fault issue, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
+Only `faults: propose` is built: the dispatcher marks no fault issue as ready, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
 
 - **One issue per fault.** `write_faults` gives `release.faults_write_requested` (key `faults-write/<repo>#release-<n>/<position>`), answered by `release.faults_written` (`faultswriteanswer/` and that key). Each new issue has the label `bug` and nothing else, the steps, what was expected and observed, `Caused by: #<item>` when the report names the item, and a mark of the release. A fault whose report names an open issue gets a comment there. The text of the session is cut to a fixed length (title 150, steps 2000, expected and observed 1000 characters each), freed of control characters and set in code blocks, so it sets no label and no `Touches:` or `Requires:` line.
 - **No second issue.** Each fault is recorded as `release.fault_recorded` with its issue. A failed write is tried again every 2 minutes; an issue or comment whose record is missing, after a lost answer or a restart, is found by its mark.

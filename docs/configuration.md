@@ -164,7 +164,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
-| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
@@ -230,7 +230,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
 | `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
 | `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
-| `repositories.<owner/repo>.release.faults` | who releases the issues of faults; only `propose`, which also holds without an entry |
+| `repositories.<owner/repo>.release.faults` | who marks the issues of faults as ready; only `propose`, which also holds without an entry |
 | `routes[].repo` | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | the entry of `flows` that applies |
 | `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
@@ -359,7 +359,7 @@ partition settings repo set acme/shop --plan-issues --plan-label agent:plan --by
 
 ## Releases
 
-The release section of a repository is in the [store](#repositories-and-labels), all but who releases the issues of faults:
+The release section of a repository is in the [store](#repositories-and-labels), all but who marks the issues of faults as ready:
 
 ```sh
 partition settings repo set acme/shop --by alice \
@@ -375,7 +375,7 @@ partition settings repo set acme/shop --by alice \
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
 | `--test` | `false` when nothing can be tried; default `true` |
 | `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
-| `repositories.<owner/repo>.release.faults`, in the file | who releases the issues of faults; only `propose`: a person marks each as ready. `release` is refused: it is not built yet |
+| `repositories.<owner/repo>.release.faults`, in the file | who marks the issues of faults as ready; only `propose`: a person marks each as ready. `release` is refused: it is not built yet |
 
 The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change in the store applies at once, one of the file at the next start of the dispatcher.
 
