@@ -352,6 +352,79 @@ func DecodeUnpause(data []byte) (PauseRequest, error) {
 	return decodeWrite[PauseRequest]("unpause.schema.json", data)
 }
 
+// PathWorkers takes the changes of workers of an admin, on the web listener.
+const PathWorkers = "/v1/workers"
+
+// The actions of a WorkerChange.
+const (
+	WorkerAdd      = "add"
+	WorkerNewToken = "new_token"
+	WorkerRemove   = "remove"
+)
+
+// Why a change of a worker is refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
+const (
+	// RefusedWorkerExists: a worker of the name is not removed.
+	RefusedWorkerExists = "worker_exists"
+	// RefusedNoUser: there is no such user.
+	RefusedNoUser = "no_user"
+	// RefusedRunningSessions: the worker runs sessions; see WorkerRefused.
+	RefusedRunningSessions = "running_sessions"
+	// RefusedNoListener: the dispatcher does not know how workers reach it.
+	RefusedNoListener = "no_listener"
+)
+
+// WorkerChange adds a worker, gives it a new token or removes it.
+type WorkerChange struct {
+	Action string `json:"action"`
+	User   string `json:"user"`
+	Worker string `json:"worker"`
+}
+
+// WorkerChangeResponse answers a WorkerChange. Token, Command and Config are
+// those of a new token, which no other answer says again.
+type WorkerChangeResponse struct {
+	Version int    `json:"version"`
+	User    string `json:"user"`
+	Worker  string `json:"worker"`
+	Token   string `json:"token,omitempty"`
+	// Command starts the worker, Config is a worker.yaml to begin with.
+	Command string `json:"command,omitempty"`
+	Config  string `json:"config,omitempty"`
+}
+
+// WorkerRefused refuses the removal of a worker with running sessions.
+type WorkerRefused struct {
+	Error    string          `json:"error"`
+	Sessions []WorkerSession `json:"sessions"`
+}
+
+// WorkerSession is a running session of a worker.
+type WorkerSession struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Kind   string `json:"kind"`
+	Role   string `json:"role"`
+}
+
+// DecodeWorkerChange reads the body of a change of a worker.
+func DecodeWorkerChange(data []byte) (WorkerChange, error) {
+	return decodeWrite[WorkerChange]("worker-change.schema.json", data)
+}
+
+// ValidateWorkerChangeResponse and ValidateWorkerRefused check an answer
+// against its schema.
+func ValidateWorkerChangeResponse(data []byte) error {
+	_, err := check("worker-change-response.schema.json", data)
+	return err
+}
+
+func ValidateWorkerRefused(data []byte) error {
+	_, err := check("worker-refused.schema.json", data)
+	return err
+}
+
 // DecodeSlots reads the body of a limit of slots.
 func DecodeSlots(data []byte) (SlotsRequest, error) {
 	return decodeWrite[SlotsRequest]("slots.schema.json", data)

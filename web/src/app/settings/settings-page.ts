@@ -41,11 +41,13 @@ import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
 import { WorkerSlots } from './worker-slots';
+import { Workers, type WorkerName } from './workers';
 
 /** Below this width the view shows one column: first the list, then the page. */
 export const narrowBelow = '(max-width: 640px)';
 
 const workersGroup = 'workers';
+const addWorkerPage = 'workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
@@ -58,6 +60,9 @@ const repositoryAddress = /^repositories\/([^/]+\/[^/]+)\/settings$/;
 
 /** The item of the slots on the page of the worker whose schedule item is `item`. */
 const slotsItem = (item: string) => `slots ${item}`;
+
+/** The item of the actions on the page of the worker whose schedule item is `item`. */
+const actionsItem = (item: string) => `actions ${item}`;
 
 /** The id of the page of a worker, which is also its path below `/settings`. A worker name may
  * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
@@ -80,6 +85,7 @@ interface Card {
 /** The page of a worker: its schedule, its slots as the state has them and its limit by hand. */
 interface WorkerCard extends Card {
   user: string;
+  name: string;
   /** Absent for a worker only its schedule names. */
   worker?: ReadWorker;
   /** Why the person may not set a limit; empty when they may. */
@@ -128,7 +134,7 @@ function page(
 }
 
 /**
- * The cost limit of the day, the slots and schedules of the workers, the repositories and the labels
+ * The cost limit of the day, the slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
  * of the view.
  */
@@ -148,6 +154,7 @@ function page(
     RepositoryTable,
     ScheduleForm,
     WorkerSlots,
+    Workers,
   ],
   providers: [Sends],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -166,6 +173,11 @@ function page(
       }
       .back {
         align-self: flex-start;
+      }
+      .worker-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--h-space-2);
       }
       ul {
         margin: 0;
@@ -284,8 +296,38 @@ function page(
               [open]="opened()"
               (opened)="openRepository($event)"
             />
+          } @else if (item.id === 'add-worker') {
+            <p>
+              A worker is started on its machine: partition starts no process there, and installs
+              nothing. Adding one gives you its token once, with the steps for that machine.
+            </p>
+            <p class="add">
+              <button hx-button type="button" (click)="workers().askAdd(cards.user)">
+                Add worker
+              </button>
+            </p>
           } @else {
             @for (card of cards.schedules; track card.id) {
+              @if (actionsItem(card.id) === item.id && cards.admin) {
+                <p>
+                  The worker is started on its machine: partition starts and stops no process there.
+                </p>
+                <p class="add worker-actions">
+                  @if (card.worker) {
+                    <button hx-button type="button" (click)="workers().askNewToken(nameOf(card))">
+                      New token
+                    </button>
+                  }
+                  <button
+                    hx-button
+                    type="button"
+                    variant="outlined"
+                    (click)="workers().askRemove(nameOf(card))"
+                  >
+                    Remove worker
+                  </button>
+                </p>
+              }
               @if (slotsItem(card.id) === item.id) {
                 <app-worker-slots
                   [user]="card.user"
@@ -334,6 +376,7 @@ function page(
           }
         </ng-template>
       </hx-settings-view>
+      <app-workers (removed)="workerRemoved($event)" />
 
       <hx-dialog
         [visible]="!!opened() && !reopening()"
@@ -394,6 +437,8 @@ function page(
 })
 export class SettingsPage {
   protected readonly slotsItem = slotsItem;
+  protected readonly actionsItem = actionsItem;
+  protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
   protected readonly store = inject(DashboardStore);
   protected readonly now = injectNow();
@@ -502,6 +547,7 @@ export class SettingsPage {
     const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
     return {
       admin,
+      user: me.user,
       instanceAccept: admin ? ((accept as string | null | undefined) ?? defaultAcceptLabel) : null,
       labels: admin ? [label('accept_label'), label('skip_labels')] : null,
       // Those of an admin are all, switched off ones too.
@@ -524,6 +570,7 @@ export class SettingsPage {
         return {
           ...schedule,
           user,
+          name,
           worker,
           limitWhy: limitWhy(me.roles, user === me.user),
           next: worker ? nowAndNext(worker, schedule.setting.value as Schedule | null) : [],
@@ -540,12 +587,19 @@ export class SettingsPage {
 
   /** The pages of the view; they change only with the workers that are listed. */
   private readonly pages = computed(
-    () =>
-      this.cards()?.schedules.map((c) => ({
-        id: c.page,
-        item: c.id,
-        title: c.title,
-      })) ?? null,
+    () => {
+      const cards = this.cards();
+      return cards
+        ? {
+            admin: cards.admin,
+            workers: cards.schedules.map((c) => ({
+              id: c.page,
+              item: c.id,
+              title: c.title,
+            })),
+          }
+        : null;
+    },
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
 
@@ -579,8 +633,8 @@ export class SettingsPage {
   /** Puts the pages into the registry of the view, and takes them out again with this page. */
   private registerPages(): void {
     effect((onCleanup) => {
-      const workers = this.pages();
-      if (!workers) {
+      const pages = this.pages();
+      if (!pages) {
         return;
       }
       untracked(() => {
@@ -600,7 +654,13 @@ export class SettingsPage {
           ),
           this.registry.registerPage(
             page(
-              { id: repositoriesPage, group: general, title: 'Repositories', order: 2, wide: true },
+              {
+                id: repositoriesPage,
+                group: general,
+                title: 'Repositories',
+                order: 2,
+                wide: true,
+              },
               ['Listed repositories', 'repositories', 'Repositories'],
             ),
           ),
@@ -611,13 +671,38 @@ export class SettingsPage {
               'Accept label and skip labels',
             ]),
           ),
-          ...workers.map((w) =>
+          // Only an admin adds and removes workers.
+          ...(pages.admin
+            ? [
+                this.registry.registerPage(
+                  page(
+                    {
+                      id: addWorkerPage,
+                      group: workersGroup,
+                      title: 'Add a worker',
+                      order: 0,
+                    },
+                    ['New worker', 'add-worker', 'Add a worker'],
+                  ),
+                ),
+              ]
+            : []),
+          ...pages.workers.map((w) =>
             this.registry.registerPage(
               page(
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
                 ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
                 ['Schedule', w.item, 'Schedule'],
+                ...(pages.admin
+                  ? [
+                      ['Token and removal', actionsItem(w.item), 'New token and removal'] as [
+                        string,
+                        string,
+                        string,
+                      ],
+                    ]
+                  : []),
               ),
             ),
           ),
@@ -625,6 +710,17 @@ export class SettingsPage {
         onCleanup(() => remove.forEach((unregister) => unregister()));
       });
     });
+  }
+
+  protected nameOf(card: WorkerCard): WorkerName {
+    return { user: card.user, worker: card.name };
+  }
+
+  /** The page of a removed worker is gone with it. */
+  protected workerRemoved({ user, worker }: WorkerName): void {
+    if (this.address() === workerPage(user, worker)) {
+      this.open(addWorkerPage);
+    }
   }
 
   /** Goes to a page of the view, so that the address names it. */
@@ -694,7 +790,9 @@ export class SettingsPage {
 
   private reopen(): void {
     this.reopening.set(true);
-    afterNextRender(() => this.reopening.set(false), { injector: this.injector });
+    afterNextRender(() => this.reopening.set(false), {
+      injector: this.injector,
+    });
   }
 
   /** Asked before the settings are left, which closes a dialog too. */
@@ -784,11 +882,14 @@ export class SettingsPage {
       }
       this.me.set((await me.json()) as ReadMe);
       const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
-      // A repository that is not listed any more is not the person's to see.
+      // A repository that is not listed any more is not the person's to see, and the schedule of
+      // a removed worker is gone.
       const listed = new Set(read.map(keyOf));
       this.settings.update((all) =>
         newest(
-          (all ?? []).filter((s) => s.name !== 'repository' || listed.has(keyOf(s))),
+          (all ?? []).filter(
+            (s) => (s.name !== 'repository' && s.name !== 'schedule') || listed.has(keyOf(s)),
+          ),
           read,
         ),
       );

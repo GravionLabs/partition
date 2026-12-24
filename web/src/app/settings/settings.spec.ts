@@ -193,6 +193,7 @@ describe('SettingsPage', () => {
       'Repositories',
       'Labels',
       'Workers',
+      'Add a worker',
       'alice / mac',
       'bob / server',
     ]);
@@ -241,7 +242,11 @@ describe('SettingsPage', () => {
 
     expect(text(main())).toContain('No schedule: the maximum of the worker counts');
     expect(main().querySelector('input, table')).toBeNull();
-    expect([...main().querySelectorAll('button')].map((b) => text(b))).toEqual(['Add entry']);
+    expect([...main().querySelectorAll('button')].map((b) => text(b))).toEqual([
+      'Add entry',
+      'New token',
+      'Remove worker',
+    ]);
 
     await press('Add entry');
     expect(main().querySelectorAll('tr.entry')).toHaveLength(1);
@@ -1788,5 +1793,176 @@ describe('SettingsPage, the labels', () => {
 
     expect(text(acceptForm())).toContain('The setting changed while you were typing.');
     expect(input('accept_label').value).toBe('mine');
+  });
+});
+
+describe('SettingsPage, adding and removing workers', () => {
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.snapshot = state(10, {
+      workers: [worker('alice', 'mac'), worker('bob', 'server')],
+    });
+  });
+
+  afterEach(tearDown);
+
+  const addForm = () => form('Add a worker');
+  const workers = () => element.querySelector('app-workers')!;
+  const dialogText = () => text(dialog()!);
+
+  async function addWorker(name: string): Promise<void> {
+    await open('workers');
+    await press('Add worker', main());
+    await type(field('worker', addForm()), name);
+    await press('Add worker', addForm());
+  }
+
+  it.each(['operator', 'no role'])('offers nothing of it to %s', async (role) => {
+    dispatcher.me = {
+      user: 'alice',
+      roles: role === 'operator' ? ['operator'] : [],
+    };
+
+    await render(mac);
+
+    expect(tree()).not.toContain('Add a worker');
+    expect(text()).not.toContain('Remove worker');
+    expect(text()).not.toContain('New token');
+  });
+
+  it('says that the worker is started on its machine', async () => {
+    await render('workers');
+
+    expect(text(main())).toContain('partition starts no process there');
+    await open(mac);
+    expect(text(main())).toContain('partition starts and stops no process there');
+  });
+
+  it('asks for the user and the name, and shows the token and the steps once', async () => {
+    await render('workers');
+    const kept = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]);
+
+    await press('Add worker', main());
+    expect(field('user', addForm()).value).toBe('alice');
+    await press('Add worker', addForm());
+    expect(text(addForm())).toContain('Name the worker.');
+    expect(posts()).toEqual([]);
+    await type(field('worker', addForm()), ' laptop ');
+    await press('Add worker', addForm());
+
+    expect(posts()).toEqual([{ action: 'add', user: 'alice', worker: 'laptop' }]);
+    expect(dialog()!.querySelector('pre.token')!.textContent).toBe('ptn_token-of-laptop');
+    expect(dialog()!.querySelector('pre.command')!.textContent).toBe(
+      'partition worker --token-file laptop.token',
+    );
+    expect(dialog()!.querySelector('pre.config')!.textContent).toContain(
+      'dispatcher_fingerprint: sha256:00ff',
+    );
+    expect(dialogText()).toContain('(umask 077; cat > laptop.token)');
+    expect(dialogText()).toContain('shown only now');
+    expect(dialogText()).toContain('partition starts no process there');
+    expect(kept()).not.toContain('ptn_');
+    expect(TestBed.inject(Location).path()).toBe('/settings/workers');
+
+    // Escape does not lose it; Done does, and it is nowhere then.
+    dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(1);
+    expect(dialogText()).toContain('ptn_token-of-laptop');
+    await press('Done', dialog()!);
+    expect(document.body.textContent).not.toContain('ptn_');
+    expect(kept()).not.toContain('ptn_');
+  });
+
+  it.each([
+    ['worker_exists', 409, 'alice / mac is a worker already.'],
+    ['no_user', 404, 'There is no user alice.'],
+    ['no_listener', 404, 'no token was made'],
+  ])('says a refusal of an addition in the form: %s', async (error, status, said) => {
+    dispatcher.workerChanges.push(answered({ error }, status));
+    await render('workers');
+
+    await addWorker('mac');
+
+    expect(text(addForm())).toContain(said);
+    expect(document.body.textContent).not.toContain('ptn_');
+  });
+
+  it('offers a new token when the answer with one is lost', async () => {
+    dispatcher.workerChanges.push(new Error('connection reset'));
+    await render('workers');
+
+    await addWorker('laptop');
+
+    expect(text(addForm())).toContain('A token cannot be read again');
+    expect(text(addForm())).toContain('make a new one on its page');
+  });
+
+  it('asks before a new token, and says that the running worker ends', async () => {
+    await render(mac);
+
+    await press('New token', main());
+    expect(dialogText()).toContain('The running worker ends at its next request');
+    await press('Cancel', dialog()!);
+    expect(posts()).toEqual([]);
+    await press('New token', main());
+    await press('Make a new token', dialog()!);
+
+    expect(posts()).toEqual([{ action: 'new_token', user: 'alice', worker: 'mac' }]);
+    expect(dialog()!.querySelector('pre.token')!.textContent).toBe('ptn_token-of-mac');
+  });
+
+  it('names the running sessions of a worker that is not removed', async () => {
+    dispatcher.workerChanges.push(
+      answered(
+        {
+          error: 'running_sessions',
+          sessions: [
+            { repo: 'acme/shop', number: 42, kind: 'issue', role: 'writer' },
+            { repo: 'acme/shop', number: 3, kind: 'release', role: 'reviewer' },
+          ],
+        },
+        409,
+      ),
+    );
+    await render(mac);
+
+    await press('Remove worker', main());
+    await press('Remove', dialog()!);
+
+    expect(text(workers())).toContain(
+      'alice / mac was not removed: it runs writer of acme/shop#42, reviewer of acme/shop#3 (release).',
+    );
+    expect(crumb()).toContain('alice / mac');
+  });
+
+  it('takes a removed worker and its schedule out of the list', async () => {
+    dispatcher.settings = [
+      {
+        name: 'schedule',
+        user: 'alice',
+        worker: 'mac',
+        revision: 2,
+        value: { time_zone: 'UTC', schedule: [] },
+        by: 'alice',
+        at: '2026-12-22T09:00:00Z',
+      },
+    ];
+    await render(mac);
+
+    await press('Remove worker', main());
+    expect(dialogText()).toContain('History and figures stay.');
+    // What the dispatcher holds after the removal.
+    dispatcher.settings = [];
+    dispatcher.snapshot = state(11, { workers: [worker('bob', 'server')] });
+    await press('Remove', dialog()!);
+    await settle(2000);
+
+    expect(posts()).toEqual([{ action: 'remove', user: 'alice', worker: 'mac' }]);
+    expect(tree()).not.toContain('alice / mac');
+    expect(tree()).toContain('bob / server');
+    expect(text(workers())).toContain('Removed alice / mac.');
+    expect(TestBed.inject(Location).path()).toBe('/settings/workers');
   });
 });

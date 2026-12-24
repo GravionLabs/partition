@@ -76,6 +76,18 @@ func (s *Store) WorkerExistsTx(ctx context.Context, tx Tx, user, worker string) 
 	return workerExists(ctx, tx, user, worker)
 }
 
+// WorkerActiveTx reports whether a user has a worker of that name that is
+// not removed or revoked, in the caller's transaction.
+func (s *Store) WorkerActiveTx(ctx context.Context, tx Tx, user, worker string) (bool, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	var active bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM workers w JOIN users u ON u.id = w.user_id
+			WHERE u.name = $1 AND w.name = $2 AND w.revoked_at IS NULL)`, user, worker).Scan(&active)
+	return active, err
+}
+
 func workerExists(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, user, worker string) (bool, error) {
@@ -131,12 +143,10 @@ func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, e
 	if worker == "" {
 		return "", errors.New("store: a worker needs a name")
 	}
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
+	token, hash, err := newToken()
+	if err != nil {
 		return "", err
 	}
-	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
-	hash := hashToken(token)
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	tag, err := s.pool.Exec(ctx, `
@@ -151,6 +161,16 @@ func (s *Store) CreateToken(ctx context.Context, user, worker string) (string, e
 		return "", fmt.Errorf("user %q: %w", user, ErrNotFound)
 	}
 	return token, nil
+}
+
+// newToken returns a new worker token and the hash that is stored of it.
+func newToken() (string, [32]byte, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", [32]byte{}, err
+	}
+	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(secret)
+	return token, hashToken(token), nil
 }
 
 // RevokeToken stops the token of a worker. Revoking twice is no error.

@@ -13,6 +13,8 @@ cp deploy/worker.example.yaml worker.yaml       # set the fingerprint, tags and 
 partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
+An admin can also add the worker in the [web app](running.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
+
 The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. The session pushes and opens the pull request with the machine's own `gh` login, which stays on the machine.
 
 With `--logs-url`, `--logs-key-file` and `--logs-fingerprint` the worker also sends its log lines to the log viewer ([running.md](running.md#send-the-log-lines)). The lines of a job carry `repo`, `item`, `job`, `lease` and `role`, and every line `service` and `worker`, the name of the token. In the viewer, `item = '<owner/repo>#<n>'` finds everything about one item, the lines of the dispatcher too.

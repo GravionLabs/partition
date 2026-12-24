@@ -313,10 +313,35 @@ A refusal changes nothing:
 | 400 | `invalid_value` | the check of the command refuses the value; `message` says why |
 | 403 | `no_right` | the role is missing, or the setting is not the person's |
 | 403 | `account_not_linked` | the account is linked to no user |
-| 404 | `no_worker` | the user has no worker of that name |
+| 404 | `no_worker` | the user has no worker of that name; a [removed](#add-and-remove-workers) one gets no schedule |
 | 409 | `changed_since` | the setting changed since `revision`; `version` and `setting` are the current state |
 | 413 | `too_large` | the body is larger than 16 KiB |
 | 415 | `invalid` | the content type is not `application/json` |
+
+## Add and remove workers
+
+`POST /v1/workers` on the [web listener](running.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
+
+| `action` | Does |
+| :-- | :-- |
+| `add` | makes the worker with a new token. The name is up to 64 letters, digits, `.`, `_` and `-` and starts with a letter or digit. The name of a worker that is removed, or whose token was revoked, is used again, without what that worker announced; that of any other is refused |
+| `new_token` | gives a worker that is not removed a new token. The old one stops working, so the running worker ends at its next request |
+| `remove` | revokes the token and removes its schedule, its other settings and a limit set by hand, so it leaves the state and the settings. Its events, leases and [figures](#trends-of-a-period) stay. A worker with a running session is refused. Removing what is removed already changes nothing |
+
+The answer of `add` and `new_token` is `{"version":1,"user":"alice","worker":"laptop","token":"ptn_…","command":"partition worker …","config":"…"}`: the token, the command that starts the worker with the token in the file `<worker>.token`, and a [`worker.yaml`](worker.md#configuration) to begin with, with the fingerprint of the dispatcher. The dispatcher names itself as its certificate does, at the port of `--listen`. **The token is in this answer only.** The store keeps its hash, no log and no event has it, and the answer is `Cache-Control: no-store`. When the answer is lost, ask for a `new_token`. The answer of `remove` has `version`, `user` and `worker`. partition starts no process on any machine: the worker is started there by a person.
+
+A refusal changes nothing and is `{"error":"<code>"}`, beside those of [all writes](#pause-slots-and-giving-back):
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid_value` | the name cannot be a new worker's; `message` says why |
+| 404 | `no_user` | `add`: there is no such user |
+| 404 | `no_worker` | there is no such worker, or for `new_token` it is removed |
+| 404 | `no_listener` | the dispatcher does not know how a worker reaches it |
+| 409 | `worker_exists` | `add`: a worker of the name is not removed |
+| 409 | `running_sessions` | `remove`: `sessions` has `repo`, `number`, `kind` and `role` of each running session |
+
+Each change is an event of no item, written with it in one transaction: `worker.added`, `worker.token_replaced` or `worker.removed`, with `user`, `worker`, `by` and `"via":"web"`; a removal also writes [`setting.changed`](#settings) for each removed setting and `worker.slots_unlimited` for a removed limit. The stream sends them to a reader with `--all` only.
 
 ## What an item is
 

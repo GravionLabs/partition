@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/worker-change.schema.json",
+  "title": "change of a worker",
+  "type": "object",
+  "required": [
+    "action",
+    "user",
+    "worker"
+  ],
+  "properties": {
+    "action": {
+      "enum": [
+        "add",
+        "new_token",
+        "remove"
+      ]
+    },
+    "user": {
+      "$ref": "setting-change.schema.json#/$defs/name"
+    },
+    "worker": {
+      "$ref": "setting-change.schema.json#/$defs/name"
+    }
+  },
+  "additionalProperties": false
+}

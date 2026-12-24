@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"flag"
 	"fmt"
@@ -291,6 +292,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Logger: logger, Blocked: blocked, BlockedOf: blockedOf, Web: webOptions,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
+			WorkerListener:        workerListener(pair, *listen),
 		})
 		if err != nil {
 			return nil, err
@@ -472,6 +474,27 @@ func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.R
 }
 
 // loadWeb makes the sign-in of the web section.
+// workerListener is how a worker reaches the dispatcher: under the name of
+// its certificate, which a worker pins, at the port of --listen.
+func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListener {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil || len(pair.Certificate) == 0 {
+		return dispatcher.WorkerListener{}
+	}
+	if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+		switch {
+		case len(leaf.DNSNames) > 0:
+			host = leaf.DNSNames[0]
+		case len(leaf.IPAddresses) > 0:
+			host = leaf.IPAddresses[0].String()
+		}
+	}
+	return dispatcher.WorkerListener{
+		URL:         "https://" + net.JoinHostPort(host, port),
+		Fingerprint: dispatcher.Fingerprint(pair.Certificate[0]),
+	}
+}
+
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,
