@@ -315,8 +315,7 @@ export class DashboardPage {
     {
       label: "Known cost",
       // The dispatcher sums without rounding; a chart shows whole cents.
-      values:
-        this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
+      values: this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
     },
   ]);
   protected readonly times = computed(() => {
