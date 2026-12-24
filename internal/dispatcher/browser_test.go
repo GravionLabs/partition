@@ -438,7 +438,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("worker-slots-narrow.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	top()
-	b.Screenshot("worker-slots-narrow-dark.png")
+	b.Screenshot("worker-slots-narrow-other-theme.png")
 	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
@@ -468,7 +468,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("worker-slots.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	still()
-	b.Screenshot("worker-slots-dark.png")
+	b.Screenshot("worker-slots-other-theme.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
