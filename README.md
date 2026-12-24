@@ -154,7 +154,7 @@ A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`).
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person.
+The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](docs/handover.md) says what to do then.
 
 ```mermaid
 stateDiagram-v2

@@ -46,7 +46,7 @@ A port can be changed only for a new demo: the address of the first start is in 
 
 ### Pictures of the web app
 
-The pictures in `docs/images/` are taken from the demo, so they show invented names only:
+The pictures in `docs/images/` are taken from the demo, so they show invented names only. The site shows the control room on its start page and two items in [the guide for a handover](handover.md):
 
 ```sh
 scripts/screenshots.sh
@@ -1296,13 +1296,13 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person; [`partition status`](#read-the-state) lists them. The comment on the issue says why. Repair what is needed on the branch of its pull request and push, then on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person. [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. To give it back to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>
 ```
 
-The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Nothing has to be given back when you merge the pull request yourself: the item is then recorded as merged. Nothing has to be given back or cleaned up when you close the issue either: the item then ends as `closed`, for every flow and version, and the label goes ([flow.md](flow.md#a-closed-issue)). Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself.
+The running dispatcher goes on with a review of the current head and merges it when the review approves, with a new budget. Without an open pull request it starts again with an implement session. Items that started before `default` v3 cannot be given back, nor can items of the flow `draft`, whose handover is final. An item whose issue was taken back is not given back but accepted again: with `default` v4 it then starts anew by itself. The command is also refused for an item that is not handed over, is merged, still has a session running, or whose repository the user has no grant for.
 
 ## Take a merge back
 

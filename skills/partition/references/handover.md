@@ -1,6 +1,6 @@
 # A handed-over item, from its reason to giving it back
 
-A handed-over item waits for a person. It has the label `agent:handover`, and the comment on the issue says why.
+The guide for a person is [when an item is handed to you](../../../docs/handover.md). A handed-over item waits for a person. It has the label `agent:handover`, and the comment on the issue says why.
 
 ## 1. Read the reason
 

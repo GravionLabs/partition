@@ -14,6 +14,7 @@ interface Config {
   base: string;
   build: { format: string };
   trailingSlash: string;
+  vite: { server: { fs: { allow: string[] } } };
   integrations: { options: { plugins: { name: string }[] } }[];
 }
 
@@ -42,6 +43,10 @@ describe('the Astro config', () => {
     const config = await loadConfig();
     expect(config.build.format).toBe('preserve');
     expect(config.trailingSlash).toBe('never');
+  });
+
+  it('lets the development server read the pictures of docs/ and no more of the repository', async () => {
+    expect((await loadConfig()).vite.server.fs.allow).toEqual(['.', '../docs/images']);
   });
 
   it('uses the Helix theme and fails the build on dead links', async () => {
