@@ -161,3 +161,21 @@ func TestTheDocumentedFlowsAreValid(t *testing.T) {
 		t.Error("a route with another field is taken")
 	}
 }
+
+func TestTheDocumentedReachableRepositoriesAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Repositories the GitHub App can reach\n")
+	example := regexp.MustCompile("(?ms)^```json\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of the repositories")
+	}
+	if err := ValidateReachableRepositories([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	if err := ValidateReachableRepositories([]byte(strings.Replace(example[1], `"stored":true`, `"stored":true,"token":"x"`, 1))); err == nil {
+		t.Error("a repository with another field is taken")
+	}
+}

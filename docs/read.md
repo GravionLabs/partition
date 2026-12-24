@@ -144,6 +144,38 @@ The reader then opens a new stream with a new token after the last `id` it handl
 
 A person may have 8 streams open at once, over all their accounts; another one is refused with 429.
 
+## Repositories the GitHub App can reach
+
+`GET /v1/github/repositories` on the [web listener](running.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
+
+```sh
+curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
+```
+
+```json
+{"version":1,
+ "repositories":[{"repo":"acme/api","default_branch":"main","archived":false,"stored":true}],
+ "unread":[{"account":"other","url":"https://github.com/settings/installations/2","error":"github: token of the installation: …"}],
+ "missing":{
+  "note":"A repository is missing when the app is not installed for it: not on its account, or on selected repositories only.",
+  "install_url":"https://github.com/apps/my-partition/installations/new",
+  "selected":[{"account":"acme","url":"https://github.com/organizations/acme/settings/installations/1"}]},
+ "read_at":"2026-12-24T10:00:00Z"}
+```
+
+- **`repositories`** are sorted by name. `stored` says that the store holds the [repository](configuration.md#repositories-and-labels) already, switched on or off; names are compared without case.
+- **`unread`** are the installations that could not be read, with the reason; their repositories are not in the list, those of the others are.
+- **`missing`** says when a repository can be missing. `install_url` is where the app is installed, for another account or more repositories; `selected` are the installations on selected repositories only, each with the address where they are chosen.
+- **`read_at`** is when GitHub was read. GitHub is asked only when the list is asked for, and an answer is kept for 5 minutes; `stored` is asked of the store each time. `?refresh=true` reads anew. Requests at the same time read GitHub once, so one that asks anew while a read runs gets that one. An answer in which every installation that was tried failed is not kept, and neither is a failed read.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 400 | `invalid` | `refresh` is neither `true` nor `false` |
+| 404 | `no_github` | the instance has no GitHub App |
+| 502 | `github_read_failed` | the app or its installations could not be read, or not within `request_timeout`; the log says why |
+
+The read of the whole list takes at most `request_timeout`. A request that waits for it longer than that gets 503 `request timeout`, and the listener goes on serving. Schema: [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json).
+
 ## Take an item over
 
 `POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
