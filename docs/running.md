@@ -304,6 +304,11 @@ It needs, on each machine:
 
 It acts on the processes of the machine it runs on only. A process of a version that cannot do this yet (no `<pid file>.state` beside its pid file) is exchanged too, but the command knows less about it: it cannot show what it waits for or see a refusal (its terminal does), applies no limit, and, when the process ends, puts nothing back. The command itself is that of the installed binary: to get `--restart` the first time, run `partition update` alone, then `partition update --restart …`.
 
+A process is one of two kinds, and the command treats each in its own way:
+
+- **Started by hand** in a terminal: without `PARTITION_SERVICE` in its environment.
+- **Of a service:** its unit or property list sets `PARTITION_SERVICE`, `systemd:<unit>` (such as `systemd:partition-worker.service`) or `launchd:<label>`. `dispatch` and `worker` refuse another value at the start, and a worker does not hand it on to its sessions. Nothing is guessed: a service without the variable counts as started by hand, and the command would start a second process beside the one of the manager.
+
 **`server`**, with its dispatcher and its worker, each in its own terminal, started as in steps [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers) with one flag more:
 
 ```sh
@@ -319,7 +324,7 @@ partition update --restart dispatcher.pid worker.pid            # or with --vers
 partition status --dispatcher https://<server name>:8443 …      # all have the new version
 ```
 
-The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals with their process ids.
+The dispatcher [exchanges itself](#exchange-the-running-dispatcher), with backup and migration; then the worker pulls no more, lets its sessions end and goes on as the new version. Both stay in their terminals, or their services, with their process ids. A service is updated with the same command: give it the pid files its processes were started with.
 
 **A second machine**, after `server`, with its worker started with `--pid-file worker.pid`; name the version `server` got:
 
@@ -334,9 +339,18 @@ partition update --version 0.2.0 --restart worker.pid
 | What happens | What the command does |
 | :-- | :-- |
 | The checks of a process refuse the new version, or its backup or migration fails | the process goes on as before; the version before is put back; nothing after it is asked |
-| A process ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
+| A process started by hand ends, or does not come up within the limit | it is stopped if it still runs, the version before is put back and the process is started on it, with its arguments and directory, **in the terminal of the command**, which it takes over |
+| A process of a service does not come up within the limit, also when it ended and its manager started it again | the service is stopped through its manager, the version before is put back and the manager starts it; the command starts no process itself. A start of the manager that comes up with the new version within the limit counts as up |
+| The manager cannot stop the service | nothing is put back or started; the command names the steps by hand |
 | The same after a migration ran that the version before runs on ([marked compatible](store.md#compatible-migrations) with it) | as in the two rows above; no backup is restored, the database stays migrated |
-| The same after another migration, whichever process fails | nothing is put back or started; it names the migrations, the backup command and the steps of [the way back](#the-way-back) |
+| The same after another migration, whichever process fails | nothing is put back or started; a service that did not come up is stopped, so that its manager starts nothing either; it names the migrations, the backup command and the steps of [the way back](#the-way-back) |
+
+The commands of the managers, which the command runs and names when it cannot:
+
+| | stop | start |
+| :-- | :-- | :-- |
+| systemd | `systemctl --user stop <unit>` | `systemctl --user reset-failed <unit>`, then `systemctl --user start <unit>` |
+| launchd | `launchctl bootout gui/<uid>/<label>` | `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/<label>.plist` |
 
 Processes exchanged before the one that failed keep the new version until you ask them with `partition restart`; the command names them. It never starts a process that did not run when it was called, and a pid file without a running process is refused before anything is installed. On Linux the process is started with the environment it had; on macOS with that of the command, so set there what the process needs.
 

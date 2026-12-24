@@ -38,6 +38,10 @@ func workerCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
+	if _, err := restart.OwnService(); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
 	token, err := worker.ReadToken(*tokenFile)
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

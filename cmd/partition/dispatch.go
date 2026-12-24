@@ -93,6 +93,10 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 2
 	}
+	if _, err := restart.OwnService(); err != nil {
+		fmt.Fprintf(stderr, "partition: %v\n", err)
+		return 2
+	}
 	// Set by the process before an exchange, for the time without service.
 	stoppedAt := exchangeStopped()
 	requests := make(chan os.Signal, 1)
