@@ -69,3 +69,47 @@ func TestTheCheckGetsTheReportWithoutThePlaceholder(t *testing.T) {
 		t.Errorf("decision %+v", d)
 	}
 }
+
+// The report is published in a public repository, so no security mark of the
+// check may be lost, whatever the number or order of its entries.
+func TestNoSecurityMarkOfTheCheckIsLost(t *testing.T) {
+	for name, checks := range map[string]string{
+		"a second entry after one against the finding": `[{"finding":1,"confirmed":false},{"finding":1,"confirmed":true,"security":true}]`,
+		"an entry beyond the findings":                 `[{"finding":1,"confirmed":true},{"finding":2,"confirmed":true,"security":true}]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy := flow.DefaultPolicy("owner", "main")
+			item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepNew}
+			var d flow.Decision
+			decide := func(ev flow.Event) {
+				d = flow.Report{}.Decide(item, ev, policy)
+				item = flow.Apply(item, d)
+			}
+			result := func(body string) {
+				decide(flow.Event{Type: flow.EventJobResult, Source: flow.SourceDispatcher,
+					Payload: json.RawMessage(`{"outcome":"succeeded","result":` + body + `}`)})
+			}
+			report := `{"report":{"summary":"s","findings":[{"severity":"low","title":"t"}]}}`
+			decide(flow.Event{Type: flow.EventItemAccepted, Payload: json.RawMessage(`{}`)})
+			result(report)
+			result(`{"checks":` + checks + `}`)
+			// A refuted finding goes back once; the next round marks nothing.
+			if item.Step == flow.StepInvestigate {
+				result(report)
+				result(`{"checks":[{"finding":1,"confirmed":true}]}`)
+			}
+			if len(d.Actions) == 0 {
+				t.Fatalf("decision %+v", d)
+			}
+			last := d.Actions[0]
+			for _, a := range d.Actions {
+				if a.Kind == flow.ActionPublishReport {
+					last = a
+				}
+			}
+			if last.Kind != flow.ActionPublishReport || last.Report == nil || !last.Report.HasSecurity() {
+				t.Errorf("published without the mark: %+v", d.Actions)
+			}
+		})
+	}
+}

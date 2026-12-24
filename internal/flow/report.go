@@ -228,6 +228,9 @@ func (d *decider) checkReport() Decision {
 func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	report := *d.st.Report
 	report.Findings = slices.Clone(report.Findings)
+	// A mark counts from every entry, also from one that confirms no finding
+	// below: a second one for a finding, or one with a number of none.
+	d.st.Security = d.st.Security || slices.ContainsFunc(checks, func(c protocol.ReportCheck) bool { return c.Security })
 	refuted := 0
 	for i := range report.Findings {
 		confirmed, note := false, "the check said nothing about it"
@@ -235,7 +238,6 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 			if c.Finding != i+1 {
 				continue
 			}
-			d.st.Security = d.st.Security || c.Security
 			// One entry against a finding is enough.
 			if !c.Confirmed {
 				confirmed, note = false, c.Note
