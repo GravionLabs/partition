@@ -146,10 +146,10 @@ Commands:
                                  change keys of a repository: --base, --user,
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
-                                 --proposals, --plan-issues, --plan-label,
-                                 --release, --candidate-workflow,
-                                 --release-workflow, --test, --test-needs,
-                                 --inherit
+                                 --dependency-issues, --proposals,
+                                 --plan-issues, --plan-label, --release,
+                                 --candidate-workflow, --release-workflow,
+                                 --test, --test-needs, --inherit
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant

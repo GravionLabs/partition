@@ -163,6 +163,12 @@ type ReactorOptions struct {
 	// which Issues writes; nil, of either, creates none.
 	FlakyIssues func(repo string) bool
 	Issues      IssueTracker
+	// DependencyRepos are the repositories whose red dependency updates get
+	// an issue, which Dependencies writes; nil, of either, writes none.
+	// DependencyBase gives their base branch.
+	DependencyRepos []string
+	DependencyBase  func(repo string) string
+	Dependencies    DependencyTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -216,14 +222,19 @@ type Reactor struct {
 	retries map[store.ItemRef]retry
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
-	flakyRetries  map[flakyCheck]retry
-	flakyIssues   func(repo string) bool
-	issues        IssueTracker
-	redBaseRepos  []string
-	plans         PlanTracker
-	proposalRepos []string
-	learnRepos    []string
-	proposer      ProposalTracker
+	flakyRetries map[flakyCheck]retry
+	flakyIssues  func(repo string) bool
+	issues       IssueTracker
+	// dependencyRetries holds the reports of dependency updates that wait.
+	dependencyRetries map[dependencyPull]retry
+	dependencies      DependencyTracker
+	dependencyRepos   []string
+	dependencyBase    func(repo string) string
+	redBaseRepos      []string
+	plans             PlanTracker
+	proposalRepos     []string
+	learnRepos        []string
+	proposer          ProposalTracker
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -253,8 +264,10 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
-		redBaseRepos: opts.RedBaseRepos,
-		releases:     opts.ReleasePolicy, releaseHost: opts.Releases,
+		redBaseRepos:    opts.RedBaseRepos,
+		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
+		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
@@ -344,14 +357,15 @@ func (r *Reactor) Run(ctx context.Context) {
 	}
 }
 
-// ProcessAll fires the timers that are due, reports the flaky checks and
+// ProcessAll fires the timers that are due, reports the flaky checks and the
+// red dependency updates and
 // starts or drops the tasks of red bases, starts the planning tasks that are
 // asked for and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

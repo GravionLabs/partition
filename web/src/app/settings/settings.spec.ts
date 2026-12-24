@@ -585,6 +585,23 @@ describe('the repositories on the page', () => {
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
   });
 
+  it('switches the issues of dependency updates, off for a setting without the key', async () => {
+    const stored = shop();
+    delete (stored.value as Partial<Repository>).dependency_issues;
+    dispatcher.settings = [stored];
+    await render('repositories');
+
+    const toggle = box('dependency_issues') as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(text(settings())).toContain('Issues for red dependency updates');
+    toggle.click();
+    await press('Change repository', card());
+    await press('Change', dialog()!);
+
+    expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
+    expect(text(card())).toContain('Switched on for it: Issues for red dependency updates');
+  });
+
   it('adds a repository and says that it starts off and what is missing', async () => {
     dispatcher.settings = [];
     await render('repositories');

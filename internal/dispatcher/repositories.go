@@ -22,6 +22,9 @@ type ReactorRepositories interface {
 	// their work brings up is still written.
 	Repositories() []string
 	RedBaseRepositories() []string
+	// Base is the base branch of a repository.
+	Base(repo string) string
+	DependencyRepositories() []string
 	ProposalRepositories() []string
 }
 
@@ -52,7 +55,16 @@ func (f fixedReactor) CloseIssues(repo string) bool                   { return f
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
-func (f fixedReactor) Accepting(string) bool          { return true }
+func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) DependencyRepositories() []string {
+	return f.r.dependencyRepos
+}
+func (f fixedReactor) Base(repo string) string {
+	if f.r.dependencyBase == nil {
+		return ""
+	}
+	return f.r.dependencyBase(repo)
+}
 func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
