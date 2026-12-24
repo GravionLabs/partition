@@ -171,6 +171,13 @@
         "until": {
           "$ref": "#/$defs/value"
         },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "removed": {
+          "type": "boolean"
+        },
         "kind": {
           "$ref": "#/$defs/value"
         },

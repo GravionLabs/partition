@@ -77,19 +77,26 @@ The answer: **everything that happens is an event in one log**. GitHub, workers 
 
 ## The parts
 
-Two machines take part: `server`, a Linux machine that runs the dispatcher, the store and a worker, and `laptop`, a Mac that runs a worker (and takes the jobs that need macOS).
+Two machines take part here: `server`, a Linux machine that runs the dispatcher, the store and a worker, and `laptop`, a Mac that runs a worker (and takes the jobs that need macOS).
 
-| Part | Where | What it does |
-| :-- | :-- | :-- |
-| `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item, hands out jobs with leases, merges approved commits |
-| Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers |
-| `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result |
+| Part | Where | What it does | Needed |
+| :-- | :-- | :-- | :-- |
+| Dispatcher, `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item, hands out jobs with leases, merges approved commits | yes |
+| Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
+| Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
+| [Web app](docs/running.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
+| [Sign-in](docs/running.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
+| [Log viewer](docs/running.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
+| [MCP server](docs/running.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
+| [Notifier](docs/running.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
 
 Workers reach the dispatcher over HTTPS in the home LAN with one token each; a token belongs to a user. The laptop takes part while it is at home.
 
 One reader with the token of a GitHub App and ETags turns GitHub changes into events. The dispatcher also takes webhooks, which give the same events with the same keys, but they need an endpoint GitHub can reach, which the home LAN is not. No such ingress is set up ([not built yet](docs/running.md#not-built-yet)).
 
 ## Architecture
+
+Solid parts are needed, dashed ones are optional.
 
 ```mermaid
 flowchart LR
@@ -99,23 +106,28 @@ flowchart LR
   end
 
   subgraph server["server (Linux)"]
-    I[event ingress<br/>reader or webhooks]
-    D[partition dispatch<br/>flows]
-    DB[(Postgres + River<br/>event log, items, jobs,<br/>users, workers)]
-    WE[partition worker<br/>user A]
+    D["partition dispatch<br/>reader or webhooks, flows"]
+    DB[("store: Postgres + River<br/>event log, items, jobs,<br/>users, workers")]
+    WE["partition worker<br/>user A"]
+    NT["notifier<br/>(in the dispatcher)"]
+    K["sign-in<br/>Keycloak"]
+    S["log viewer<br/>Seq"]
   end
 
   subgraph laptop["laptop (macOS)"]
-    WM[partition worker<br/>user A]
+    WM["partition worker<br/>user A"]
   end
 
-  X[worker of user B<br/>later]
+  subgraph person["a person"]
+    B["web app<br/>in a browser"]
+    MCP["MCP server<br/>partition mcp"]
+  end
 
-  T -- "events" --> I
-  C -- "events" --> I
-  I --> DB
-  DB -- "new events" --> D
-  D -- "decisions, jobs" --> DB
+  X["worker of user B<br/>later"]
+
+  T -- "events" --> D
+  C -- "events" --> D
+  D <--> DB
   D -- "status mirror,<br/>handover note" --> T
   D -- "merge of<br/>approved commit" --> C
   WE -- "HTTPS + token<br/>pull / heartbeat / events / result" --> D
@@ -123,6 +135,19 @@ flowchart LR
   X -. "same protocol,<br/>own token" .-> D
   WE -- "push branch, open PR<br/>(user's login)" --> C
   WM -- "push branch, open PR<br/>(user's login)" --> C
+  D -.- NT
+  NT -. "short message" .-> P["receiver over HTTPS"]
+  B -. "HTTPS, web listener" .-> D
+  B -. "sign in" .-> K
+  D -. "keys of the tokens" .-> K
+  MCP -. "read token;<br/>writes signed in" .-> D
+  MCP -. "sign in" .-> K
+  D -. "log lines, events" .-> S
+  WE -. "log lines" .-> S
+  WM -. "log lines" .-> S
+
+  classDef optional stroke-dasharray: 5 5
+  class NT,K,S,B,MCP,P optional
 ```
 
 ## Events and reactions
@@ -187,46 +212,78 @@ sequenceDiagram
   end
 
   Note over W,D: Lease lost (laptop asleep for > 2 min)
-  D->>S: ExpireLeases → job back in the queue
+  D->>S: ExpireLeases → job discarded, job.lease_lost
+  Note over D,S: the flow enqueues the session again as a new job
   W->>D: heartbeat(old fencing token)
   D-->>W: lease_lost → stop the session, send nothing
 ```
+
+An expired job is never leased again. The new job counts against the budget of the item if the old one did; a review and a repair do not count.
 
 A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`). A worker gets a job only when its tags cover them, it has a free slot, and its harness account is not at its limit. Two jobs of the same item are never leased at the same time.
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](docs/handover.md) says what to do then.
+The dispatcher hands every event of an item to its flow. The default flow (`default`; [docs/flow.md](docs/flow.md#the-default-flow) has its versions) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion, and each finding names its kind. The session that implements checks its work before it ends, and a policy can ask it to [reproduce a bug](docs/flow.md#reproduction-of-a-bug) before the fix. A person can [take an item over](docs/running.md#take-an-item-over). By default an item gets at most 5 worker sessions (`budget` of a policy), reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](docs/handover.md) says what to do then.
+
+The way of an item. A step an item only waits in, such as a merge while the base is red too, is no arrow:
 
 ```mermaid
 stateDiagram-v2
   [*] --> implement: accepted, no open blocker
+  implement --> implement: no reproduction named
   implement --> review: pull request opened
+  implement --> checks: pull request opened, review is off
+  review --> merge: approved this exact commit
   review --> fix: changes requested, or conflict with the base
   fix --> review: new commits
-  review --> merge: approved this exact commit
   merge --> review: new commit after the approval
   merge --> fix: red check or conflict with the base
-  merge --> merge: waits while the base is red too
   merge --> merged: checks green, merge of the approved commit
+  merge --> implement: accepted again, pull request closed
+  merge --> checks: accepted again, review is off
+  checks --> handover: checks ended or timed out
 
   implement --> repair: two failed sessions
   review --> repair: two failed sessions, conflict budget used
-  fix --> repair: two failed sessions
+  fix --> repair: two failed sessions, conflict budget used
   merge --> repair: red base, checks not done, merge keeps failing
   repair --> implement: go on
   repair --> review: go on, or new head
   repair --> fix: go on
   repair --> merge: go on
-  repair --> handover: needs a person
 
-  implement --> handover: budget used or issue taken back
-  review --> handover: no evidence twice
-  fix --> handover: budget used
-  merge --> handover: still red or waiting, or workflow files changed
-  handover --> review: a person gives it back
-  handover --> implement: given back without a pull request
+  implement --> merged: a person merged it
+  review --> merged: a person merged it
+  fix --> merged: a person merged it
+  checks --> merged: a person merged it
+  repair --> merged: a person merged it
+  merged --> [*]
+```
+
+Into a handover and out of it. `closed` is where a handed-over item ends whose issue a person closed:
+
+```mermaid
+stateDiagram-v2
+  [*] --> handover: cannot be started
+  implement --> handover: cannot go on, or taken over
+  review --> handover: cannot go on, or taken over
+  fix --> handover: cannot go on, or taken over
+  merge --> handover: cannot go on, or taken over
+  repair --> handover: needs a person, or taken over
+
+  handover --> implement: given back, no pull request
+  handover --> review: given back with a pull request
+  handover --> checks: given back, review is off
   handover --> merged: a person merged it
+  handover --> closed: the issue was closed
+
+  closed --> implement: accepted again, no pull request
+  closed --> review: accepted again with a pull request
+  closed --> checks: accepted again, review is off
+  closed --> handover: accepted again, cannot go on
+  closed --> merged: a person merged it
+  closed --> [*]
   merged --> [*]
 ```
 
@@ -254,6 +311,7 @@ classDiagram
     Resume(item)
     Mirror(item, step)
     Close(item, pull)
+    PublishReport(item, report)
   }
   class IssueTracker {
     <<interface>>
@@ -263,6 +321,7 @@ classDiagram
     <<interface>>
     PullFacts(repo, number)
     NeedsPerson(repo, number, facts)
+    SyncNeedsPerson(repo, number, facts, sync)
     Merge(repo, number, head, method)
   }
   class Log {
@@ -270,6 +329,44 @@ classDiagram
     AppendEvent(event)
     LatestPerSubject(source, repo, types)
     EventByKey(source, key)
+    RepoEventsSince(source, type, since)
+  }
+  class PlanTracker {
+    <<interface>>
+    RemovePlanLabel(item, label, textHash)
+  }
+  class ProposalTracker {
+    <<interface>>
+    Proposals(repo, known)
+    CreateProposal(repo, proposal)
+  }
+  class DependencyTracker {
+    <<interface>>
+    ReportDependency(repo, report)
+    DependencyAlerts(repo)
+    ReportAlerts(repo, report)
+  }
+  class ReleaseHost {
+    <<interface>>
+    ReleaseCommits(repo, base, since)
+    FindRun(repo, workflow, request, since)
+    StartRun(repo, workflow, ref, inputs)
+    ReadRun(repo, id)
+    ReadReleaseRun(repo, workflow, commit)
+    FindCandidate(repo, commit, run)
+    IssueText(repo, number)
+    FaultIssues(repo, release, since, known)
+    CreateFault(repo, issue)
+    CommentFault(repo, number, mark, body)
+    OpenRelease(repo, branch, commit, title, body)
+    ReadRelease(repo, pull, commit)
+    CloseRelease(repo, branch, reason)
+  }
+  class SyncHost {
+    <<interface>>
+    CommentRelease(repo, pull, mark, body)
+    Contains(repo, commit, head)
+    PullOpen(repo, pull)
   }
   class Store {
     Postgres
@@ -287,6 +384,16 @@ classDiagram
   Tracker <|.. Fake
   IssueTracker <|.. Fake
   CodeHost <|.. Fake
+  PlanTracker <|.. Client
+  ProposalTracker <|.. Client
+  DependencyTracker <|.. Client
+  ReleaseHost <|.. Client
+  SyncHost <|.. Client
+  PlanTracker <|.. Fake
+  ProposalTracker <|.. Fake
+  DependencyTracker <|.. Fake
+  ReleaseHost <|.. Fake
+  SyncHost <|.. Fake
   Log <|.. Store
   Source --> Log : writes
   Source --> Client : reads with
@@ -320,30 +427,37 @@ flowchart TD
   I{{"Issue<br/>proposed by partition or written by a person, marked as ready by a person"}}
   A["Ready mark within limits<br/>planned (#226, #297)"]
   D["Delivery<br/>implement, review, fix, merge"]
-  F["Lessons for sessions<br/>planned (#153)"]
+  F["Learn from findings<br/>a session, started by a person with partition task start learn"]
+  L["Accepted lessons reach later sessions<br/>planned (#153)"]
   C["Candidate and test<br/>workflows build, a session tries"]
   R{{"Release<br/>a person approves, partition merges"}}
   N{{"Installation<br/>a person, on each machine"}}
   M["Compare the figures<br/>a person runs the report"]
 
-  O -- "proposals" --> I --> D
-  I -.-> A -.-> D
-  D -- "findings that come back" --> I
-  D -.-> F
-  F -. "accepted lessons" .-> D
+  O -- "proposals" --> I
+  I --> D
+  I -.-> A
+  A -.-> D
+  D -- "review findings" --> F
+  F -- "proposals" --> I
+  F -.-> L
+  L -.-> D
   D --> C
+  D -- "no candidate" --> R
   C --> R
   C -- "faults" --> I
-  R --> N --> M --> O
+  R --> N
+  N --> M
+  M --> O
 
   classDef planned stroke-dasharray: 5 5
-  class A,F planned
+  class A,L planned
 ```
 
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
 - **Issue.** In a repository with `proposals: true` partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not [marked as ready](GLOSSARY.md#ready-mark). A person marks it as ready or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person marks as ready too.
-- **Learning.** A person starts a [`learn` task](docs/running.md#learn-from-findings), which proposes rules for findings that come back, each as an issue that is not [marked as ready](GLOSSARY.md#ready-mark). Accepted lessons reaching later sessions is planned ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
+- **Learn.** A person starts a session with [`partition task start learn`](docs/running.md#learn-from-findings). It turns review findings that come back into [proposals](docs/flow.md#learning-from-findings), issues that are not [marked as ready](GLOSSARY.md#ready-mark). Only what a person accepted reaches a prompt or a rule. That accepted lessons reach later sessions by themselves is planned ([#153](https://github.com/GravionLabs/partition/issues/153)).
 
 partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person marks every issue as ready. Later partition marks issues of some kinds as ready within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
 
@@ -357,13 +471,13 @@ This section is about the project itself: nothing in it is needed to use partiti
 
 partition began as research; the study ended on 2026-12-22 with a go ([ADR 0005](docs/adr/0005-go-the-dispatcher-moves-from-study-to-operation.md)). It comes from the delivery of GravionLabs, whose deliver loop ([GravionLabs/skills](https://github.com/GravionLabs/skills)) it replaces there; on 2026-12-16 and 2026-12-19 two machines with such loops used up the GitHub quota of their login.
 
-partition is young: started by hand in one home LAN, with Claude Code and GitHub. So far it runs with one user; a second one is shown in tests. Every run used the reader, none webhooks.
+partition is young: started by a person, by hand or as services of their account, in one home LAN, with Claude Code and GitHub. So far it runs with one user; a second one is shown in tests. Every run used the reader, none webhooks.
 
 ### State
 
 | | |
 | :-- | :-- |
-| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
+| Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request and the `report` flow, tasks, releases, the web app, sign-in, the MCP server, notifications, update and restart, services, the image of the dispatcher, pause, priority, slot limits, schedules, the cost limit, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
 | Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
@@ -378,4 +492,4 @@ partition keeps its own workers: poimen-server does not become one.
 
 ### Out of scope
 
-Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), system services, automatic updates, a declarative workflow language, changes to GravionLabs/skills.
+Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), units of the system (services of a person are fine), updates without a person, a declarative workflow language, changes to GravionLabs/skills.

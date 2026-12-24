@@ -9,7 +9,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 ## Example
 
-The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret):
+A file with the `github` section, one policy of the `default` flow and the route to it ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret). The repositories and their users are not in it but [in the store](#repositories-and-labels):
 
 ```yaml
 request_timeout: 30s
@@ -245,7 +245,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}` and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one |
+| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one |
 | `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `red-base`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count |
@@ -338,11 +338,11 @@ shares:                              # of one worker only
 lend: false
 time_limit: 2h
 grace: 5m
-repositories: Source/{owner}/{repo}  # below the root of the worker
+repositories: Source/{owner}/{repo}  # below root of worker.yaml
 worktree_dir: .worktrees
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker, the folder that `root` of its [`worker.yaml`](worker.md#configuration) names, and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 

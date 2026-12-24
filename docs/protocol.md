@@ -9,6 +9,8 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 - HTTPS, `POST`, JSON bodies in UTF-8.
 - `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
+- An answer that is no protocol message is `{"error":"<message>"}`, with status 400 for an invalid message, also a body over 8 MiB, 401 for the token, 500 for a failure of the dispatcher and 503 past `request_timeout`.
+- A worker takes a 401 on `heartbeat`, `events` or `result` as a lost lease, since an unknown or revoked token holds none.
 - Job and lease ids are strings, `job-<n>` and `lease-<n>`. A lease id the dispatcher never issued is `lease_lost`.
 
 | Exchange | Path | Schema |
@@ -416,7 +418,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Unlike the other shapes it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the four other strict shapes of the eight, `investigation`, `report_check`, `proposals` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
 
@@ -467,7 +469,7 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
@@ -495,7 +497,8 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
-- The exchanges `findings`, `item events` and `totals`.
+- The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
+- `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
@@ -628,10 +631,10 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 - **TLS.** `cert init` makes a self-signed ECDSA P-256 certificate for one host name or IP address, valid for five years, and never overwrites a file. It prints the fingerprint as `sha256:<64 hex digits>` of the certificate; workers pin it. TLS 1.3 only, and HTTP/1.1 only, so a stalled reader of the event stream holds a connection of its own, which the dispatcher can close.
 - **Listener.** `--listen` is required and names a host: an address without a host or with `0.0.0.0` or `::` is refused.
-- **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the repositories and their users, the flows and policies, `request_timeout` (default 30 s) and the optional `github` section. An unknown key, or an unknown name of a flow, role, gate, prompt file or user, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
+- **Configuration.** `--config` is `partition.yaml` ([configuration.md](configuration.md)): the flows, routes and policies, `request_timeout` (default 30 s) and the optional `github` section. The repositories and their users are not in it but [in the store](configuration.md#settings-in-the-store). An unknown key, or an unknown name of a flow, role, gate or prompt file, is refused. `partition config check <file>` runs the same checks. The database URL stays in `PARTITION_DATABASE_URL`.
 - **GitHub.** With a `github` section it is also the event source of GitHub ([github-app.md](github-app.md)): the reader, and with a webhook secret the endpoint `POST /webhooks/github`. `--reconcile <interval>` overrides `github.reconcile`.
 - **Identity.** User and worker come from the token, never from a body; the `name` of `register` is informational.
-- **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it.
+- **Timeouts.** Every request, also of a mounted handler, is bounded by `request_timeout` and answered 503 past it, but for the [event stream](read.md#the-stream-stays-open), which stays open.
 - **Expiry.** A background loop runs `ExpireLeases` every 10 s; an error is logged and the loop keeps running.
 - **Stop.** `SIGINT` or `SIGTERM` stops it: `pull` hands out no job, the listener closes, open requests finish. Leases stay as they are; if the dispatcher stays down, they expire when it runs again.
 - **Log.** One line per request on stderr with user, worker, exchange, job, outcome, status and duration. A token is never logged.

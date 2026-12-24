@@ -134,6 +134,16 @@ func TestInvalidReadMessagesAreRefused(t *testing.T) {
 			t.Errorf("%s is taken", name)
 		}
 	}
+	for _, data := range []string{`{"limit":0}`, `{"limit":2}`, `{"removed":true}`} {
+		if err := ValidateReadEvent([]byte(strings.Replace(event, `"data":{}`, `"data":`+data, 1))); err != nil {
+			t.Errorf("%s: %v", data, err)
+		}
+	}
+	for _, data := range []string{`{"limit":"1"}`, `{"limit":-1}`, `{"limit":1.5}`, `{"removed":"true"}`} {
+		if err := ValidateReadEvent([]byte(strings.Replace(event, `"data":{}`, `"data":`+data, 1))); err == nil {
+			t.Errorf("%s is taken", data)
+		}
+	}
 	const state = `{"version":1,"position":0,"read_at":"2026-12-19T10:00:00Z","workers":[],"items":[],"waiting_jobs":[],"leases":[]}`
 	if err := ValidateReadState([]byte(state)); err != nil {
 		t.Fatal(err)
