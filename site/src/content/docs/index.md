@@ -21,4 +21,4 @@ A dispatcher holds the state of every issue. Workers on your machines run the se
 
 partition delivers its own repository; [how partition develops itself](/overview#how-partition-develops-itself) shows what of that loop works today and what is planned.
 
-partition is young. It runs in a home network, is started by hand and works with Claude Code and GitHub.
+partition is young. It runs in a home network, is started by you, by hand or [as services of your account](/running#run-as-services), and works with Claude Code and GitHub.

@@ -3,7 +3,8 @@
 //
 // A dashed box or line is planned and not built, and its box names the open issue. Whoever
 // builds a step makes it solid here, and changes overview.mdx, the Mermaid diagram of
-// README.md and "Not built yet" of docs/running.md.
+// README.md and "Not built yet" of docs/running.md. data-edge names each line as the
+// Mermaid diagram of README.md names its nodes; site/tests/loop.spec.ts compares both.
 //
 // The marks do not rest on color: solid works today, dashed is planned, six corners mean
 // that a person decides.
@@ -14,48 +15,51 @@ const nodes: Node[] = [
   { y: 10, title: 'Observe', by: 'a session a person starts' },
   { y: 100, title: 'Issue', by: 'a person releases it', person: true },
   { y: 250, title: 'Delivery', by: 'the diagram above, as one box' },
-  { y: 400, title: 'Candidate and test', by: 'workflows build, a session tries' },
-  { y: 490, title: 'Release', by: 'a person approves the merge', person: true },
-  { y: 580, title: 'Installation', by: 'a person, on each machine', person: true },
-  { y: 670, title: 'Compare the figures', by: 'a person runs the report' },
+  { y: 490, title: 'Candidate and test', by: 'workflows build, a session tries' },
+  { y: 580, title: 'Release', by: 'a person approves the merge', person: true },
+  { y: 670, title: 'Installation', by: 'a person, on each machine', person: true },
+  { y: 760, title: 'Compare the figures', by: 'a person runs the report' },
 ];
-// Planned boxes lie beside the line of what works today.
-const planned = [
-  { y: 176, title: 'Release within limits', by: 'planned: #226, #297' },
-  { y: 326, title: 'Learn from findings', by: 'planned: #152, #153' },
+// These boxes lie beside the line from observe to compare.
+const beside: Node[] = [
+  { y: 176, title: 'Release within limits', by: 'planned: #226, #297', planned: true },
+  { y: 326, title: 'Learn from findings', by: 'a session a person starts' },
+  { y: 400, title: 'Lessons in sessions', by: 'planned: #153', planned: true },
 ];
 const hexagon = (left: number, top: number, width: number, height: number, tip: number) =>
   `M${left} ${top + height / 2} l${tip} ${-height / 2} h${width - 2 * tip} l${tip} ${height / 2} l${-tip} ${height / 2} h${2 * tip - width} z`;
 ---
 
 <figure>
-  <svg viewBox="0 0 360 850" role="img" aria-labelledby="loop-title loop-text">
+  <svg viewBox="0 0 360 940" role="img" aria-labelledby="loop-title loop-text">
     <title id="loop-title">How partition develops itself</title>
-    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Faults of a candidate lead back to an issue. A person decides about the issue, the release and the installation. Planned and not built: partition releases issues within limits, and learns from findings.</desc>
+    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Without a candidate, delivery leads to the release. Faults of a candidate lead back to an issue, and so does what a session learns from review findings. A person decides about the issue, the release and the installation. Planned and not built: partition releases issues within limits, and accepted lessons reach later sessions.</desc>
     <defs>
       <marker id="loop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
     </defs>
     <g class="line">
-      <path d="M185 64 V98" marker-end="url(#loop-arrow)"></path>
-      <path d="M105 154 V248" marker-end="url(#loop-arrow)"></path>
-      <path class="dash" d="M215 154 V174" marker-end="url(#loop-arrow)"></path>
-      <path class="dash" d="M215 230 V248" marker-end="url(#loop-arrow)"></path>
-      <path d="M105 304 V398" marker-end="url(#loop-arrow)"></path>
-      <path class="dash" d="M180 304 V324" marker-end="url(#loop-arrow)"></path>
-      <path class="dash" d="M265 326 V306" marker-end="url(#loop-arrow)"></path>
-      <path d="M185 454 V488" marker-end="url(#loop-arrow)"></path>
-      <path d="M185 544 V578" marker-end="url(#loop-arrow)"></path>
-      <path d="M185 634 V668" marker-end="url(#loop-arrow)"></path>
-      <path d="M80 277 H62 a12 12 0 0 0 -12 12 V505 a12 12 0 0 0 12 12 H78" marker-end="url(#loop-arrow)"></path>
-      <path d="M290 427 H312 a12 12 0 0 0 12 -12 V139 a12 12 0 0 0 -12 -12 H292" marker-end="url(#loop-arrow)"></path>
-      <path d="M80 697 H28 a12 12 0 0 1 -12 -12 V49 a12 12 0 0 1 12 -12 H78" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="O-I" d="M185 64 V98" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="I-D" d="M105 154 V248" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="I-A" class="dash" d="M215 154 V174" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="A-D" class="dash" d="M215 230 V248" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="D-F" d="M215 304 V324" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="F-I" d="M310 353 H320 V153 a12 12 0 0 0 -12 -12 H292" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="F-L" class="dash" d="M220 380 V398" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="L-D" class="dash" d="M130 427 H118 V306" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="D-C" d="M105 304 V488" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="C-R" d="M185 544 V578" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="R-N" d="M185 634 V668" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="N-M" d="M185 724 V758" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="D-R" d="M80 277 H62 a12 12 0 0 0 -12 12 V595 a12 12 0 0 0 12 12 H78" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="C-I" d="M290 517 H328 a12 12 0 0 0 12 -12 V139 a12 12 0 0 0 -12 -12 H292" marker-end="url(#loop-arrow)"></path>
+      <path data-edge="M-O" d="M80 787 H28 a12 12 0 0 1 -12 -12 V49 a12 12 0 0 1 12 -12 H78" marker-end="url(#loop-arrow)"></path>
     </g>
     <g class="label">
-      <text transform="translate(44 397) rotate(-90)" text-anchor="middle">no candidate</text>
-      <text transform="translate(342 277) rotate(-90)" text-anchor="middle">faults</text>
+      <text transform="translate(44 442) rotate(-90)" text-anchor="middle">no candidate</text>
+      <text transform="translate(355 322) rotate(-90)" text-anchor="middle">faults</text>
     </g>
-    {planned.map((n) => (
-      <g class="node planned">
+    {beside.map((n) => (
+      <g class:list={['node', { planned: n.planned }]}>
         <rect class="box" x="130" y={n.y} width="180" height="54" rx="10" />
         <text class="title" x="220" y={n.y + 24} text-anchor="middle">{n.title}</text>
         <text class="by" x="220" y={n.y + 42} text-anchor="middle">{n.by}</text>
@@ -71,12 +75,12 @@ const hexagon = (left: number, top: number, width: number, height: number, tip: 
       </g>
     ))}
     <g class="legend">
-      <g class="node"><rect class="box" x="80" y="750" width="40" height="20" rx="5" /></g>
-      <text x="132" y="765">works today</text>
-      <g class="node planned"><rect class="box" x="80" y="780" width="40" height="20" rx="5" /></g>
-      <text x="132" y="795">planned</text>
-      <g class="node person"><path class="box" d={hexagon(80, 810, 40, 20, 8)} /></g>
-      <text x="132" y="825">a person decides</text>
+      <g class="node"><rect class="box" x="80" y="840" width="40" height="20" rx="5" /></g>
+      <text x="132" y="855">works today</text>
+      <g class="node planned"><rect class="box" x="80" y="870" width="40" height="20" rx="5" /></g>
+      <text x="132" y="885">planned</text>
+      <g class="node person"><path class="box" d={hexagon(80, 900, 40, 20, 8)} /></g>
+      <text x="132" y="915">a person decides</text>
     </g>
   </svg>
   <figcaption>The loop around the way of one issue. Dashed is planned, six corners mean that a person decides.</figcaption>
