@@ -1,11 +1,16 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
+  DestroyRef,
+  effect,
   ElementRef,
   inject,
+  Injectable,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
@@ -39,6 +44,41 @@ interface Question {
   current: ReadSetting;
   /** Set when the setting changed after the person was asked. */
   changedBy?: string;
+}
+
+/**
+ * The changes on their way, and what became of those whose form was left before the answer came,
+ * by the key of the form. The settings page provides it: its forms live as long as their page of
+ * the view is shown.
+ */
+@Injectable()
+export class Sends {
+  private readonly pending = signal<ReadonlySet<string>>(new Set());
+  private readonly untold = signal<ReadonlyMap<string, string>>(new Map());
+
+  sending(key: string): boolean {
+    return this.pending().has(key);
+  }
+
+  told(key: string): string {
+    return this.untold().get(key) ?? '';
+  }
+
+  start(key: string): void {
+    this.pending.update((all) => new Set(all).add(key));
+  }
+
+  end(key: string): void {
+    this.pending.update((all) => new Set([...all].filter((s) => s !== key)));
+  }
+
+  keep(key: string, message: string): void {
+    this.untold.update((all) => new Map(all).set(key, message));
+  }
+
+  forget(key: string): void {
+    this.untold.update((all) => new Map([...all].filter(([s]) => s !== key)));
+  }
 }
 
 /**
@@ -106,8 +146,14 @@ export class SettingSave {
   private readonly follower = inject(Follower);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
-  /** What is changed, as a person says it. */
-  readonly subject = input.required<string>();
+  /**
+   * What is changed, as a person says it. Not required: the form around reads `sending` before its
+   * own template has bound it.
+   */
+  readonly subject = input('');
+  /** What the change is kept under in `Sends`, for a form whose subject changes as the person
+   * types. The subject, when there is none. */
+  readonly key = input('');
   /** The setting as it is now. */
   readonly setting = input.required<ReadSetting>();
   /** What follows from the change, said before the person confirms. */
@@ -123,9 +169,25 @@ export class SettingSave {
   readonly saved = output<void>();
   readonly refused = output<Refusal>();
 
-  readonly sending = signal(false);
+  private readonly sends = inject(Sends);
+  private gone = false;
+
+  private readonly keptAs = computed(() => this.key() || this.subject());
+  readonly sending = computed(() => this.sends.sending(this.keptAs()));
   protected readonly question = signal<Question | null>(null);
   protected readonly message = signal('');
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
+    // What became of a change after its form was left is said once, by the form that shows now.
+    effect(() => {
+      const told = this.sends.told(this.keptAs());
+      if (told) {
+        this.message.set(told);
+        untracked(() => this.sends.forget(this.keptAs()));
+      }
+    });
+  }
 
   protected lines(value: unknown): string[] {
     return describe(this.setting().name, value);
@@ -149,7 +211,12 @@ export class SettingSave {
       return;
     }
     this.question.set(null);
-    this.sending.set(true);
+    const subject = this.subject();
+    const key = this.keptAs();
+    this.sends.start(key);
+    // The form of an addition is empty on return, so what is said there names what was added.
+    const say = (message: string) =>
+      this.say(key, message, this.adding() ? `Adding ${subject}: ${message}` : message);
     const { name, repo, user, worker, revision } = question.current;
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), saveWithin);
@@ -165,12 +232,21 @@ export class SettingSave {
         setting?: ReadSetting;
       };
       if (response.ok && body.setting) {
-        this.answered.emit(body.setting);
-        this.saved.emit();
-        this.say(this.done());
+        if (!this.gone) {
+          this.answered.emit(body.setting);
+          this.saved.emit();
+        }
+        // It names what was added by itself.
+        this.say(key, this.done());
       } else if (response.status === 409 && body.setting && this.adding()) {
-        this.answered.emit(body.setting);
-        this.say(`${body.setting.by ?? 'Someone else'} added it meanwhile. Nothing was changed.`);
+        if (!this.gone) {
+          this.answered.emit(body.setting);
+        }
+        const by = body.setting.by ?? 'Someone else';
+        say(`${by} added it meanwhile. Nothing was changed.`);
+      } else if (response.status === 409 && body.setting && this.gone) {
+        const by = body.setting.by ?? 'Someone else';
+        say(`${by} changed this setting meanwhile. Nothing was changed.`);
       } else if (response.status === 409 && body.setting) {
         this.answered.emit(body.setting);
         this.question.set({
@@ -180,30 +256,39 @@ export class SettingSave {
           changedBy: body.setting.by ?? 'Someone else',
         });
       } else if (body.error === 'invalid_value' && body.message) {
-        this.refused.emit({ field: this.fieldOf()(body.message), message: body.message });
+        if (this.gone) {
+          say(`The change was refused: ${body.message}`);
+        } else {
+          this.refused.emit({ field: this.fieldOf()(body.message), message: body.message });
+        }
       } else if (body.error && Object.hasOwn(refusals, body.error)) {
-        this.say(refusals[body.error]);
+        say(refusals[body.error]);
       } else if (response.ok || response.status >= 500) {
-        this.say(`The dispatcher failed, so ${unknownOutcome}`);
+        say(`The dispatcher failed, so ${unknownOutcome}`);
       } else {
-        this.say(`The dispatcher refused the change (status ${response.status}).`);
+        say(`The dispatcher refused the change (status ${response.status}).`);
       }
     } catch (error) {
       if (error instanceof TokenNotRenewed) {
-        this.say('Your sign-in could not be renewed. Nothing was changed; try again.');
+        say('Your sign-in could not be renewed. Nothing was changed; try again.');
       } else if (!(error instanceof SessionEnded)) {
-        this.say(`No answer came, so ${unknownOutcome}`);
+        say(`No answer came, so ${unknownOutcome}`);
       }
     } finally {
       clearTimeout(unanswered);
-      this.sending.set(false);
+      this.sends.end(key);
       // Also ends the view for an ended session, and the page reads the settings anew.
       void this.follower.reread();
     }
   }
 
-  private say(message: string): void {
-    this.message.set(message);
-    this.answer().nativeElement.focus();
+  /** `left` is what is said when the form that asked is gone. */
+  private say(key: string, message: string, left = message): void {
+    if (this.gone) {
+      this.sends.keep(key, left);
+    } else {
+      this.message.set(message);
+      this.answer().nativeElement.focus();
+    }
   }
 }

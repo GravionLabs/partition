@@ -75,7 +75,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
-In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui` and `helix-shell` are pinned to one version and updated together.
+In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui`, `helix-shell` and `helix-app` are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 

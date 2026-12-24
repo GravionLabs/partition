@@ -928,19 +928,21 @@ A refusal, for example because a merge has begun, is shown as a sentence, and th
 
 ### Settings
 
-**Settings** in the navigation shows the [cost limit of the day](configuration.md#daily-cost-limit) and the [schedule](configuration.md#schedule-of-the-slots) of each worker you may see, with who changed each last and when; a setting that was never set says so. A worker without a schedule shows that its maximum counts.
+**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit** and **Repositories**; **Workers** has one page, `user / name`, for each worker you may see, and the group is missing when there is none. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/mac/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
+
+A page of the [cost limit of the day](configuration.md#daily-cost-limit) or of the [schedule](configuration.md#schedule-of-the-slots) of a worker shows what is in force and who changed it last and when; a setting that was never set says so. A worker without a schedule shows that its maximum counts, and **Add entry**.
 
 What your roles allow has a form, the rest is read-only and says why ([rights](read.md#read-and-change-settings)): `partition-admin` changes the cost limit and every schedule, `partition-operator` the schedules of their own workers, and without a role you change nothing. Who is no admin reads the cost limit that holds, without who changed it.
 
-The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and its entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove entry** change their number. **Remove limit** and **Remove schedule** take the setting away. A new setting starts with the time zone of your browser.
+The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and a table of entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove** change their number. **Remove limit** and **Remove schedule** take the setting away. A new setting starts with the time zone of your browser.
 
-Before anything is sent the app shows the current and the new value and asks. A value the dispatcher refuses is said at its field, and your input stays. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. When no answer comes within 30 s, it sends nothing again by itself and reads the settings anew.
+Before anything is sent the app shows the current and the new value and asks. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. When no answer comes within 30 s, it sends nothing again by itself and reads the settings anew.
 
-**Repositories** lists those you may see, with user, base, whether each is on or off, and what is switched on; [rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who releases the issues of faults, are not offered ([configuration](configuration.md#settings-in-the-store)). The labels of the instance are changed [on `server`](commands.md).
+The page **Repositories** lists those you may see, with user, base, whether each is on or off, and what is switched on; [rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who releases the issues of faults, are not offered ([configuration](configuration.md#settings-in-the-store)). The labels of the instance are changed [on `server`](commands.md).
 
 To add a repository from the web app:
 
-1. Under **Add a repository**, give `owner/name`, the base branch and the user whose workers take the jobs; that user has to exist ([step 3](#3-the-user-the-repository-and-the-tokens)). The repository starts switched off.
+1. On the page **Repositories**, under **Add a repository**, give `owner/name`, the base branch and the user whose workers take the jobs; that user has to exist ([step 3](#3-the-user-the-repository-and-the-tokens)). The repository starts switched off.
 2. On `server`, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
 3. Change its labels, switches and release section under **Change the settings**, and **Switch on**.
 
