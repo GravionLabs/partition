@@ -101,12 +101,13 @@ type ReleaseHost interface {
 }
 
 // ErrNoReleaseSection says that a repository has no release section.
-var ErrNoReleaseSection = errors.New("has no release section in partition.yaml")
+var ErrNoReleaseSection = errors.New("has no release section in the settings of the store")
 
 // StartRelease starts a release of a repository on the latest version of the
 // flow. It returns the release and whether it was started now; else one of the
 // repository is running. A repository without a release section, as the
-// dispatcher that started last saw it, is refused.
+// dispatcher recorded it last, is refused; a running dispatcher records a change
+// of the store within DefaultExpireEvery.
 func StartRelease(ctx context.Context, s *store.Store, flows *flow.Registry, repo string) (store.ItemRef, bool, error) {
 	f, ok := flows.Latest(flow.NameRelease)
 	if !ok {
@@ -117,8 +118,9 @@ func StartRelease(ctx context.Context, s *store.Store, flows *flow.Registry, rep
 		return store.ItemRef{}, false, err
 	}
 	if !configured {
-		return store.ItemRef{}, false, fmt.Errorf("%s %w, as the dispatcher that started last read it; add one and restart the dispatcher",
-			repo, ErrNoReleaseSection)
+		return store.ItemRef{}, false, fmt.Errorf("%s %w; add one with `partition settings repo set %s --release --by <user>`, "+
+			"which a running dispatcher takes within seconds",
+			repo, ErrNoReleaseSection, repo)
 	}
 	return s.StartRelease(ctx, store.NewRelease{
 		Repo: repo, Flow: f.Name(), Version: f.Version(), Requested: flow.EventReleaseRequested,

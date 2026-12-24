@@ -13,6 +13,7 @@
     {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage of the binary"},
+    {"paths": ["docs/running.md"], "tests": ["cmd/partition"], "why": "compared with the sections of status and what config check checks"},
     {"paths": ["docs/protocol.md", "docs/read.md"], "tests": ["internal/protocol"], "why": "compared with the messages of the protocol"},
     {"paths": ["docs/images/"], "tests": ["deploy"], "why": "compared with the pictures a demo gives"},
     {"paths": ["internal/flow/*.go", "internal/github/codehost.go"], "tests": ["docs"], "why": "the reasons of the handover guide are compared with these sources"},
@@ -29,7 +30,8 @@
     {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
     {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
     {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
-    {"paths": ["AGENTS.md", ".agents/skills/"], "why": "read by agents, no test uses them"}
+    {"paths": ["AGENTS.md"], "tests": ["docs"], "why": "tests of docs/ check the name of the second machine in it"},
+    {"paths": [".agents/skills/"], "why": "read by agents, no test uses them"}
   ],
   "starts": [
     {"package": "deploy", "runs": "cmd/partition", "why": "its tests run the binary in an image and a demo, with containers and a browser"},

@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`--candidate-workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -40,7 +40,7 @@ The app must be installed on every configured repository and on every repository
 
 A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else; a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
 
-**Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `candidate_workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
+**Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `--candidate-workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
 
 **Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
 
@@ -126,7 +126,7 @@ Source `github` for both paths, so the same change is one event.
 
 ## The plan label
 
-With `plan_issues` on for a repository, the label `agent:plan` (or `plan_label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
+With `--plan-issues` on for a repository, the label `agent:plan` (or that of `--plan-label`) on an open issue asks for a [planning task](flow.md#planning-an-issue). It needs no accept label and no ready mark: the issue is not accepted, so it is a task and no item. GitHub lets only people with access to the repository set a label, but an issue template can set one for anyone who opens an issue: do not put the plan label into one.
 
 `plan.requested` is an event of the repository, not of an item, with `repo`, `issue`, `label`, `text_sha256` of title and text and `label_event`. The same text asks once; a changed title or text, and the label set anew, ask again. The label set anew is known by the id of its latest `labeled` event, read with `GET /repos/{repo}/issues/{n}/events`, so it is seen also when the removal was not. The reader lists the open issues with the plan label besides those with the accept label, also with pinax from REST.
 
@@ -148,7 +148,7 @@ It names the check, not the flaky test inside it, and runs nothing again by itse
 
 ### The issue
 
-With `flaky_issues` on for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
+With `--flaky-issues` on for a repository ([configuration.md](configuration.md)), from the second commit within 14 days on the dispatcher keeps one open issue per check: title and text name the check, the commits and the failed runs, and it has the label `bug` and no label that releases it. Names of checks are written as code, so none mentions a person or links an issue.
 
 - The body starts with a mark, `<!-- partition:flaky-check sha256=<of the name> -->`. Before it creates one, the dispatcher looks for an open issue of an app with that mark, so also a restart between the write and its record makes no second one. A person's issue with the mark does not count.
 - While the issue is open, every further case adds a comment, at most one a day; cases that wait for it share one comment. Two commits within 14 days are needed only to create an issue. A commit the issue or its comments name already is not told again.
@@ -159,7 +159,7 @@ The record of what was told is the event `check.flaky_reported` of the source `d
 
 ## Dependency updates
 
-A pull request of a bot that updates dependencies belongs to no item. With `dependency_issues` on for a repository ([configuration.md](configuration.md)), the dispatcher writes one issue for it when the checks of its head completed with a failure. It counts when its author is a bot, its branch is in the same repository and starts with `renovate/` or `dependabot/`, and its base is the `base` of the repository. A green one gives no issue: a person merges it.
+A pull request of a bot that updates dependencies belongs to no item. With `--dependency-issues` on for a repository ([configuration.md](configuration.md)), the dispatcher writes one issue for it when the checks of its head completed with a failure. It counts when its author is a bot, its branch is in the same repository and starts with `renovate/` or `dependabot/`, and its base is the `base` of the repository. A green one gives no issue: a person merges it.
 
 The issue has the label `dependencies` and nothing that releases it: a person reads it and releases it. It names the pull request, its head and the failed checks with their runs, asks for the updates on a branch and pull request of their own, not on the branch of the bot, and has the files of the pull request in a `Touches:` line.
 
@@ -175,7 +175,7 @@ The record of what was told is the event `dependency.reported` of the source `di
 
 ## Dependency alerts
 
-With the same `dependency_issues` the dispatcher also reads the open [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) of the repository, at most once an hour and only while the repository is switched on. An alert is due 7 days after it was created and only when a fixed version exists; until then the update bot has its turn. The due alerts that no issue names get **one** issue, since their fixes change the same lock files. While such an issue is open no second one is written; alerts that come later wait for the next.
+With the same `--dependency-issues` the dispatcher also reads the open [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) of the repository, at most once an hour and only while the repository is switched on. An alert is due 7 days after it was created and only when a fixed version exists; until then the update bot has its turn. The due alerts that no issue names get **one** issue, since their fixes change the same lock files. While such an issue is open no second one is written; alerts that come later wait for the next.
 
 The issue has the label `dependencies` and nothing that releases it: a person releases it. It names per package the vulnerable ranges, the first fixed version, the severity, the manifest and the advisories, and has the manifests in its `Touches:` line. Its criteria: the lock file of the `base` has no version in a reported range, the repository's own minimum age of releases is kept, and an override names its reason and when it can go. Alerts describe the default branch only, so the issue asks to look at the `base` first: an alert stays open after its fix is merged there, until the next release. It may stand in a public repository: it names published advisories of packages of a lock file.
 
@@ -188,7 +188,7 @@ The log has the events `dependency.alerts_read`, with `repo` and `at`, before ea
 
 ## Proposals
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
+With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
 
 The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
 
@@ -251,7 +251,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ## The base
 
-The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `red_base_issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
 
 `base.red` has:
 
@@ -321,7 +321,7 @@ Once an hour, and when it stops, it also appends the calls since the last such r
 
 ## The close
 
-With `close_issues` on for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
+With `--close-issues` on for a repository ([configuration.md](configuration.md)) a merge by the dispatcher closes the issue of the item, and so does the merge by a person of a pull request the dispatcher left to them for its [workflow files](#workflow-files). GitHub does that itself only for a merge into the default branch.
 
 `Close(item, pull)` reads the issue and leaves it alone when it is closed already, gone or transferred. Else it writes one comment that names the pull request, then closes the issue as completed. The comment starts with the mark `<!-- partition: closed by #<pr> -->`; a repeat after a failed close finds it and writes no second one. Both reads are conditional.
 

@@ -1,4 +1,4 @@
-# Running the dispatcher and the workers by hand
+# Running the dispatcher and the workers
 
 This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Once that works, you can have it [run as services](#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
 
@@ -225,7 +225,7 @@ The repositories and labels are not in the file but in the store ([step 3](#3-th
 partition config check partition.yaml
 ```
 
-`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks that the user exists. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
+`config check` runs the checks of the dispatcher without starting it; with `PARTITION_DATABASE_URL` set it also checks the repositories of the store and their users. Leave `github.webhook_secret_file` unset: without it the dispatcher is reader only.
 
 Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml` on its machine and edited:
 
@@ -641,7 +641,7 @@ Then set in `deploy/.env` (mode 0600):
 | `PARTITION_UID`, `PARTITION_GID` | `id -u` and `id -g` of the owner of the files: the key files have mode 0600. Never 0 |
 | `PARTITION_CONFIG_DIR` | the absolute path of the directory |
 | `PARTITION_BIND_ADDRESS` | the LAN address of `server`; without it the ports are bound to loopback only |
-| `PARTITION_PORT`, `PARTITION_WEB_PORT` | optional, by default 8443 and 8444 |
+| `PARTITION_PORT`, `PARTITION_WEB_PORT` | optional, by default 8443 and 8446 |
 
 The database is one of its own, in the Compose project `partition-dispatcher`, not the one of [step 1](#1-database-on-server), and it publishes no port. Migrate it, make the user and the tokens as in [step 3](#3-the-user-the-repository-and-the-tokens), check the configuration and start:
 
@@ -666,7 +666,23 @@ compose exec dispatcher partition status --dispatcher https://dispatcher:8443 \
   --token-file /etc/partition/read.token --fingerprint <fingerprint>
 ```
 
-For the [web app](#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above, and put `web.crt` and `web.key` ([certificates for browsers](#certificates-for-browsers)) into the directory; `partition.yaml` needs its `web` section. The name of the certificate and the address of the app are those of `server`.
+For the [web app](#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above; `partition.yaml` needs its `web` section. The compose file expects `web.crt` and `web.key` in the directory. Make them for the name of `server` with the [CA for browsers](#certificates-for-browsers), whose key stays outside that directory:
+
+```sh
+partition cert server --cert "$dir/web.crt" --key "$dir/web.key"    # where ca.crt and ca.key are
+```
+
+Without a binary on `server`, the image makes both, with a directory of its own for the CA:
+
+```sh
+ca=~/.config/partition/ca
+mkdir -p "$ca"
+cert() { docker run --rm --user "$(id -u):$(id -g)" --volume "$ca:/ca" --volume "$dir:/etc/partition" "partition:$version" cert "$@"; }
+cert ca --host <server name> --ca-cert /ca/ca.crt --ca-key /ca/ca.key
+cert server --ca-cert /ca/ca.crt --ca-key /ca/ca.key --cert /etc/partition/web.crt --key /etc/partition/web.key
+```
+
+The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](#logs-seq-on-server) has: to keep it, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](#change-the-realm-later) to the new address.
 
 `compose stop` stops both; `docker stop` ends the dispatcher cleanly. There is no restart policy: after a reboot, start it again. `compose down` keeps the database, `down --volumes` deletes it.
 
@@ -756,12 +772,17 @@ The token is shown once; a new one replaces the older one, and `partition token 
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then, in this order:
+The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then these sections, in this order:
 
+- **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
+- **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
+- **Releases:** the open [releases](#releases), with their step and what they wait for, marked when that is a person. Only while one is open.
 - **Handed over:** the items that need a person, with the reason.
 - **Running:** the sessions, with item, role, worker and start.
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
-- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet. Repositories not read yet are listed below them as unknown.
+- **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
+- **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
+- **Tasks:** the [tasks](#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
@@ -793,7 +814,7 @@ These tools only read and show what the read token may see. A long answer is cut
 A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](#web-app) does. It needs the web app and [Keycloak](#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](#certificates-for-browsers) on your machine:
 
 ```sh
-partition login --web https://<server name>:8444 --ca-file /home/<you>/.config/partition/ca.crt
+partition login --web https://<server name>:8446 --ca-file /home/<you>/.config/partition/ca.crt
 ```
 
 It prints an address and a code. Open the address on any device with the CA installed, sign in and enter the code. The refresh token is kept in `partition/login.json` of your configuration directory (`~/.config` on Linux, `~/Library/Application Support` on macOS), or where `--login-file` names, with mode 0600; a file with another mode is refused. Access tokens stay in memory. Several servers of yours may use the file at once.
@@ -868,14 +889,15 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers):
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
 
 ```sh
+partition cert server --cert web.crt --key web.key
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
-  --web-listen <server LAN address>:8446 --web-cert server.crt --web-key server.key
+  --web-listen <server LAN address>:8446 --web-cert web.crt --web-key web.key
 ```
 
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. Port 8444 is taken by the [log viewer](#logs-seq-on-server), 8445 by [Keycloak](#sign-in-keycloak-on-server).
+`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](#logs-seq-on-server), 8445 that of [Keycloak](#sign-in-keycloak-on-server).
 
 For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
 
@@ -896,7 +918,7 @@ A signed-in person reads the [state, the event stream, the findings and the even
 
 ### Open the app
 
-On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8444/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
+On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
 
 ### The control room
 
@@ -928,7 +950,7 @@ A period in which nothing happened says so, and so does one in which partition d
 
 ### The page of an item
 
-`https://<server name>:8444/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
+`https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
 The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below it are the steps with the current one marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. The steps appear once the whole history is read. For an item in `handover` the reason stands there instead. When a person merged the item after a handover, the page says so.
 
@@ -971,7 +993,7 @@ The control room and the [board](#the-board) mark such an issue with **High prio
 
 ### Settings
 
-**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories** and **Labels**; **Workers** has one page, `user / name`, for each worker you may see, and before them, for `partition-admin`, the page **Add a worker**. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/mac/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
+**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories** and **Labels**; **Workers** has one page, `user / name`, for each worker you may see, and before them, for `partition-admin`, the page **Add a worker**. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
 
 The page of the [cost limit of the day](configuration.md#daily-cost-limit) shows what is in force and who changed it last and when; a setting that was never set says so.
 
@@ -1049,10 +1071,10 @@ On `server`, outside the repository:
 
 ```sh
 partition cert ca --host <server name>
-partition cert server
+partition cert server --cert web.crt --key web.key    # the web listener
 ```
 
-`<server name>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<server name>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes `server.crt` and `server.key` for the same name, signed by the CA, valid for a year and never longer than the CA. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
+`<server name>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<server name>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes a certificate and key for the same name, signed by the CA, valid for a year and never longer than the CA: `server.crt` and `server.key`, or the files of `--cert` and `--key`. The web listener has `web.crt` and `web.key`, as `compose.dispatcher.web.yaml` expects them. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
 
 ```sh
 partition cert server --cert keycloak.crt --key keycloak.key
@@ -1086,11 +1108,11 @@ Restart the browser afterwards.
 Before the year ends, on `server`, move the old pair aside and make a new one; do the same for each further pair:
 
 ```sh
-mv server.crt server.crt.old && mv server.key server.key.old
-partition cert server
+mv web.crt web.crt.old && mv web.key web.key.old
+partition cert server --cert web.crt --key web.key
 ```
 
-Then restart what serves the certificate. The CA is the same, so no device has to be touched. `openssl x509 -in server.crt -noout -enddate` shows when a certificate ends.
+Then restart what serves the certificate. The CA is the same, so no device has to be touched. `openssl x509 -in web.crt -noout -enddate` shows when a certificate ends.
 
 The CA itself ends after five years (`openssl x509 -in ca.crt -noout -enddate`). Then, or for another name, remove it from each device, make a new CA and certificates, and install the CA again.
 
@@ -1439,6 +1461,16 @@ cp deploy/partition-dispatcher.service deploy/partition-worker@.service ~/.confi
 
 `command -v gh claude git` in your terminal shows which directories the `PATH` needs. No unit holds a secret. The services use your logins of `gh` and the harness; a login that only a desktop session can unlock does not work after a restart without one. Web app and log viewer are further flags of the dispatcher, in `PARTITION_DISPATCH_FLAGS`, such as `--web-listen 192.168.1.10:8446 --web-cert web.crt --web-key web.key`.
 
+`service.env` has these variables; [the example](../deploy/service.env.example) says more about each:
+
+| Variable | Value |
+| :-- | :-- |
+| `PATH` | where the services find `git`, `gh`, the harness and what the sessions build with |
+| `PARTITION_LISTEN` | the LAN address of `server` with a port, for `--listen` of the dispatcher |
+| `PARTITION_DISPATCH_FLAGS` | further flags of the dispatcher; may be empty |
+| `PARTITION_DISPATCHER_URL` | the URL of the dispatcher, for the workers |
+| `PARTITION_WORKER_FLAGS` | further flags of the workers; may be empty |
+
 The name behind the `@` of a worker unit is the name of its files: `partition-worker@server` reads `server.yaml` and `server.token`. For a second worker on the machine, make a token and a configuration of its own, with its own `repositories` folder, and enable it under its name.
 
 ### Switch on
@@ -1602,7 +1634,7 @@ partition task start answer acme/website
 partition task start answer acme/website --cause 4f2a9c1
 ```
 
-The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that is not in `repos` ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
+The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one. A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
 
 `--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
 
@@ -1613,7 +1645,7 @@ partition task start observe acme/website --since 2026-12-16
 partition task show 'acme/website#task-12'
 ```
 
-An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `proposals: true` for the repository the dispatcher writes each entry as an [issue that is not released](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries; for another kind it prints the verdict and findings.
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not released](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries; for another kind it prints the verdict and findings.
 
 One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
 
@@ -1681,9 +1713,9 @@ partition release continue acme/website
 partition release stop acme/website
 ```
 
-- **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository that had no `release` section when the dispatcher last started, so restart or [exchange](#exchange-the-running-dispatcher) the dispatcher after adding one.
-- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without a `candidate_workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then release it (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the `release_workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
-- **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without a `candidate_workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
+- **`start`** starts a release, or names the one that runs: one per repository at a time. It is refused for a repository without a [`release` section](configuration.md#releases) in the store. A running dispatcher takes a new one within seconds; no restart is needed.
+- **`status`** shows the step, the commit, the items, the candidate (its version, or the commit without `--candidate-workflow`), the link (the run while it builds, then the pre-release or the run that holds the artifact) and what the release waits for, or why the last one ended. A release in `building` that waits for a start names what failed, such as the missing right Actions: write. A run that fails, takes longer than 60 minutes or succeeds without a candidate ends the release as `failed`, with the link. A release in `testing` names the task that tries the candidate; the summary then says what was tried. A release in `asking` says why it asks. A release in `fixing` waits for the fault issues it names: read each, then release it (`partition issue ready`), merge a fix yourself, or close it without a merge to set the fault aside for this release; a handed-over one is marked. When all are merged or closed the next candidate is built by itself. A release in `preparing` makes the branch and the pull request into the default branch and waits for its checks; `status` shows the link. One in `approval` waits for you, with the items, what was tried, what could not be and the faults set aside. One in `merging` has asked for the merge. One in `releasing` is merged and follows the run of the workflow of `--release-workflow`; `status` shows that run, and after a success the version and link. When the run fails, does not appear within 10 minutes or does not finish within 60, the release asks you, with the failed job and its link: run it again on GitHub (partition follows by itself), or end the release with `stop`. partition starts and cancels no run.
+- **`approve <user> <owner/repo> <candidate>`** is the one step that lets a release reach the default branch. `<user>` is the user of the repository, `<candidate>` the version `status` shows, or the commit without `--candidate-workflow`. It is refused for any other user or candidate and while no candidate waits. partition then merges with a merge commit, only when the pull request still has the commit of the candidate and the default branch holds nothing the candidate has not; else the approval lapses and the release asks you. Merging the pull request on GitHub approves too; closing it stops the release.
 - **`continue`** lets a release in `asking` go on: after a failed test it tests the candidate again; after the 3rd candidate with faults it allows 3 more and waits for their issues (or `approve` it with its faults); after changes of the default branch, once you brought them into the base, it closes the old pull request and takes a newer commit; after a refused merge it checks again and merges with the approval you gave; after red checks or a refused branch it reads again. It is refused in every other step.
 - **`stop`** ends the running release as `stopped`, closes its pull request and deletes its branch. It is refused while partition merges; one that was accepted just before wins over the approval, and nothing is merged. After the merge it works only while a failed release run waits for you, and ends the release as `failed`, for good. Until then no other release of the repository starts. The commit of a stopped release can be taken again by the next one. A run that was started goes on; cancel it on GitHub if it should not.
 

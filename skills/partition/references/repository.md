@@ -37,7 +37,7 @@ partition settings labels
 
 4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](../../../docs/running.md#mark-an-issue-as-ready).
 
-Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A `--release` section needs a restart of the dispatcher before a release starts ([update.md](update.md)). `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A running dispatcher takes a new `--release` section within seconds, without a restart. `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
 
 ## Remove a repository
 

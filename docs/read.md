@@ -94,7 +94,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "workers": [{
-    "user": "owner", "name": "mac", "slots_last_registered": 2,
+    "user": "owner", "name": "laptop", "slots_last_registered": 2,
     "days": [{"day": "2030-03-31", "busy_seconds": 3600}]
   }]
 }
@@ -251,7 +251,7 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 
 ### Limit the slots of a worker
 
-`POST /v1/slots` with `{"user":"alice","worker":"mac","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](running.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
+`POST /v1/slots` with `{"user":"alice","worker":"laptop","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](running.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
 
 | Roles of the person | May limit |
 | :-- | :-- |
@@ -259,7 +259,7 @@ The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","prio
 | `partition-operator` and `partition-admin` | every worker |
 | `partition-admin` alone, or none | nothing |
 
-The answer is `{"version":1,"user":"alice","worker":"mac","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
+The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
 
 ### Give an item back
 

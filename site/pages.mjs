@@ -8,7 +8,7 @@ const repository = 'https://github.com/GravionLabs/partition';
 
 /** The published files of docs/ and their descriptions, in the order of the sidebar. */
 export const pages = {
-  running: 'Start the database, the dispatcher and the workers by hand.',
+  running: 'Start the database, the dispatcher and the workers, by hand, as services or in a container.',
   handover: 'What a person does with an item that is handed to them.',
   commands: 'Every command of partition, with its purpose.',
   configuration: 'The file partition.yaml: repositories, flows, policies and routes.',
