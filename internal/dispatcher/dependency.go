@@ -42,6 +42,12 @@ type DependencyTracker interface {
 	// Create is set. A repeated call repeats nothing, and a closed issue gets
 	// nothing.
 	ReportDependency(ctx context.Context, repo string, report events.DependencyReport) (events.DependencyIssue, error)
+	// DependencyAlerts reads the open alerts that have a fixed version.
+	DependencyAlerts(ctx context.Context, repo string) (events.DependencyAlerts, error)
+	// ReportAlerts writes one issue for the alerts that no issue names, unless
+	// an issue of alerts is open. It returns what the issues it read name, the
+	// new one among them. A repeated call writes nothing twice.
+	ReportAlerts(ctx context.Context, repo string, report events.AlertReport) ([]events.NamedAlerts, error)
 }
 
 type dependencyPull struct {

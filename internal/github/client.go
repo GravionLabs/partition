@@ -216,7 +216,7 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 	case res.StatusCode == http.StatusUnauthorized:
 		return answer{}, fmt.Errorf("github: %s %s: %w", r.method, r.route, errUnauthorized)
 	case res.StatusCode >= 300:
-		return answer{}, fmt.Errorf("github: %s %s: HTTP %d%s", r.method, r.route, res.StatusCode, refusal(r, body))
+		return answer{}, &statusError{method: r.method, route: r.route, status: res.StatusCode, refusal: refusal(r, body)}
 	}
 	out := answer{body: body, link: res.Header.Get("Link")}
 	if etag := res.Header.Get("ETag"); etag != "" && !r.uncached && r.method == http.MethodGet && r.tokenName != "app" {
@@ -228,6 +228,16 @@ func (c *Client) send(ctx context.Context, r request) (answer, error) {
 }
 
 var errUnauthorized = errors.New("HTTP 401")
+
+// statusError is a refusal of GitHub that is none of the others.
+type statusError struct {
+	method, route, refusal string
+	status                 int
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("github: %s %s: HTTP %d%s", e.method, e.route, e.status, e.refusal)
+}
 
 // maxRefusal bounds the message of a refusal in an error.
 const maxRefusal = 200
