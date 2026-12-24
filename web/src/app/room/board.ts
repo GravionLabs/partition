@@ -1,15 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
+import { Ago } from './ago';
 import { KeepFocus } from './keep-focus';
-import { injectRepoFilter } from './page';
+import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
 import { board } from './view';
 
-/** The open items by step. */
+/** The open items by step, the running ones above the waiting ones. */
 @Component({
   selector: 'app-board',
-  imports: [HelixPageHeader, KeepFocus, RepoFilter],
+  imports: [Ago, HelixPageHeader, KeepFocus, RepoFilter],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* At least as high as the page, so the columns reach its end. */
@@ -20,41 +21,75 @@ import { board } from './view';
       min-width: 0;
       min-height: 100%;
     }
-    /* Many columns scroll inside the board, not the page. */
-    .columns {
+    /*
+     * One grid for both lanes, so a step keeps its column. Many columns scroll
+     * inside the board, not the page.
+     */
+    .board {
       flex: 1 0 auto;
       display: grid;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(13rem, 1fr);
+      grid-template-columns: repeat(var(--columns), minmax(13rem, 1fr));
+      grid-template-rows: auto auto 1fr;
       gap: 0.75rem;
       overflow-x: auto;
       padding-bottom: 0.5rem;
     }
-    section {
-      min-width: 0;
-      padding: 0.75rem;
-      border: 1px solid var(--h-content-border-color);
-      border-radius: var(--h-border-radius-md);
+    .lane {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-template-rows: auto 1fr;
+      row-gap: 0.5rem;
     }
     h2 {
-      margin: 0 0 0.5rem;
+      margin: 0;
       font-size: 1.125rem;
       overflow-wrap: anywhere;
     }
     h2 span {
-      margin-left: 0.5rem;
       font-weight: 400;
       opacity: 0.8;
+    }
+    .step span {
+      display: block;
+      font-size: 0.875rem;
+    }
+    .lane-name {
+      grid-column: 1 / -1;
+      padding-top: 0.5rem;
+      border-top: 2px solid var(--h-content-border-color);
+    }
+    /* In view while the board scrolls sideways. */
+    .lane-name > div {
+      position: sticky;
+      left: 0;
+      width: max-content;
+      max-width: 100%;
+    }
+    .lane-name h2 span {
+      margin-left: 0.5rem;
+    }
+    p.empty {
+      margin: 0.25rem 0 0;
+      opacity: 0.8;
+    }
+    .cell {
+      min-width: 0;
+      padding: 0 0.75rem 0.5rem;
+      border: 1px solid var(--h-content-border-color);
+      border-radius: var(--h-border-radius-md);
     }
     ul {
       list-style: none;
       margin: 0;
       padding: 0;
     }
+    li + li {
+      border-top: 1px solid var(--h-content-border-color);
+    }
     a {
       display: block;
       padding: 0.625rem 0.25rem;
-      border-top: 1px solid var(--h-content-border-color);
       color: inherit;
       font-size: 0.875rem;
       text-decoration: none;
@@ -72,9 +107,13 @@ import { board } from './view';
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
-    .repo {
+    .repo,
+    .line {
       display: block;
       opacity: 0.8;
+    }
+    .since {
+      display: block;
     }
   `,
   template: `
@@ -88,31 +127,56 @@ import { board } from './view';
         }
       </p>
       @if (view.columns.length) {
-        <div class="columns" appKeepFocus>
+        <div class="board" appKeepFocus [style.--columns]="view.columns.length">
           @for (column of view.columns; track column.step) {
-            <section [attr.aria-label]="column.step">
-              <h2>
-                {{ column.step }} <span>{{ column.cards.length }}</span>
-              </h2>
-              <ul>
-                @for (card of column.cards; track card.id) {
-                  <li>
-                    <a
-                      [href]="card.href"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      [attr.data-key]="card.key"
-                    >
-                      <span class="number">#{{ card.number }}</span
-                      >&ngsp;
-                      <span class="title">{{ card.title || 'No title' }}</span>
-                      @if (filter.named()) {
-                        <span class="repo">{{ card.repo }}</span>
-                      }
-                    </a>
-                  </li>
-                }
-              </ul>
+            <h2 class="step">
+              {{ column.step }}:
+              <span>{{ column.running.length }} running, {{ column.waiting.length }} waiting</span>
+            </h2>
+          }
+          @for (lane of lanes(); track lane.name) {
+            <section class="lane" [attr.aria-label]="lane.name">
+              <div class="lane-name">
+                <div>
+                  <h2>
+                    {{ lane.name }} <span>{{ lane.count }}</span>
+                  </h2>
+                  @if (!lane.count) {
+                    <p class="empty">{{ lane.empty }}</p>
+                  }
+                </div>
+              </div>
+              @for (column of lane.columns; track column.step) {
+                <div class="cell">
+                  <ul [attr.aria-label]="column.step + ', ' + lane.name">
+                    @for (card of column.cards; track card.id) {
+                      <li>
+                        <a
+                          [href]="card.href"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          [attr.data-key]="card.key"
+                        >
+                          <span class="number">#{{ card.number }}</span
+                          >&ngsp;
+                          <span class="title">{{ card.title || 'No title' }}</span>
+                          @if (filter.named()) {
+                            <span class="repo">{{ card.repo }}</span>
+                          }
+                          <span class="line">
+                            {{ card.line }}
+                            @if (card.since) {
+                              <span class="since"
+                                >{{ lane.since }} <app-ago [at]="card.since" [now]="now()"
+                              /></span>
+                            }
+                          </span>
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
             </section>
           }
         </div>
@@ -125,8 +189,24 @@ import { board } from './view';
 export class Board {
   private readonly store = inject(DashboardStore);
   protected readonly filter = injectRepoFilter();
+  protected readonly now = injectNow();
   protected readonly view = computed(() => {
     const state = this.store.state();
     return state && board(state, this.filter.repo());
+  });
+  protected readonly lanes = computed(() => {
+    const columns = this.view()?.columns ?? [];
+    return (
+      [
+        ['Running', 'running', 'Started', 'Nothing is running.'],
+        ['Waiting', 'waiting', 'Queued', 'Nothing is waiting.'],
+      ] as const
+    ).map(([name, of, since, empty]) => ({
+      name,
+      since,
+      empty,
+      count: columns.reduce((sum, c) => sum + c[of].length, 0),
+      columns: columns.map((c) => ({ step: c.step, cards: c[of] })),
+    }));
   });
 }
