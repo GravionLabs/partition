@@ -259,6 +259,10 @@ type FlowSpec struct {
 	// Steps switches optional steps of the flow on or off; the order of the
 	// steps belongs to the flow.
 	Steps map[string]string `yaml:"steps"`
+	// Reproduction is "required" when an implement session has to show that its
+	// test fails without the fix, for a flow that knows it; nil asks for
+	// nothing.
+	Reproduction *string `yaml:"reproduction"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -558,6 +562,15 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
 		}
 	}
+	if r := spec.Reproduction; r != nil {
+		if _, ok := fl.(flow.PolicyReproduction); !ok {
+			return none, fmt.Errorf("%s.reproduction: flow %s does not know it", key, named)
+		}
+		if *r != flow.ReproductionRequired {
+			return none, fmt.Errorf("%s.reproduction: %q is not %s; leave the key out to ask for nothing", key, *r, flow.ReproductionRequired)
+		}
+		p.Reproduction = *r
+	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {
 			return none, fmt.Errorf("%s.budget: %d is not from 1 to %d", key, *spec.Budget, maxBudget)
@@ -830,6 +843,37 @@ func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, er
 		return r.flow, r.version, p, nil
 	}
 	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// RouteStart is one entry of routes with what its policy says about the flow.
+type RouteStart struct {
+	// Repo and Label are those of the route, as the file writes them.
+	Repo   string
+	Label  string
+	Policy string
+	Flow   string
+	// Version is the version new items start on.
+	Version  int
+	StepsOff []string
+	Gates    []string
+}
+
+// RouteStarts returns every route, in the order they are tried. It holds no
+// prompt and no path of the file.
+func (f *File) RouteStarts() []RouteStart {
+	out := make([]RouteStart, 0, len(f.Routes))
+	for _, route := range f.Routes {
+		r := f.policies[route.Policy]
+		version := r.version
+		if version == 0 {
+			version = r.latest
+		}
+		out = append(out, RouteStart{
+			Repo: route.Repo, Label: route.Label, Policy: route.Policy, Flow: r.flow, Version: version,
+			StepsOff: slices.Clone(r.policy.StepsOff), Gates: slices.Clone(r.policy.Gates),
+		})
+	}
+	return out
 }
 
 // Start is what new items of a repository start on by one of its routes.

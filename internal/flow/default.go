@@ -217,7 +217,7 @@ var prompts embed.FS
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV9{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((DefaultV10{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -435,6 +435,11 @@ type defaultState struct {
 	Report       *protocol.Report `json:"report,omitempty"`
 	Returned     bool             `json:"returned,omitempty"`
 	Security     bool             `json:"security,omitempty"`
+	// Unreproduced says what the last implement session left out of its
+	// reproduction, until one names it; Reproduction is what it then named.
+	// Only v10 sets them, for a policy that asks for it.
+	Unreproduced string                 `json:"unreproduced,omitempty"`
+	Reproduction *protocol.Reproduction `json:"reproduction,omitempty"`
 }
 
 // openedPull is a pull request no session named.
@@ -469,6 +474,8 @@ type (
 		Findings   []protocol.Finding `json:"findings"`
 		// Evidence is raw, so no shape of it makes the result unreadable.
 		Evidence json.RawMessage `json:"evidence"`
+		// Reproduction is raw for the same reason.
+		Reproduction json.RawMessage `json:"reproduction"`
 	}
 )
 
@@ -703,6 +710,9 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 	if d.version >= 9 && role == RoleImplement {
 		prompt += checkScope()
 	}
+	if d.reproduces() && role == RoleImplement {
+		prompt += d.implementReproduction()
+	}
 	priority := 0
 	if d.version >= 2 {
 		priority = priorities[role]
@@ -749,6 +759,9 @@ func (d *decider) startReview() Decision {
 	}
 	if d.version >= 8 {
 		job.Prompt += kindScope()
+	}
+	if d.reproduces() {
+		job.Prompt += d.reviewReproduction()
 	}
 	return d.session(StepReview, job)
 }
@@ -925,6 +938,13 @@ func (d *decider) result() Decision {
 		d.st.Pull, d.st.Opened = r.Number, nil
 		d.moveHead(r.HeadCommit)
 		d.takeEarlyChecks()
+		if d.reproduces() {
+			reproduction, missing := readReproduction(r.Reproduction)
+			if missing != "" {
+				return d.unreproduced(missing)
+			}
+			d.st.Reproduction, d.st.Unreproduced = reproduction, ""
+		}
 		if d.reviewOff() {
 			return d.unreviewed()
 		}
@@ -1354,6 +1374,7 @@ func (d *decider) closed() Decision {
 
 func (d *decider) forgetPull() {
 	d.st.Pull, d.st.Head, d.st.Checks, d.st.Approved, d.st.Settled = 0, "", "", "", ""
+	d.st.Reproduction = nil
 	d.st.Branch = d.ownBranch()
 }
 
@@ -1561,6 +1582,12 @@ func (d *decider) sessionEnded() Decision {
 		} else if d.st.Pull != 0 && (r.Number == 0 || r.Number == d.st.Pull) {
 			d.moveHead(r.HeadCommit)
 		}
+		// The review of an item that starts anew is told what was named.
+		if d.reproduces() {
+			if reproduction, missing := readReproduction(r.Reproduction); missing == "" {
+				d.st.Reproduction = reproduction
+			}
+		}
 	}
 	if d.st.Again {
 		return d.startAgain()
@@ -1601,7 +1628,7 @@ func (d *decider) adoptOpened() bool {
 func (d *decider) resumed() Decision {
 	d.reset, d.item.SessionsUsed = true, 0
 	d.st.Job, d.st.Read, d.st.Cancelled, d.st.Conflicts, d.st.Solving = nil, 0, 0, 0, false
-	d.st.Failure, d.st.Unproven = "", ""
+	d.st.Failure, d.st.Unproven, d.st.Unreproduced = "", "", ""
 	d.st.Approved, d.st.Settled = "", ""
 	d.st.Repair, d.st.Repaired, d.st.RepairSessions, d.st.RepairNote = nil, nil, 0, ""
 	d.leaveMerge()

@@ -57,7 +57,8 @@ type Step struct {
 const AnyStep = "*"
 
 // Transition is one way from a step to another. A step an item stays in is no
-// transition.
+// transition, but for a disturbance that starts a further session of the step
+// which is told something new: From and To are then the same.
 type Transition struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -110,6 +111,9 @@ func (f DefaultV8) Describe() Description { return describeDefault(f.Version()) 
 // Describe implements Describer.
 func (f DefaultV9) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV10) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {
@@ -158,7 +162,7 @@ func describeDefault(version int) Description {
 			trouble(StepReview, StepRepair, "two sessions in a row failed or the conflict budget is used"),
 			trouble(StepFix, StepRepair, "two sessions in a row failed or the conflict budget is used"),
 			trouble(StepMerge, StepRepair, "the base is red, the merge failed, the checks did not finish or the conflict budget is used"),
-			trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request"),
+			trouble(StepRepair, StepImplement, "the repair session says go on and there is no pull request, or no reproduction was named yet"),
 			trouble(StepRepair, StepReview, "the item goes on with a head no review approved"),
 			trouble(StepRepair, StepFix, "the item goes on with the fix it stopped at"),
 			trouble(StepRepair, StepMerge, "the item goes on with the approved head"),
@@ -193,6 +197,14 @@ func describeDefault(version int) Description {
 		t = append(t,
 			trouble(StepMerge, StepImplement, again+", the pull request closed"),
 			trouble(StepMerge, StepChecks, again+", review is off"),
+		)
+	}
+	if version >= 10 {
+		// With a policy that asks for a reproduction: the one way that stays in
+		// its step, and the pull request the step then already has.
+		t = append(t,
+			trouble(StepImplement, StepImplement, "the result names no reproduction of the bug: one more session is told what is missing"),
+			trouble(StepImplement, StepMerged, personMerged),
 		)
 	}
 	return Description{Steps: steps, Transitions: t}

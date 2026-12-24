@@ -190,3 +190,18 @@ func TestADoneReportIsNotInWorkAndATaskWritesNone(t *testing.T) {
 		t.Error("a task may publish a report")
 	}
 }
+
+// GET /v1/flows names both roles of the session that writes the report.
+func TestTheFlowsNameBothRolesOfAnInvestigation(t *testing.T) {
+	for _, entry := range readFlows(flow.Builtin()) {
+		if entry.Name != flow.NameReport {
+			continue
+		}
+		step := entry.Versions[0].Steps[1]
+		if step.Role != flow.RoleResearch || !slices.Equal(step.OtherRoles, []string{flow.RoleReviewApp}) {
+			t.Errorf("step %+v", step)
+		}
+		return
+	}
+	t.Error("no report flow")
+}

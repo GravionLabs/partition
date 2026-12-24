@@ -40,6 +40,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
+- **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks these exchanges with a read token and answers the tool calls of the Model Context Protocol.
 
@@ -100,9 +101,36 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
 - A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
+## Flows and routes
+
+`GET /v1/flows` says what the flows look like and which repository and label lead to them, so a display can draw the way of an item. The state names the `flow` and `version` of every item and task; the answer describes them. Its shape is [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json).
+
+```js
+{
+  "version": 1,
+  "flows": [{
+    "name": "draft", "latest": 1,
+    "versions": [{
+      "version": 1,
+      "steps": [{"name": "new", "kind": "start"}, {"name": "implement", "kind": "session", "role": "implement"}],
+      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted"}]
+    }]
+  }],
+  "routes": [
+    {"repo": "owner/name", "label": "docs", "policy": "docs", "flow": "draft", "version": 1, "steps_off": [], "gates": []},
+    {"policy": "standard", "flow": "default", "version": 9, "steps_off": ["review"], "gates": []}
+  ]
+}
+```
+
+- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way.
+- **`routes`** are those of `partition.yaml`, in the order they are tried: the first that matches applies. Each names its `repo` or `label` (both absent for the default route), the `policy`, the `flow`, the `version` new items start on, the steps switched off (`steps_off`) and the additional `gates`. An item keeps the version it started on, so it can differ from that of its route.
+- A route by repository is in the answer only for a reader who may see that repository: the user of the repository, or a reader of every user. One of a repository that is not configured is shown to the latter only. A route without a repository, so also the default route, is shown to every reader.
+- Prompts, paths of files and secrets are not part of the answer.
+
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals` and `GET /v1/trends` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends` and `GET /v1/flows` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 

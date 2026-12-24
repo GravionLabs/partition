@@ -6,6 +6,22 @@
   "required": ["number", "head_commit"],
   "properties": {
     "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
-    "head_commit": { "$ref": "common.schema.json#/$defs/commit" }
+    "head_commit": { "$ref": "common.schema.json#/$defs/commit" },
+    "reproduction": {
+      "description": "What an implement session shows of a bug, in the shape of $defs/reproduction. That shape is not enforced: a worker drops a result that is refused, so a result is never refused for its reproduction. The flow takes a reproduction of another shape as missing."
+    }
+  },
+  "$defs": {
+    "reproduction": {
+      "description": "The test that fails without the fix, or why the bug cannot be shown by a test.",
+      "type": "object",
+      "anyOf": [{ "required": ["test", "command", "failure"] }, { "required": ["no_test"] }],
+      "properties": {
+        "test": { "type": "string", "minLength": 1 },
+        "command": { "type": "string", "minLength": 1 },
+        "failure": { "type": "string", "minLength": 1 },
+        "no_test": { "type": "string", "minLength": 1 }
+      }
+    }
   }
 }

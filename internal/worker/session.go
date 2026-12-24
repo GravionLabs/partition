@@ -24,7 +24,8 @@ const (
 
 // shapes tells a session what to write for each result schema.
 var shapes = map[string]string{
-	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>"}`,
+	protocol.ResultPullRequest: `{"number": <pull request number>, "head_commit": "<full commit id of its head>", ` +
+		`"reproduction": {"test": "...", "command": "...", "failure": "..."} or {"no_test": "why"} (only when the task asks for it)}`,
 	protocol.ResultVerdict: `{"verdict": "approve" or "changes", "commit": "<full id of the reviewed commit>", ` +
 		`"findings": [{"text": "...", "path": "optional", "line": 1 (optional), "kind": "optional, only when the task asks for it"}], ` +
 		`"evidence": [{"criterion": "...", "met": true or false, "test": "optional", "path": "optional", "symbol": "optional", "note": "optional"}] ` +

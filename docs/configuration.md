@@ -51,6 +51,21 @@ routes:
   - policy: standard
 ```
 
+A bug fix can be asked to show that its test fails without the fix. `reproduction: required` asks for it, and a label route gives that policy to the issues with the label `flow:bug`:
+
+```yaml
+flows:
+  bug:
+    flow: default
+    reproduction: required
+
+routes:
+  - {label: "flow:bug", policy: bug}
+  - policy: standard
+```
+
+The key is known by `default` from v10 on; with `draft`, or with an older `version`, it is refused. What it changes is in [flow.md](flow.md#reproduction-of-a-bug). A binary from before the key refuses it.
+
 The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
 
 ```yaml
@@ -114,8 +129,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v9 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v9).
+New items of acme/shop: flow default v10 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v10).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -204,6 +219,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
 | `flows.<name>.budget` | worker sessions per item, default 5 |
 | `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
+| `flows.<name>.reproduction` | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
