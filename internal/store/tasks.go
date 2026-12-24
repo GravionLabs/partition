@@ -84,6 +84,9 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 			"task:"+ref.Repo+"/"+task.Flow); err != nil {
 			return err
 		}
+		if err := s.refuseRemoved(ctx, tx, ref.Repo); err != nil {
+			return err
+		}
 		if task.Check != nil {
 			if err := task.Check(ctx, tx, ref.Repo); err != nil {
 				return err

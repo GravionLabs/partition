@@ -1,6 +1,6 @@
 ---
 name: partition
-description: Operate a running partition instance. Use for the state of partition, why an item waits or was handed over, giving an item back, adding a repository, slots, pause, priority of an issue, schedules, cost limit, updating partition and the way back.
+description: Operate a running partition instance. Use for the state of partition, why an item waits or was handed over, giving an item back, adding or removing a repository, slots, pause, priority of an issue, schedules, cost limit, updating partition and the way back.
 ---
 
 # Operate partition
@@ -13,7 +13,7 @@ partition delivers ready issues with a dispatcher and workers. This skill says w
 | :-- | :-- |
 | What is the state, and why does an item wait? | [state.md](references/state.md) |
 | Why was an item handed over, and how is it given back? | [handover.md](references/handover.md) |
-| How is a repository added? | [repository.md](references/repository.md) |
+| How is a repository added or removed? | [repository.md](references/repository.md) |
 | Slots, pause, priority, schedules, cost limit | [settings.md](references/settings.md) |
 | Update, restart, stop and the way back | [update.md](references/update.md) |
 
@@ -28,7 +28,7 @@ Read freely. Before each of these, show the person the exact command and what it
 - **update** the binary, also going back;
 - **unpause**;
 - **giving back** a handed-over item;
-- **adding a repository** or switching one on.
+- **adding a repository**, switching one on or removing one.
 
 The same holds for every other command that changes something. A yes covers one command, not the next one.
 

@@ -60,7 +60,15 @@ export function injectForm<D>(setting: () => ReadSetting, fromValue: (value: unk
       });
     },
     reset: () => edited.set(null),
+    /** The person's own save made `after` of `before`, so what else they typed is not stale. */
+    seen(before: number, after: number): void {
+      const e = edited();
+      if (e?.revision === before) {
+        edited.set({ ...e, revision: after });
+      }
+    },
     show,
+    clear: () => errors.set({}),
     refuse: ({ field, message }: Refusal) => show({ [field]: message }),
   };
 }

@@ -138,10 +138,7 @@ export function describeRepository(r: Repository | null): string[] {
     return ['Not added'];
   }
   const skip = r.skip_labels;
-  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
-  if (r.release) {
-    on.push('Releases');
-  }
+  const on = switchedOn(r);
   const lines = [
     r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
@@ -167,6 +164,58 @@ export function describeRepository(r: Repository | null): string[] {
     );
   }
   return lines;
+}
+
+/** The keys of a repository that each form of its dialog saves together. */
+export const sections = {
+  branch: ['base', 'user'],
+  labels: ['accept_label', 'skip_labels', 'plan_label'],
+  switched: switches.map((s) => s.key),
+  release: ['release'],
+} as const satisfies Record<string, readonly (keyof Repository)[]>;
+
+export type Section = keyof typeof sections;
+
+/** What the person changed of one form. */
+export function sectionChanges(
+  section: Section,
+  from: Repository,
+  draft: RepositoryDraft,
+): Partial<Repository> {
+  const keys: readonly string[] = sections[section];
+  return Object.fromEntries(
+    Object.entries(repositoryChanges(from, draft)).filter(([key]) => keys.includes(key)),
+  );
+}
+
+/** The fields of the release section, which the dispatcher names one by one. */
+const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+
+/** The field of a form a refusal is shown at; none when that form does not have it. */
+export function sectionField(section: Section, field: string): string {
+  const fields: readonly string[] = section === 'release' ? releaseFields : sections[section];
+  return fields.includes(field) ? field : '';
+}
+
+/** What is switched on for a repository. */
+export function switchedOn(r: Repository): string[] {
+  const on: string[] = switches.filter((s) => r[s.key]).map((s) => s.label);
+  return r.release ? [...on, 'Releases'] : on;
+}
+
+/** The labels of a repository that are not those of the instance. */
+export function ownLabels(r: Repository): string[] {
+  const own: string[] = [];
+  if (r.accept_label !== null) {
+    own.push(`Accept ${r.accept_label}`);
+  }
+  if (r.skip_labels !== null) {
+    own.push(`Skip ${r.skip_labels.join(', ') || 'none'}`);
+  }
+  if (r.plan_label !== null) {
+    own.push(`Plan ${r.plan_label}`);
+  }
+  return own;
 }
 
 /** What is missing before the repository can be switched on. */

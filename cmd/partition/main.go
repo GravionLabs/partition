@@ -156,6 +156,9 @@ Commands:
   settings repo off <owner/repo> --by <user>
                                  switch it off: no new item and no new task,
                                  items in work go on
+  settings repo remove <owner/repo> --by <user>
+                                 take it out of the store; it must be off and
+                                 have nothing in work, its history stays
   settings repo show [<owner/repo>]
                                  print the repositories of the store
   settings labels [--accept <label>] [--skip <a,b>] [--inherit <keys>]

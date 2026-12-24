@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
@@ -107,8 +108,17 @@ func (r *StoredRepositories) refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	before := r.live.Current().UnknownNames()
 	if err := r.live.Apply(stored); err != nil {
 		return err
+	}
+	// At the start the dispatcher reports them itself.
+	if r.read {
+		for _, warning := range r.live.Current().UnknownNames() {
+			if !slices.Contains(before, warning) {
+				r.log.Warn("config: " + warning)
+			}
+		}
 	}
 	r.last, r.read = key.String(), true
 	return nil
@@ -184,6 +194,68 @@ func changeRepository(ctx context.Context, s *store.Store, repo, by string,
 			return set.Value, err
 		})
 	return changed, after, err
+}
+
+// openSteps are the steps in which work of a kind has ended, for the removal of
+// its repository. A handed-over item whose issue is closed is closed; one that
+// is handed over with an open issue is not.
+func openSteps() map[store.Kind][]string {
+	return map[store.Kind][]string{
+		store.KindIssue:   {flow.StepMerged, flow.StepClosed, flow.StepDone},
+		store.KindTask:    flow.TaskSteps(),
+		store.KindRelease: flow.ReleaseEndSteps(),
+	}
+}
+
+// RemoveRepository takes a repository out of the store. It must be switched
+// off and have no item, task or release in work (ADR 0010); a refusal names
+// what is open and writes nothing. Its events and items stay. A repository the
+// store does not hold is store.ErrNotFound.
+func RemoveRepository(ctx context.Context, s *store.Store, repo, by string) error {
+	return removeRepository(ctx, s, repo, by, nil)
+}
+
+// removeRepository is RemoveRepository with a guard, which may be nil and reads
+// through tx, the transaction of the removal. Its error refuses the removal.
+func removeRepository(ctx context.Context, s *store.Store, repo, by string,
+	guard func(ctx context.Context, tx store.Tx) error) error {
+	if !config.ValidRepository(repo) {
+		return refusedValue{fmt.Errorf("repository %q is not a repository (owner/name)", repo)}
+	}
+	return s.RemoveSetting(ctx, store.SettingScope{Repo: repo}, SettingRepository, by,
+		func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
+			if guard != nil {
+				if err := guard(ctx, tx); err != nil {
+					return err
+				}
+			}
+			if old == nil {
+				return nil
+			}
+			var value storedRepository
+			if err := json.Unmarshal(old, &value); err != nil {
+				return fmt.Errorf("setting %s %s: %w", repo, SettingRepository, err)
+			}
+			items, err := s.OpenItems(ctx, tx, repo, openSteps())
+			if err != nil {
+				return err
+			}
+			var open []string
+			if value.On {
+				open = append(open, "it is switched on")
+			}
+			for _, item := range items {
+				what := string(item.Kind)
+				if item.Kind == store.KindIssue {
+					what = "item"
+				}
+				open = append(open, fmt.Sprintf("%s %d is in work", what, item.Number))
+			}
+			if len(open) != 0 {
+				return refusedValue{fmt.Errorf("repository %s is not removed: %s", repo, strings.Join(open, ", "))}
+			}
+			return nil
+		})
 }
 
 // checkUser checks that the user of r exists, and with grant and a repository
