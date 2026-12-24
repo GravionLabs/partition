@@ -384,7 +384,8 @@ func (d *loader) workflowChange(ctx context.Context, w worker, item store.ItemRe
 
 // mergedByPerson leaves an item that was handed over for a workflow file and
 // that a person then merged. It gets the events a real one gets from GitHub:
-// the merge of the pull request and, as the merge closes it, the closed issue.
+// the merge of the pull request and, as the merge closes the issue, the
+// withdrawn acceptance and the closed issue.
 func (d *loader) mergedByPerson(ctx context.Context, w worker) error {
 	item := store.ItemRef{Repo: Shop, Number: 103}
 	pull, err := d.workflowChange(ctx, w, item, 70*time.Minute,
@@ -395,6 +396,10 @@ func (d *loader) mergedByPerson(ctx context.Context, w worker) error {
 	d.pass(d.today(20 * time.Minute))
 	// The fake code host merges for a person as for the dispatcher.
 	if _, err := d.host.Merge(ctx, item.Repo, pull, head(pull, 1), "squash"); err != nil {
+		return err
+	}
+	// A closed issue loses its acceptance; GitHub says that before the close.
+	if err := d.tracker.Withdraw(ctx, item); err != nil {
 		return err
 	}
 	closed, err := json.Marshal(events.Closed{Number: item.Number, Reason: "completed", ClosedAt: d.clock.UTC()})

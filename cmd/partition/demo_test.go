@@ -129,7 +129,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	var trail []string
 	for _, ev := range logged {
 		switch ev.Type {
-		case events.PullMerged, events.ItemClosed:
+		case events.PullMerged, events.ItemWithdrawn, events.ItemClosed:
 			trail = append(trail, ev.Source+" "+ev.Type)
 		case flow.EventStepChanged:
 			var p struct{ From, To string }
@@ -143,7 +143,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 			t.Error("the dispatcher merged the item of a person")
 		}
 	}
-	want := []string{"merge to handover", "github pull_request.merged", "github item.closed", "handover to merged"}
+	want := []string{"merge to handover", "github pull_request.merged", "github item.withdrawn", "github item.closed", "handover to merged"}
 	if !slices.Equal(trail, want) {
 		t.Errorf("events of %s: %v, want %v", person, trail, want)
 	}
