@@ -37,6 +37,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return storeCommand(args, stdout, stderr)
 	case "pause", "unpause":
 		return pauseCommand(args, stdout, stderr)
+	case "priority":
+		return priorityCommand(args, stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
@@ -120,6 +122,9 @@ Commands:
     [--reason <text>]            instance or one repository; running sessions
                                  end
   unpause [--repo <owner/repo>]  end that pause
+  priority [<owner/repo#n> high|normal|low]
+                                 set the priority of an issue, or list those
+                                 that are not normal
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
@@ -227,5 +232,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, slots, settings, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, slots, settings, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the users when it is set.`

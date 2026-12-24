@@ -1,6 +1,6 @@
-// The writes of the web listener on pauses, the slots of workers and
-// handed-over items (ADR 0007, docs/read.md): those of partition pause,
-// unpause, slots and item resume, with the rights of the roles instead of those
+// The writes of the web listener on pauses, priorities, the slots of workers
+// and handed-over items (ADR 0007, docs/read.md): those of partition pause,
+// unpause, priority, slots and item resume, with the rights of the roles instead of those
 // of the machine.
 
 package dispatcher
@@ -144,6 +144,51 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 			}
 		}
 		q.done("", out)
+	}
+}
+
+// priorityHandler serves POST /v1/priority, with the rights of the pause of a
+// repository: admin for every one, operator for those of the person.
+func (s *Server) priorityHandler(verifier *webauth.Verifier) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q, ok := s.write(w, r, verifier)
+		if !ok {
+			return
+		}
+		if !mayWrite(q.account) {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			return
+		}
+		request, ok := decodeBody(q, protocol.DecodePriority)
+		if !ok {
+			return
+		}
+		if !isAdmin(q.account) && s.userOf(request.Repo) != q.reader.User {
+			q.refuse(http.StatusForbidden, protocol.RefusedNoRight)
+			return
+		}
+		ref := store.ItemRef{Repo: request.Repo, Number: request.Number}
+		change, err := s.store.SetPriority(r.Context(), ref, store.Priority(request.Priority), q.reader.User, store.ViaWeb)
+		switch {
+		case errors.Is(err, store.ErrNotGranted):
+			q.refuse(http.StatusNotFound, protocol.RefusedNoRepo)
+			return
+		case err != nil:
+			s.internal(w, r, err)
+			return
+		}
+		out := protocol.PriorityResponse{
+			Version: protocol.ReadVersion, Repo: change.Ref.Repo, Number: change.Ref.Number,
+			Old: string(change.Old), Priority: string(change.New), Changed: change.Changed,
+			State: string(change.State), UnreleasedBlockers: []string{},
+		}
+		for _, b := range change.Unreleased {
+			out.UnreleasedBlockers = append(out.UnreleasedBlockers, b.String())
+		}
+		if change.RaisedBy != nil {
+			out.RaisedBy = change.RaisedBy.String()
+		}
+		q.done(change.Ref.String(), out)
 	}
 }
 

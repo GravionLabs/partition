@@ -130,6 +130,9 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader, set, users)
+	for i, b := range out.BlockedIssues {
+		out.BlockedIssues[i].Priority, out.BlockedIssues[i].RaisedBy = priorityOf(state.Priorities, b.Repo, b.Number)
+	}
 	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)
@@ -139,6 +142,20 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(data)
+}
+
+// priorityOf is the priority of an issue and the issue that raises it, both
+// empty for a normal one.
+func priorityOf(priorities []store.IssuePriority, repo string, number int) (priority, raisedBy string) {
+	for _, p := range priorities {
+		if p.Ref.Number == number && strings.EqualFold(p.Ref.Repo, repo) {
+			if p.RaisedBy != nil {
+				raisedBy = p.RaisedBy.String()
+			}
+			return string(p.Priority), raisedBy
+		}
+	}
+	return "", ""
 }
 
 // addVersions names the version of the dispatcher and marks the workers with
@@ -255,6 +272,9 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})
+	}
+	for i, item := range out.Items {
+		out.Items[i].Priority, out.Items[i].RaisedBy = priorityOf(st.Priorities, item.Repo, item.Number)
 	}
 	for _, j := range st.WaitingJobs {
 		out.WaitingJobs = append(out.WaitingJobs, readWaitingJob(j))

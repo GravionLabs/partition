@@ -39,6 +39,45 @@ func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 	return c, err
 }
 
+// The ranks of the candidates, by which they are compared: twice the job's
+// priority, so that the implement jobs of high and of low issues have places of
+// their own.
+const (
+	implementPriority = 3
+	highRank          = 2*implementPriority - 1
+	lowRank           = 2*taskPriority + 2
+)
+
+// orderByPriority turns the priority of each candidate into its rank and orders
+// them by it, keeping the order within one rank.
+func orderByPriority(ctx context.Context, tx pgx.Tx, candidates []*candidate) error {
+	if len(candidates) == 0 {
+		return nil
+	}
+	priorities, err := prioritiesTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	of := map[issueKey]Priority{}
+	for _, p := range priorities {
+		of[keyOf(p.Ref)] = p.Priority
+	}
+	for _, c := range candidates {
+		implement := c.priority == implementPriority && c.item.Kind == KindIssue
+		c.priority *= 2
+		if implement {
+			switch of[keyOf(c.item)] {
+			case PriorityHigh:
+				c.priority = highRank
+			case PriorityLow:
+				c.priority = lowRank
+			}
+		}
+	}
+	slices.SortStableFunc(candidates, func(a, b *candidate) int { return cmp.Compare(a.priority, b.priority) })
+	return nil
+}
+
 // claimLock is the advisory lock of the claims that compare paths.
 const claimLock = "claim"
 

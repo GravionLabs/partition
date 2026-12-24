@@ -258,6 +258,14 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 			return err
 		}
 	}
+	// A closed issue has no priority any more, accepted or not.
+	if !gone && i.State == "closed" {
+		if p, ok := s.priorities(); ok {
+			if err := p.EndPriority(ctx, store.ItemRef{Repo: repo, Number: number}, store.EndClosed); err != nil {
+				return err
+			}
+		}
+	}
 	all, err := s.acceptances(ctx, repo)
 	if err != nil {
 		return err
@@ -301,6 +309,11 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		return s.observeBlocked(ctx, repo, i, number, blockers)
 	}
 	s.unblock(ctx, repo, number)
+	if p, ok := s.priorities(); ok {
+		if err := p.ForgetBlockers(ctx, store.ItemRef{Repo: repo, Number: number}); err != nil {
+			return err
+		}
+	}
 	met, err := s.client.requiresMet(ctx, repo, i)
 	if err != nil || !met {
 		return err
