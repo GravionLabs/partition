@@ -217,7 +217,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
 | `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3. `prompt`, `tier` and `harness` of `sync` are those of the session that resolves; its review keeps the built-in prompt and the strong tier, and takes the harness of the kind |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -226,7 +226,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
-| `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
+| `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
 | `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
 | `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
