@@ -181,6 +181,10 @@ func TestRepositoryCommands(t *testing.T) {
 
 	repo(0, "set", []string{"o/r", "--base", "release/next", "--accept-label", "x", "--test=false", "--by", "alice"}, "Changed")
 	repo(0, "set", []string{"o/r", "--inherit", "accept-label", "--release=false", "--by", "alice"}, "Changed")
+	repo(0, "set", []string{"o/r", "--dependency-issues", "--by", "alice"}, "Changed")
+	repo(0, "show", nil, `"dependency_issues":true`)
+	repo(0, "set", []string{"o/r", "--dependency-issues=false", "--by", "alice"}, "Changed")
+	repo(0, "show", nil, `"dependency_issues":false`)
 	repo(0, "off", []string{"o/r", "--by", "alice"}, "switched off")
 	settings, err := s.Settings(context.Background())
 	if err != nil {

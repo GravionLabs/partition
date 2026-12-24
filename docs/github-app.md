@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks and of red dependency updates, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -110,6 +110,7 @@ Source `github` for both paths, so the same change is one event.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- **The author** of a pull request is in `author` and `author_type` (`Bot` or `User`) of its events. An event without them stays valid.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
 
 ## The plan label
@@ -144,6 +145,22 @@ With `flaky_issues` on for a repository ([configuration.md](configuration.md)), 
 - A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also tells the cases of the last 14 days.
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
+
+## Dependency updates
+
+A pull request of a bot that updates dependencies belongs to no item. With `dependency_issues` on for a repository ([configuration.md](configuration.md)), the dispatcher writes one issue for it when the checks of its head completed with a failure. It counts when its author is a bot, its branch is in the same repository and starts with `renovate/` or `dependabot/`, and its base is the `base` of the repository. A green one gives no issue: a person merges it.
+
+The issue has the label `dependencies` and nothing that releases it: a person reads it and releases it. It names the pull request, its head and the failed checks with their runs, asks for the updates on a branch and pull request of their own, not on the branch of the bot, and has the files of the pull request in a `Touches:` line.
+
+- The title of the pull request, names of checks and files are data: set as code, without control and invisible characters and without a way to open an HTML comment. A title or name is cut to 200 characters and a URL longer than 500 is left out. At most 50 files are named; one with a space, a comma or a backtick is counted instead.
+- While the [base](#the-base) is red no issue is written; it follows when the base is green and the head is still red. A repository that is switched off gets no new issue.
+- One pull request gets one issue, also after it was closed. The first line of its body is a mark, `<!-- partition:dependency pull=<n> head=<commit> -->`, by which a stop between the write and its record makes no second one; only an issue of an app counts. The body is never edited.
+- While the issue is open, a new red head gives a comment, and one comment says when the pull request is merged, closed or green. There is at most one comment a day; news that has to wait is told when the day is over, as it holds then. A closed issue gets none.
+- A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also writes the issues of the updates that are open and red. Switching it off ends the comments too.
+
+A head the log saw before the author was recorded is checked by reading the pull request before the issue is written.
+
+The record of what was told is the event `dependency.reported` of the source `dispatcher`, with `repo`, `pull`, `head`, `issue` and `news`: `due` right before an issue is created, `red`, `green`, `merged` or `closed` for what was told, `none` when there was no issue to tell, and `not_one` for a pull request that is no update of a bot. The calls, only when there is something to tell, are `GET /repos/{repo}/pulls/{n}`, `GET /repos/{repo}/issues?state=all&since=…` and `GET /repos/{repo}/pulls/{n}/files` before an issue, `GET /repos/{repo}/issues/{n}` and its comments before a comment, `POST /repos/{repo}/issues` and `POST` of a comment. The writes use the token that writes issues.
 
 ## Proposals
 

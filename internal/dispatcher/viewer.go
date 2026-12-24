@@ -125,7 +125,8 @@ var (
 		EventTrackerWrite:     writeFields,
 		EventTrackerWriteDone: named("kind"), EventTrackerWriteFailed: named("kind error"),
 		store.EventTimerSet: timerFields, store.EventTimerFired: timerFields,
-		EventFlakyReported: named("repo check commit issue"),
+		EventFlakyReported:      named("repo check commit issue"),
+		EventDependencyReported: named("repo pull head news issue"),
 	}
 
 	viewerGitHubFields = map[string]fields{

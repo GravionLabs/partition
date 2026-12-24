@@ -83,6 +83,7 @@
         "close_issues": { "type": "boolean" },
         "flaky_issues": { "type": "boolean" },
         "red_base_issues": { "type": "boolean" },
+        "dependency_issues": { "type": "boolean" },
         "plan_issues": { "type": "boolean" },
         "plan_label": { "$ref": "#/$defs/label" },
         "proposals": { "type": "boolean" },
