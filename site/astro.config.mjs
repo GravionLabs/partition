@@ -23,7 +23,7 @@ export default defineConfig({
       title: 'partition',
       description: 'Ready GitHub issues become reviewed, merged code, with the coding agents of several machines.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
-      sidebar: ['overview', ...Object.keys(pages)],
+      sidebar: ['software-factory', 'overview', ...Object.keys(pages)],
       // The hero of the theme has no place for a picture.
       components: { Hero: './src/components/Hero.astro' },
       plugins: [
