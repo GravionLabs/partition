@@ -41,9 +41,8 @@ func (b *baseState) add(state, name, link string) {
 	}
 }
 
-// readBase reads the head of the branch and its checks with REST.
-func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, error) {
-	state := baseState{states: map[string]int{}}
+// refHead reads the head of the branch with REST.
+func (c *Client) refHead(ctx context.Context, repo, branch string) (string, error) {
 	parts := strings.Split(branch, "/")
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
@@ -54,15 +53,25 @@ func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, 
 		} `json:"object"`
 	}
 	if err := c.get(ctx, repo, "/git/ref/{ref}", "/git/ref/heads/"+strings.Join(parts, "/"), &ref); err != nil {
-		return state, err
+		return "", err
 	}
-	if state.head = ref.Object.SHA; !commit.MatchString(state.head) {
-		return state, fmt.Errorf("github: the head of %s of %s is no commit", branch, repo)
+	if !commit.MatchString(ref.Object.SHA) {
+		return "", fmt.Errorf("github: the head of %s of %s is no commit", branch, repo)
+	}
+	return ref.Object.SHA, nil
+}
+
+// readBase reads the head of the branch and its checks with REST.
+func (c *Client) readBase(ctx context.Context, repo, branch string) (baseState, error) {
+	state := baseState{states: map[string]int{}}
+	var err error
+	if state.head, err = c.refHead(ctx, repo, branch); err != nil {
+		return state, err
 	}
 	if err := c.checkRuns(ctx, repo, state.head, state.add); err != nil {
 		return state, err
 	}
-	err := c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
+	err = c.pages(ctx, repo, "/commits/{sha}/status", "/commits/"+state.head+"/status?per_page=100",
 		false, func(body []byte) error {
 			var page struct {
 				Statuses []struct {
