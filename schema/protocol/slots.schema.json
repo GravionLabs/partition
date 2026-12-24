@@ -10,10 +10,10 @@
   ],
   "properties": {
     "user": {
-      "$ref": "common.schema.json#/$defs/name"
+      "$ref": "setting-change.schema.json#/$defs/name"
     },
     "worker": {
-      "$ref": "common.schema.json#/$defs/name"
+      "$ref": "setting-change.schema.json#/$defs/name"
     },
     "slots": {
       "type": [

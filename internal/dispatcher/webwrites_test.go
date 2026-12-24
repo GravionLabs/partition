@@ -370,3 +370,32 @@ func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
 		}
 	}
 }
+
+// What the store could not take is refused as another shape before it, not as a
+// failure of the dispatcher.
+func TestMalformedValuesOfAWriteAreRefusedAsInvalid(t *testing.T) {
+	e := settingsEnv(t)
+	token := e.access("owner", "boss", "hand")
+	before := e.events()
+	for name, tc := range map[string]struct{ path, body string }{
+		"pause without slash":     {protocol.PathPause, `{"repo":"foo"}`},
+		"pause with a space":      {protocol.PathPause, `{"repo":"a b/c"}`},
+		"pause with NUL":          {protocol.PathPause, `{"repo":"a/b\u0000"}`},
+		"pause with three parts":  {protocol.PathPause, `{"repo":"a/b/c"}`},
+		"NUL in the reason":       {protocol.PathPause, `{"reason":"x\u0000y"}`},
+		"unpause without slash":   {protocol.PathUnpause, `{"repo":"foo"}`},
+		"unpause with NUL":        {protocol.PathUnpause, `{"repo":"a/b\u0000"}`},
+		"NUL in the user":         {protocol.PathSlots, `{"user":"owner\u0000","worker":"box","slots":1}`},
+		"NUL in the worker":       {protocol.PathSlots, `{"user":"owner","worker":"box\u0000","slots":1}`},
+		"NUL in a removal":        {protocol.PathSlots, `{"user":"owner","worker":"box\u0000","slots":null}`},
+		"give-back without slash": {protocol.PathGiveBack, `{"repo":"foo","number":7}`},
+		"give-back with NUL":      {protocol.PathGiveBack, `{"repo":"a/b\u0000","number":7}`},
+	} {
+		status, body := e.write(token, tc.path, tc.body)
+		e.outcome(name, status, body, http.StatusBadRequest, protocol.RefusedInvalid, before)
+	}
+	// A reason of more than one line stays allowed.
+	if status, body := e.write(token, protocol.PathPause, `{"reason":"upgrade\nof the server"}`); status != http.StatusOK {
+		t.Errorf("a reason of two lines: %d %s", status, body)
+	}
+}

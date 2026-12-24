@@ -9,7 +9,7 @@
   ],
   "properties": {
     "repo": {
-      "$ref": "common.schema.json#/$defs/name"
+      "$ref": "setting.schema.json#/$defs/repo"
     },
     "number": {
       "type": "integer",
