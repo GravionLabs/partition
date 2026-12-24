@@ -13,7 +13,8 @@ import (
 
 // A task is a session that delivers no issue (ADR 0006). Its flow is named
 // after its kind, asks for one session at a time and ends in one of the final
-// steps. It merges nothing and writes to no tracker or code host.
+// steps. It writes to no tracker or code host, and only that of KindSync, from
+// its v2 on, merges (see Sync).
 
 // Kinds of tasks.
 const (
@@ -136,6 +137,24 @@ type taskState struct {
 	Dropping bool `json:"dropping,omitempty"`
 	// Limit is TaskRequest.Limit.
 	Limit int `json:"limit,omitempty"`
+
+	// Only Sync sets the fields below. Sync is what its merge merges, Pull and
+	// Head the pull request of the session and its commit.
+	Sync *SyncMerge `json:"sync,omitempty"`
+	Pull int        `json:"pull,omitempty"`
+	Head string     `json:"head,omitempty"`
+	// Lost counts the lost leases of the review, Failures the failed merge
+	// calls in a row.
+	Lost     int `json:"lost,omitempty"`
+	Failures int `json:"failures,omitempty"`
+	// Request is the position of the event that asked for the merge in flight,
+	// RetryAt when it is asked for again, Deadline the end of the wait for the
+	// checks and Expired that it has passed.
+	Request       int64     `json:"request,omitempty"`
+	RetryAt       time.Time `json:"retry_at,omitzero"`
+	Deadline      time.Time `json:"deadline,omitzero"`
+	Expired       bool      `json:"expired,omitempty"`
+	PausedSeconds int64     `json:"paused_seconds,omitempty"`
 }
 
 // budget is that of the policy, or the lower limit of the request.
@@ -371,8 +390,14 @@ func (Task) decision(item Item, ev Event, st taskState, step, reason string, job
 func DefaultTaskPolicy(user, base, kind string) Policy {
 	p := DefaultPolicy(user, base)
 	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
-	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
-		p.Prompts[kind] = string(data)
+	roles := []string{kind}
+	if kind == KindSync {
+		roles = append(roles, RoleSyncReview)
+	}
+	for _, role := range roles {
+		if data, err := prompts.ReadFile("prompts/" + role + ".md"); err == nil {
+			p.Prompts[role] = string(data)
+		}
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,

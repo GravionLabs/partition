@@ -373,6 +373,9 @@ type pull struct {
 	conflicting bool
 	// person is why a person has to merge it.
 	person string
+	// base and defaultWorkflows are those of OpenSync.
+	base             string
+	defaultWorkflows bool
 }
 
 // Merge is one merge call of the dispatcher.
@@ -543,6 +546,47 @@ func (h *CodeHost) NeedsPerson(_ context.Context, repo string, number int, _ eve
 		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
 	return p.person, nil
+}
+
+// OpenSync opens a pull request of no item, as the session of a sync does, from
+// branch into base, with the workflow files of the default branch when
+// workflows says so and no other workflow files to leave to a person.
+func (h *CodeHost) OpenSync(repo string, number int, head, branch, base string, workflows bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)] = &pull{head: head, branch: branch, base: base, defaultWorkflows: workflows}
+}
+
+// SyncChecks completes the checks of a pull request of no item. No event
+// says so, as for the pull request of a sync.
+func (h *CodeHost) SyncChecks(repo string, number int, conclusion string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.pulls[pullKey(repo, number)].checks = conclusion
+}
+
+// SyncNeedsPerson refuses another branch or base and a head that lacks a
+// commit, see Lack, and else returns the reason NeedPerson set, unless the pull
+// request was opened with the workflow files of the default branch.
+func (h *CodeHost) SyncNeedsPerson(_ context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failFiles != nil {
+		return "", "", h.failFiles
+	}
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	switch {
+	case p.base != sync.Base || p.branch != sync.Branch:
+		return flow.RefusedNotTheSync, "another pull request", nil
+	case h.lacking[[2]string{sync.Release, facts.Head}] || h.lacking[[2]string{sync.Default, facts.Head}]:
+		return flow.RefusedNotTheSync, "a head of the conflict is left out", nil
+	case p.person != "" && !p.defaultWorkflows:
+		return flow.RefusedWorkflowFiles, p.person, nil
+	}
+	return "", "", nil
 }
 
 // UnknownConflicts makes the next n reads leave open whether the pull request

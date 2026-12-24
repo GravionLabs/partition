@@ -1,0 +1,404 @@
+{
+ "items": [
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "new",
+   "sessions_used": 0
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "running",
+   "sessions_used": 1,
+   "state": {
+    "job": {
+     "role": "sync",
+     "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+     "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "base": "release/next",
+     "tier": "standard",
+     "harness": "claude",
+     "result_schema": "pull_request",
+     "required_tags": [
+      "gpu"
+     ],
+     "user": "owner",
+     "counted": true,
+     "priority": 4
+    },
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "running",
+   "sessions_used": 1,
+   "state": {
+    "job": {
+     "role": "sync",
+     "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+     "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "base": "release/next",
+     "tier": "standard",
+     "harness": "claude",
+     "result_schema": "pull_request",
+     "required_tags": [
+      "gpu"
+     ],
+     "user": "owner",
+     "counted": true,
+     "priority": 4
+    },
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "dropping": true
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "running",
+   "sessions_used": 1,
+   "state": {
+    "job": "not an object"
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "review",
+   "sessions_used": 1,
+   "state": {
+    "job": {
+     "role": "sync-review",
+     "prompt": "Review #21 of GravionLabs/sandbox at cccccccccccccccccccccccccccccccccccccccc into release/next: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+     "ref": "cccccccccccccccccccccccccccccccccccccccc",
+     "base": "release/next",
+     "tier": "strong",
+     "harness": "claude",
+     "result_schema": "verdict",
+     "required_tags": [
+      "gpu"
+     ],
+     "user": "owner",
+     "counted": false,
+     "priority": 4
+    },
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc"
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "review",
+   "sessions_used": 1,
+   "state": {
+    "job": {
+     "role": "sync-review",
+     "prompt": "Review #21 of GravionLabs/sandbox at cccccccccccccccccccccccccccccccccccccccc into release/next: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+     "ref": "cccccccccccccccccccccccccccccccccccccccc",
+     "base": "release/next",
+     "tier": "strong",
+     "harness": "claude",
+     "result_schema": "verdict",
+     "required_tags": [
+      "gpu"
+     ],
+     "user": "owner",
+     "counted": false,
+     "priority": 4
+    },
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "dropping": true,
+    "lost": 2,
+    "cancelled": 2
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "merge",
+   "sessions_used": 1,
+   "state": {
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "request": 3
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "merge",
+   "sessions_used": 1,
+   "state": {
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "request": 3,
+    "failures": 2,
+    "retry_at": "2030-01-02T08:07:00Z"
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "done",
+   "sessions_used": 1,
+   "state": {
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "request": 3
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "failed",
+   "sessions_used": 1,
+   "state": {
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "request": 3
+   }
+  },
+  {
+   "repo": "GravionLabs/sandbox",
+   "number": 7,
+   "step": "dropped",
+   "sessions_used": 1,
+   "state": {
+    "job": {
+     "role": "sync-review",
+     "prompt": "Review #21 of GravionLabs/sandbox at cccccccccccccccccccccccccccccccccccccccc into release/next: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa and bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+     "ref": "cccccccccccccccccccccccccccccccccccccccc",
+     "base": "release/next",
+     "tier": "strong",
+     "harness": "claude",
+     "result_schema": "verdict",
+     "required_tags": [
+      "gpu"
+     ],
+     "user": "owner",
+     "counted": false,
+     "priority": 4
+    },
+    "sync": {
+     "base": "release/next",
+     "branch": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+     "release": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "default": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc"
+   }
+  }
+ ],
+ "events": [
+  {
+   "position": 1,
+   "source": "dispatcher",
+   "key": "task.requested/1",
+   "type": "task.requested",
+   "time": "2030-01-02T08:01:00Z",
+   "payload": {
+    "kind": "sync",
+    "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "input": "In one line.",
+    "needs": [
+     "gpu"
+    ],
+    "base": "release/next",
+    "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+   }
+  },
+  {
+   "position": 2,
+   "source": "dispatcher",
+   "key": "job.result/2",
+   "type": "job.result",
+   "time": "2030-01-02T08:02:00Z",
+   "payload": {
+    "job": 2,
+    "lease": 2,
+    "outcome": "succeeded",
+    "summary": "Resolved.",
+    "result": {
+     "number": 21,
+     "head_commit": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   }
+  },
+  {
+   "position": 3,
+   "source": "dispatcher",
+   "key": "job.result/3",
+   "type": "job.result",
+   "time": "2030-01-02T08:03:00Z",
+   "payload": {
+    "job": 3,
+    "lease": 3,
+    "outcome": "failed",
+    "summary": "it broke"
+   }
+  },
+  {
+   "position": 4,
+   "source": "dispatcher",
+   "key": "job.result/4",
+   "type": "job.result",
+   "time": "2030-01-02T08:04:00Z",
+   "payload": {
+    "job": 4,
+    "lease": 4,
+    "outcome": "cancelled",
+    "summary": ""
+   }
+  },
+  {
+   "position": 5,
+   "source": "dispatcher",
+   "key": "job.result/5",
+   "type": "job.result",
+   "time": "2030-01-02T08:05:00Z",
+   "payload": {
+    "job": 5,
+    "lease": 5,
+    "outcome": "succeeded",
+    "summary": "Reviewed.",
+    "result": {
+     "verdict": "approve",
+     "commit": "cccccccccccccccccccccccccccccccccccccccc",
+     "findings": []
+    }
+   }
+  },
+  {
+   "position": 6,
+   "source": "dispatcher",
+   "key": "job.lease_lost/6",
+   "type": "job.lease_lost",
+   "time": "2030-01-02T08:06:00Z",
+   "payload": {
+    "job": 6,
+    "lease": 6,
+    "fencing_token": 6,
+    "worker_id": 1
+   }
+  },
+  {
+   "position": 7,
+   "source": "dispatcher",
+   "key": "timer.fired/7",
+   "type": "timer.fired",
+   "time": "2030-01-02T08:07:00Z",
+   "payload": {
+    "name": "merge_retry",
+    "at": "2030-01-02T08:07:00Z"
+   }
+  },
+  {
+   "position": 8,
+   "source": "dispatcher",
+   "key": "item.merge_done/8",
+   "type": "item.merge_done",
+   "time": "2030-01-02T08:08:00Z",
+   "payload": {
+    "request": 3,
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc"
+   }
+  },
+  {
+   "position": 9,
+   "source": "dispatcher",
+   "key": "item.merge_refused/9",
+   "type": "item.merge_refused",
+   "time": "2030-01-02T08:09:00Z",
+   "payload": {
+    "request": 3,
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "reason": "checks_failed"
+   }
+  },
+  {
+   "position": 10,
+   "source": "dispatcher",
+   "key": "item.merge_failed/10",
+   "type": "item.merge_failed",
+   "time": "2030-01-02T08:10:00Z",
+   "payload": {
+    "request": 3,
+    "pull": 21,
+    "head": "cccccccccccccccccccccccccccccccccccccccc",
+    "error": "HTTP 502"
+   }
+  },
+  {
+   "position": 11,
+   "source": "dispatcher",
+   "key": "task.dropped/11",
+   "type": "task.dropped",
+   "time": "2030-01-02T08:11:00Z",
+   "payload": {}
+  },
+  {
+   "position": 12,
+   "source": "dispatcher",
+   "key": "job.dropped/12",
+   "type": "job.dropped",
+   "time": "2030-01-02T08:12:00Z",
+   "payload": {
+    "job": 12
+   }
+  }
+ ]
+}

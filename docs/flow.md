@@ -296,7 +296,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
-| [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch |
+| [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
 An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
@@ -311,23 +311,43 @@ An `acceptance` task runs only when a person [starts it](running.md#try-out-the-
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
 
+The table is that of v1 of a task. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
+
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
-- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
 
 ### A conflicting release pull request
 
-When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing, and it neither reviews nor merges that pull request.
+When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing.
+
+The flow `sync` v2 ([`syncmerge.go`](../internal/flow/syncmerge.go)) then has that pull request reviewed and merged; a task that started on v1 ends with the pull request and leaves it to a person.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `running` | the session opened a pull request and named its head | `review`: a session with the role `sync-review`, detached at that head, strong tier, result `verdict` ([prompt](../internal/flow/prompts/sync-review.md)) |
+| `review` | `approve` of that head | `merge`: the action `merge` of that commit with the method `merge`, whatever `merge_method` says, and the gates `checks-green`, `approved-commit` and those of the policy |
+| `review` | `changes`, another commit, no verdict or a session that did not succeed | `failed`, and a person is asked |
+| `review` | `job.lease_lost`, a session that ended `cancelled` | the same review again; after as many lost leases as `budget` of `tasks.sync`, or the third cancelled one in a row, `failed` |
+| `merge` | `item.merge_refused`: the checks still run | a `timer` asks again after a minute, until `checks_timeout_minutes` (default 60) have passed, paused time aside |
+| `merge` | `item.merge_failed` | asked again after a minute, up to `merge_attempts` (default 3) failed calls in a row |
+| `merge` | any other refusal, checks that fail or do not finish | `failed`, and a person is asked |
+| `merge` | `item.merge_done` | `done` |
+
+- **The review** judges the solution: nothing of either side is lost and nothing else is changed. It counts against no budget. Only the commit it approves is merged: a head pushed afterwards is refused.
+- **The merge** happens only when the pull request comes from the branch of the session into the release branch and contains both heads of the conflict. [Workflow files](github-app.md#workflow-files) do not stop it when each is that of the default branch at the head that was merged in.
+- **A person** is asked as past the budget below, with `release.sync_stopped`, a comment on the release pull request that names the pull request of the session and why, and a notification. A session of the conflict that failed before it named a pull request asks nobody by itself.
+- **Taken back.** `task.dropped` ends the task in `review` once the session no worker has taken is dropped or the one that runs has ended, and in `merge` at once; nothing is merged after it.
 
 - **Once.** One session per pull request and pair of heads, and at most one open task per pull request: a conflict of new heads waits for it to end. Only the last conflict of a pull request counts, and none once it is clean. All of this is read from the log, so a restart starts nothing twice. A closed or merged pull request gets no event, so the dispatcher asks GitHub whether it is open before it starts a session or asks for a person, and does neither if not. A [pause](running.md#pause), or a repository that is switched off, holds the start back.
 - **Budget.** The sessions count against `conflict_budget` (default 5) of the policy that [`routes`](configuration.md#keys) gives an issue of the repository without a label. Every counted session counts, also one that ran again after a lost lease; a cancelled one does not. They are counted anew once the pull request is clean.
 - **Past the budget** no session starts. The dispatcher records `release.sync_stopped` once, writes a comment on the release pull request and [notifies](running.md#notifications) the owner. A comment that fails is tried again with a growing wait.
-- **Check.** When a task is done, the dispatcher compares once whether the head its session named contains both heads of the conflict, which it does not after a rebase or a squash. If not, the same comment and notification say so.
+- **Check.** When a task is done, the dispatcher compares once whether the head its session named contains both heads of the conflict, which it does not after a rebase or a squash. If not, the same comment and notification say so. v2 compares this before its merge.
 
-A task that failed is not run again for the same pair of heads; if it used up the budget, a person is asked right away, without waiting for a head to move. `partition task start` refuses the kind.
+A task that failed, or whose pull request was not merged, is not run again for the same pair of heads; if it used up the budget, a person is asked right away, without waiting for a head to move. `partition task start` refuses the kind.
 
 ### A red base leads to a bug issue
 

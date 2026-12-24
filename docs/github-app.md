@@ -30,7 +30,7 @@ partition has no app of its own and no default: each instance uses the app of th
 | Setting | Value |
 | :-- | :-- |
 | Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
-| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the comment on a release pull request whose conflict a person has to resolve, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merges and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -341,13 +341,21 @@ The counts cover all checks of the base, also more than 100.
 
 ## The merge
 
-`Merge(repo, pr, head, method)` is `PUT /repos/{repo}/pulls/{pr}/merge` with `sha` set to the approved head and `merge_method` from the policy (default `squash`), so GitHub refuses the merge when the head has moved. The reaction loop calls it only right after a `PullFacts` read that found the gates holding ([flow.md](flow.md)). A refusal comes back with GitHub's message, e.g. `HTTP 405: …` or `HTTP 409: Head branch was modified`.
+`Merge(repo, pr, head, method)` is `PUT /repos/{repo}/pulls/{pr}/merge` with `sha` set to the approved head and `merge_method` from the policy (default `squash`; always `merge` for the [solution of a conflict](flow.md#a-conflicting-release-pull-request)), so GitHub refuses the merge when the head has moved. The reaction loop calls it only right after a `PullFacts` read that found the gates holding ([flow.md](flow.md)). A refusal comes back with GitHub's message, e.g. `HTTP 405: …` or `HTTP 409: Head branch was modified`.
 
 The app is no bypass actor of any ruleset: required checks and reviews hold for its merges as for a person's.
 
 ### Workflow files
 
 A pull request that changes, adds, deletes or renames a file below `.github/workflows/` is reviewed and checked like any other, but a person merges it: a workflow runs with the secrets of the repository. The merge token does not ask for `workflows`, so GitHub is expected to refuse such a merge anyway.
+
+There is one exception, for the pull request that [resolves the conflict of a release pull request](flow.md#a-conflicting-release-pull-request) and for no pull request of an item: changes that only come over from the default branch do not stop its merge. `SyncNeedsPerson(repo, pr, facts, sync)` asks in this order, and the first that fails leaves the merge to a person:
+
+- `GET /repos/{repo}/pulls/{pr}`: the pull request goes from the branch of the session, in the repository itself, into the release branch (reason `not_the_sync`).
+- Two comparisons: its head contains the heads of the release and the default branch of the conflict (reason `not_the_sync`).
+- The files of the pull request, as below. Each path below `.github/workflows/` that they name, old and new one of a renamed file, has to have the same blob and mode at the head of the pull request as at the head of the default branch that was merged in, or be absent in both; a symbolic link never counts as the same (reason `workflow_files`). The folder is read with `GET /repos/{repo}/git/trees/{sha}`, three requests per commit; a list GitHub cuts short leaves the merge to a person.
+
+GitHub lets a token without `workflows` bring a workflow file that another branch of the repository has with the same content to a branch with a push; that it does so for a merge through the API too has not been tried against GitHub. A merge it refuses is a failed merge call, which is tried again and then told to a person.
 
 `NeedsPerson(repo, pr, facts)` reads `GET /repos/{repo}/pulls/{pr}/files` with the read token and gives the reason, which names up to three of the files.
 
