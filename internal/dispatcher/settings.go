@@ -302,7 +302,7 @@ func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.
 	_, err = s.store.SetSetting(ctx, scope, change.Name, value, by,
 		func(ctx context.Context, tx store.Tx, old json.RawMessage) error {
 			if scope.Worker != "" {
-				// A removed worker gets no schedule again; one that is
+				// A removed worker gets no setting again; one that is
 				// left of a revoked token can still be cleared.
 				exists, err := s.store.WorkerExistsTx(ctx, tx, scope.User, scope.Worker)
 				if err == nil && exists && string(value) != "null" {

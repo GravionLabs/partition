@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -109,7 +110,7 @@ func TestARemovalTakesTheScheduleTheSettingsAndTheLimitAndKeepsTheHistory(t *tes
 	e := newEnv(t)
 	id := e.worker("alice", "box", []string{"o/r"}, claude(2))
 	scope := SettingScope{User: "alice", Worker: "box"}
-	for _, name := range []string{"schedule", "other"} {
+	for _, name := range []string{"schedule", protocol.SettingWorker} {
 		if _, err := e.store.SetSetting(e.ctx, scope, name, []byte(night), "alice", nil); err != nil {
 			t.Fatal(err)
 		}
