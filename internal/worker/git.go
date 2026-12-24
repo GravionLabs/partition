@@ -33,12 +33,10 @@ var (
 // beside each worktree names it until it is removed, so a failed cleanup, or
 // that of a worker that died, is tried again.
 type repositories struct {
-	pattern     string
-	worktreeDir string
-	git, gh     string
-	timeout     time.Duration
-	clone       time.Duration
-	log         *slog.Logger
+	git, gh string
+	timeout time.Duration
+	clone   time.Duration
+	log     *slog.Logger
 
 	mu     sync.Mutex
 	locks  map[string]*sync.Mutex
@@ -107,10 +105,6 @@ func (r *repositories) isActive(path string) bool {
 	return r.active[path]
 }
 
-func (r *repositories) cloneDir(owner, repo string) string {
-	return strings.NewReplacer("{owner}", owner, "{repo}", repo).Replace(r.pattern)
-}
-
 func (r *repositories) in(ctx context.Context, dir string, args ...string) (string, error) {
 	return tool(ctx, r.timeout, dir, r.git, args...)
 }
@@ -121,8 +115,8 @@ func (r *repositories) has(ctx context.Context, clone, ref string) bool {
 }
 
 // prepare makes the worktree of a job: detached at a commit, on the branch of
-// the job when the remote has it, else on a new branch from base.
-func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree, error) {
+// the job when the remote has it, else on a new branch from base. at says where.
+func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places) (*worktree, error) {
 	s := job.Session
 	ctx = context.WithValue(ctx, logKey{}, logs.Context(r.log, jobAttrs(job)...))
 	owner, repo, _ := strings.Cut(s.Repo, "/")
@@ -133,8 +127,15 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree
 	if !namePattern.MatchString(name) {
 		return nil, because("The ids of the job do not make a directory name.", fmt.Errorf("%q and %q", job.JobID, job.LeaseID))
 	}
-	clone := r.cloneDir(owner, repo)
+	clone := at.clone(owner, repo)
 	defer r.lock(clone)()
+	const outside = "The clone or its worktree directory does not lie below the root of the worker."
+	if err := at.within(clone); err != nil {
+		return nil, because(outside, err)
+	}
+	if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
+		return nil, because(outside, err)
+	}
 
 	if _, err := os.Stat(filepath.Join(clone, ".git")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.MkdirAll(filepath.Dir(clone), 0o755); err != nil {
@@ -146,7 +147,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree
 	} else if err != nil {
 		return nil, because("The repository could not be cloned.", err)
 	}
-	r.sweepLocked(ctx, clone)
+	r.sweepLocked(ctx, clone, at)
 
 	const notABranch = "The ref or the base of the job is not a branch name."
 	commit := commitPattern.MatchString(s.Ref)
@@ -166,7 +167,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree
 	}
 
 	w := &worktree{
-		Clone: clone, Path: filepath.Join(clone, r.worktreeDir, name), PID: os.Getpid(),
+		Clone: clone, Path: filepath.Join(clone, at.WorktreeDir, name), PID: os.Getpid(),
 		Repo: s.Repo, Item: s.Repo + "#" + s.Item, Role: s.Role, Job: job.JobID, Lease: job.LeaseID,
 	}
 	var add []string
@@ -186,7 +187,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job) (*worktree
 			start = "refs/remotes/origin/" + s.Base
 		}
 		// Resetting the branch must not lose a commit no remote has.
-		if err := r.freeBranch(ctx, clone, s.Ref, job.JobID+"-"+job.LeaseID); err != nil {
+		if err := r.freeBranch(ctx, clone, at, s.Ref, job.JobID+"-"+job.LeaseID); err != nil {
 			return nil, err
 		}
 		flag := "-b"
@@ -276,21 +277,26 @@ func (r *repositories) tryRemove(ctx context.Context, w *worktree) error {
 }
 
 // sweep retries the cleanups left over in every clone.
-func (r *repositories) sweep(ctx context.Context) {
-	clones, err := filepath.Glob(r.cloneDir("*", "*"))
+func (r *repositories) sweep(ctx context.Context, at places) {
+	clones, err := filepath.Glob(at.clone("*", "*"))
 	if err != nil {
 		r.log.Warn("leftover worktrees not looked for", "error", err)
 		return
 	}
 	for _, clone := range clones {
 		unlock := r.lock(clone)
-		r.sweepLocked(ctx, clone)
+		// Nothing is removed through a link that leaves the root.
+		if err := at.within(filepath.Join(clone, at.WorktreeDir)); err != nil {
+			r.log.Warn("leftover worktrees not looked for", "clone", clone, "error", err)
+		} else {
+			r.sweepLocked(ctx, clone, at)
+		}
 		unlock()
 	}
 }
 
-func (r *repositories) sweepLocked(ctx context.Context, clone string) {
-	markers, err := filepath.Glob(filepath.Join(clone, r.worktreeDir, worktreePrefix+"*"+markerSuffix))
+func (r *repositories) sweepLocked(ctx context.Context, clone string, at places) {
+	markers, err := filepath.Glob(filepath.Join(clone, at.WorktreeDir, worktreePrefix+"*"+markerSuffix))
 	if err != nil {
 		return
 	}

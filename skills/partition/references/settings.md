@@ -33,7 +33,7 @@ partition settings schedule <user> <worker> --clear --by <user>
 
 ## Settings of workers
 
-Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](../../../docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. Workers do not apply them yet.
+Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](../../../docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. A running worker applies them from its next session on and refuses a value it cannot use, such as a path without `root` in its `worker.yaml` ([worker](../../../docs/worker.md#settings-of-the-dispatcher)).
 
 ```sh
 partition settings worker <user> <worker> <file> --by <user>
