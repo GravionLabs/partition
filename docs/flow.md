@@ -540,6 +540,7 @@ Events the loop writes, all with the source `dispatcher`:
 | `job.dropped` | `dropped/<job>` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
+| `item.report_published` | `published/<key of the write>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close` |
 | `tracker.write_done` | `done/<key of the write>` |
