@@ -18,6 +18,8 @@ export interface Repository {
   close_issues: boolean;
   flaky_issues: boolean;
   red_base_issues: boolean;
+  /** Absent in a setting stored before the key, which is off. */
+  dependency_issues?: boolean;
   proposals: boolean;
   plan_issues: boolean;
   plan_label: string | null;
@@ -28,6 +30,7 @@ export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
+  { key: 'dependency_issues', label: 'Issues for red dependency updates and alerts' },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
 ] as const;
@@ -58,6 +61,7 @@ export const newRepository = (base: string, user: string): Repository => ({
   close_issues: false,
   flaky_issues: false,
   red_base_issues: false,
+  dependency_issues: false,
   proposals: false,
   plan_issues: false,
   plan_label: null,
@@ -73,6 +77,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   close_issues: r.close_issues,
   flaky_issues: r.flaky_issues,
   red_base_issues: r.red_base_issues,
+  dependency_issues: r.dependency_issues ?? false,
   proposals: r.proposals,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
@@ -99,6 +104,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     close_issues: d.close_issues,
     flaky_issues: d.flaky_issues,
     red_base_issues: d.red_base_issues,
+    dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,

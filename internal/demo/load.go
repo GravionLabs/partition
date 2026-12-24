@@ -113,6 +113,7 @@ func (d *loader) load(ctx context.Context) error {
 	for _, step := range []func() error{
 		func() error { return d.merged(ctx, atlas, comet) },
 		func() error { return d.handedOver(ctx, atlas, comet) },
+		func() error { return d.mergedByPerson(ctx, atlas) },
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
@@ -349,28 +350,70 @@ func (d *loader) handedOver(ctx context.Context, atlas, comet worker) error {
 	}
 
 	// A merge only a person may do.
-	person := store.ItemRef{Repo: Mobile, Number: 44}
-	d.ago(d.today(40*time.Minute) + implementTook + reviewTook)
-	if err := d.accept(ctx, person, "Build the app with the new pipeline"); err != nil {
-		return err
+	_, err := d.workflowChange(ctx, comet, store.ItemRef{Repo: Mobile, Number: 44},
+		40*time.Minute, "Build the app with the new pipeline", "Moved the build to the new pipeline.")
+	return err
+}
+
+// workflowChange delivers an item whose pull request changes a workflow file, so
+// it is handed over for a person to merge, its review that long before the
+// start.
+func (d *loader) workflowChange(ctx context.Context, w worker, item store.ItemRef, before time.Duration,
+	title, summary string) (pull int, err error) {
+	d.ago(d.today(before) + implementTook + reviewTook)
+	if err := d.accept(ctx, item, title); err != nil {
+		return 0, err
 	}
-	pull, err := d.implement(ctx, comet, person, "Moved the build to the new pipeline.")
+	if pull, err = d.implement(ctx, w, item, summary); err != nil {
+		return 0, err
+	}
+	if err := d.host.NeedPerson(item.Repo, pull, "the pull request changes a workflow file"); err != nil {
+		return 0, err
+	}
+	if err := d.host.Checks(ctx, item.Repo, pull, events.ConclusionSuccess); err != nil {
+		return 0, err
+	}
+	if err := d.react(ctx); err != nil {
+		return 0, err
+	}
+	if err := d.review(ctx, w, item, pull, 1); err != nil {
+		return 0, err
+	}
+	return pull, d.reached(ctx, item, flow.StepHandover)
+}
+
+// mergedByPerson leaves an item that was handed over for a workflow file and
+// that a person then merged. It gets the events a real one gets from GitHub:
+// the merge of the pull request and, as the merge closes the issue, the
+// withdrawn acceptance and the closed issue.
+func (d *loader) mergedByPerson(ctx context.Context, w worker) error {
+	item := store.ItemRef{Repo: Shop, Number: 103}
+	pull, err := d.workflowChange(ctx, w, item, 70*time.Minute,
+		"Cache the dependencies of the build", "Added the cache to the build.")
 	if err != nil {
 		return err
 	}
-	if err := d.host.NeedPerson(person.Repo, pull, "the pull request changes a workflow file"); err != nil {
+	d.pass(d.today(20 * time.Minute))
+	// The fake code host merges for a person as for the dispatcher.
+	if _, err := d.host.Merge(ctx, item.Repo, pull, head(pull, 1), "squash"); err != nil {
 		return err
 	}
-	if err := d.host.Checks(ctx, person.Repo, pull, events.ConclusionSuccess); err != nil {
+	// A closed issue loses its acceptance; GitHub says that before the close.
+	if err := d.tracker.Withdraw(ctx, item); err != nil {
+		return err
+	}
+	closed, err := json.Marshal(events.Closed{Number: item.Number, Reason: "completed", ClosedAt: d.clock.UTC()})
+	if err != nil {
+		return err
+	}
+	if _, _, err := d.store.AppendEvent(ctx, store.NewEvent{Source: events.SourceGitHub, Type: events.ItemClosed,
+		Key: events.IssueClosedKey(item.Repo, item.Number, d.clock), Item: &item, Payload: closed}); err != nil {
 		return err
 	}
 	if err := d.react(ctx); err != nil {
 		return err
 	}
-	if err := d.review(ctx, comet, person, pull, 1); err != nil {
-		return err
-	}
-	return d.reached(ctx, person, flow.StepHandover)
+	return d.reached(ctx, item, flow.StepMerged)
 }
 
 // running leaves three sessions that fill every slot: one of each role.

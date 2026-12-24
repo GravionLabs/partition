@@ -155,6 +155,90 @@ type Pull struct {
 	BaseRef string `json:"base_ref,omitempty"`
 	// Fork marks a head in another repository.
 	Fork bool `json:"fork,omitempty"`
+	// Author is the login of who opened the pull request and AuthorType what
+	// GitHub says they are, AuthorBot or User. Events of before have neither.
+	Author     string `json:"author,omitempty"`
+	AuthorType string `json:"author_type,omitempty"`
+}
+
+// AuthorBot is the AuthorType of a bot.
+const AuthorBot = "Bot"
+
+// DependencyBranch says whether a branch is one a bot updates dependencies on.
+func DependencyBranch(ref string) bool {
+	return strings.HasPrefix(ref, "renovate/") || strings.HasPrefix(ref, "dependabot/")
+}
+
+// What is new about a dependency update, the News of a DependencyReport.
+const (
+	DependencyRed    = "red"
+	DependencyGreen  = "green"
+	DependencyMerged = "merged"
+	DependencyClosed = "closed"
+)
+
+// DependencyReport is what the dispatcher tells the tracker about a
+// dependency update pull request.
+type DependencyReport struct {
+	Pull int
+	// Head is the head commit the news is of, Base the base of the repository.
+	Head string
+	Base string
+	News string
+	// Failed names the checks that failed on Head, with DependencyRed.
+	Failed []FailedCheck
+	// Issue is the issue the log records for the pull request, 0 for none.
+	Issue int
+	// Create makes the issue when there is none.
+	Create bool
+}
+
+// DependencyIssue is what came of a DependencyReport.
+type DependencyIssue struct {
+	// Number is the issue of the pull request, 0 when there is none.
+	Number int
+	// Wait, when set, says that nothing was written: the report is tried
+	// again from then on.
+	Wait time.Time
+	// NotOne says that the pull request is no dependency update of a bot.
+	NotOne bool
+}
+
+// DependencyAlert is an open Dependabot alert with a fixed version. Everything
+// but Number and CreatedAt is text of an advisory or a repository.
+type DependencyAlert struct {
+	Number    int
+	Ecosystem string
+	Package   string
+	// Range is the vulnerable version range, Fixed the first version outside.
+	Range    string
+	Fixed    string
+	Severity string
+	Manifest string
+	// Advisory is the GHSA id.
+	Advisory  string
+	CreatedAt time.Time
+}
+
+// DependencyAlerts is what a read of the alerts of a repository gave.
+type DependencyAlerts struct {
+	Alerts []DependencyAlert
+	// Missing, when set, says why the alerts can not be read and how to add
+	// what is missing.
+	Missing string
+}
+
+// AlertReport is what the dispatcher tells the tracker about alerts that are
+// due and that the log names no issue for.
+type AlertReport struct {
+	Base   string
+	Alerts []DependencyAlert
+}
+
+// NamedAlerts are the alerts an issue of the dispatcher names.
+type NamedAlerts struct {
+	Issue  int
+	Alerts []int
 }
 
 // Checks is the payload of ChecksCompleted.

@@ -1,4 +1,4 @@
-// The tools: each reads from the read side and only reads.
+// The tools that read: each asks the read side and changes nothing.
 
 package mcp
 
@@ -172,7 +172,7 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		listed := busy[of]
 		busy[of] = true
 		switch {
-		case !in(i.Repo), i.Step == flow.StepClosed, i.Step == flow.StepMerged,
+		case !in(i.Repo), i.Step == flow.StepClosed, i.Step == flow.StepMerged, i.Step == flow.StepDone,
 			i.Inactive != "" && !listed && !queued:
 		case i.Step == flow.StepHandover && i.Inactive == "":
 			reason := i.HandoverReason

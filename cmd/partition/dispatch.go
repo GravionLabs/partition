@@ -254,18 +254,20 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var host dispatcher.CodeHost
 	var closed func(repo string)
 	var issues dispatcher.IssueTracker
+	var dependencies dispatcher.DependencyTracker
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
 	if gh != nil {
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
+		dependencies = gh.client
 		proposals = gh.client
 		releases = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases,
-		Issues: issues, Plans: plans, Proposals: proposals,
+		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -466,6 +468,7 @@ func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	}
 	return &dispatcher.WebOptions{
 		Verifier: verifier, Issuer: c.Issuer, IssuerOrigin: c.Origin(), ClientID: c.ClientID,
+		CLIClientID: c.CLIClientID,
 	}, nil
 }
 

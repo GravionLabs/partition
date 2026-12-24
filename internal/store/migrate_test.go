@@ -221,7 +221,7 @@ func TestMigrateStoresWhetherAMigrationIsCompatible(t *testing.T) {
 	if err == nil {
 		compatible, err = pgx.CollectRows(rows, pgx.RowTo[int])
 	}
-	if err != nil || !slices.Equal(compatible, []int{12, 14}) {
+	if err != nil || !slices.Equal(compatible, []int{12, 14, 15}) {
 		t.Fatalf("compatible %v, %v", compatible, err)
 	}
 	if _, err := e.pool.Exec(e.ctx, `INSERT INTO partition_migrations (version, compatible_from) VALUES (998, '1.0.0'), (999, NULL)`); err != nil {

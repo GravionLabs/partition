@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { Renewal, Session, Start } from '../app/auth/session';
-import type { ReadEvent, ReadSetting, ReadState, ReadTotals } from '../app/data/read';
+import type { ReadEvent, ReadSetting, ReadState, ReadTotals, ReadTrends } from '../app/data/read';
 
 export const origin = 'https://server.example:8444';
 
@@ -81,6 +81,29 @@ export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
   ...more,
 });
 
+export const trendFigures = (more: Partial<ReadTrends['days'][number]> = {}) => ({
+  merged: 0,
+  merged_by_hand: 0,
+  handovers: 0,
+  median_lead_seconds: null,
+  cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
+  working_seconds: null,
+  waiting_seconds: null,
+  ...more,
+});
+
+export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
+  version: 1,
+  since: '2026-12-16T00:00:00Z',
+  until: '2026-12-23T00:00:00Z',
+  time_zone: 'UTC',
+  read_at: '2026-12-22T10:00:00Z',
+  days: [],
+  repos: [],
+  workers: [],
+  ...more,
+});
+
 /** A stream the test writes. */
 export class Stream {
   private controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -120,6 +143,12 @@ export class Dispatcher {
   snapshot = state(10);
   /** What GET /v1/totals answers now. */
   figures = totals();
+  /** What GET /v1/trends answers now. */
+  trends = trends();
+  /** The figures of a period that ended before today, when they differ. */
+  earlier?: ReadTotals;
+  /** Answers of GET /v1/trends that come before the usual one, in order. */
+  readonly trendAnswers: Answer[] = [];
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
@@ -132,6 +161,8 @@ export class Dispatcher {
   settings: ReadSetting[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
   readonly changes: Answer[] = [];
+  /** Answers of POST /v1/priority, in order; without one the change is done. */
+  readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
   readonly streams: Stream[] = [];
@@ -175,6 +206,23 @@ export class Dispatcher {
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
     }
+    if (url.pathname === '/v1/priority') {
+      const answer = this.priorities.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return (
+        answer ??
+        json({
+          version: 1,
+          ...JSON.parse(String(init.body)),
+          old: 'normal',
+          changed: true,
+          state: 'accepted',
+          unreleased_blockers: [],
+        })
+      );
+    }
     if (url.pathname === '/v1/settings') {
       if (init.method !== 'POST') {
         return json({ version: 1, settings: this.settings });
@@ -202,7 +250,15 @@ export class Dispatcher {
       return json({ version: 1, setting });
     }
     if (url.pathname === '/v1/totals') {
-      return json(this.figures);
+      const until = Date.parse(url.searchParams.get('until') ?? '');
+      return json(this.earlier && until <= Date.now() ? this.earlier : this.figures);
+    }
+    if (url.pathname === '/v1/trends') {
+      const answer = this.trendAnswers.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.trends);
     }
     const stream = url.pathname === '/v1/events';
     const scripted = (stream ? this.events : this.states).shift();

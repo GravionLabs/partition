@@ -23,12 +23,24 @@ type Flow interface {
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
+- A flow also implements `Describer`, as every flow of `flow.Builtin()` does: `Describe() Description` gives its steps and the ways between them as data. Nothing decides with it, see below.
 
 `Item`, `Event`, `Policy` and `Decision` are JSON, described by the schemas in [`schema/flow/`](../schema/flow/).
 
+### Description
+
+A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call returns the same, in the same order. Each version of a flow has a method of its own.
+
+- A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`), `OtherRoles` for a step whose session may have another role instead (`investigate` of `report`), and `Optional`, set for the steps a policy may switch off.
+- A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
+- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
+- The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
+
+The contract tests hold each description to the fixtures: every `item.step_changed` of a sequence, and every one a sample event of `contract.json` leads to, is a described transition. The transitions no sequence shows are listed by name in [`describe_test.go`](../internal/flow/describe_test.go), so a change of a description or of the fixtures shows.
+
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v9, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -43,12 +55,13 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v9; v1 to v8 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session on the new branch `agent/<n>-delivery` from the base, result `pull_request` |
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
+| `implement` | result without a reproduction the policy asks for (v10) | `implement`: one more session, told what is missing; the second one in a row gives `handover`, see [Reproduction of a bug](#reproduction-of-a-bug) |
 | `review` | before the session starts (v2) | the action `read_pull`: does the pull request conflict with its base? |
 | `review` | `item.pull_read` with a conflict (v2) | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
@@ -76,7 +89,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `handover` | `item.resumed` without one (v3) | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
 | `merge`, `implement`, `review`, `fix` | a technical disturbance that would give `handover` (v5) | `repair`: a session that looks at it before a person does, result `verdict`, see [Repair sessions](#repair-sessions) |
-| `repair` | verdict `approve` (v5) | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
+| `repair` | verdict `approve` (v5) | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed; an implement session that still has to name its reproduction runs again (v10) |
 | `repair` | verdict `changes` (v5) | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` (v4) | `handover`; with a merge asked for, only once its outcome is known, see below |
 | `handover` | `item.accepted` after `item.withdrawn` (v4) | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
@@ -106,6 +119,7 @@ An outcome of a merge names the position of the event whose decision asked for i
   - This also holds for an item handed over for another reason: a new acceptance needs a ready mark for a new text or the label set again, so a person asked for it. Whoever repairs the branch by hand does that before accepting the issue again. The withdrawal alone writes no second handover.
 - **What has begun is finished first** (v2): a fix has priority 1 and so has a repair, a review 2, an implement session 3. A free worker takes the first priority among the jobs it may take, then the oldest. Jobs of v1 have none and count as 1.
 - **Of the new items, those that most others wait for start first.** This is the order of the queue, not a decision of a flow. A job of priority 3 or later carries `waiting`, the number of open issues that waited for its item when it was accepted ([github-app.md](github-app.md)). Among the jobs of one priority the higher number goes first, then the older job. A job that waited for an hour goes before every newer one of its priority, whatever their numbers, so none waits for ever. Before the number counts the overlap with the items in work, see the next point. Fixes and reviews carry no number: they still go before every new item, in the order they came. An item accepted without the number, and every session of `default` v1, counts as none.
+- **A person may set the priority of an issue** ([running.md](running.md#priority-of-an-issue)). It is no decision of a flow and orders the queue only: implement sessions of high issues and of their open blockers go after fixes and reviews and before all other new items, also before those that wait for an hour; implement sessions of low issues go last, after tasks, however long they wait. Within one priority the order of this and the next point holds.
 - **Issues that change the same files do not start together.** A job of priority 3 or later carries `paths`, the files of the `Touches:` line of its issue ([github-app.md](github-app.md)). Two paths overlap when one equals the other or is a folder above it, with the number of segments of the shorter path as the weight: `packages/uml/src/class/` and `packages/uml/src/class/layout.ts` weigh 4, `packages/er/` and `packages/er/src/model.ts` weigh 2, `AGENTS.md` twice weighs 1, `docs/guide/` and `docs/adr/` weigh 0. So a named file or a deep folder counts more than a shared one. The overlap of a new item is the greatest weight of a pair of its paths with those of the items in work of the same repository. In work is an item that has started a session and is neither merged, handed over nor withdrawn. The new items of one priority are taken in this order: those that wait for an hour or longer, by age; then the least overlap; then the most waiting issues; then age. It is a preference and no lock: when only overlapping items are left, the one that overlaps least is taken and no slot stays empty. The overlap is computed at the claim, since the items in work change while a job waits.
 - **A merge is final**: no event moves the item again, and no job is enqueued for it. In v1 and v2 a handover is final too.
 - **A handed-over item can be given back** (v3): `partition item resume <user> <owner/repo#n>` appends `item.resumed` with the user. The budgets and the approval start anew, a failed session and a wait for the base are forgotten (v4), the sessions used are counted from 0, and the label `agent:handover` goes; the log keeps what was before. While a person has the item, the flow keeps the head and the checks of its pull request, takes a pull request the person opens instead, and forgets one that is closed, but it starts nothing. The command is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, or still has a session running, and for a user without a grant for the repository.
@@ -113,7 +127,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
-- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. What the flow itself adds to the prompt of `implement` is the [check before the end](#check-before-the-end).
+- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. What the flow itself adds to the prompt of `implement` is the [check before the end](#check-before-the-end) and, when the policy asks for it, the request for the [reproduction of a bug](#reproduction-of-a-bug).
 
 ### Evidence of a review
 
@@ -147,6 +161,17 @@ From v9 on an implement session is asked to check its work before it ends, so it
 - **What reviews find.** A list of at most seven points, one line each and each for a [kind of finding](protocol.md#kind-of-a-finding): `criterion-missed`, `wrong-behavior`, `test-missing`, `test-weak`, `docs-outdated`, `rule-broken` and `security`. The list was made from the kinds themselves, not from counted findings.
 - **Only new sessions of `implement`.** A review, a fix and a repair are not given it, and neither is the session of `draft`. A session that runs again gets the prompt it had.
 - **No decision depends on it.** v9 decides like v8: nothing checks that the session did what it was asked, and the review stays as it is.
+
+### Reproduction of a bug
+
+A session that fixes a bug may write a test that passes with and without the fix. From v10 on a policy can ask for the proof with `reproduction: required` ([configuration.md](configuration.md#example)); without the key v10 decides like v9, with the same prompts.
+
+- **The implement session** is asked to write the test first, see it fail, then fix, and to name in its result either the test, the command that runs it and the failing line of its output without the fix, or why the bug cannot be shown by a test ([protocol.md](protocol.md#reproduction)). v10 adds [`reproduction.md`](../internal/flow/prompts/reproduction.md) to the implement prompt, also to one of the policy's own.
+- **A result without either** starts one more implement session on the same branch, told what is missing and which pull request is open. A second such result in a row hands the item over with both reasons. Both sessions count against `budget`; with the budget used the item is handed over at once. A lost, cancelled or failed session in between runs again as ever, also after a repair, and does not start the count anew. An item given back or accepted again does.
+- **The review** is told what was named, quoted as data of a session and cut to 500 characters a value, and to take back the fix, run the test and restore the worktree; [`reproduction-review.md`](../internal/flow/prompts/reproduction-review.md). A test that is green without the fix is a finding of the kind `test-weak`. A bug a test could show, named as one none can, is `test-missing`. When nothing was named, for example after an item was given back, the review is told to find the test itself. After a solved conflict nothing is taken back.
+- **The merge** has the gates it had. Nothing of the dispatcher runs the test or checks what a session says: the review does, and what it says is in the log.
+
+**Updating.** Dispatcher and workers go on working with each other in any order. A worker from before v10 does not name the field to its session, but the prompt of the job does, and the worker passes the result on unchanged. A dispatcher from before v10 ignores a field a session sends.
 
 ### Repair sessions
 
@@ -230,6 +255,35 @@ Repair or take back: a repair is a new change on top, for a fault that is small;
 
 The strong tier takes over from `strong_from` on, as in `default`. The handover does not wait for the checks of the pull request; whoever reviews it sees them. It is final: what happens to the pull request afterwards moves nothing. `draft` and `default` before v4 do not react to `item.withdrawn`: a session that runs is finished, and `default` merges.
 
+## The report flow
+
+`report` v1 answers an issue with a comment instead of a pull request: a question, or the review of an application. A session reads and tries, a second one checks the evidence of each finding, the dispatcher writes the report and closes the issue. It never opens, reads or merges a pull request: a decision of the flow with such an action is refused. A [route by label](configuration.md) chooses it, usually for `flow:research` and `flow:review`.
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `item.accepted` | `investigate`: a session with the role `review-app` when the issue has the label `flow:review`, else `research` |
+| `investigate` | result with a report | `check`: a session with the role `check-report`, which is given the issue and the report |
+| `check` | every finding confirmed | `publish` |
+| `check` | a finding not confirmed, the first time | `investigate` again, once, told what was not confirmed |
+| `check` | a finding not confirmed, the second time | `publish`, with the finding marked as not confirmed. A finding the check says nothing about counts as not confirmed |
+| `publish` | `item.report_published` | `done` |
+| `publish` | `item.report_published`, the report withheld | `handover` |
+| `investigate`, `check` | a session that ended `failed`, or `job.lease_lost` | the same session again, as long as the budget allows |
+| `investigate`, `check` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `handover` |
+| `investigate`, `check` | the budget used, or a result that cannot be used | `handover` |
+
+The rules for failed, lost and cancelled sessions, the budget and a pause are those of [`draft`](#the-draft-flow). Every session counts against the budget, also the check; the check is on the strong tier. No handover reason holds the summary of a session, as it could tell of a security flaw; it is in the log. Like `draft`, the flow does not react to `item.withdrawn`. `done` is final.
+
+**The report** has a summary (2000 characters), at most 6 sections (title 100, text 1500), at most 20 findings (`severity`, `security`, title 100, place 200, evidence 600, proposal 500), at most 20 sources (300) and at most 10 things that could not be tried (200). With these limits the comment fits into one issue comment; a result over a limit is refused with the name of the field ([protocol.md](protocol.md)). In the comment an `@` of a session names nobody.
+
+**The comment** starts with the mark `<!-- partition: report -->`. A write that is repeated after an interruption changes the comment of the app with that mark and adds none. A failed write is tried again by time. After it the issue is closed as completed, whether [`close_issues`](configuration.md) is on or not.
+
+**Proposals.** With `proposals: true` each confirmed finding becomes a [proposed issue](#findings-of-a-report).
+
+**Security flaws.** When a session, of the report or of the check, marked a finding as a security flaw and the repository is not private, the comment only says that there is one: it has no text of any session. The issue stays open and the item goes to `handover` with the reason to open a private security advisory; the finding is in the log only. The mark stays on the finding the check marked, and on the report also when a later report drops the finding.
+
+The sessions change and push nothing. This is a rule of their prompts ([`research.md`](../internal/flow/prompts/research.md), [`review-app.md`](../internal/flow/prompts/review-app.md), [`check-report.md`](../internal/flow/prompts/check-report.md)), not a fence: they run with the login of the worker.
+
 ## Tasks
 
 A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md), [store.md](store.md#issues-and-tasks)). Its kind is the name of its flow, and every kind has the same implementation ([`task.go`](../internal/flow/task.go)).
@@ -296,7 +350,9 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted` that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+
+What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
 
 - **Template.** The evidence with the positions of its events, what it costs today (events, items and the known cost of sessions), the change, how one sees that it helped with the acceptance criteria, and the paths.
 - **From the dispatcher.** Title, label, criteria, fingerprint, whether it is a fault (a failed or flaky check) or an improvement, and the `Touches:` line, which names the files the issues of the items in the evidence named when they were accepted. Without any, the issue says that there is no line. A path outside `docs/` (without `docs/adr/` and tests) and `site/src/content/` is named as protected.
@@ -312,6 +368,16 @@ No issue is written, and `proposal.skipped` records why, when
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
+
+#### Findings of a report
+
+Each confirmed finding of a published report of the [report flow](#the-report-flow) gives one proposal, with the same switch, label, age of at most 7 days (from `item.report_published`), records `proposal.written` and `proposal.skipped`, retries and states.
+
+- **Template.** The severity, a link to the issue whose comment is the report, the position and time of `item.report_published`, the title, place, evidence and proposed change of the finding, two acceptance criteria and the paths. The title names severity, number of the finding and the issue. The texts of the sessions are cut (title 100, place 200, evidence and change 1,000 characters), cleaned and set in code fences as above. The `Touches:` line names the files the issue of the report named when it was accepted, never the place a session wrote.
+- **Fingerprint.** The place without line numbers and the title without case and punctuation. These are words of a session, so a second report that words the title differently gives a second proposal.
+- **Never proposed.** `proposal.skipped` records why: a finding marked as a security flaw, by the report or by the check; one the check did not confirm; every finding of a report that was withheld; and every finding when a mark is not on its finding any more — the report was given anew without it, or with its title or place changed, or the check marked a number of no finding — or the report names a security flaw and no finding carries a mark, as it cannot be told which one it is.
+- **No second one.** No issue is written when an open proposal has the fingerprint or one with it was closed as not planned or as a duplicate. After one closed as completed, only a report whose issue was accepted after the close gives a proposal, which says that the first did not hold.
+- **Limit.** With 10 open proposals of the repository no finding is written. The most severe findings are written first (`critical`, `high`, `medium`, `low`); each other one is recorded as skipped and is not tried again. The comment of the report keeps every finding.
 
 ### Learning from findings
 
@@ -454,7 +520,8 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **The rule for workflow files is one of the dispatcher, not of a flow**: every version of `default` hands an item over at once for a refusal it does not know, with the reason, so no version had to change. An item that is given back gets a full review and, with the files still changed, the same handover. Once a person has merged the pull request the item ends as `merged`; on v1 and v2, whose handover is final, it stays in `handover`.
 - **A read happens after the commit** too: for each `item.pull_read_requested` without an answer the loop reads the pull request and appends `item.pull_read`. GitHub works out a conflict only when asked, and may still show the head before a push, so an answer of `UNKNOWN` or for another head is asked again twice, 2 s apart. A conflict counts only for the head the review is meant for. A merge without checks asks again for `UNKNOWN` in the same way. A failed read is an answer with an `error`, and one a stop cut off is done again on the next sweep.
 - **Tracker writes happen after the commit.** Once the item has caught up, the loop does every `tracker.write` without a `tracker.write_done`, under the item's lock, and appends `tracker.write_done` or `tracker.write_failed` with the error. No transaction is open during a tracker call: the lock is held on a connection of its own (`HoldItem`), so a slow tracker is not cut off by the query timeout, and each outcome is recorded in its own transaction right after its call, so a later failure never rolls back the record of a write GitHub accepted. A failed write is tried again after the next event of the item that is not itself the outcome of a write, never in a loop and never lost silently.
-- **The close of an issue follows from a merge, not from a flow.** In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
+- **The comment of a report** is a `tracker.write` of the kind `publish_report` of the [report flow](#the-report-flow). Once it is written, `tracker.write_done` and `item.report_published` are appended in one transaction. Like a close it is also tried again without an event of its item: at once after a restart, else 1 minute after a failure, doubling up to 1 hour.
+- **The close of an issue follows from a merge, not from a flow**, but for the one of a report. In a repository with `close_issues` ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
 
 Events the loop writes, all with the source `dispatcher`:
 
@@ -487,6 +554,7 @@ Events the loop writes, all with the source `dispatcher`:
 | `job.dropped` | `dropped/<job>` |
 | `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
 | `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
+| `item.report_published` | `published/<key of the write>` |
 | `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
 | `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close` |
 | `tracker.write_done` | `done/<key of the write>` |
@@ -521,5 +589,7 @@ The contract tests and the table tests read JSON from [`testdata/flow/<name>-v<v
 | `sequences.json` | an item and events, each with the decision it gives; a sequence may bring its own `policy` |
 
 Every registered flow must pass: every subscribed event in every step gives a decision that keeps the rules; a handover is final, except that from `default` v3 on a person gives the item back or merges it, and from v4 on accepts its issue again, and that from v7 on a take-over writes the handover of an item that was just handed over once more (and for `default` a merge); no decision enqueues two jobs of one item; the budget is never exceeded; replaying the same events gives the same decisions.
+
+Two tests of [`flow_test.go`](../internal/flow/flow_test.go) also play `default` through random runs: an item that waits for a red base is always handed over, and a withdrawn item starts nothing. They play the newest registered version only; with `PARTITION_TEST_FULL=1`, which `scripts/verify.sh` without an argument sets, every version from v4 on. Items finish on the version they started with and versions share code, so run it after a change of shared code: in a run of `scripts/verify.sh --changed` or a plain `go test` only the fixtures hold the older versions.
 
 The fake tracker and code host of [`internal/fake`](../internal/fake/) let the loop run end to end against the store without GitHub; the code host merges like GitHub, only the head it is given, and appends `pull_request.merged`.

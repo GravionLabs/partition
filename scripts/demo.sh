@@ -7,7 +7,8 @@
 # Starting needs Docker with Compose, Go and Node.js with npm.
 # PARTITION_DEMO_PORT is the port (8449), PARTITION_DEMO_PROJECT the Compose
 # project (partition-demo), PARTITION_DEMO_IMAGE an image to run instead of
-# building one.
+# building one, PARTITION_DEMO_BUILD_TAG the name of the image that is built
+# (partition-demo:local).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -43,9 +44,10 @@ if [[ -z "${PARTITION_DEMO_IMAGE:-}" ]]; then
 	archives=$(mktemp -d)
 	trap 'rm -rf "$archives"' EXIT
 	arch=$(docker version --format '{{.Server.Arch}}')
+	tag=${PARTITION_DEMO_BUILD_TAG:-partition-demo:local}
 	PARTITION_RELEASE_PLATFORMS=linux/$arch bash "$repo/scripts/release-archives.sh" demo "$archives" >&2
-	bash "$repo/scripts/build-image.sh" demo "$archives" partition-demo:local >&2
-	export PARTITION_DEMO_IMAGE=partition-demo:local
+	bash "$repo/scripts/build-image.sh" demo "$archives" "$tag" >&2
+	export PARTITION_DEMO_IMAGE=$tag
 fi
 
 # What is finished in the demo lies within today.

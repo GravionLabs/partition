@@ -15,6 +15,7 @@ import (
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -58,6 +59,7 @@ const (
 	// item is the issue, the text the check and its commits.
 	WriteFlakyIssue   = "flaky_issue"
 	WriteFlakyComment = "flaky_comment"
+	WriteReport       = "report"
 )
 
 // Write is one write to the tracker.
@@ -83,18 +85,33 @@ type Tracker struct {
 	flaky map[string]*flakyIssue
 	// flakyWait, when set, holds a comment back until then.
 	flakyWait time.Time
-	proposals []Proposal
+	// dependency holds the issue of each dependency update pull request.
+	dependency     map[string]*dependencyIssue
+	dependencyWait time.Time
+	closedIssues   map[int]bool
+	notDependency  map[string]bool
+	// alerts is what a read of the alerts of a repository answers.
+	alerts      map[string]events.DependencyAlerts
+	alertReads  map[string]int
+	alertIssues map[string][]alertsIssue
+	proposals   []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
-	accepted   map[store.ItemRef]string
+	accepted map[store.ItemRef]string
+	// private are the repositories that are not public, reports the comment
+	// of the report of each item.
+	private    map[string]bool
+	reports    map[store.ItemRef]string
 	withdrawal map[store.ItemRef]int64
 	fail       error
 }
 
 // NewTracker returns a tracker that appends to the log.
 func NewTracker(log events.Log) *Tracker {
-	return &Tracker{flaky: map[string]*flakyIssue{}, log: log, labels: map[store.ItemRef][]string{},
-		closed: map[store.ItemRef]bool{}, waiting: map[store.ItemRef]store.ItemRef{},
+	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
+		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
+		alerts: map[string]events.DependencyAlerts{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
+		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
 
@@ -234,6 +251,37 @@ func (t *Tracker) Close(_ context.Context, item store.ItemRef, pull int) error {
 		t.writes = append(t.writes, Write{Item: item, Kind: WriteClose, Text: "#" + strconv.Itoa(pull)})
 	}
 	return nil
+}
+
+// Private makes a repository a private one; every other is public.
+func (t *Tracker) Private(repo string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.private[repo] = true
+}
+
+// ReportComment is the comment of the report of an item, empty for none.
+func (t *Tracker) ReportComment(item store.ItemRef) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reports[item]
+}
+
+// PublishReport keeps one comment per item and closes the issue unless the
+// report is withheld.
+func (t *Tracker) PublishReport(_ context.Context, item store.ItemRef, report protocol.Report) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return false, t.fail
+	}
+	withheld := report.HasSecurity() && !t.private[item.Repo]
+	t.reports[item] = report.Comment(withheld)
+	t.writes = append(t.writes, Write{Item: item, Kind: WriteReport})
+	if !withheld {
+		t.closed[item] = true
+	}
+	return withheld, nil
 }
 
 type flakyIssue struct {
@@ -754,3 +802,149 @@ func (h *CodeHost) FindCandidate(_ context.Context, _, commit string, _ int64) (
 
 // MergeCommit is the commit the fake host makes by merging the head.
 func MergeCommit(head string) string { return "merge-of-" + head }
+
+// Kinds of the writes of a dependency update.
+const (
+	WriteDependencyIssue   = "dependency_issue"
+	WriteDependencyComment = "dependency_comment"
+)
+
+type dependencyIssue struct {
+	number    int
+	heads     map[string]bool
+	ended     bool
+	commented time.Time
+}
+
+// ReportDependency keeps one issue per pull request, which names each head
+// once and its end once. A write is recorded as "<pull> <news> <head>".
+func (t *Tracker) ReportDependency(_ context.Context, repo string, r events.DependencyReport) (events.DependencyIssue, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var none events.DependencyIssue
+	if t.fail != nil {
+		return none, t.fail
+	}
+	key := repo + "#" + strconv.Itoa(r.Pull)
+	issue, kind := t.dependency[key], WriteDependencyComment
+	if issue == nil {
+		if !r.Create {
+			return none, nil
+		}
+		if t.notDependency[key] {
+			return events.DependencyIssue{NotOne: true}, nil
+		}
+		issue, kind = &dependencyIssue{number: 200 + len(t.dependency), heads: map[string]bool{}}, WriteDependencyIssue
+	}
+	found := events.DependencyIssue{Number: issue.number}
+	red := r.News == events.DependencyRed
+	if t.closedIssues[issue.number] || (red && issue.heads[r.Head]) || (!red && issue.ended) {
+		return found, nil
+	}
+	if kind == WriteDependencyComment && !t.dependencyWait.IsZero() {
+		found.Wait = t.dependencyWait
+		return found, nil
+	}
+	if red {
+		issue.heads[r.Head] = true
+	} else {
+		issue.ended = true
+	}
+	t.dependency[key] = issue
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: kind,
+		Text: strconv.Itoa(r.Pull) + " " + r.News + " " + r.Head})
+	return found, nil
+}
+
+// WriteAlertsIssue is the kind of the write of an issue of dependency alerts.
+const WriteAlertsIssue = "alerts_issue"
+
+type alertsIssue struct {
+	number int
+	alerts []int
+}
+
+// SetDependencyAlerts sets what DependencyAlerts answers for a repository.
+func (t *Tracker) SetDependencyAlerts(repo string, read events.DependencyAlerts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alerts[repo] = read
+}
+
+// AlertReads returns how often the alerts of a repository were read.
+func (t *Tracker) AlertReads(repo string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.alertReads[repo]
+}
+
+// DependencyAlerts returns what SetDependencyAlerts set.
+func (t *Tracker) DependencyAlerts(_ context.Context, repo string) (events.DependencyAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alertReads[repo]++
+	if t.fail != nil {
+		return events.DependencyAlerts{}, t.fail
+	}
+	return t.alerts[repo], nil
+}
+
+// ReportAlerts keeps one open issue of alerts per repository and names no
+// alert twice. A write is recorded as "<repo> <alerts>". CloseIssue closes one.
+func (t *Tracker) ReportAlerts(_ context.Context, repo string, r events.AlertReport) ([]events.NamedAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return nil, t.fail
+	}
+	var named []events.NamedAlerts
+	told, open := map[int]bool{}, false
+	for _, i := range t.alertIssues[repo] {
+		named = append(named, events.NamedAlerts{Issue: i.number, Alerts: i.alerts})
+		open = open || !t.closedIssues[i.number]
+		for _, n := range i.alerts {
+			told[n] = true
+		}
+	}
+	if open {
+		return named, nil
+	}
+	issue := alertsIssue{number: 300 + len(t.alertIssues[repo])}
+	var text []string
+	for _, a := range r.Alerts {
+		if !told[a.Number] {
+			issue.alerts = append(issue.alerts, a.Number)
+			text = append(text, strconv.Itoa(a.Number))
+		}
+	}
+	if len(issue.alerts) == 0 {
+		return named, nil
+	}
+	t.alertIssues[repo] = append(t.alertIssues[repo], issue)
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: WriteAlertsIssue,
+		Text: repo + " " + strings.Join(text, ",")})
+	return append(named, events.NamedAlerts{Issue: issue.number, Alerts: issue.alerts}), nil
+}
+
+// HoldDependencyComments makes ReportDependency ask to wait until then before
+// it comments; the zero time ends that.
+func (t *Tracker) HoldDependencyComments(until time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.dependencyWait = until
+}
+
+// CloseIssue closes an issue of a dependency update as a person does.
+func (t *Tracker) CloseIssue(number int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.closedIssues[number] = true
+}
+
+// NotADependency makes ReportDependency say that the pull request is no
+// update of a bot.
+func (t *Tracker) NotADependency(repo string, pull int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.notDependency[repo+"#"+strconv.Itoa(pull)] = true
+}

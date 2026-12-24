@@ -60,6 +60,10 @@ const (
 	ResultCandidateReport = "candidate_report"
 	// ResultProposals is the result of a learn task.
 	ResultProposals = "proposals"
+	// ResultInvestigation is the report of a session of the report flow.
+	ResultInvestigation = "investigation"
+	// ResultReportCheck is what the second session says about that report.
+	ResultReportCheck = "report_check"
 )
 
 // Message is a request or response of the protocol.
@@ -244,6 +248,20 @@ type ResultResponse struct {
 type PullRequestResult struct {
 	Number     int    `json:"number"`
 	HeadCommit string `json:"head_commit"`
+	// Reproduction is what an implement session shows of a bug when its prompt
+	// asks for it. No result is refused for it, so it may have another shape on
+	// the wire.
+	Reproduction json.RawMessage `json:"reproduction,omitempty"`
+}
+
+// Reproduction is the test that fails without the fix of a bug, or why the bug
+// cannot be shown by a test.
+type Reproduction struct {
+	Test    string `json:"test,omitempty"`
+	Command string `json:"command,omitempty"`
+	// Failure is the failing line of the output of Command without the fix.
+	Failure string `json:"failure,omitempty"`
+	NoTest  string `json:"no_test,omitempty"`
 }
 
 // Finding is one point of a verdict.

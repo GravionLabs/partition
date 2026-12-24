@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/store/storetest"
 )
 
@@ -24,7 +25,7 @@ func TestPauseChecksItsArguments(t *testing.T) {
 }
 
 func TestPauseAndUnpause(t *testing.T) {
-	t.Setenv(envDatabaseURL, storetest.NewDatabase(t))
+	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(args ...string) string {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
@@ -33,7 +34,6 @@ func TestPauseAndUnpause(t *testing.T) {
 		}
 		return stdout.String()
 	}
-	cmd("db", "migrate")
 	cmd("user", "create", "owner")
 	cmd("user", "grant", "owner", "o/r")
 

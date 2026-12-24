@@ -129,6 +129,12 @@ type Item struct {
 	inPeriod bool
 	// takenBack says that a merge of the item was taken back in the period.
 	takenBack bool
+	// handedOverAt are the times of the handovers in the period, open the
+	// spans of the period in which the item was neither merged nor with a
+	// person, working the spans of its sessions within those. The trends cut
+	// them into days.
+	handedOverAt  []time.Time
+	open, working []span
 }
 
 // Worker is one worker that had a session in the period.
@@ -258,11 +264,20 @@ func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 	if err != nil {
 		return Totals{}, err
 	}
-	records.Sessions = slices.DeleteFunc(records.Sessions, func(r store.SessionRecord) bool { return !visible[r.Item] })
-	records.Events = slices.DeleteFunc(records.Events, func(e store.Event) bool { return !visible[*e.Item] })
-	records.Reviews = slices.DeleteFunc(records.Reviews, func(e store.ReviewEvent) bool { return !visible[*e.Item] })
-	r, err := build(records, since, until, repo)
+	r, err := build(ofItems(records, visible), since, until, repo)
 	return r.Totals, err
+}
+
+// ofItems keeps of the sessions, events and reviews those of the items. It
+// leaves the given records as they are.
+func ofItems(records store.Records, items map[store.ItemRef]bool) store.Records {
+	records.Sessions = slices.DeleteFunc(slices.Clone(records.Sessions),
+		func(r store.SessionRecord) bool { return !items[r.Item] })
+	records.Events = slices.DeleteFunc(slices.Clone(records.Events),
+		func(e store.Event) bool { return !items[*e.Item] })
+	records.Reviews = slices.DeleteFunc(slices.Clone(records.Reviews),
+		func(e store.ReviewEvent) bool { return !items[*e.Item] })
+	return records
 }
 
 // span is a time from, to; to is excluded.
@@ -325,10 +340,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	itemSessions := map[store.ItemRef][]store.SessionRecord{}
 	workerSessions := map[string][]store.SessionRecord{}
 	for _, s := range records.Sessions {
-		if s.ReleasedAt != nil && !s.ReleasedAt.Before(until) {
-			// It ended after the period, so in the period it ran.
-			s.ReleasedAt, s.Expired, s.Outcome, s.Usage = nil, false, "", nil
-		}
+		s = asOf(s, until)
 		itemSessions[s.Item] = append(itemSessions[s.Item], s)
 		workerSessions[s.Worker] = append(workerSessions[s.Worker], s)
 		// The totals are those of the items; a task counts for its worker only.
@@ -425,6 +437,15 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		out.Workers = append(out.Workers, buildWorker(name, slots[name], workerSessions[name], period))
 	}
 	return out, nil
+}
+
+// asOf is the session as it was at the end of a period: one that ended later
+// ran in it.
+func asOf(s store.SessionRecord, until time.Time) store.SessionRecord {
+	if s.ReleasedAt != nil && !s.ReleasedAt.Before(until) {
+		s.ReleasedAt, s.Expired, s.Outcome, s.Usage = nil, false, "", nil
+	}
+	return s
 }
 
 // buildBases follows the base of each repository from red to green, in order.
@@ -567,8 +588,9 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				stop(at)
 				if in {
 					item.handovers++
+					item.handedOverAt = append(item.handedOverAt, at)
 				}
-			case flow.StepClosed:
+			case flow.StepClosed, flow.StepDone:
 				stop(at)
 			default:
 				if since == nil {
@@ -617,7 +639,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 		}
 	case flow.StepHandover:
 		item.Outcome = HandedOver
-	case flow.StepClosed:
+	case flow.StepClosed, flow.StepDone:
+		// A report that is answered closes its issue.
 		item.Outcome = Closed
 	}
 	if reverted {
@@ -646,6 +669,7 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 	}
 	item.Working = Seconds(union(working))
 	item.Waiting = Seconds(total) - item.Working
+	item.open, item.working = open, working
 	return item, nil
 }
 

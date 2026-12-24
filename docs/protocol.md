@@ -357,11 +357,13 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit` |
+| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
+| `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
+| `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
 
 `candidate_report` is the result of the [test of a release candidate](flow.md#the-test-of-a-candidate). It refuses any field it does not name ([`result-candidate_report.schema.json`](../schema/protocol/result-candidate_report.schema.json)). Whether an item or a criterion was given to the session is checked by the release, not here. The protocol version stays 1: a worker of an earlier version starts no harness and ends such a session as `failed` with the summary `The worker does not know the result schema of the job.`, which the release names when it asks a person.
@@ -369,6 +371,21 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
 `report` is the result of the [watching session](flow.md#observing-a-period). Unlike the other shapes it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+
+`investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
+
+### Reproduction
+
+`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` v10 do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
+
+| Field | Meaning |
+| :-- | :-- |
+| `test` | the name of the test |
+| `command` | the command that runs only this test |
+| `failure` | the failing line of its output without the fix |
+| `no_test` | why the bug cannot be shown by a test |
+
+The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
 
 ### Evidence
 
@@ -404,11 +421,11 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json) and [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token, the resume rule and the fields of `data` per event type. [read.md](read.md) describes how it behaves. The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json) and [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
-The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json).
+The writes of a signed-in person on [pauses, the slots of a worker and handed-over items](read.md#pause-slots-and-giving-back), `POST /v1/pause`, `/v1/unpause`, `/v1/slots` and `/v1/give-back`, are on the web listener only. The shapes are [`pause.schema.json`](../schema/protocol/pause.schema.json), [`unpause.schema.json`](../schema/protocol/unpause.schema.json), [`pause-response.schema.json`](../schema/protocol/pause-response.schema.json), [`slots.schema.json`](../schema/protocol/slots.schema.json), [`slots-response.schema.json`](../schema/protocol/slots-response.schema.json), [`give-back.schema.json`](../schema/protocol/give-back.schema.json) and [`give-back-response.schema.json`](../schema/protocol/give-back-response.schema.json). That of the [priority of an issue](read.md#priority-of-an-issue), `POST /v1/priority`, has [`priority.schema.json`](../schema/protocol/priority.schema.json) and [`priority-response.schema.json`](../schema/protocol/priority-response.schema.json).
 
 A signed-in person [reads and changes settings](read.md#read-and-change-settings) with `GET /v1/settings` and `POST /v1/settings` on the web listener only: the cost limit, the schedules, the labels of the instance and the repositories. The shapes are [`settings.schema.json`](../schema/protocol/settings.schema.json), [`setting.schema.json`](../schema/protocol/setting.schema.json), [`setting-change.schema.json`](../schema/protocol/setting-change.schema.json), [`setting-change-response.schema.json`](../schema/protocol/setting-change-response.schema.json) and, for a change from an older state, [`setting-conflict.schema.json`](../schema/protocol/setting-conflict.schema.json).
 
@@ -421,6 +438,8 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | findings | `GET /v1/findings?repo=<owner/repo>&number=<n>` | 200, the reviews of the item; 400 without both; 404 for no such item |
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
+| trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
+| flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
 
@@ -435,6 +454,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
+- `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
@@ -549,7 +569,7 @@ data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.sta
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`; it is no service.
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](running.md#run-as-services) of your account.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint

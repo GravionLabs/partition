@@ -27,6 +27,8 @@ type WebOptions struct {
 	Issuer       string
 	IssuerOrigin string
 	ClientID     string
+	// CLIClientID is the client of partition login, empty without one.
+	CLIClientID string
 }
 
 // webHandler is the handler of the web listener. Only the access token of a
@@ -38,7 +40,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	if opts != nil {
 		connect = []string{opts.IssuerOrigin}
 		mux.HandleFunc("GET "+pathWebConfig, func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID})
+			config := map[string]string{"issuer": opts.Issuer, "client_id": opts.ClientID}
+			if opts.CLIClientID != "" {
+				config["cli_client_id"] = opts.CLIClientID
+			}
+			writeJSON(w, http.StatusOK, config)
 		})
 		mux.HandleFunc("GET "+pathMe, s.me(opts.Verifier))
 		// The read side, for the person of an access token.
@@ -62,12 +68,23 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeTotals(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathTrends, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeTrends(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathFlows, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeFlows(w, r, reader)
+			}
+		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))
 		// The writes of a person (ADR 0007).
 		mux.HandleFunc("POST "+protocol.PathTakeOver, s.takeOverHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSettings, s.changeSettingHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathPause, s.pauseHandler(opts.Verifier, true))
 		mux.HandleFunc("POST "+protocol.PathUnpause, s.pauseHandler(opts.Verifier, false))
+		mux.HandleFunc("POST "+protocol.PathPriority, s.priorityHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathSlots, s.slotsHandler(opts.Verifier))
 		mux.HandleFunc("POST "+protocol.PathGiveBack, s.giveBackHandler(opts.Verifier))
 	}

@@ -20,6 +20,9 @@ const (
 	PathItemEvents = "/v1/item-events"
 	// PathTotals takes the query parameters since, until and repo.
 	PathTotals = "/v1/totals"
+	// PathTrends takes since, until, time_zone and repo.
+	PathTrends = "/v1/trends"
+	PathFlows  = "/v1/flows"
 )
 
 // PathSettings is where a signed-in person reads the settings, with GET, and
@@ -211,6 +214,7 @@ const (
 	PathUnpause  = "/v1/unpause"
 	PathSlots    = "/v1/slots"
 	PathGiveBack = "/v1/give-back"
+	PathPriority = "/v1/priority"
 )
 
 // MaxWriteBytes is the largest body of these writes.
@@ -247,6 +251,41 @@ type PauseResponse struct {
 	Repo    string      `json:"repo,omitempty"`
 	Changed bool        `json:"changed"`
 	Pauses  []ReadPause `json:"pauses"`
+}
+
+// PriorityRequest asks to set the priority of an issue: high, normal or low.
+type PriorityRequest struct {
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Priority string `json:"priority"`
+}
+
+// PriorityResponse is the answer of a PriorityRequest.
+type PriorityResponse struct {
+	Version  int    `json:"version"`
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Old      string `json:"old"`
+	Priority string `json:"priority"`
+	Changed  bool   `json:"changed"`
+	// State is accepted, blocked or not_accepted.
+	State string `json:"state"`
+	// UnreleasedBlockers are those nobody released, which are not worked on,
+	// each as owner/repo#n.
+	UnreleasedBlockers []string `json:"unreleased_blockers"`
+	// RaisedBy is the high issue that makes this one count as high.
+	RaisedBy string `json:"raised_by,omitempty"`
+}
+
+// DecodePriority reads the body of a change of a priority.
+func DecodePriority(data []byte) (PriorityRequest, error) {
+	return decodeWrite[PriorityRequest]("priority.schema.json", data)
+}
+
+// ValidatePriorityResponse checks the answer of a change of a priority.
+func ValidatePriorityResponse(data []byte) error {
+	_, err := check("priority-response.schema.json", data)
+	return err
 }
 
 // SlotsRequest asks to limit the slots of a worker, until a time or without
@@ -482,6 +521,9 @@ type ReadBlockedIssue struct {
 	// Blockers are the open ones, each as owner/repo#n.
 	Blockers []string  `json:"blockers"`
 	ReadAt   time.Time `json:"read_at"`
+	// Priority and RaisedBy are those of a ReadItem.
+	Priority string `json:"priority,omitempty"`
+	RaisedBy string `json:"raised_by,omitempty"`
 }
 
 // Why a number of slots holds.
@@ -557,6 +599,11 @@ type ReadItem struct {
 	// dispatcher of an older release sends neither.
 	CanTakeOver bool `json:"can_take_over"`
 	CanGiveBack bool `json:"can_give_back"`
+	// Priority is high or low, absent for normal; a blocker of a high issue
+	// is high and RaisedBy names that issue as owner/repo#n. A dispatcher of
+	// an older release sends neither.
+	Priority string `json:"priority,omitempty"`
+	RaisedBy string `json:"raised_by,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -658,6 +705,131 @@ type ReadCost struct {
 	SessionsWithCost int      `json:"sessions_with_cost"`
 }
 
+// ReadTrends is the answer of GET /v1/trends: the figures of the period since
+// until, without until, per day of TimeZone, per repository and per worker.
+type ReadTrends struct {
+	Version  int       `json:"version"`
+	Since    time.Time `json:"since"`
+	Until    time.Time `json:"until"`
+	TimeZone string    `json:"time_zone"`
+	Repo     string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt time.Time `json:"read_at"`
+	// Days are the days of the period that have begun, the oldest first.
+	Days    []ReadTrendDay    `json:"days"`
+	Repos   []ReadTrendRepo   `json:"repos"`
+	Workers []ReadTrendWorker `json:"workers"`
+}
+
+// ReadTrendFigures are the figures of a day or of a repository.
+type ReadTrendFigures struct {
+	Merged       int `json:"merged"`
+	MergedByHand int `json:"merged_by_hand"`
+	Handovers    int `json:"handovers"`
+	// MedianLeadSeconds is null when partition merged no item.
+	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
+	Cost              ReadCost `json:"cost"`
+	// WorkingSeconds and WaitingSeconds are null when no item was open.
+	WorkingSeconds *int64 `json:"working_seconds"`
+	WaitingSeconds *int64 `json:"waiting_seconds"`
+}
+
+// ReadTrendDay are the figures of a day, YYYY-MM-DD.
+type ReadTrendDay struct {
+	Day string `json:"day"`
+	ReadTrendFigures
+}
+
+// ReadTrendRepo are the figures of a repository over the whole period.
+type ReadTrendRepo struct {
+	Repo string `json:"repo"`
+	ReadTrendFigures
+}
+
+// ReadTrendWorker is the use of the slots of a worker.
+type ReadTrendWorker struct {
+	User string `json:"user"`
+	Name string `json:"name"`
+	// SlotsLastRegistered are not those of the day: a share of use worked out
+	// with them is an estimate for older days.
+	SlotsLastRegistered int                  `json:"slots_last_registered"`
+	Days                []ReadTrendWorkerDay `json:"days"`
+}
+
+// ReadTrendWorkerDay is the use of a worker on a day.
+type ReadTrendWorkerDay struct {
+	Day string `json:"day"`
+	// BusySeconds is the time of all its sessions together, null without one.
+	BusySeconds *int64 `json:"busy_seconds"`
+}
+
+// ReadFlows is the answer of GET /v1/flows: the registered flows and the
+// routes of partition.yaml that lead to them.
+type ReadFlows struct {
+	Version int             `json:"version"`
+	Flows   []ReadFlowEntry `json:"flows"`
+	// Routes are those the reader may see, in the order they are tried.
+	Routes []ReadRoute `json:"routes"`
+}
+
+// ReadFlowEntry is a registered flow with its versions.
+type ReadFlowEntry struct {
+	Name string `json:"name"`
+	// Latest is the highest version, the one a new item starts on unless its
+	// route names another.
+	Latest int `json:"latest"`
+	// Versions are ascending.
+	Versions []ReadFlowDescription `json:"versions"`
+}
+
+// ReadFlowDescription is the steps of one version of a flow and what leads
+// from one to the next.
+type ReadFlowDescription struct {
+	Version     int                  `json:"version"`
+	Steps       []ReadFlowStep       `json:"steps"`
+	Transitions []ReadFlowTransition `json:"transitions"`
+}
+
+// ReadFlowStep is one step of a flow. Kind is start, session, wait, merge,
+// person or end.
+type ReadFlowStep struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Role is that of the session of the step; absent for a step without.
+	Role string `json:"role,omitempty"`
+	// OtherRoles are roles whose session an item may get in this step instead
+	// of that of Role.
+	OtherRoles []string `json:"other_roles,omitempty"`
+	// Optional says that a policy may switch the step off.
+	Optional bool `json:"optional,omitempty"`
+}
+
+// ReadFlowTransition is one way from a step to another. From "*" is every
+// step but the one it leads to and those that end an item.
+type ReadFlowTransition struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Cause string `json:"cause"`
+	// Disturbance says that this is not the normal way of the flow.
+	Disturbance bool `json:"disturbance,omitempty"`
+}
+
+// ReadRoute is a route of partition.yaml and what its policy says about the
+// flow. It holds no prompt, path or secret.
+type ReadRoute struct {
+	// Repo and Label are those of the route; both are empty for the default
+	// route.
+	Repo   string `json:"repo,omitempty"`
+	Label  string `json:"label,omitempty"`
+	Policy string `json:"policy"`
+	Flow   string `json:"flow"`
+	// Version is the version new items start on.
+	Version int `json:"version"`
+	// StepsOff are the steps switched off, Gates the additional gates.
+	StepsOff []string `json:"steps_off"`
+	Gates    []string `json:"gates"`
+}
+
 // ReadEvent is one message of the stream.
 type ReadEvent struct {
 	Version  int       `json:"version"`
@@ -705,6 +877,22 @@ func ValidateReadFindings(data []byte) error {
 func ValidateReadTotals(data []byte) error {
 	if _, err := check("read-totals.schema.json", data); err != nil {
 		return fmt.Errorf("read totals: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadTrends checks the trends of a period against their schema.
+func ValidateReadTrends(data []byte) error {
+	if _, err := check("read-trends.schema.json", data); err != nil {
+		return fmt.Errorf("read trends: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadFlows checks the flows and routes against their schema.
+func ValidateReadFlows(data []byte) error {
+	if _, err := check("read-flows.schema.json", data); err != nil {
+		return fmt.Errorf("read flows: %w", err)
 	}
 	return nil
 }

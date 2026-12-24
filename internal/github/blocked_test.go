@@ -368,7 +368,7 @@ func TestAnEntryWrittenDuringAReadIsNotDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.dropBlocked(repo, map[int]bool{}, mark, true)
+	s.dropBlocked(context.Background(), repo, map[int]bool{}, mark, true)
 
 	equal(t, listedRefs(s), wantBlocked)
 }

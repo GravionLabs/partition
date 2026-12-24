@@ -1,0 +1,62 @@
+---
+// The control room of the web app below the hero of the start page, light or
+// dark as the page is, and its narrow picture on a narrow screen. A picture
+// that is missing fails the build. scripts/screenshots.sh takes them.
+import dark from '../../../docs/images/control-room-dark.png';
+import narrowDark from '../../../docs/images/control-room-narrow-dark.png';
+import narrowLight from '../../../docs/images/control-room-narrow-light.png';
+import light from '../../../docs/images/control-room-light.png';
+
+const pictures = [
+  { theme: 'light', wide: light, narrow: narrowLight },
+  { theme: 'dark', wide: dark, narrow: narrowDark },
+];
+const alt =
+  'The control room of the web app: what needs a person with its reason, what runs on which worker, what waits and why, the workers with their slots and the figures of today.';
+---
+
+<figure class="control-room">
+  {
+    pictures.map(({ theme, wide, narrow }) => (
+      <picture class={theme}>
+        <source media="(max-width: 640px)" srcset={narrow.src} width={narrow.width} height={narrow.height} />
+        <img src={wide.src} width={wide.width} height={wide.height} alt={alt} loading="lazy" />
+      </picture>
+    ))
+  }
+  <figcaption>The control room. The data is invented.</figcaption>
+</figure>
+
+<style>
+  .control-room {
+    max-width: 1152px;
+    margin: 32px auto 0;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--vp-c-divider);
+    border-radius: 12px;
+  }
+  figcaption {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--vp-c-text-2);
+  }
+  /* The narrow picture is not stretched wider than it was taken. */
+  @media (max-width: 640px) {
+    img {
+      max-width: 400px;
+      margin: 0 auto;
+    }
+  }
+  .dark,
+  :global([data-theme='dark']) .light {
+    display: none;
+  }
+  :global([data-theme='dark']) .dark {
+    display: block;
+  }
+</style>

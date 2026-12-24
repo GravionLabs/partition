@@ -1,6 +1,6 @@
 import { item, state } from '../../testing/dispatcher';
 import { relative } from './time';
-import { poimenLink, repositories, room, silent, waitReason } from './view';
+import { board, poimenLink, repositories, room, silent, waitReason } from './view';
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
@@ -43,7 +43,11 @@ describe('room', () => {
     const lists = room(
       state(1, {
         items: [
-          { ...item(1, 'handover'), title: 'One', handover_reason: 'Checks are red.' },
+          {
+            ...item(1, 'handover'),
+            title: 'One',
+            handover_reason: 'Checks are red.',
+          },
           { ...item(2), title: 'Two' },
           item(3),
         ],
@@ -100,6 +104,129 @@ describe('room', () => {
     expect(relative(now - 5 * 60_000, now)).toBe('5 min ago');
     expect(relative(now - 3 * 3_600_000, now)).toBe('3 h ago');
     expect(relative(now + 2 * 86_400_000, now)).toBe('in 2 d');
+  });
+});
+
+describe('board', () => {
+  const job = (number: number, since: string) => ({
+    job: `job-${number}`,
+    repo: 'acme/shop',
+    number,
+    user: 'alice',
+    role: 'implement',
+    since,
+    reason: 'paused',
+  });
+  const numbers = (cards: { number: number }[]) => cards.map((c) => c.number);
+
+  it('puts an item in Running exactly when a session of it holds a lease', () => {
+    for (const step of ['implement', 'checks', 'merge', 'handover']) {
+      const items = [item(1, step), item(2, step)];
+      const [column] = board(
+        state(1, { items, leases: [lease(2, '2026-12-22T09:00:00Z')] }),
+        '',
+      ).columns;
+
+      expect(numbers(column.running), step).toEqual([2]);
+      expect(numbers(column.waiting), step).toEqual([1]);
+    }
+  });
+
+  it('keeps a lease of another repository away from an item', () => {
+    const items = [{ ...item(2), repo: 'acme/app' }];
+    const [column] = board(
+      state(1, { items, leases: [lease(2, '2026-12-22T09:00:00Z')] }),
+      '',
+    ).columns;
+
+    expect(column.running).toEqual([]);
+  });
+
+  it('orders Waiting by the longest wait, and Running by the start', () => {
+    const [column] = board(
+      state(1, {
+        items: [1, 2, 3, 4, 5].map((n) => item(n)),
+        leases: [lease(1, '2026-12-22T09:00:00Z'), lease(2, '2026-12-22T08:00:00Z')],
+        // Item 3 has no job: the state does not say since when it waits.
+        waiting_jobs: [job(4, '2026-12-22T09:00:00Z'), job(5, '2026-12-22T07:00:00Z')],
+      }),
+      '',
+    ).columns;
+
+    expect(numbers(column.running)).toEqual([2, 1]);
+    expect(numbers(column.waiting)).toEqual([5, 4, 3]);
+  });
+
+  it('says for every step without a job what it waits for', () => {
+    const words = (step: string) =>
+      board(state(1, { items: [item(1, step)] }), '').columns[0].waiting[0].line;
+
+    expect(words('checks')).toBe('Waits for the checks.');
+    expect(words('merge')).toBe('Waits for the merge.');
+    expect(words('handover')).toBe('Waits for a person.');
+    expect(words('constructor')).toBe('Waits in the step constructor.');
+  });
+
+  it('gives an answered report no card', () => {
+    const shown = board(state(1, { items: [item(1, 'done')] }), '');
+
+    expect(shown.columns).toEqual([]);
+    expect(shown.inactive).toBe(1);
+  });
+
+  it('narrows the cards of both lanes to a repository', () => {
+    const items = [item(1), { ...item(2), repo: 'acme/app' }, { ...item(3), repo: 'acme/app' }];
+    const leases = [{ ...lease(2, '2026-12-22T09:00:00Z'), repo: 'acme/app' }];
+    const [column] = board(state(1, { items, leases }), 'acme/app').columns;
+
+    expect(numbers(column.running)).toEqual([2]);
+    expect(numbers(column.waiting)).toEqual([3]);
+  });
+});
+
+describe('priority in the waiting lists', () => {
+  const waiting = () =>
+    state(10, {
+      items: [1, 2, 3, 4, 5].map((n) => ({
+        ...item(n),
+        ...(n === 1 ? { priority: 'low' as const } : {}),
+        ...(n === 3 ? { priority: 'high' as const, raised_by: 'acme/shop#9' } : {}),
+        ...(n === 5 ? { priority: 'high' as const } : {}),
+      })),
+      waiting_jobs: [1, 2, 3, 4, 5].map((n) => ({
+        job: `job-${n}`,
+        repo: 'acme/shop',
+        number: n,
+        user: 'alice',
+        role: 'implement',
+        since: `2026-12-22T0${n}:00:00Z`,
+      })),
+      blocked_issues: [
+        {
+          repo: 'acme/shop',
+          number: 6,
+          title: 'Blocked',
+          user: 'alice',
+          blockers: ['acme/shop#1'],
+          read_at: '2026-12-22T10:00:00Z',
+          priority: 'high',
+        },
+      ],
+    });
+
+  it('puts high first and low last in the control room, in the order of today within a level', () => {
+    const rows = room(waiting(), '').waiting;
+
+    expect(rows.map((r) => r.number)).toEqual([3, 5, 6, 2, 4, 1]);
+    expect(rows[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
+    expect(rows[5].priority).toBe('low');
+  });
+
+  it('does the same in the Waiting lane of the board', () => {
+    const cards = board(waiting(), '').columns[0].waiting;
+
+    expect(cards.map((c) => c.number)).toEqual([3, 5, 2, 4, 1]);
+    expect(cards[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
   });
 });
 

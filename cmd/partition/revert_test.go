@@ -105,7 +105,7 @@ func TestItemRevertChecksItsArguments(t *testing.T) {
 }
 
 func TestItemRevertAsksOpensAndFindsItAgain(t *testing.T) {
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
 	t.Setenv("GH_TOKEN", "gho_secret")
 	ctx := context.Background()
@@ -114,9 +114,6 @@ func TestItemRevertAsksOpensAndFindsItAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		t.Fatal(err)

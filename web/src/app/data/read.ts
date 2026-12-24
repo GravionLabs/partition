@@ -10,6 +10,9 @@ export interface ReadWorker {
   accounts_at_limit: { harness: string; account: string; resets_at?: string }[];
 }
 
+/** The priority of an issue (docs/running.md). */
+export type Priority = 'high' | 'normal' | 'low';
+
 export interface ReadItem {
   repo: string;
   number: number;
@@ -27,6 +30,10 @@ export interface ReadItem {
   /** What the flow of the item knows; a dispatcher of an older release sends neither. */
   can_take_over?: boolean;
   can_give_back?: boolean;
+  /** Absent for a normal one, and from an older dispatcher. */
+  priority?: 'high' | 'low';
+  /** The high issue that makes this one count as high, as `owner/repo#n`. */
+  raised_by?: string;
 }
 
 /** The answer of GET /v1/me: who the person is to the dispatcher. */
@@ -82,6 +89,9 @@ export interface ReadBlockedIssue {
   user: string;
   blockers: string[];
   read_at: string;
+  /** As on an item. */
+  priority?: 'high' | 'low';
+  raised_by?: string;
 }
 
 /** The figures of a period; a figure without data is null. */
@@ -96,6 +106,35 @@ export interface ReadTotals {
   handovers: number;
   median_lead_seconds: number | null;
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
+}
+
+/** The figures of a day or a repository; a figure without data is null. */
+export interface ReadTrendFigures {
+  merged: number;
+  merged_by_hand: number;
+  handovers: number;
+  median_lead_seconds: number | null;
+  cost: ReadTotals['cost'];
+  working_seconds: number | null;
+  waiting_seconds: number | null;
+}
+
+/** The answer of GET /v1/trends. */
+export interface ReadTrends {
+  version: number;
+  since: string;
+  until: string;
+  time_zone: string;
+  repo?: string;
+  read_at: string;
+  days: (ReadTrendFigures & { day: string })[];
+  repos: (ReadTrendFigures & { repo: string })[];
+  workers: {
+    user: string;
+    name: string;
+    slots_last_registered: number;
+    days: { day: string; busy_seconds: number | null }[];
+  }[];
 }
 
 export interface ReadEvent {

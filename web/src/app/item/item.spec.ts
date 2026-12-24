@@ -341,6 +341,7 @@ describe('ItemPage', () => {
       { ...working(), step: 'handover' },
       { ...working(), step: 'merged' },
       { ...working(), step: 'closed' },
+      { ...working(), step: 'done' },
       { ...working(), inactive: 'withdrawn' },
       { ...working(), can_take_over: false },
       merged(),

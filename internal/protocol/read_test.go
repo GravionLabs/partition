@@ -89,6 +89,34 @@ func TestTheDocumentedTotalsAreValid(t *testing.T) {
 	}
 }
 
+func TestTheDocumentedTrendsAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(string(doc))
+	if found == nil {
+		t.Fatal("no example of the trends")
+	}
+	example := found[1]
+	if err := ValidateReadTrends([]byte(example)); err != nil {
+		t.Error(err)
+	}
+	for name, body := range map[string]string{
+		"a figure that is missing":  strings.Replace(example, `"handovers": 1,`, ``, 1),
+		"an unknown field of a day": strings.Replace(example, `"day": "2030-03-31",`, `"day": "2030-03-31", "text": "x",`, 1),
+		"no date":                   strings.Replace(example, `"day": "2030-03-31"`, `"day": "today"`, 1),
+		"slots of no registration":  strings.Replace(example, `"slots_last_registered": 2,`, ``, 1),
+	} {
+		if body == example {
+			t.Fatalf("%s changes nothing", name)
+		}
+		if err := ValidateReadTrends([]byte(body)); err == nil {
+			t.Errorf("%s is taken", name)
+		}
+	}
+}
+
 func TestInvalidReadMessagesAreRefused(t *testing.T) {
 	const event = `{"version":1,"position":1,"time":"2026-12-19T10:00:00Z","type":"t","item":null,"data":{}}`
 	if err := ValidateReadEvent([]byte(event)); err != nil {
@@ -112,5 +140,24 @@ func TestInvalidReadMessagesAreRefused(t *testing.T) {
 	}
 	if err := ValidateReadState([]byte(strings.Replace(state, `,"leases":[]`, ``, 1))); err == nil {
 		t.Error("a state without leases is taken")
+	}
+}
+
+func TestTheDocumentedFlowsAreValid(t *testing.T) {
+	doc, err := os.ReadFile("../../docs/read.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Flows and routes\n")
+	example := regexp.MustCompile("(?ms)^```js\n(.*?)^```$").FindStringSubmatch(section)
+	if !ok || example == nil {
+		t.Fatal("no example of the flows")
+	}
+	if err := ValidateReadFlows([]byte(example[1])); err != nil {
+		t.Error(err)
+	}
+	// A route has no field beside those named, so none for a prompt or a path.
+	if err := ValidateReadFlows([]byte(strings.Replace(example[1], `"gates": []}`, `"gates": [], "prompt": "x"}`, 1))); err == nil {
+		t.Error("a route with another field is taken")
 	}
 }

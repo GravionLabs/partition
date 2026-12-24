@@ -1,6 +1,6 @@
 // GET /v1/totals (docs/read.md): the figures of a period. A report reads the
 // whole log of the period, so an answer is kept for a short time, and requests
-// for the same one wait for one read.
+// for the same one wait for one read. GET /v1/trends is kept in the same way.
 
 package dispatcher
 
@@ -17,7 +17,8 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// totalsKept is how long an answer of GET /v1/totals is given again.
+// totalsKept is how long an answer of GET /v1/totals or /v1/trends is given
+// again.
 const totalsKept = 30 * time.Second
 
 // totalsKey names a kept answer. It holds the whole reader, so nobody gets
@@ -26,6 +27,8 @@ type totalsKey struct {
 	reader       store.Reader
 	since, until int64
 	repo         string
+	// zone is the time zone of the days; the totals have none.
+	zone string
 	// repositories is the state the answer was worked out with: a kept one is
 	// not given once they changed.
 	repositories ReadRepositories
@@ -60,7 +63,7 @@ func (c *totalsCache) get(ctx context.Context, key totalsKey, now func() time.Ti
 		if c.answers == nil {
 			c.answers = map[totalsKey]*totalsAnswer{}
 		}
-		a = &totalsAnswer{done: make(chan struct{}), err: errors.New("the totals were not worked out")}
+		a = &totalsAnswer{done: make(chan struct{}), err: errors.New("the figures were not worked out")}
 		c.answers[key] = a
 	}
 	c.mu.Unlock()
@@ -120,14 +123,8 @@ func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader stor
 		out := protocol.ReadTotals{
 			Version: protocol.ReadVersion, Since: since, Until: until, Repo: repo, ReadAt: readAt,
 			Merged: totals.Merged, MergedByHand: totals.MergedByHand, Handovers: totals.Handovers,
-			Cost: protocol.ReadCost{
-				USD: totals.Cost.USD, Sessions: totals.Cost.Known() + totals.Cost.Unknown,
-				SessionsWithCost: totals.Cost.Known(),
-			},
-		}
-		if totals.MedianLead != nil {
-			seconds := int64(time.Duration(*totals.MedianLead).Round(time.Second) / time.Second)
-			out.MedianLeadSeconds = &seconds
+			MedianLeadSeconds: wholeSeconds(totals.MedianLead),
+			Cost:              readCost(totals.Cost),
 		}
 		return json.Marshal(out)
 	})

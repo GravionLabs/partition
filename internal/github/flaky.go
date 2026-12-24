@@ -94,6 +94,7 @@ func (c *Client) ReportFlaky(ctx context.Context, repo, check string, cases []ev
 type markedIssue struct {
 	Number      int       `json:"number"`
 	Body        string    `json:"body"`
+	State       string    `json:"state"`
 	PullRequest *struct{} `json:"pull_request"`
 	User        *struct {
 		Type string `json:"type"`

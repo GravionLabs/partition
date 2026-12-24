@@ -51,6 +51,21 @@ routes:
   - policy: standard
 ```
 
+A bug fix can be asked to show that its test fails without the fix. `reproduction: required` asks for it, and a label route gives that policy to the issues with the label `flow:bug`:
+
+```yaml
+flows:
+  bug:
+    flow: default
+    reproduction: required
+
+routes:
+  - {label: "flow:bug", policy: bug}
+  - policy: standard
+```
+
+The key is known by `default` from v10 on; with `draft`, or with an older `version`, it is refused. What it changes is in [flow.md](flow.md#reproduction-of-a-bug). A binary from before the key refuses it.
+
 The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
 
 ```yaml
@@ -60,6 +75,19 @@ flows:
 
 routes:
   - {label: draft, policy: sketch}
+  - policy: standard
+```
+
+`report` answers an issue with a comment and closes it, without a pull request ([flow.md](flow.md#the-report-flow)). One policy serves both labels: an issue with `flow:review` gets the prompt `review-app`, every other the prompt `research`:
+
+```yaml
+flows:
+  answers:
+    flow: report
+
+routes:
+  - {label: flow:research, policy: answers}
+  - {label: flow:review, policy: answers}
   - policy: standard
 ```
 
@@ -101,8 +129,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v9 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v9).
+New items of acme/shop: flow default v10 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v10).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -131,7 +159,8 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--close-issues` | a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), closes the issue as completed, with a comment, and reads the repository at once ([github-app.md](github-app.md)); default `false`. Set it when the base is not the default branch, where GitHub closes no issue |
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
-| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation, without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that releases it, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
+| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
@@ -177,11 +206,12 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
 | `web.audience` | the `aud` an access token must contain. Required |
 | `web.client_id` | the public client the app signs in with. Required |
+| `web.cli_client_id` | the public client [`partition login`](running.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
 | `web.keys_url` | the `https` address of the key set (JWKS) of the issuer. Required |
 | `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
 | `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
 | `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
-| `flows.<name>.flow` | a registered flow, `default` or `draft`; a [task flow](flow.md#tasks) is refused |
+| `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
 | `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe` and `learn` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
@@ -190,17 +220,18 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
 | `flows.<name>.budget` | worker sessions per item, default 5 |
 | `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
+| `flows.<name>.reproduction` | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
 | `flows.<name>.checks_timeout_minutes` | the wait for the checks of an approved head, with review off of the head of the pull request, default 60 |
 | `flows.<name>.base_timeout_minutes` | how long an approved head with red checks waits while the checks of the base are red too, default 120, at most 10080; then it is handed over. `default` from v4 on; from v5 on also how long no other item repairs a base a repair session has looked at |
-| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` none |
+| `flows.<name>.steps.<step>` | `on` (default) or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `repositories.<owner/repo>.release.faults` | who releases the issues of faults; only `propose`, which also holds without an entry |
 | `routes[].repo` | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | the entry of `flows` that applies |
 | `routes[].label` | an item matches when its issue has this label at acceptance, compared without case; without it every label matches |
 
-The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, and the keys about conflicts, checks, the base and the merge have no effect there. The first route that matches wins, so the default goes last.
+The roles of the `default` flow are `implement`, `review`, `fix` and, from v5 on, `repair`; `draft` has only `implement`, `report` has `research`, `review-app` and `check-report` (their prompts take `{repo}`, `{item}`, `{base}` and, for `check-report`, `{findings}`, the report, which is appended when the prompt leaves it out); for `draft` and `report` the keys about conflicts, checks, the base and the merge have no effect. The first route that matches wins, so the default goes last.
 
 A relative path (`prompt`, `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file`, `notify.url_file`) is relative to the directory of `partition.yaml`; in `app_key_file`, `app_config`, `webhook_secret_file`, `web.ca_file` and `notify.url_file` a leading `~/` is the home directory.
 
@@ -354,6 +385,7 @@ web:
   issuer: https://server:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
+  cli_client_id: partition-cli
   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ~/.config/partition/ca.pem
   roles_claim: realm_access.roles
@@ -367,7 +399,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 | Path of the web listener | Answers |
 | :-- | :-- |
-| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}` |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, and `"cli_client_id"` when one is set |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
@@ -416,6 +448,6 @@ At start the dispatcher checks the file and exits with the file, the key and the
 
 ## Changes
 
-The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `close_issues`, `flaky_issues`, `red_base_issues` and `proposals` are no policy: they apply after the change to every merge, every flaky check, every red base and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
+The file is read at start only, a [setting of the store](#settings-in-the-store) applies at once. The policy of an item is resolved once, at its `item.accepted` event, and stored with the item: a changed file or setting affects only items accepted after it. `close_issues`, `flaky_issues`, `red_base_issues`, `dependency_issues` and `proposals` are no policy: they apply after the change to every merge, every flaky check, every red base, every open dependency update, every open dependency alert and every report of the last 7 days. An item that was already past `new` when the store got the column takes the policy of the file at its next event.
 
 `partition.yaml` replaces the JSON file of earlier versions; run `partition db migrate` once after the update.

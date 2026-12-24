@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -39,6 +39,8 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
+- **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
+- **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks these exchanges with a read token and answers the tool calls of the Model Context Protocol.
 
@@ -66,9 +68,69 @@ The figures are those of [`partition report`](running.md#report), worked out by 
 
 A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
 
+## Trends of a period
+
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most 31 days, also 31 calendar days of the time zone that a change of the clocks makes an hour longer. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+
+```js
+{
+  "version": 1, "since": "2030-03-30T23:00:00Z", "until": "2030-04-01T22:00:00Z",
+  "time_zone": "Europe/Berlin", "read_at": "2030-03-31T10:00:00Z",
+  "days": [{
+    "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
+    "working_seconds": 3600, "waiting_seconds": 900
+  }],
+  "repos": [{
+    "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
+    "working_seconds": 3600, "waiting_seconds": 900
+  }],
+  "workers": [{
+    "user": "owner", "name": "mac", "slots_last_registered": 2,
+    "days": [{"day": "2030-03-31", "busy_seconds": 3600}]
+  }]
+}
+```
+
+- **Days** are those of `time_zone` that the period touches and that have begun, the oldest first: a day in the future is not in `days`, and today counts up to `read_at`. A day lasts from one midnight to the next, also when that is 23 or 25 hours; the first and the last one are cut to the period.
+- **The figures** of a day and of a repository are those of the totals. A merge counts on the day it happened, with its lead time; an item whose merge was taken back within the period counts on no day. A handover counts on its day. A session and its cost count on the day it started. So the days, and the repositories, add up to what `GET /v1/totals` says for the same period: `merged`, `merged_by_hand`, `handovers` and the three figures of `cost`. A median does not add up.
+- `working_seconds` is the time of the items with a session, `waiting_seconds` the time without one, added over the items, as in [`partition report`](running.md#report): neither counts the time an item was merged or with a person.
+- **`repos`** are the repositories with anything of this in the period.
+- **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
+- **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+
+## Flows and routes
+
+`GET /v1/flows` says what the flows look like and which repository and label lead to them, so a display can draw the way of an item. The state names the `flow` and `version` of every item and task; the answer describes them. Its shape is [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json).
+
+```js
+{
+  "version": 1,
+  "flows": [{
+    "name": "draft", "latest": 1,
+    "versions": [{
+      "version": 1,
+      "steps": [{"name": "new", "kind": "start"}, {"name": "implement", "kind": "session", "role": "implement"}],
+      "transitions": [{"from": "new", "to": "implement", "cause": "the item is accepted"}]
+    }]
+  }],
+  "routes": [
+    {"repo": "owner/name", "label": "docs", "policy": "docs", "flow": "draft", "version": 1, "steps_off": [], "gates": []},
+    {"policy": "standard", "flow": "default", "version": 9, "steps_off": ["review"], "gates": []}
+  ]
+}
+```
+
+- **`flows`** are all registered flows, those of tasks and releases too, by name. `versions` are ascending, `latest` is the highest. Each has its `steps` and `transitions`; a step has a `kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), a `role` when a session runs in it, `other_roles` when that session may have another role instead, and `optional` when a policy may switch it off. A transition from `*` leads there from every step but that one and those that end an item. `disturbance` marks what is not the normal way.
+- **`routes`** are those of `partition.yaml`, in the order they are tried: the first that matches applies. Each names its `repo` or `label` (both absent for the default route), the `policy`, the `flow`, the `version` new items start on, the steps switched off (`steps_off`) and the additional `gates`. An item keeps the version it started on, so it can differ from that of its route.
+- A route by repository is in the answer only for a reader who may see that repository: the user of the repository, or a reader of every user. One of a repository that is not configured is shown to the latter only. A route without a repository, so also the default route, is shown to every reader.
+- Prompts, paths of files and secrets are not part of the answer.
+
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events` and `GET /v1/totals` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends` and `GET /v1/flows` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 
@@ -109,7 +171,7 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 | 403 | `account_not_linked` | the account is linked to no user |
 | 409 | `merge_asked` | a merge of the item was asked for, and it is not stopped |
 | 409 | `taken_over_already` | the item is taken over already |
-| 409 | `handed_over_or_ended` | the item is handed over, merged or closed |
+| 409 | `handed_over_or_ended` | the item is handed over, merged, closed or a report that is done |
 | 409 | `not_in_work` | no session of the item was started yet |
 | 409 | `not_decided_yet` | the item was given back or accepted again, and the dispatcher has not taken that yet: ask again |
 | 409 | `flow_without_take_over` | the flow version of the item does not know the take-over |
@@ -135,6 +197,18 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 | none | nothing |
 
 The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `reason`, `by` and `since` as in the [state](#pauses). A pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo`.
+
+### Priority of an issue
+
+`POST /v1/priority` with `{"repo":"owner/name","number":12,"priority":"high"}` is [`partition priority`](running.md#priority-of-an-issue); `priority` is `high`, `normal` or `low`. The rights are those of the pause of a repository:
+
+| Roles of the person | May set the priority of an issue |
+| :-- | :-- |
+| `partition-admin` | in every repository |
+| `partition-operator` | in their own repositories |
+| none | nothing |
+
+The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","priority":"high","changed":true,"state":"blocked","unreleased_blockers":["owner/name#3"]}`. `state` is `accepted`, `blocked` (it waits for a blocker) or `not_accepted`; `unreleased_blockers` are those nobody released; `raised_by` names the high issue that makes this one count as high, and is absent else. A value the issue has already has `changed` `false` and writes no event. A repository that is granted to no user is 404 `no_repo`.
 
 ### Limit the slots of a worker
 
@@ -179,10 +253,12 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 ```json
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
- "close_issues":false,"flaky_issues":false,"red_base_issues":false,"proposals":false,
+ "close_issues":false,"flaky_issues":false,"red_base_issues":false,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
+
+`dependency_issues` may be absent, in a stored value and in a change, and is `false` then. Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). A repository is switched off, not removed. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -223,6 +299,10 @@ A refusal changes nothing:
 | `repo_not_configured` | its repository is not in `partition.yaml` any more, so the dispatcher reads nothing of it |
 
 A handed-over item whose issue is closed moves to the step `closed` ([flow.md](flow.md#a-closed-issue)).
+
+## Priorities
+
+An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older release, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
 ## Issues that wait for a blocker
 

@@ -37,14 +37,11 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, ctx: context.Background(), now: day}
-	pool, err := store.Connect(w.ctx, storetest.NewDatabase(t))
+	pool, err := store.Connect(w.ctx, storetest.NewMigratedDatabase(t, store.Migrate))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(w.ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	if w.store, err = store.New(pool, store.Options{Now: func() time.Time { return w.now }}); err != nil {
 		t.Fatal(err)
 	}
@@ -264,6 +261,17 @@ func TestAHandoverAndWhatAPersonMadeOfIt(t *testing.T) {
 	w.must(r.Markdown(&b))
 	if !strings.Contains(b.String(), `| GravionLabs/sandbox#1 | the budget \| is used |`) {
 		t.Errorf("no reason in\n%s", b.String())
+	}
+}
+
+func TestAnAnsweredReportIsClosedAndStops(t *testing.T) {
+	w := newWorld(t)
+	w.accept(0, ref(1))
+	w.step(1, ref(1), flow.StepPublish)
+	w.step(11, ref(1), flow.StepDone)
+	i := w.report(0, 60, "").item(t, 1)
+	if i.Outcome != Closed || i.Working+i.Waiting != minutes(11) {
+		t.Errorf("%s, working %v, waiting %v", i.Outcome, i.Working, i.Waiting)
 	}
 }
 

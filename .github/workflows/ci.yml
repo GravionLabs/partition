@@ -11,13 +11,18 @@ on:
         description: The commit to check, by default that of the run
         type: string
         default: ''
+      full:
+        description: Run everything, not only what the change reaches
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
   # With the commit: a merge into release/next must not cancel the gate of a candidate.
-  group: ci-${{ github.ref }}-${{ inputs.ref }}
+  # A push that runs a selection has a group of its own: it checks what no later push checks.
+  group: ci-${{ github.ref }}-${{ inputs.ref }}-${{ github.event_name == 'push' && !inputs.full && github.sha || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -28,6 +33,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref }}
+          fetch-depth: 0 # the base of a selection
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -36,5 +42,19 @@ jobs:
         with:
           node-version-file: web/.nvmrc
           package-manager-cache: false
+      # A pull request into release/next and a push to it run what they reach; everything else runs
+      # everything (inputs.full is empty without workflow_call). The selection and its rules are those of
+      # the base commit, so that a change does not choose its own checks.
       - name: Gate
-        run: scripts/verify.sh
+        shell: bash
+        env:
+          BASE: ${{ !inputs.full && (github.event_name == 'pull_request' && github.base_ref == 'release/next' && github.event.pull_request.base.sha || github.event_name == 'push' && github.ref == 'refs/heads/release/next' && github.event.before) || '' }}
+        run: |
+          if [[ -n "$BASE" ]]; then
+            selector=$(mktemp -d "${RUNNER_TEMP:-/tmp}/selector.XXXXXX")
+            if git archive "$BASE" -- scripts/select scripts/changed-paths.json | tar -x -C "$selector"; then
+              PARTITION_GATE_SELECTOR="$selector/scripts" exec scripts/verify.sh --changed "$BASE"
+            fi
+            echo "gate: there is no selection in $BASE; everything runs"
+          fi
+          exec scripts/verify.sh

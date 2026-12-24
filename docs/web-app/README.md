@@ -26,7 +26,7 @@ The app differs from the mock-up in **Hand over to poimen** ([running.md](../run
 
 ## Board
 
-![Board: one column per step, handover last](board.png)
+![Board: one column per step, handover last, the running items above the waiting ones](board.png)
 
 ## Workers
 

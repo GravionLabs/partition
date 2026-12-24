@@ -57,9 +57,7 @@ type startedWorker struct {
 
 func build(t *testing.T, path, v string) {
 	t.Helper()
-	if out, err := exec.Command("go", "build", "-ldflags", "-X main.version="+v, "-o", path, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	goBuild(t, path, "-ldflags", "-X main.version="+v, ".")
 }
 
 func command(t *testing.T, dir, name string, args ...string) {

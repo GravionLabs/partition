@@ -19,7 +19,9 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"removal":    `{"name":"daily_cost_limit","revision":3,"value":null}`,
 		"schedule": `{"name":"schedule","user":"a","worker":"b","revision":1,"value":` +
 			`{"time_zone":"UTC","schedule":[{"days":["mon"],"from":"00:00","to":"24:00","slots":0}]}}`,
-		"repository":   repositoryChange("o/r", repositoryValue),
+		"repository": repositoryChange("o/r", repositoryValue),
+		"with dependency issues": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
+			`"on":false,"dependency_issues":true`, 1)),
 		"accept label": `{"name":"accept_label","revision":0,"value":"go"}`,
 		"skip labels":  `{"name":"skip_labels","revision":0,"value":[]}`,
 		"default":      `{"name":"skip_labels","revision":2,"value":null}`,

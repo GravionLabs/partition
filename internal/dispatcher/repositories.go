@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
@@ -21,6 +22,9 @@ type ReactorRepositories interface {
 	// their work brings up is still written.
 	Repositories() []string
 	RedBaseRepositories() []string
+	// Base is the base branch of a repository.
+	Base(repo string) string
+	DependencyRepositories() []string
 	ProposalRepositories() []string
 }
 
@@ -33,6 +37,8 @@ type ReadRepositories interface {
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
 	ReleaseRepositories() []string
+	// RouteStarts are the routes of partition.yaml in the order they are tried.
+	RouteStarts() []config.RouteStart
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -49,7 +55,16 @@ func (f fixedReactor) CloseIssues(repo string) bool                   { return f
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
-func (f fixedReactor) Accepting(string) bool          { return true }
+func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) DependencyRepositories() []string {
+	return f.r.dependencyRepos
+}
+func (f fixedReactor) Base(repo string) string {
+	if f.r.dependencyBase == nil {
+		return ""
+	}
+	return f.r.dependencyBase(repo)
+}
 func (f fixedReactor) Repositories() []string         { return f.r.learnRepos }
 func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos }
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
@@ -63,3 +78,6 @@ type fixedRead struct {
 func (f *fixedRead) Users() map[string]string      { return f.users }
 func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+
+// RouteStarts are none: Options name no routes.
+func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }

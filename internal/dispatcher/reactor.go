@@ -109,6 +109,11 @@ type Tracker interface {
 	// pull request. One that is closed already is left alone, and a repeated
 	// call repeats nothing.
 	Close(ctx context.Context, item store.ItemRef, pull int) error
+	// PublishReport writes the report as one comment with a mark, which a
+	// repeated call changes, and closes the issue as completed. A report with
+	// a security flaw of a public repository is withheld: the comment only
+	// says that there is one, and the issue stays open.
+	PublishReport(ctx context.Context, item store.ItemRef, report protocol.Report) (withheld bool, err error)
 }
 
 // InWork tells a claim which items are in work, those whose files the new
@@ -117,7 +122,7 @@ type Tracker interface {
 func InWork() store.InWork {
 	return store.InWork{
 		Accepted: events.ItemAccepted, Withdrawn: events.ItemWithdrawn,
-		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed},
+		Ended: []string{flow.StepMerged, flow.StepHandover, flow.StepClosed, flow.StepDone},
 	}
 }
 
@@ -163,11 +168,18 @@ type ReactorOptions struct {
 	// which Issues writes; nil, of either, creates none.
 	FlakyIssues func(repo string) bool
 	Issues      IssueTracker
+	// DependencyRepos are the repositories whose red dependency updates and
+	// dependency alerts get an issue, which Dependencies writes; nil, of either, writes none.
+	// DependencyBase gives their base branch.
+	DependencyRepos []string
+	DependencyBase  func(repo string) string
+	Dependencies    DependencyTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
 	// ProposalRepos are the repositories for which the report of a watching
-	// session is written as issues, which Proposals does; nil writes none.
+	// session and the findings of published reports are written as issues,
+	// which Proposals does; nil writes none.
 	ProposalRepos []string
 	Proposals     ProposalTracker
 	// LearnRepos are the repositories whose proposals of learn tasks are
@@ -216,14 +228,22 @@ type Reactor struct {
 	retries map[store.ItemRef]retry
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
-	flakyRetries  map[flakyCheck]retry
-	flakyIssues   func(repo string) bool
-	issues        IssueTracker
-	redBaseRepos  []string
-	plans         PlanTracker
-	proposalRepos []string
-	learnRepos    []string
-	proposer      ProposalTracker
+	flakyRetries map[flakyCheck]retry
+	flakyIssues  func(repo string) bool
+	issues       IssueTracker
+	// dependencyRetries holds the reports of dependency updates that wait.
+	dependencyRetries map[dependencyPull]retry
+	dependencies      DependencyTracker
+	dependencyRepos   []string
+	// alertsMissing holds the repositories whose alerts could not be read
+	// since the start, for one line in the log each.
+	alertsMissing  map[string]bool
+	dependencyBase func(repo string) string
+	redBaseRepos   []string
+	plans          PlanTracker
+	proposalRepos  []string
+	learnRepos     []string
+	proposer       ProposalTracker
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -253,8 +273,11 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
-		redBaseRepos: opts.RedBaseRepos,
-		releases:     opts.ReleasePolicy, releaseHost: opts.Releases,
+		redBaseRepos:    opts.RedBaseRepos,
+		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
+		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
+		alertsMissing: map[string]bool{},
+		releases:      opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
@@ -344,14 +367,15 @@ func (r *Reactor) Run(ctx context.Context) {
 	}
 }
 
-// ProcessAll fires the timers that are due, reports the flaky checks and
+// ProcessAll fires the timers that are due, reports the flaky checks, the
+// red dependency updates and the dependency alerts and
 // starts or drops the tasks of red bases, starts the planning tasks that are
 // asked for and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -424,6 +448,11 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 	}
 	closes = append(closes, unmarks...)
 	closes = append(closes, drops...)
+	publishes, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionPublishReport, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = append(closes, publishes...)
 	closes = slices.DeleteFunc(closes, r.closeWaits)
 	for _, ref := range slices.Concat(open, held, reads, bases, starts, runs, tests, faultWrites, faultReads, pulls, closes) {
 		if !slices.Contains(items, ref) {
@@ -676,7 +705,7 @@ func (r *Reactor) taskPolicy(set ReactorRepositories, item *store.Item) (flow.Po
 func refuseWrites(kind store.Kind, d flow.Decision) error {
 	for _, a := range d.Actions {
 		switch a.Kind {
-		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose:
+		case flow.ActionMerge, flow.ActionReadPull, flow.ActionHandover, flow.ActionResume, flow.ActionMirror, writeClose, flow.ActionPublishReport:
 			return fmt.Errorf("a %s may not %s", kind, a.Kind)
 		}
 	}
@@ -710,6 +739,13 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 	if kind != store.KindIssue {
 		if err := refuseWrites(kind, d); err != nil {
 			return err
+		}
+	}
+	if only, ok := f.(flow.Restricted); ok {
+		for _, a := range d.Actions {
+			if !only.Allows(a.Kind) {
+				return fmt.Errorf("the flow %s may not %s", f.Name(), a.Kind)
+			}
 		}
 	}
 	if err := flow.Check(in, policy, d); err != nil {
@@ -1196,7 +1232,13 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if w.Action.Kind == writeUnmark && unlabeled {
 				continue
 			}
-			failure := r.write(ctx, ref, w.Action)
+			var failure error
+			withheld := false
+			if w.Action.Kind == flow.ActionPublishReport {
+				withheld, failure = r.publish(ctx, ref, w.Action)
+			} else {
+				failure = r.write(ctx, ref, w.Action)
+			}
 			outcome := map[string]any{"id": w.ID, "kind": w.Action.Kind}
 			typ, key := EventTrackerWriteDone, keyWriteDone+w.ID
 			unlabeled = unlabeled || (failure != nil && w.Action.Kind == flow.ActionHandover)
@@ -1210,8 +1252,20 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			} else {
 				r.log.Info("tracker written", "item", ref.String(), "kind", w.Action.Kind)
 			}
-			if err := record(typ, key, outcome); err != nil {
+			var err error
+			if w.Action.Kind == flow.ActionPublishReport && failure == nil {
+				// One transaction: the item waits for the event, and a done
+				// write is not done again.
+				err = r.recordPublished(context.WithoutCancel(ctx), held, ref, w.ID, outcome,
+					flow.ReportPublished{Report: w.Action.Report, Withheld: withheld})
+			} else {
+				err = record(typ, key, outcome)
+			}
+			if err != nil {
 				return fmt.Errorf("recording the %s write: %w", w.Action.Kind, err)
+			}
+			if w.Action.Kind == flow.ActionPublishReport && failure == nil && !withheld {
+				r.closed(ref.Repo)
 			}
 			if w.Action.Kind == writeClose && failure == nil {
 				r.closed(ref.Repo)
@@ -1659,6 +1713,36 @@ func (r *Reactor) fireTimers(ctx context.Context) error {
 }
 
 var errNoTracker = errors.New("no tracker is configured")
+
+// publish writes the report of an item, see Tracker.PublishReport.
+func (r *Reactor) publish(ctx context.Context, ref store.ItemRef, a flow.Action) (bool, error) {
+	if r.tracker == nil {
+		return false, errNoTracker
+	}
+	if a.Report == nil {
+		return false, errors.New("the publish has no report")
+	}
+	return r.tracker.PublishReport(ctx, ref, *a.Report)
+}
+
+// recordPublished records a written report: the write as done and the event
+// the flow waits for.
+func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref store.ItemRef, id string, outcome map[string]any, p flow.ReportPublished) error {
+	done, err := json.Marshal(outcome)
+	if err != nil {
+		return err
+	}
+	published, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return held.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := r.appendTx(ctx, tx, ref, EventTrackerWriteDone, keyWriteDone+id, done); err != nil {
+			return err
+		}
+		return r.appendTx(ctx, tx, ref, flow.EventReportPublished, "published/"+id, published)
+	})
+}
 
 func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) error {
 	if a.Kind == flow.ActionCloseRelease {

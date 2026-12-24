@@ -31,7 +31,7 @@ The answer: **everything that happens is an event in one log**. GitHub, workers 
 - **Agents react to events.** A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`). What it decides becomes a job (implement, review, fix, repair); no agent polls.
 - **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. A further user needs no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
-- **Started by hand.** No service, no autostart, no restart policy.
+- **Started by you.** By hand in terminals, or as services of your own account from example files; partition installs no service and no timer.
 
 ## The parts
 
@@ -154,7 +154,7 @@ A job requires the tags of the item's `needs:<tag>` labels (e.g. `needs:macos`).
 
 ## The default flow
 
-The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person.
+The dispatcher hands every event of an item to its flow. The default flow (`default` v6) implements an issue, reviews the exact commit in a session of its own, fixes what the review finds and merges the approved commit. An approval counts only with evidence for every acceptance criterion. An item gets at most 5 worker sessions, reviews not counted; conflicts with the base have a budget of their own. Before a technical disturbance reaches a person, a repair session looks at it. What still cannot go on is handed over to a person; [when an item is handed to you](docs/handover.md) says what to do then.
 
 ```mermaid
 stateDiagram-v2
@@ -264,7 +264,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -298,7 +298,7 @@ flowchart TD
 ```
 
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
-- **Issue.** In a repository with `proposals: true` partition writes each entry of that report as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
+- **Issue.** In a repository with `proposals: true` partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person releases too.
 - **Learning** is planned: findings that come back become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
 
@@ -335,4 +335,4 @@ partition keeps its own workers: poimen-server does not become one.
 
 ### Out of scope
 
-Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), services or autostart, a declarative workflow language, changes to GravionLabs/skills.
+Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), system services, automatic updates, a declarative workflow language, changes to GravionLabs/skills.

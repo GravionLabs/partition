@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
 
 ## Create your app
 
@@ -29,8 +29,8 @@ partition has no app of its own and no default: each instance uses the app of th
 
 | Setting | Value |
 | :-- | :-- |
-| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses |
-| Repository permissions, write | Issues, for the handover, the close, the issues of flaky checks, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
+| Repository permissions, read | Metadata, Contents, Issues, Pull requests, Checks, Actions, Commit statuses; Dependabot alerts, for the [issue of dependency alerts](#dependency-alerts) |
+| Repository permissions, write | Issues, for the handover, the close, the reports, the issues of flaky checks, of red dependency updates and of dependency alerts, the proposals and the faults of releases; Contents and Pull requests, for the merge and the release pull request; Actions, only with a [`candidate_workflow`](configuration.md#releases), to start it |
 | Subscribed events | Issues, Issue comment, Pull request, Check suite, Check run |
 | Webhook URL | `https://<public host>/webhooks/github`, only once an ingress is open (ADR 0004) |
 | Webhook content type | `application/json` |
@@ -41,6 +41,8 @@ The app must be installed on every configured repository and on every repository
 A token is limited to one repository and to read permissions, and is replaced 10 minutes before it expires. The handover and the close use a second token of the repository that may write issues and nothing else, the merge a third that may write contents and pull requests and nothing else; a [release](flow.md#the-release-pull-request-and-the-approval) creates and deletes its branch, opens, comments on and closes its pull request and merges it with that third one. The start of a candidate workflow uses a fourth that may write Actions and nothing else; no other token gets that right. GitHub would also let its holder cancel, rerun and disable workflows.
 
 **Actions: write** is new with releases. Add it under **Permissions** of the app and accept the request on the installation. Until then a release with a `candidate_workflow` waits in `building`, and `partition release status` says that the app needs the permission Actions: write.
+
+**Dependabot alerts: read** is new with the [issue of dependency alerts](#dependency-alerts). Add it under **Permissions** of the app and accept the request on the installation. Until then, and where Dependabot alerts are disabled for a repository, no such issue is written, the log says once per start what is missing, and everything else goes on.
 
 `PARTITION_GITHUB_APP_ID` and `PARTITION_GITHUB_APP_KEY_FILE` come before `github.app_id` and `github.app_key_file`, each on its own. A key file that others can read is refused. No error and no log line shows the key.
 
@@ -110,7 +112,9 @@ Source `github` for both paths, so the same change is one event.
 - The same text can be accepted again after a withdrawal, for example when the accept label is set again or a closed issue is opened again. The position of the withdrawal in the log makes the key a new one, and both paths find the same position.
 - What a withdrawal and a new acceptance do to an item is up to its flow ([flow.md](flow.md)).
 - Checks are check suites; a commit status alone gives no `checks.completed`. `PullState` returns both.
+- **The author** of a pull request is in `author` and `author_type` (`Bot` or `User`) of its events. An event without them stays valid.
 - **Failed checks** of `checks.completed` with `failure` are in `failed_checks`: `name` and `url` of the check runs of the head that failed, each name once, at most 20. A cancelled one did not fail. The names are read only for a failed head, with `GET /repos/{repo}/commits/{sha}/check-runs?filter=latest`. A read that fails leaves the field out and does not hold the event back. An event without the field stays valid; the key is the same with and without it, so the names are those of the first time the head was seen red.
+- **Dependency alerts** give no event of GitHub: the dispatcher reads them itself ([dependency alerts](#dependency-alerts)). For that the app needs the repository permission **Dependabot alerts: read** (read only). For an app that exists, add it under **Permissions** of the app and accept the request on the installation; no subscribed event is needed.
 
 ## The plan label
 
@@ -145,9 +149,38 @@ With `flaky_issues` on for a repository ([configuration.md](configuration.md)), 
 
 The record of what was told is the event `check.flaky_reported` of the source `dispatcher`. The calls are `GET /repos/{repo}/issues?state=open` and, for an open one, its comments, only when there is a case to tell.
 
+## Dependency updates
+
+A pull request of a bot that updates dependencies belongs to no item. With `dependency_issues` on for a repository ([configuration.md](configuration.md)), the dispatcher writes one issue for it when the checks of its head completed with a failure. It counts when its author is a bot, its branch is in the same repository and starts with `renovate/` or `dependabot/`, and its base is the `base` of the repository. A green one gives no issue: a person merges it.
+
+The issue has the label `dependencies` and nothing that releases it: a person reads it and releases it. It names the pull request, its head and the failed checks with their runs, asks for the updates on a branch and pull request of their own, not on the branch of the bot, and has the files of the pull request in a `Touches:` line.
+
+- The title of the pull request, names of checks and files are data: set as code, without control and invisible characters and without a way to open an HTML comment. A title or name is cut to 200 characters and a URL longer than 500 is left out. At most 50 files are named; one with a space, a comma or a backtick is counted instead.
+- While the [base](#the-base) is red no issue is written; it follows when the base is green and the head is still red. A repository that is switched off gets no new issue.
+- One pull request gets one issue, also after it was closed. The first line of its body is a mark, `<!-- partition:dependency pull=<n> head=<commit> -->`, by which a stop between the write and its record makes no second one; only an issue of an app counts. The body is never edited.
+- While the issue is open, a new red head gives a comment, and one comment says when the pull request is merged, closed or green. There is at most one comment a day; news that has to wait is told when the day is over, as it holds then. A closed issue gets none.
+- A failed write is tried again after 1 minute, doubling up to 1 hour. Switching the setting on also writes the issues of the updates that are open and red. Switching it off ends the comments too.
+
+A head the log saw before the author was recorded is checked by reading the pull request before the issue is written.
+
+The record of what was told is the event `dependency.reported` of the source `dispatcher`, with `repo`, `pull`, `head`, `issue` and `news`: `due` right before an issue is created, `red`, `green`, `merged` or `closed` for what was told, `none` when there was no issue to tell, and `not_one` for a pull request that is no update of a bot. The calls, only when there is something to tell, are `GET /repos/{repo}/pulls/{n}`, `GET /repos/{repo}/issues?state=all&since=…` and `GET /repos/{repo}/pulls/{n}/files` before an issue, `GET /repos/{repo}/issues/{n}` and its comments before a comment, `POST /repos/{repo}/issues` and `POST` of a comment. The writes use the token that writes issues.
+
+## Dependency alerts
+
+With the same `dependency_issues` the dispatcher also reads the open [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) of the repository, at most once an hour and only while the repository is switched on. An alert is due 7 days after it was created and only when a fixed version exists; until then the update bot has its turn. The due alerts that no issue names get **one** issue, since their fixes change the same lock files. While such an issue is open no second one is written; alerts that come later wait for the next.
+
+The issue has the label `dependencies` and nothing that releases it: a person releases it. It names per package the vulnerable ranges, the first fixed version, the severity, the manifest and the advisories, and has the manifests in its `Touches:` line. Its criteria: the lock file of the `base` has no version in a reported range, the repository's own minimum age of releases is kept, and an override names its reason and when it can go. Alerts describe the default branch only, so the issue asks to look at the `base` first: an alert stays open after its fix is merged there, until the next release. It may stand in a public repository: it names published advisories of packages of a lock file.
+
+- The first line of the body is a mark, `<!-- partition:dependency-alerts numbers=<n>,… -->`, that names the alerts. An alert that an issue of an app names, open or closed, is not told again. The body is never edited, and the issue gets no comment.
+- Names, ranges, versions and paths are data, written as those of a [dependency update](#dependency-updates). An advisory is linked only by a well-formed GHSA id.
+- A body holds only so many alerts: those that do not fit are counted in it and wait for the next issue.
+- A failed read or write is tried again with the next read, an hour later.
+
+The log has the events `dependency.alerts_read`, with `repo` and `at`, before each read, and `dependency.alerts_reported`, with `repo`, `issue` and `alerts`, for what an issue names; both of the source `dispatcher`. The calls are `GET /repos/{repo}/dependabot/alerts?state=open`, and only when an alert is due that the log names no issue for, `GET /repos/{repo}/issues?state=open`, `GET /repos/{repo}/issues?state=all&since=…` and `POST /repos/{repo}/issues`.
+
 ## Proposals
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes the [proposals](flow.md#proposals-from-a-report) of an observation and of the findings of a report as issues of the app, with the label `agent:proposal` and no label that releases them. The first line of the body is a mark, `<!-- partition:proposal entry=… fingerprints=… phase=… -->`. Only an issue of an app with the mark in its first line counts; a text further down can not pose as it. For an issue the log records, the fingerprints and the phase come from the log, so a change of the body, the line too, changes nothing. Only an issue written just before a stop, without a record yet, is found again by that line.
 
 The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /repos/{repo}/issues/{n}` for a proposal whose label was taken off, and `POST /repos/{repo}/issues`. Close a proposal as not planned or as a duplicate to decline it.
 

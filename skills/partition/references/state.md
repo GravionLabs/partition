@@ -1,0 +1,53 @@
+# The state, and why an item waits
+
+Reading changes nothing.
+
+## Ask
+
+With the MCP server: `state` for what needs a person, what runs and what waits; `item` with `repo` and `number` for one item; `workers` for slots, limits and heartbeats; `figures` for a period.
+
+Without it ([read the state](../../../docs/running.md#read-the-state)):
+
+```sh
+partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
+partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --repo <owner/repo> --json
+```
+
+On the machine of the dispatcher:
+
+```sh
+partition item show <owner/repo#n>
+partition task show <owner/repo#task-n>
+partition release status <owner/repo>
+partition report --since <time>
+```
+
+## Why an item waits
+
+A waiting job names a `reason` ([all of them](../../../docs/read.md#why-a-job-waits)):
+
+| `reason` | Look at | Remedy |
+| :-- | :-- | :-- |
+| `paused` | the pause, with its reason and who asked | [settings.md](settings.md) |
+| `daily_cost_limit` | cost of the day and the limit | wait for the next day, or [settings.md](settings.md) |
+| `no_worker` | is a worker of the user granted the repository? | [repository.md](repository.md) |
+| `no_worker_seen` | the workers marked `SILENT` | the person starts the worker on its machine |
+| `no_worker_with_tags` | the tags the job needs and those of the workers | the person changes the worker configuration |
+| `no_free_slot` | what runs | wait |
+| `accounts_at_limit` | the account named at its limit | wait for its reset |
+| `slot_limit` | the limit by hand or by schedule | [settings.md](settings.md) |
+| `queued` | nothing | wait |
+
+An item without a waiting job may wait for checks or for a red base; `item` shows its events. An issue that only open blockers hold back is listed apart and is no item yet.
+
+An issue that is not taken at all:
+
+```sh
+partition issue ready --check <owner/repo#n>
+```
+
+It writes nothing and names every reason.
+
+## Only after a yes
+
+Nothing above changes anything. A remedy does: a restart, an unpause or adding a repository needs a yes of the person first, and so does `partition issue ready` without `--check`, which accepts an issue for unattended work.

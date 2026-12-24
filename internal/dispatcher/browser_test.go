@@ -1,6 +1,6 @@
-// The end-to-end run of the web app: a headless Chrome signs in at an issuer of
-// the test and reads the control room of a dispatcher with a store. It needs
-// Postgres, a binary with the app (npm run build in web/) and Chrome, and is
+// The end-to-end runs of the web app: a headless Chrome signs in at an issuer of
+// the test and reads the pages of a dispatcher with a store. They need
+// Postgres, a binary with the app (npm run build in web/) and Chrome, and are
 // skipped without one of them. PARTITION_CHROME names another Chrome;
 // PARTITION_SCREENSHOTS a directory for pictures of the page.
 
@@ -12,12 +12,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/browsertest"
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/web"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -31,33 +34,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	chrome := browsertest.Chrome(t)
 
-	// An issuer that signs in whoever asks: the authorization code flow without
-	// a form.
-	signer := webauthtest.New(t)
-	var clock *fakeClock
-	// The role the next sign-in gets.
-	var role atomic.Value
-	role.Store("hand")
-	idp := newBrowserIssuer(t, signer, "account-1", func() string { return role.Load().(string) },
-		func() time.Time { return clock.Now() })
-	verifier, err := webauth.New(webauth.Options{
-		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
-		Now: func() time.Time { return clock.Now() },
+	// An issue that waits for a blocker, from the moment the test asks for it.
+	var blocked atomic.Bool
+	e, app, role := newBrowserApp(t, func() ([]store.BlockedIssue, []string) {
+		if !blocked.Load() {
+			return nil, nil
+		}
+		return []store.BlockedIssue{{Ref: store.ItemRef{Repo: repo, Number: 300}, Title: "Held back",
+			Blockers: []string{repo + "#1"}, ReadAt: time.Unix(0, 0)}}, nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := newEnv(t, Options{
-		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
-	})
-	clock = e.clock
-	ctx, cancel := context.WithCancel(e.ctx)
-	t.Cleanup(cancel)
-	go e.server.RunStream(ctx)
-	app := httptest.NewTLSServer(e.server.WebHandler())
-	t.Cleanup(app.Close)
 
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
@@ -206,6 +191,25 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		})
 	}
 
+	// The lanes keep their names in view while the board scrolls sideways, and
+	// a step keeps its column.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
+	b.Until("the board at 375 px", `document.querySelectorAll('app-board a').length === 200`, 30*time.Second)
+	b.Expect("lanes and columns at 375 px", `(() => {
+		const board = document.querySelector('app-board .board');
+		board.scrollLeft = board.scrollWidth;
+		const left = board.getBoundingClientRect().left;
+		const heads = [...board.querySelectorAll('h2.step')].map((h) => h.getBoundingClientRect().left);
+		return board.scrollLeft > 0 && document.documentElement.scrollWidth <= 375
+			&& [...board.querySelectorAll('.lane-name h2')].every((h) => Math.abs(h.getBoundingClientRect().left - left) < 1)
+			&& [...board.querySelectorAll('.lane')].every((lane) => [...lane.querySelectorAll('.cell')]
+				.every((cell, at) => Math.abs(cell.getBoundingClientRect().left - heads[at]) < 1));
+	})()`)
+	b.Screenshot("board-scrolled.png")
+
 	// With one card the columns still reach the end of the page, without scrolling it.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
@@ -214,7 +218,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the board of one card", `document.querySelectorAll('app-board a').length === 1`, 30*time.Second)
 	b.Expect("the columns are as high as the page", `(() => {
 		const main = document.querySelector('.layout-main');
-		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section').getBoundingClientRect().bottom;
+		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;
 		return gap >= 0 && gap < 40 && main.scrollHeight <= main.clientHeight;
 	})()`)
 	b.Screenshot("board-one-card.png")
@@ -272,18 +276,111 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
 	b.Screenshot("hand-over-done.png")
 
-	// The settings, narrow: an operator changes the schedule of their worker
-	// with the keyboard and reads the cost limit.
+	// The priority of an issue that waits for a blocker is set from its row,
+	// narrow and with the keyboard: the row moves to the top and keeps the focus.
+	blocked.Store(true)
+	enter := func() {
+		for _, kind := range []string{"keyDown", "keyUp"} {
+			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+		}
+	}
+	option := func(number int, at int) string {
+		return fmt.Sprintf(`document.querySelectorAll('[aria-label="Priority of %s #%d"] button')[%d]`, repo, number, at)
+	}
+	fitsPage := `document.documentElement.scrollWidth <= 400`
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+	b.Until("the choice of the blocked issue", option(300, 0)+` !== undefined`, 30*time.Second)
+	b.Eval(option(300, 0) + `.focus()`)
+	enter()
+	first := `document.querySelector('#waiting-list li .number').textContent`
+	b.Until("the row on top", first+` === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	b.Expect("the focus stays on the control", `document.activeElement === `+option(300, 0))
+	b.Expect("high is said in words", `document.querySelector('#waiting-list li').textContent.includes('High priority')`)
+	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
+	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
+	b.Screenshot("priority-blocked-narrow.png")
+
+	// On the page of an item.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/150"})
+	b.Until("the choice of the item", option(150, 2)+` !== undefined`, 30*time.Second)
+	b.Eval(option(150, 2) + `.focus()`)
+	enter()
+	b.Until("low", option(150, 2)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	b.Expect("the focus stays", `document.activeElement === `+option(150, 2))
+	b.Expect("no sideways scrolling of the item at 400 px", fitsPage)
+	b.Screenshot("priority-item-narrow.png")
+	priorities, err := e.store.Priorities(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(priorities) != 2 || priorities[0].Ref.Number != 150 || priorities[0].Priority != store.PriorityLow ||
+		priorities[1].Ref.Number != 300 || priorities[1].Priority != store.PriorityHigh {
+		t.Errorf("the priorities are not stored: %+v", priorities)
+	}
+
+	// A violation of the content security policy fails the test: the listener is
+	// there before the first script of each document.
+	b.Call("Page.enable", map[string]any{})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.violations = [];
+		document.addEventListener('securitypolicyviolation', (e) => window.violations.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile + ':' + e.lineNumber))`})
+	policy := func(where string) {
+		t.Helper()
+		b.Expect("no violation of the content security policy "+where,
+			`window.violations.length === 0 || window.violations.join('; ')`)
+	}
+	size := func(width, height int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	named := `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`
+	fits := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-settings-page *:not(.read)')].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
+		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+	row := func(text string) string {
+		return `[...document.querySelectorAll('.hx-settings-list button')].find((b) => b.textContent.trim() === '` + text + `')`
+	}
+	shows := func(crumb string) string {
+		return `document.querySelector('.hx-settings-header h1')?.textContent.replace(/\s+/g, ' ').trim() === '` + crumb + `'`
+	}
+
+	// A picture and a measure are taken when nothing moves any more.
+	still := func() {
+		b.Until("the end of the transitions", `document.getAnimations().length === 0`, 5*time.Second)
+	}
+
+	// The settings, narrow: first the list, then the page, and a way back. An
+	// operator changes the schedule of their worker with the keyboard.
+	size(400, 800)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
-	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
-	b.Until("the settings", form+` !== null`, 30*time.Second)
+	b.Until("the list of pages", row("owner / mac")+` !== undefined`, 30*time.Second)
+	b.Expect("the list without a page", `document.querySelector('.hx-settings-main') === null`)
+	b.Expect("no sideways scrolling of the list at 400 px", fits)
+	still()
+	b.Screenshot("settings-list-narrow.png")
+	b.Eval(row("Cost limit") + `.click()`)
+	b.Until("the cost limit", shows("General › Cost limit"), 5*time.Second)
 	b.Expect("the cost limit is read-only and says why", `(() => {
 		const page = document.querySelector('app-settings-page');
 		return page.textContent.includes('only an admin changes the cost limit')
 			&& !page.querySelector('app-cost-limit-form');
 	})()`)
-	b.Expect("every control has a name", `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
-		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`)
+	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
+	b.Until("back to the list", row("owner / mac")+` !== undefined`, 5*time.Second)
+	b.Eval(row("owner / mac") + `.focus()`)
+	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Enter", "windowsVirtualKeyCode": 13})
+	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
+	b.Until("the page of the worker", form+` !== null`, 5*time.Second)
+	b.Expect("the address names the page", `location.pathname === '/settings/workers/owner/mac/schedule'`)
+	b.Expect("no empty entry", form+`.querySelector('input, table') === null`)
+	still()
+	b.Screenshot("settings-empty-narrow.png")
+	b.Eval(`[...` + form + `.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add entry').click()`)
+	b.Until("the entry", form+`.querySelector('tr.entry') !== null`, 5*time.Second)
+	b.Expect("every control has a name", named)
 	typeIn := func(field, text string) {
 		b.Eval(form + `.querySelector('input[name="` + field + `"]').select()`)
 		b.Call("Input.insertText", map[string]any{"text": text})
@@ -309,19 +406,64 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	submit()
 	b.Until("the refusal at the field", form+`.querySelector('input[name="to"]').getAttribute('aria-invalid') === 'true'`, 10*time.Second)
 	b.Expect("the input stays", form+`.querySelector('input[name="to"]').value === '25:00'`)
+	still()
 	b.Screenshot("settings-refused.png")
 	typeIn("to", "06:00")
 	submit()
 	b.Until("saved", `document.querySelector('app-settings-page').textContent.includes('mon 22:00–06:00: 1 slot')
 		&& document.querySelector('app-settings-page').textContent.includes('Changed by owner')`, 10*time.Second)
-	b.Expect("no sideways scrolling of the settings at 400 px", `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
-			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
+	b.Expect("no sideways scrolling of the settings at 400 px", fits)
+	still()
 	b.Screenshot("settings-narrow.png")
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("settings-narrow-dark.png")
+	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
+	b.Until("back to the list", row("owner / mac")+` !== undefined`, 5*time.Second)
+	still()
+	b.Screenshot("settings-list-narrow-dark.png")
+	b.Eval(row("owner / mac") + `.click()`)
+	b.Until("the page of the worker again", form+` !== null`, 5*time.Second)
+	policy("at 400 px")
+
+	// Wide: the tree beside the page, an entry on one line.
+	size(1440, 900)
+	b.Until("the tree", `document.querySelector('app-settings-page [role="tree"]') !== null`, 5*time.Second)
+	still()
+	b.Expect("an entry takes one line", `(() => {
+		const boxes = [...document.querySelectorAll('tr.entry input, tr.entry button')].map((c) => c.getBoundingClientRect());
+		return boxes.length === 11 && Math.max(...boxes.map((b) => b.top)) < Math.min(...boxes.map((b) => b.bottom));
+	})()`)
+	still()
+	b.Screenshot("settings-dark.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
 	b.Screenshot("settings.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
+	// on a Mac, Ctrl elsewhere.
+	mod := 2
+	if runtime.GOOS == "darwin" {
+		mod = 4
+	}
+	b.Eval(`document.querySelector('.hx-settings-tree [role="treeitem"]').focus()`)
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "f", "code": "KeyF", "windowsVirtualKeyCode": 70, "modifiers": mod})
+	}
+	b.Expect("the keyboard reaches the search", `document.activeElement.classList.contains('hx-settings-search')`)
+	b.Call("Input.insertText", map[string]any{"text": "mac"})
+	labels := `[...document.querySelectorAll('.hx-settings-tree .hx-tree-node-label')].map((n) => n.textContent.trim()).join()`
+	b.Until("the page found", labels+` === 'Workers,owner / mac'`, 5*time.Second)
+	// The address names the page, so a reload and the back button lead to it.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
+	b.Until("the page after a load", shows("General › Repositories"), 30*time.Second)
+	b.Eval(`[...document.querySelectorAll('.hx-settings-tree .hx-tree-node-label')].find((n) => n.textContent.trim() === 'owner / mac').click()`)
+	b.Until("the page of the tree", form+` !== null`, 5*time.Second)
+	b.Eval(`history.back()`)
+	b.Until("back", shows("General › Repositories"), 5*time.Second)
+	b.Call("Page.reload", map[string]any{})
+	b.Until("the page after a reload", shows("General › Repositories"), 30*time.Second)
+	policy("at 1440 px")
 	stored, err := e.store.ChangedSettings(e.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -353,7 +495,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	card := `document.querySelector('app-repository-card')`
 	b.Until("the repository", card+` !== null`, 30*time.Second)
 	b.Expect("an operator is offered no new repository, base or user", `document.querySelector('app-repository-add-form') === null
@@ -385,7 +527,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// An admin adds one, which starts switched off.
 	role.Store("boss")
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	form = `document.querySelector('form[aria-label="Add a repository"]')`
 	b.Until("the form to add", form+` !== null`, 30*time.Second)
 	typeIn("repo", "acme/new")
@@ -401,6 +543,180 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Screenshot("repositories.png")
+	policy("on the repositories")
+
+	// The admin changes the cost limit on its page.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/cost-limit"})
+	b.Until("the form of the cost limit", `document.querySelector('app-cost-limit-form input') !== null`, 30*time.Second)
+	still()
+	b.Screenshot("settings-cost-dark.png")
+	policy("on the cost limit")
+}
+
+// newBrowserApp is a dispatcher with the web app and an issuer that signs in
+// whoever asks, the authorization code flow without a form, as the user of
+// account-1. role names the role the next sign-in gets; blocked, if not nil,
+// names the issues that wait for a blocker.
+func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)) (*env, *httptest.Server, *atomic.Value) {
+	t.Helper()
+	signer := webauthtest.New(t)
+	var clock *fakeClock
+	// The role the next sign-in gets.
+	role := &atomic.Value{}
+	role.Store("hand")
+	idp := newBrowserIssuer(t, signer, "account-1", func() string { return role.Load().(string) },
+		func() time.Time { return clock.Now() })
+	verifier, err := webauth.New(webauth.Options{
+		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		Now: func() time.Time { return clock.Now() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, Options{
+		Blocked:   blocked,
+		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
+		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+	})
+	clock = e.clock
+	ctx, cancel := context.WithCancel(e.ctx)
+	t.Cleanup(cancel)
+	go e.server.RunStream(ctx)
+	app := httptest.NewTLSServer(e.server.WebHandler())
+	t.Cleanup(app.Close)
+
+	return e, app, role
+}
+
+// The dashboard with figures of the last days: its charts, its table and its
+// filters, at 1440 and 400 px, light and dark, under the content security
+// policy of the web listener.
+func TestTheDashboardInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t, nil)
+	// The browser asks for its own last days, so the events are of those.
+	at := func(when time.Time) {
+		e.clock.mu.Lock()
+		defer e.clock.mu.Unlock()
+		e.clock.now = when
+	}
+	now := time.Now()
+	at(now.Add(-6 * 24 * time.Hour))
+	worker := e.worker("owner", "mac", 2, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	item := func(ref store.ItemRef, step string) {
+		t.Helper()
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.PutItem(ctx, tx, store.Item{
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each of the past days one item is merged and one session has a cost.
+	usd := 1.25
+	for day := 6; day >= 1; day-- {
+		at(now.Add(-time.Duration(day) * 24 * time.Hour))
+		ref := store.ItemRef{Repo: repo, Number: day}
+		if day%3 == 0 {
+			ref.Repo = otherRepo
+		}
+		item(ref, flow.StepMerged)
+		e.mergedItem(ref)
+		ref.Number += 100
+		item(ref, "implement")
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			_, err := e.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: ref, Session: protocol.Session{
+				Role: flow.RoleImplement, Prompt: "p", Ref: "main", Base: "main", Tier: "standard", Harness: "claude",
+				ResultSchema: protocol.ResultVerdict,
+			}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		job := e.pull(worker, 2)
+		if job == nil {
+			t.Fatal("no job")
+		}
+		e.clock.Advance(time.Minute)
+		if status, out := e.post(protocol.PathResult, worker, protocol.ResultRequest{
+			Header: header, Lease: protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
+			Outcome: protocol.OutcomeFailed, Summary: "stopped", Usage: &protocol.Usage{CostUSD: &usd},
+		}); status != http.StatusOK {
+			t.Fatalf("result: %d %s", status, out)
+		}
+	}
+	at(now)
+
+	b := browsertest.Start(t, chrome)
+	b.WatchPolicy()
+	width := func(px int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": 900, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	// The whole page in one picture: the page scrolls inside its frame.
+	picture := func(name string, px int) {
+		t.Helper()
+		height, err := b.Evaluate(`document.querySelector('app-dashboard-page').getBoundingClientRect().height + 200`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": int(height.(float64)), "deviceScaleFactor": 1, "mobile": false,
+		})
+		b.Until("redrawn", `true`, time.Second)
+		time.Sleep(300 * time.Millisecond)
+		b.Screenshot(name)
+		width(px)
+	}
+	// Every canvas has something drawn on it.
+	drawn := `document.querySelectorAll('app-trend-chart canvas').length === 4
+		&& [...document.querySelectorAll('app-trend-chart canvas')].every((c) => c.width > 0
+			&& c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0))`
+	// Nothing reaches beyond the page, but what scrolls inside a table of values.
+	fits := `document.documentElement.scrollWidth <= 400
+		&& [...document.querySelectorAll('.layout-main, app-repo-table .scroll, app-trend-chart .values')]
+			.every((n) => n.scrollWidth <= n.clientWidth)
+		&& [...document.querySelectorAll('app-dashboard-page *:not(.read)')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+
+	width(1440)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
+	b.Until("the charts", drawn, 30*time.Second)
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 4
+		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
+	picture("dashboard.png", 1440)
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	picture("dashboard-other-theme.png", 1440)
+
+	width(400)
+	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = true))`)
+	b.Until("nothing sideways at 400 px", fits, 10*time.Second)
+	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = false))`)
+	picture("dashboard-narrow-other-theme.png", 400)
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	picture("dashboard-narrow.png", 400)
+
+	b.NoPolicyViolation()
+
+	// Period and repository are in the address, and a reload shows the same.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard?days=30&repo=" + otherRepo})
+	b.Until("the address", `document.querySelector('#days')?.value === '30'
+		&& document.querySelector('#repo').value === '`+otherRepo+`'
+		&& document.querySelectorAll('app-repo-table tbody tr').length === 1`, 30*time.Second)
+	b.Until("the charts of one repository", drawn, 10*time.Second)
+	b.Expect("nothing sideways of one repository", fits)
+
+	b.NoPolicyViolation()
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its
