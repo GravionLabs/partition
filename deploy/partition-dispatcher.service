@@ -28,6 +28,11 @@ RuntimeDirectory=partition-dispatcher
 RuntimeDirectoryPreserve=restart
 ExecStartPre=-/bin/rm -f %t/partition-dispatcher/dispatcher.pid
 ExecStart=%h/.local/bin/partition dispatch --listen ${PARTITION_LISTEN} --config partition.yaml --cert dispatcher.crt --key dispatcher.key --pid-file %t/partition-dispatcher/dispatcher.pid $PARTITION_DISPATCH_FLAGS
+# The journal keeps why a run failed. This puts its last line on the unit, where
+# systemctl status shows it, also once the unit stays down.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec systemd-notify --status="$$(journalctl --user -o cat -n 1 -t partition _SYSTEMD_INVOCATION_ID=$$INVOCATION_ID)"'
+# Only the commands of the unit set that text, no other process of it.
+NotifyAccess=exec
 # After a failure only: a stop by you stays a stop.
 Restart=on-failure
 RestartSec=10s

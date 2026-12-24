@@ -268,3 +268,45 @@ func TestOnlyTheServicesThatStayGetARestartPolicy(t *testing.T) {
 		}
 	}
 }
+
+// systemctl status shows on its own only how a process ended, so a unit puts
+// the last line partition wrote on itself.
+func TestAUnitShowsWhyARunFailed(t *testing.T) {
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		// Answers only the question for the last line of this run.
+		"journalctl":     `[ "$*" = "--user -o cat -n 1 -t partition _SYSTEMD_INVOCATION_ID=run1" ] && echo "partition: the reason"`,
+		"systemd-notify": `printf '%s\n' "$@" >"$NOTIFIED"`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, unit := range units {
+		// Only the commands of the unit: a session cannot set the text.
+		if access := unitValue(t, unit, "Service", "NotifyAccess"); access != "exec" {
+			t.Errorf("%s: NotifyAccess=%s", unit, access)
+		}
+		command, ok := strings.CutPrefix(unitValue(t, unit, "Service", "ExecStopPost"), "-/bin/sh -c '")
+		if !ok || !strings.HasSuffix(command, "'") {
+			t.Fatalf("%s: ExecStopPost is not one command of a shell: %s", unit, command)
+		}
+		// systemd reads $$ as $.
+		command = strings.ReplaceAll(strings.TrimSuffix(command, "'"), "$$", "$")
+		for result, want := range map[string]string{"exit-code": "--status=partition: the reason\n", "success": ""} {
+			notified := filepath.Join(t.TempDir(), "notified")
+			cmd := exec.Command("/bin/sh", "-c", command)
+			cmd.Env = []string{"PATH=" + bin, "NOTIFIED=" + notified, "SERVICE_RESULT=" + result, "INVOCATION_ID=run1"}
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Errorf("%s after %s: %v: %s", unit, result, err, out)
+			}
+			got, err := os.ReadFile(notified)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if string(got) != want {
+				t.Errorf("%s after %s: told systemd %q, want %q", unit, result, got, want)
+			}
+		}
+	}
+}
