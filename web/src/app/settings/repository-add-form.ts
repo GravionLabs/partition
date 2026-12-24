@@ -21,7 +21,7 @@ import { formStyles, injectInvalidFocus } from './setting-form';
 import { type Refusal, SettingSave } from './setting-save';
 import type { FieldErrors } from './values';
 
-/** Adds a repository, which an admin does. It starts switched off. */
+/** The content of the dialog that adds a repository, which an admin does. It starts switched off. */
 @Component({
   selector: 'app-repository-add-form',
   imports: [HxButton, HxField, HxInput, SettingSave],
@@ -29,14 +29,16 @@ import type { FieldErrors } from './values';
   styles: [
     formStyles,
     `
-      h3 {
-        margin: 1.5rem 0 0.5rem;
-        font-size: 1rem;
+      :host {
+        overflow-wrap: anywhere;
+      }
+      hx-field,
+      input:not([type='checkbox']) {
+        width: 100%;
       }
     `,
   ],
   template: `
-    <h3>Add a repository</h3>
     <p>
       A new repository starts switched off. Before it can be switched on, its user needs the grant
       (<code>partition user grant &lt;user&gt; &lt;owner/name&gt;</code>
@@ -96,6 +98,8 @@ export class RepositoryAddForm {
   readonly repositories = input.required<{ repo: string }[]>();
   readonly instanceAccept = input.required<string | null>();
   readonly answered = output<ReadSetting>();
+  /** The name of the repository this form added, while it is still shown. */
+  readonly added = output<string>();
 
   protected readonly fieldOf = repositoryField;
   protected readonly save = viewChild.required(SettingSave);
@@ -103,10 +107,14 @@ export class RepositoryAddForm {
   protected readonly errors = signal<FieldErrors>({});
   protected readonly name = computed(() => this.draft().repo.trim());
   private readonly focusInvalid = injectInvalidFocus();
-  private readonly added = signal({ repo: '', user: '' });
+  private readonly sent = signal({ repo: '', user: '' });
   protected readonly done = computed(
     () =>
-      `Added ${this.added().repo}. It is switched off. ${missing(this.added().repo, this.added().user)}`,
+      `Added ${this.sent().repo}. It is switched off. ${missing(this.sent().repo, this.sent().user)}`,
+  );
+  /** Whether something is typed that was not sent. */
+  readonly dirty = computed(
+    () => !this.save().sending() && Object.values(this.draft()).some((text) => text.trim()),
   );
   protected readonly setting = computed<ReadSetting>(() => ({
     name: 'repository',
@@ -142,13 +150,14 @@ export class RepositoryAddForm {
     }
     this.show(errors);
     if (!Object.keys(errors).length) {
-      this.added.set({ repo, user });
+      this.sent.set({ repo, user });
       this.save().ask(newRepository(base, user));
     }
   }
 
   protected saved(): void {
     this.draft.set({ repo: '', base: '', user: '' });
+    this.added.emit(this.sent().repo);
   }
 
   protected refused({ field, message }: Refusal): void {

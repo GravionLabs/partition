@@ -1,4 +1,4 @@
-import { Routes, UrlSegment } from '@angular/router';
+import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
 import { DashboardPage } from './dashboard/dashboard-page';
 import { ItemPage } from './item/item';
 import { Board } from './room/board';
@@ -17,7 +17,16 @@ export const routes: Routes = [
   { path: 'workers', component: WorkersPage, title: 'Workers' },
   { path: 'dashboard', component: DashboardPage, title: 'Dashboard' },
   // One route for every page of the settings, so that the component stays when the page changes.
-  { matcher: settingsPages, component: SettingsPage, title: 'Settings' },
+  {
+    matcher: settingsPages,
+    component: SettingsPage,
+    title: 'Settings',
+    // Within the settings the page stays, and its dialogs see to what is typed.
+    canDeactivate: [
+      (page: SettingsPage, _: unknown, __: unknown, next: RouterStateSnapshot) =>
+        /^\/settings\b/.test(next.url) || page.mayLeave(),
+    ],
+  },
   { path: 'items/:owner/:name/:number', component: ItemPage, title: 'Item' },
   { path: '**', redirectTo: '' },
 ];

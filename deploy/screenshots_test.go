@@ -118,7 +118,7 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
 		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
-		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-card') !== null`, pictureWidth},
+		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
 		{"item-merged-by-person", "/items/acme/shop/103",
 			item + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, pictureWidth},
