@@ -102,6 +102,8 @@ Each kind of task names what it may write, in its flow and its prompt:
 
 A new kind adds its row in the pull request that adds it. No task ever sets `ready` or the accept label, or changes the body of an issue.
 
+**Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): this stays true of every task and session. The dispatcher, however, may write the version of an issue that a session made and a person released, with the ready mark and the accept label.
+
 ### Order
 
 A task has the priority 4, the last one River has; fix and repair have 1, review 2, implement 3.
