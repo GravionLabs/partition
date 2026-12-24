@@ -278,6 +278,8 @@ export type ReadEventData = {
   old?: ReadValue;
   new?: ReadValue;
   until?: ReadValue;
+  limit?: number;
+  removed?: boolean;
   kind?: ReadValue;
   step?: ReadValue | { name?: ReadValue; n?: ReadValue; total?: ReadValue };
   at?: ReadValue;

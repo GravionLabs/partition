@@ -23,4 +23,4 @@ partition delivers its own repository; [how partition develops itself](/overview
 
 partition is the production line of [a software factory](/software-factory): the page says what that is and which of its stations partition has today.
 
-partition is young. It runs in a home network, is started by hand and works with Claude Code and GitHub.
+partition is young. It runs in a home network, is started by you, by hand or [as services of your account](/running#run-as-services), and works with Claude Code and GitHub.
