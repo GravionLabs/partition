@@ -198,6 +198,8 @@ export class Dispatcher {
   readonly lists: Answer[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
   readonly changes: Answer[] = [];
+  /** Answers of POST /v1/workers, in order; without one the change is done. */
+  readonly workerChanges: Answer[] = [];
   /** Answers of POST /v1/slots, in order; without one the change is done. */
   readonly slots: Answer[] = [];
   /** Answers of POST /v1/priority, in order; without one the change is done. */
@@ -252,6 +254,22 @@ export class Dispatcher {
       }
       const { user, worker } = JSON.parse(String(init.body));
       return answer ?? json({ version: 1, user, worker, max: 2, used: 0, limit: null });
+    }
+    if (url.pathname === '/v1/workers') {
+      const answer = this.workerChanges.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { action, user, worker } = JSON.parse(String(init.body));
+      const token =
+        action === 'remove'
+          ? {}
+          : {
+              token: `ptn_token-of-${worker}`,
+              command: `partition worker --token-file ${worker}.token`,
+              config: `name: '${worker}'\ndispatcher_fingerprint: sha256:00ff\n`,
+            };
+      return answer ?? json({ version: 1, user, worker, ...token });
     }
     if (url.pathname === '/v1/priority') {
       const answer = this.priorities.shift();

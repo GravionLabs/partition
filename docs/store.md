@@ -36,6 +36,8 @@ partition db migrate
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([running.md](running.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([running.md](running.md)) |
 
+An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. The commands above write no event.
+
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 
 ## Migrations and the dispatcher

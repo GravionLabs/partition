@@ -736,6 +736,44 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	key("Enter", 13)
 	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
 	policy("on the labels")
+
+	// The admin adds a worker, is shown its token once, and removes it again.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers"})
+	pageButton := func(name string) string {
+		return `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === '` + name + `')`
+	}
+	b.Until("the page to add a worker", pageButton("Add worker")+` !== undefined`, 30*time.Second)
+	b.Expect("it is said where the worker starts",
+		`document.querySelector('.hx-settings-main').textContent.includes('partition starts no process there')`)
+	b.Eval(pageButton("Add worker") + `.click()`)
+	form = `document.querySelector('form[aria-label="Add a worker"]')`
+	b.Until("the dialog to add a worker", form+` !== null`, 5*time.Second)
+	typeIn("worker", "laptop")
+	pictures("worker-add")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the token", `document.querySelector('pre.token')?.textContent.startsWith('ptn_') === true`, 10*time.Second)
+	b.Expect("the token is in no address and no storage", `!location.href.includes('ptn_') &&
+		!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('ptn_')`)
+	pictures("worker-token")
+	b.Eval(dialogButton("Done") + `.click()`)
+	b.Until("the token is gone", dialogs(0)+` && !document.body.textContent.includes('ptn_')`, 5*time.Second)
+	// The next navigation starts a new document, without what these dialogs reported.
+	policy("in the dialogs of a new worker")
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/schedule"})
+	b.Until("the page of the new worker", pageButton("Remove worker")+` !== undefined`, 30*time.Second)
+	b.Eval(pageButton("New token") + `.click()`)
+	b.Until("the question for a new token", dialogs(1), 5*time.Second)
+	pictures("worker-new-token")
+	b.Eval(dialogButton("Cancel") + `.click()`)
+	b.Until("cancelled", dialogs(0), 5*time.Second)
+	b.Eval(pageButton("Remove worker") + `.click()`)
+	b.Until("the question before removing", dialogs(1), 5*time.Second)
+	pictures("worker-remove")
+	b.Eval(dialogButton("Remove") + `.click()`)
+	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
+		&& location.pathname === '/settings/workers'`, 10*time.Second)
+	policy("on the workers")
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
@@ -760,9 +798,10 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 		t.Fatal(err)
 	}
 	e := newEnv(t, Options{
-		Blocked:   blocked,
-		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		Blocked:        blocked,
+		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
+		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		WorkerListener: testListener,
 	})
 	clock = e.clock
 	ctx, cancel := context.WithCancel(e.ctx)
