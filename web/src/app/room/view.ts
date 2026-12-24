@@ -68,7 +68,8 @@ export function repositories(state: ReadState, selected: string): string[] {
   return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
 
-export const issue = (repo: string, number: number) => `https://github.com/${repo}/issues/${number}`;
+export const issue = (repo: string, number: number) =>
+  `https://github.com/${repo}/issues/${number}`;
 
 /** `owner/name` as poimen accepts it, without what stands for a directory. */
 const onGitHub = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
@@ -113,7 +114,11 @@ export function room(state: ReadState, repo: string): Room {
     needs: state.items
       .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
       .map((i) => ({
-        ...row(i, `${i.repo}#${i.number}`, plainReason(i.handover_reason || 'No reason was recorded.')),
+        ...row(
+          i,
+          `${i.repo}#${i.number}`,
+          plainReason(i.handover_reason || 'No reason was recorded.'),
+        ),
         poimen: poimenLink(i),
       })),
     running: bySince(state.leases.filter(shown)).map((l) =>
@@ -123,26 +128,27 @@ export function room(state: ReadState, repo: string): Room {
       ...bySince(state.waiting_jobs.filter(shown)).map((j) =>
         row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
       ),
-      ...(state.blocked_issues ?? [])
-        .filter(shown)
-        .map((b) => ({
-          ...row(
-            b,
-            `blocked-${b.repo}#${b.number}`,
-            `Blocked by ${b.blockers.join(', ')}.`,
-            undefined,
-            b.title,
-          ),
-          route: undefined,
-          href: issue(b.repo, b.number),
-        })),
+      ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
+        ...row(
+          b,
+          `blocked-${b.repo}#${b.number}`,
+          `Blocked by ${b.blockers.join(', ')}.`,
+          undefined,
+          b.title,
+        ),
+        route: undefined,
+        href: issue(b.repo, b.number),
+      })),
     ],
   };
 }
 
 export interface Column {
   step: string;
-  cards: Row[];
+  /** The items of which a session holds a lease, the first started first. */
+  running: Row[];
+  /** Every other open item, the longest waiting first. */
+  waiting: Row[];
 }
 
 export interface Board {
@@ -167,9 +173,42 @@ function rank(step: string): number {
   return at < 0 ? stepOrder.length : at;
 }
 
+/** What an item without a waiting job waits for, by its step. */
+const stepWaits: Record<string, string> = {
+  new: 'Waits to be started.',
+  implement: 'Waits for its next session.',
+  checks: 'Waits for the checks.',
+  review: 'Waits for its next session.',
+  fix: 'Waits for its next session.',
+  repair: 'Waits for its next session.',
+  merge: 'Waits for the merge.',
+  handover: 'Waits for a person.',
+};
+
+/** The entries of each item, the oldest first. */
+function byItem<T extends { repo: string; number: number; since: string }>(list: T[]) {
+  const found = new Map<string, T[]>();
+  for (const e of [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since))) {
+    const key = `${e.repo}#${e.number}`;
+    found.set(key, [...(found.get(key) ?? []), e]);
+  }
+  return found;
+}
+
+/**
+ * The cards with the oldest time first. Those without one follow in their order:
+ * the state does not say since when an item without a job waits.
+ */
+function oldestFirst(cards: Row[]): Row[] {
+  const at = (card: Row) => (card.since ? Date.parse(card.since) : Number.MAX_VALUE);
+  return cards.sort((a, b) => at(a) - at(b));
+}
+
 /** The columns of the board, one per step that occurs; `repo` narrows them. */
 export function board(state: ReadState, repo: string): Board {
-  const columns = new Map<string, Row[]>();
+  const columns = new Map<string, Column>();
+  const leases = byItem(state.leases);
+  const jobs = byItem(state.waiting_jobs);
   let merged = 0;
   let inactive = 0;
   const items = state.items
@@ -185,21 +224,41 @@ export function board(state: ReadState, repo: string): Board {
       continue;
     }
     const key = `${i.repo}#${i.number}`;
-    const cards = columns.get(i.step) ?? [];
-    columns.set(i.step, cards);
-    cards.push({
+    const column = columns.get(i.step) ?? {
+      step: i.step,
+      running: [],
+      waiting: [],
+    };
+    columns.set(i.step, column);
+    const card = (line: string, since?: string): Row => ({
       id: key,
       key,
       repo: i.repo,
       number: i.number,
       title: i.title ?? '',
-      line: '',
+      line,
+      since,
       href: issue(i.repo, i.number),
     });
+    const running = leases.get(key);
+    if (running) {
+      const sessions = running.map((l) => `${l.role} on ${l.worker}`).join(', ');
+      column.running.push(card(sessions, running[0].since));
+      continue;
+    }
+    const job = jobs.get(key)?.[0];
+    const words = Object.hasOwn(stepWaits, i.step)
+      ? stepWaits[i.step]
+      : `Waits in the step ${i.step}.`;
+    column.waiting.push(job ? card(waitReason(job), job.since) : card(words));
   }
   return {
-    columns: [...columns]
-      .map(([step, cards]) => ({ step, cards }))
+    columns: [...columns.values()]
+      .map((c) => ({
+        ...c,
+        running: oldestFirst(c.running),
+        waiting: oldestFirst(c.waiting),
+      }))
       .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
     merged,
     inactive,
