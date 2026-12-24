@@ -913,7 +913,7 @@ The texts of the event log are shown in another way, here and in the [control ro
 
 The timeline has one entry per session, the newest first, with role, worker, duration, result, cost where the harness names one, the summary, the tool calls and the findings of a review with path and line. A session that was cancelled or lost its lease says so. Merge, handover and what else happened to the item have entries of their own; an event of a type the app does not know is shown by its name. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
 
-The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with `scripts/verify.sh` when Docker, Node.js and Chrome are there, and is skipped otherwise.
+The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
 The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
 
@@ -1607,6 +1607,19 @@ What it writes:
 - the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
+
+## The gate
+
+The checks of this repository are one script, for a person, a session and CI:
+
+```sh
+scripts/verify.sh --changed     # what your change reaches; run it before a commit
+scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
+```
+
+`--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
+
+In CI a pull request into `release/next` and a push to it run what they reach, with the selection and its rules taken from the base commit. Everything runs for a pull request into `main`, for a [release](#releases) and for a [candidate](#a-release-candidate). The check is named `verify` in every case.
 
 ## Releases
 

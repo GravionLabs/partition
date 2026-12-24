@@ -1,0 +1,36 @@
+{
+  "everything": [
+    {"paths": ["go.mod", "go.sum"], "why": "the Go version and the dependencies of every package"},
+    {"paths": ["web/.nvmrc"], "why": "the Node.js version the web app is built with"},
+    {"paths": [".github/workflows/"], "why": "what CI runs and when"},
+    {"paths": ["scripts/verify.sh", ".agents/config.json"], "why": "the gate and its name"},
+    {"paths": ["scripts/select/", "scripts/changed-paths.json"], "why": "the selection and its rules"},
+    {"paths": ["deploy/compose.test.yaml"], "why": "the database of the gate, also of try-candidate.sh"}
+  ],
+  "rules": [
+    {"paths": ["**/*.go"], "tests": ["scripts/select"], "why": "the rules are compared with what the Go files and tests read"},
+    {"paths": ["web/"], "web": true, "changes": ["internal/web"], "why": "the web app is embedded in the binary, and tests of internal/web read its sources"},
+    {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
+    {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage of the binary"},
+    {"paths": ["docs/protocol.md", "docs/read.md"], "tests": ["internal/protocol"], "why": "compared with the messages of the protocol"},
+    {"paths": ["docs/images/"], "tests": ["deploy"], "why": "compared with the pictures a demo gives"},
+    {"paths": ["skills/"], "tests": ["docs", "cmd/partition"], "why": "links, names and commands of the skill are checked"},
+    {"paths": ["site/"], "tests": ["docs"], "why": "tests of docs/ read pages of the site; pages.yml builds and tests the site itself"},
+    {"paths": ["site/public/favicon.svg"], "tests": ["internal/web"], "why": "compared with the icon of the web app"},
+    {"paths": ["testdata/flow/"], "tests": ["internal/flow"], "why": "the fixtures of the flows"},
+    {"paths": ["deploy/"], "tests": ["deploy", "docs"], "why": "what the containers, the demo, the image and the sign-in start; docs/ checks the names in it"},
+    {"paths": ["deploy/partition.example.yaml"], "tests": ["internal/config", "cmd/partition"], "why": "loaded by their tests"},
+    {"paths": ["deploy/worker.example.yaml"], "tests": ["internal/worker"], "why": "loaded by its tests"},
+    {"paths": ["deploy/demo/partition.yaml"], "tests": ["cmd/partition"], "why": "loaded by its tests"},
+    {"paths": ["Dockerfile", "scripts/build-image.sh", "scripts/demo.sh", "scripts/screenshots.sh"], "tests": ["deploy"], "why": "the image, the demo and its pictures"},
+    {"paths": ["scripts/release-archives.sh"], "tests": ["deploy", "cmd/partition"], "why": "builds the archives of the image and of the update tests"},
+    {"paths": ["scripts/candidate.sh"], "tests": ["cmd/partition"], "why": "run by its tests"},
+    {"paths": ["scripts/try-candidate.sh", "scripts/candidate/"], "tests": ["scripts"], "why": "run by the tests of scripts/"},
+    {"paths": ["scripts/check-previous.sh"], "why": "run by hand only, no test uses it"},
+    {"paths": ["AGENTS.md", ".agents/skills/"], "why": "read by agents, no test uses them"}
+  ],
+  "starts": [
+    {"package": "deploy", "runs": "cmd/partition", "why": "its tests run the binary in an image and a demo, with containers and a browser"},
+    {"package": "scripts", "runs": "cmd/partition", "why": "its tests build the binary and try it as a candidate, with containers"}
+  ]
+}
