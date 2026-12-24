@@ -163,7 +163,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--close-issues` | a merge by the dispatcher, or by a person for a pull request with [workflow files](github-app.md#workflow-files), closes the issue as completed, with a comment, and reads the repository at once ([github-app.md](github-app.md)); default `false`. Set it when the base is not the default branch, where GitHub closes no issue |
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
-| `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that releases it, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
+| `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
 | `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without releasing it ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
@@ -299,7 +299,7 @@ Refused are entries that overlap, a worker no token was made for, a wrong time z
 
 ## Settings of the workers
 
-The store holds, for all workers as defaults and for one worker, keys of [`worker.yaml`](worker.md#configuration) ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md#note-of-2026-12-24)). The dispatcher [sends them to the worker](protocol.md#settings-of-a-worker) and [shows what it applies](read.md#settings-of-the-workers). No worker of this release applies them yet: each goes on with its file, and the dispatcher counts the slots it registered.
+The store holds, for all workers as defaults and for one worker, keys of [`worker.yaml`](worker.md#configuration) ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md#note-of-2026-12-24)). The dispatcher [sends them to the worker](protocol.md#settings-of-a-worker) and [shows what it applies](read.md#settings-of-the-workers). No worker of this version of partition applies them yet: each goes on with its file, and the dispatcher counts the slots it registered.
 
 ```sh
 partition settings worker-defaults                                   # show them
@@ -375,7 +375,7 @@ partition settings repo set acme/shop --by alice \
 | `--release-workflow` | the name of the workflow file that is followed after the merge |
 | `--test` | `false` when nothing can be tried; default `true` |
 | `--test-needs` | the tags a worker must have to [try a candidate](flow.md#the-test-of-a-candidate); default none |
-| `repositories.<owner/repo>.release.faults`, in the file | who releases the issues of faults; only `propose`: a person releases each. `release` is refused: it is not built yet |
+| `repositories.<owner/repo>.release.faults`, in the file | who releases the issues of faults; only `propose`: a person marks each as ready. `release` is refused: it is not built yet |
 
 The [steps built so far](flow.md#releases) take a commit, have its candidate built, have a session [try it](flow.md#the-test-of-a-candidate), turn its faults into [issues](flow.md#faults-and-the-loop) and [merge it](flow.md#the-release-pull-request-and-the-approval) once a person approved it. The limits of that loop are fixed: after the 3rd candidate with faults a person is asked, and each `release continue` allows 3 more; no setting changes them. The session of that test is set by [`tasks.candidate`](#tasks). A change in the store applies at once, one of the file at the next start of the dispatcher.
 

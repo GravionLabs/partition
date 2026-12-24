@@ -101,7 +101,7 @@ The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `
 }
 ```
 
-A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older release, and the worker goes on with what it has. The number of slots the dispatcher counts with is still the `slots` of the registration.
+A key that is left out is not set. `revision` changes with every change of the defaults or of the settings of this worker, also a removal, and is 0 before the first one. An answer without `settings` says nothing: the dispatcher could not read them, or is of an older version of partition, and the worker goes on with what it has. The number of slots the dispatcher counts with is still the `slots` of the registration.
 
 ## pull
 
@@ -489,7 +489,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
 
-Additions to version 1, which a reader of the first version ignores; a dispatcher of an older release does not send them:
+Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
 - `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
 - `title` of an item: that of its last acceptance. Items accepted before have none.

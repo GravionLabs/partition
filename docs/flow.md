@@ -357,7 +357,7 @@ With [`red_base_issues`](configuration.md#repositories-and-labels) set for a rep
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
 - **Switched on while the base is red**, the current phase gets its task.
 - **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.
-- **What it writes.** One bug issue with the label `bug` and no label that releases it: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
+- **What it writes.** One bug issue with the label `bug` and no label that makes it ready: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
 - **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
 - It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
 
@@ -382,7 +382,7 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person marks it as ready or closes it.
 
 What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
 
@@ -395,7 +395,7 @@ No issue is written, and `proposal.skipped` records why, when
 
 - an open proposal has the fingerprint,
 - one was closed as not planned or as a duplicate; evidence of a red phase is declined only by an issue of that same phase,
-- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
+- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never marked as ready by the dispatcher; for a red phase only one that begins within 7 days,
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
