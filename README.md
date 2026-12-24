@@ -298,7 +298,7 @@ flowchart TD
 ```
 
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
-- **Issue.** In a repository with `proposals: true` partition writes each entry of that report as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
+- **Issue.** In a repository with `proposals: true` partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person releases too.
 - **Learning** is planned: findings that come back become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
 

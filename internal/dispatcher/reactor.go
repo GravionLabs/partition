@@ -178,7 +178,8 @@ type ReactorOptions struct {
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
 	// ProposalRepos are the repositories for which the report of a watching
-	// session is written as issues, which Proposals does; nil writes none.
+	// session and the findings of published reports are written as issues,
+	// which Proposals does; nil writes none.
 	ProposalRepos []string
 	Proposals     ProposalTracker
 	// LearnRepos are the repositories whose proposals of learn tasks are
@@ -1255,7 +1256,8 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 			if w.Action.Kind == flow.ActionPublishReport && failure == nil {
 				// One transaction: the item waits for the event, and a done
 				// write is not done again.
-				err = r.recordPublished(context.WithoutCancel(ctx), held, ref, w.ID, outcome, withheld)
+				err = r.recordPublished(context.WithoutCancel(ctx), held, ref, w.ID, outcome,
+					flow.ReportPublished{Report: w.Action.Report, Withheld: withheld})
 			} else {
 				err = record(typ, key, outcome)
 			}
@@ -1725,12 +1727,12 @@ func (r *Reactor) publish(ctx context.Context, ref store.ItemRef, a flow.Action)
 
 // recordPublished records a written report: the write as done and the event
 // the flow waits for.
-func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref store.ItemRef, id string, outcome map[string]any, withheld bool) error {
+func (r *Reactor) recordPublished(ctx context.Context, held store.Held, ref store.ItemRef, id string, outcome map[string]any, p flow.ReportPublished) error {
 	done, err := json.Marshal(outcome)
 	if err != nil {
 		return err
 	}
-	published, err := json.Marshal(flow.ReportPublished{Withheld: withheld})
+	published, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}

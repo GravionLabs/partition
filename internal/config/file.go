@@ -154,7 +154,8 @@ type Repo struct {
 	// PlanLabel is that label; nil is DefaultPlanLabel.
 	PlanLabel *string `yaml:"plan_label" json:"plan_label"`
 	// Proposals makes the dispatcher write an issue for each entry of the
-	// report of a watching session, without releasing it.
+	// report of a watching session and each confirmed finding of a published
+	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`

@@ -16,15 +16,24 @@ import (
 // that the dispatcher stored at since or later, in order. The repository is
 // compared without case.
 func (s *Store) TaskEventsSince(ctx context.Context, repo, typ string, since time.Time) ([]Event, error) {
+	return s.itemEventsSince(ctx, repo, KindTask, typ, since)
+}
+
+// IssueEventsSince is TaskEventsSince for the issues of a repository.
+func (s *Store) IssueEventsSince(ctx context.Context, repo, typ string, since time.Time) ([]Event, error) {
+	return s.itemEventsSince(ctx, repo, KindIssue, typ, since)
+}
+
+func (s *Store) itemEventsSince(ctx context.Context, repo string, kind Kind, typ string, since time.Time) ([]Event, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
 		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
 		FROM events
 		WHERE source = $1 AND type = $2 AND lower(item_repo) = lower($3) AND item_kind = $4 AND created_at >= $5
-		ORDER BY position`, SourceDispatcher, typ, repo, KindTask, utc(since))
+		ORDER BY position`, SourceDispatcher, typ, repo, kind, utc(since))
 	if err != nil {
-		return nil, fmt.Errorf("store: task events: %w", err)
+		return nil, fmt.Errorf("store: %s events: %w", kind, err)
 	}
 	return pgx.CollectRows(rows, scanEvent)
 }

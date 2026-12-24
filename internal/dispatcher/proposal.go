@@ -1,5 +1,7 @@
 // The proposals (ADR 0009, step 1): for each entry of the report of a watching
-// session the dispatcher writes an issue from a template and releases nothing.
+// session, and for each confirmed finding of a published report
+// (reportproposal.go), the dispatcher writes an issue from a template and
+// releases nothing.
 // Title, label, criteria, the Touches: line and the fingerprint come from the
 // log; the free text of the session is cut, cleaned and set in a code fence.
 // The log records what was written, and the tracker is asked before every
@@ -42,7 +44,7 @@ const (
 
 const (
 	// maxOpenProposals is the number of open proposals with which no watching
-	// session starts.
+	// session starts and no finding of a report is written.
 	maxOpenProposals = 10
 	// proposalSpan is how old a report may be and still be written, so that
 	// switching proposals on writes no old news.
@@ -138,6 +140,8 @@ type pendingEntry struct {
 	entry protocol.ReportEntry
 	// rule is set for a proposal of a learn task, entry then not.
 	rule *AcceptedRule
+	// finding is set for a finding of a report, entry then not.
+	finding *reportFinding
 }
 
 // proposalLog is what the log holds about the proposals of a repository.
@@ -211,8 +215,10 @@ func taskOf(entry string) string {
 	return task
 }
 
-// pendingEntries returns the entries of the reports of watching sessions and,
-// with learn, the proposals of learn tasks that nothing is recorded for.
+// pendingEntries returns, with observe, the entries of the reports of watching
+// sessions and the findings of published reports and, with learn, the proposals
+// of learn tasks that nothing is recorded for. The findings come last, the most
+// severe first.
 func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn bool) ([]pendingEntry, error) {
 	var out []pendingEntry
 	for _, source := range []struct {
@@ -249,11 +255,19 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 			}
 		}
 	}
+	if observe {
+		findings, err := r.pendingFindings(ctx, repo, settled)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, findings...)
+	}
 	return out, nil
 }
 
 // proposeRepo records the states of the proposals of a repository and writes
-// those that are due: with observe of its reports, with learn of its rules.
+// those that are due: with observe of its reports and their findings, with learn
+// of its rules.
 func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn bool) error {
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
@@ -298,9 +312,12 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	for _, p := range pending {
 		var written *events.ProposalIssue
 		var err error
-		if p.rule != nil {
+		switch {
+		case p.rule != nil:
 			written, err = r.writeRule(ctx, repo, p, existing, log.written)
-		} else {
+		case p.finding != nil:
+			written, err = r.writeFinding(ctx, repo, p, existing)
+		default:
 			written, err = r.writeProposal(ctx, repo, p, existing)
 		}
 		var tracker *proposalTrackerError
@@ -857,6 +874,19 @@ func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grou
 		"\nDirection: "+quotedLine(entry.Direction, proposalShort)+
 		"\nSize: "+quotedLine(entry.Size, proposalShort))
 
+	pathSection(&b, paths)
+
+	title := fmt.Sprintf("[PBI] proposal: %s, %s", kind, ev.tokens[0])
+	if more := len(ev.tokens) - 1; more > 0 {
+		title += fmt.Sprintf(" and %d more", more)
+	}
+	// A title mentions nobody and links nothing.
+	title = strings.NewReplacer("@", "@\u200b", "#", "#\u200b").Replace(title)
+	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}
+}
+
+// pathSection writes the Touches: line of the files the log knows about.
+func pathSection(b *strings.Builder, paths []string) {
 	b.WriteString("\n## Paths\n\n")
 	if len(paths) == 0 {
 		b.WriteString("The log names no file for this evidence, so there is no `Touches:` line. Every path outside `docs/` and " +
@@ -868,20 +898,12 @@ func proposalIssue(mark events.ProposalMark, entry protocol.ReportEntry, ev grou
 				protected = append(protected, events.Code(p))
 			}
 		}
-		fmt.Fprintf(&b, "Touches: %s\n\nThese are the files the issues of the evidence named.\n", strings.Join(paths, ", "))
+		fmt.Fprintf(b, "Touches: %s\n\nThese are the files the issues of the evidence named.\n", strings.Join(paths, ", "))
 		if len(protected) > 0 {
-			fmt.Fprintf(&b, "\n**This proposal touches protected paths** (ADR 0009): %s. No session changes them without a person.\n",
+			fmt.Fprintf(b, "\n**This proposal touches protected paths** (ADR 0009): %s. No session changes them without a person.\n",
 				strings.Join(protected, ", "))
 		}
 	}
-
-	title := fmt.Sprintf("[PBI] proposal: %s, %s", kind, ev.tokens[0])
-	if more := len(ev.tokens) - 1; more > 0 {
-		title += fmt.Sprintf(" and %d more", more)
-	}
-	// A title mentions nobody and links nothing.
-	title = strings.NewReplacer("@", "@\u200b", "#", "#\u200b").Replace(title)
-	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}
 }
 
 func count(n int, what string) string {

@@ -278,7 +278,9 @@ The rules for failed, lost and cancelled sessions, the budget and a pause are th
 
 **The comment** starts with the mark `<!-- partition: report -->`. A write that is repeated after an interruption changes the comment of the app with that mark and adds none. A failed write is tried again by time. After it the issue is closed as completed, whether [`close_issues`](configuration.md) is on or not.
 
-**Security flaws.** When a session, of the report or of the check, marked a finding as a security flaw and the repository is not private, the comment only says that there is one: it has no text of any session. The issue stays open and the item goes to `handover` with the reason to open a private security advisory; the finding is in the log only. The mark stays when a later report drops the finding.
+**Proposals.** With `proposals: true` each confirmed finding becomes a [proposed issue](#findings-of-a-report).
+
+**Security flaws.** When a session, of the report or of the check, marked a finding as a security flaw and the repository is not private, the comment only says that there is one: it has no text of any session. The issue stays open and the item goes to `handover` with the reason to open a private security advisory; the finding is in the log only. The mark stays on the finding the check marked, and on the report also when a later report drops the finding.
 
 The sessions change and push nothing. This is a rule of their prompts ([`research.md`](../internal/flow/prompts/research.md), [`review-app.md`](../internal/flow/prompts/review-app.md), [`check-report.md`](../internal/flow/prompts/check-report.md)), not a fence: they run with the login of the worker.
 
@@ -348,7 +350,9 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted` that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+With `proposals: true` for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+
+What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
 
 - **Template.** The evidence with the positions of its events, what it costs today (events, items and the known cost of sessions), the change, how one sees that it helped with the acceptance criteria, and the paths.
 - **From the dispatcher.** Title, label, criteria, fingerprint, whether it is a fault (a failed or flaky check) or an improvement, and the `Touches:` line, which names the files the issues of the items in the evidence named when they were accepted. Without any, the issue says that there is no line. A path outside `docs/` (without `docs/adr/` and tests) and `site/src/content/` is named as protected.
@@ -364,6 +368,16 @@ No issue is written, and `proposal.skipped` records why, when
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
 The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
+
+#### Findings of a report
+
+Each confirmed finding of a published report of the [report flow](#the-report-flow) gives one proposal, with the same switch, label, age of at most 7 days (from `item.report_published`), records `proposal.written` and `proposal.skipped`, retries and states.
+
+- **Template.** The severity, a link to the issue whose comment is the report, the position and time of `item.report_published`, the title, place, evidence and proposed change of the finding, two acceptance criteria and the paths. The title names severity, number of the finding and the issue. The texts of the sessions are cut (title 100, place 200, evidence and change 1,000 characters), cleaned and set in code fences as above. The `Touches:` line names the files the issue of the report named when it was accepted, never the place a session wrote.
+- **Fingerprint.** The place without line numbers and the title without case and punctuation. These are words of a session, so a second report that words the title differently gives a second proposal.
+- **Never proposed.** `proposal.skipped` records why: a finding marked as a security flaw, by the report or by the check; one the check did not confirm; every finding of a report that was withheld; and every finding when a mark is not on its finding any more — the report was given anew without it, or with its title or place changed, or the check marked a number of no finding — or the report names a security flaw and no finding carries a mark, as it cannot be told which one it is.
+- **No second one.** No issue is written when an open proposal has the fingerprint or one with it was closed as not planned or as a duplicate. After one closed as completed, only a report whose issue was accepted after the close gives a proposal, which says that the first did not hold.
+- **Limit.** With 10 open proposals of the repository no finding is written. The most severe findings are written first (`critical`, `high`, `medium`, `low`); each other one is recorded as skipped and is not tried again. The comment of the report keeps every finding.
 
 ### Learning from findings
 

@@ -8,8 +8,8 @@ import (
 
 // Report is what a session of the report flow found. The limits of its texts
 // are those of result-investigation.schema.json; with them the comment fits
-// into one issue comment. Security, Unconfirmed and Note are set by the flow;
-// the schema refuses them from a session.
+// into one issue comment. Security, SecurityLost, Unconfirmed and Note are
+// set by the flow; the schema refuses them from a session.
 type Report struct {
 	Summary  string          `json:"summary"`
 	Sections []ReportSection `json:"sections"`
@@ -20,6 +20,9 @@ type Report struct {
 	// Security says that a session marked a finding as a security flaw, also
 	// one a later report no longer has.
 	Security bool `json:"security,omitempty"`
+	// SecurityLost says that a mark is not on its finding any more: any finding
+	// without one may be the flaw.
+	SecurityLost bool `json:"security_lost,omitempty"`
 }
 
 // ReportSection is one section of a Report.

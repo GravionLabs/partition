@@ -113,3 +113,43 @@ func TestNoSecurityMarkOfTheCheckIsLost(t *testing.T) {
 		})
 	}
 }
+
+// The report that goes to the dispatcher says when a mark is not on its finding
+// any more, also when another finding has one.
+func TestAReportSaysThatAMarkWasLost(t *testing.T) {
+	const flaw = `{"severity":"high","title":"flaw","place":"a.go"}`
+	const other = `{"severity":"low","title":"other","place":"b.go","security":true}`
+	for name, c := range map[string]struct {
+		second string
+		lost   bool
+	}{
+		"kept":                    {`{"severity":"high","title":"flaw","place":"a.go","security":true},` + other, false},
+		"dropped from it":         {flaw + "," + other, true},
+		"the finding is reworded": {`{"severity":"high","title":"new","place":"a.go"},` + other, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy := flow.DefaultPolicy("owner", "main")
+			item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepNew}
+			var d flow.Decision
+			decide := func(ev flow.Event) {
+				d = flow.Report{}.Decide(item, ev, policy)
+				item = flow.Apply(item, d)
+			}
+			result := func(body string) {
+				decide(flow.Event{Type: flow.EventJobResult, Source: flow.SourceDispatcher,
+					Payload: json.RawMessage(`{"outcome":"succeeded","result":` + body + `}`)})
+			}
+			decide(flow.Event{Type: flow.EventItemAccepted, Payload: json.RawMessage(`{}`)})
+			result(`{"report":{"summary":"s","findings":[` + flaw + `]}}`)
+			result(`{"checks":[{"finding":1,"confirmed":false,"security":true}]}`)
+			result(`{"report":{"summary":"s","findings":[` + c.second + `]}}`)
+			result(`{"checks":[{"finding":1,"confirmed":true},{"finding":2,"confirmed":true}]}`)
+			if len(d.Actions) == 0 || d.Actions[0].Report == nil {
+				t.Fatalf("decision %+v", d)
+			}
+			if got := d.Actions[0].Report.SecurityLost; got != c.lost {
+				t.Errorf("lost %v, want %v", got, c.lost)
+			}
+		})
+	}
+}
