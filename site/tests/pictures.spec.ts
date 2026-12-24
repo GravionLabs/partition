@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { page, pages, picture } from '../pages.mjs';
+import { page, pages, picture, source } from '../pages.mjs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const written = new URL('../src/content/docs/page.md', import.meta.url);
@@ -17,7 +17,7 @@ describe('the pictures of docs/', () => {
   it('are there, each with a text, on every published page', () => {
     let found = 0;
     for (const [name, description] of Object.entries(pages)) {
-      for (const [, alt = '', link = ''] of pictures(page(read(`../../docs/${name}.md`), description))) {
+      for (const [, alt = '', link = ''] of pictures(page(read(`../../${source(name)}`), description))) {
         found++;
         expect(alt.length, link).toBeGreaterThan(20);
         expect(existsSync(new URL(link, written)), link).toBe(true);

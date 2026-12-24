@@ -1,6 +1,6 @@
 # Flows and the reaction loop
 
-A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go).
+A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go). Terms: [flow](../GLOSSARY.md#flow), [step](../GLOSSARY.md#step), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [gate](../GLOSSARY.md#gate), [claim](../GLOSSARY.md#claim), [task](../GLOSSARY.md#task).
 
 ## The flow
 

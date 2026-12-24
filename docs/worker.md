@@ -1,6 +1,6 @@
 # Headless worker
 
-`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](running.md#run-as-services) of your account. Linux and macOS.
+`partition worker` runs the jobs of the [worker protocol](protocol.md) with `claude -p`, package [`internal/worker`](../internal/worker/). You start it by hand on `laptop` and on `server`, or on `server` it [runs as a service](running.md#run-as-services) of your account. Linux and macOS. Terms: [worker](../GLOSSARY.md#worker), [slot](../GLOSSARY.md#slot), [share](../GLOSSARY.md#share), [harness](../GLOSSARY.md#harness), [tier](../GLOSSARY.md#tier).
 
 It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
 

@@ -1,6 +1,6 @@
 # Configuration of the dispatcher
 
-`partition dispatch --config partition.yaml` reads one YAML file: which flow runs with which policy, and the rest that decides what is merged or belongs to the machine. Which repositories the dispatcher works on, for which user and with which labels, is in the [store](#repositories-and-labels). Package [`internal/config`](../internal/config/file.go).
+`partition dispatch --config partition.yaml` reads one YAML file: which flow runs with which policy, and the rest that decides what is merged or belongs to the machine. Which repositories the dispatcher works on, for which user and with which labels, is in the [store](#repositories-and-labels). Package [`internal/config`](../internal/config/file.go). Terms: [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [accept label](../GLOSSARY.md#accept-label), [release](../GLOSSARY.md#release), [kind of work](../GLOSSARY.md#kind-of-work).
 
 ```sh
 partition config check partition.yaml

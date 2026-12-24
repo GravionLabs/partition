@@ -1,6 +1,6 @@
 # Worker protocol
 
-The contract between the dispatcher and a worker, version 1. The [headless worker](worker.md) implements it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md).
+The contract between the dispatcher and a worker, version 1. The [headless worker](worker.md) implements it. The schemas in [`schema/protocol/`](../schema/protocol/) are normative; the Go types are in [`internal/protocol`](../internal/protocol/). Design: [ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md). Terms: [job](../GLOSSARY.md#job), [session](../GLOSSARY.md#session), [lease](../GLOSSARY.md#lease), [fencing token](../GLOSSARY.md#fencing-token).
 
 A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` is a free string.
 

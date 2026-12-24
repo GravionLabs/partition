@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it.
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal).
 
 ## Create your app
 

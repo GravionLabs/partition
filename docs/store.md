@@ -1,6 +1,6 @@
 # Store
 
-The state store of the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)) in Postgres 18, package [`internal/store`](../internal/store/). It holds the event log, users and their workers, the generic state of each item, and jobs as River jobs with leases. Its API knows no GitHub types.
+The state store of the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)) in Postgres 18, package [`internal/store`](../internal/store/). It holds the event log, users and their workers, the generic state of each item, and jobs as River jobs with leases. Its API knows no GitHub types. Terms: [item](../GLOSSARY.md#item), [job](../GLOSSARY.md#job), [lease](../GLOSSARY.md#lease), [task](../GLOSSARY.md#task).
 
 ## Running it on `server`
 

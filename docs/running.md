@@ -64,7 +64,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | :-- | :-- | :-- |
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
-| Work on found faults, and later improvements, without a release by a person, within limits | a person releases every issue, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
+| Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
 | Learning from findings: findings that come back become a proposed rule, test or lesson, and accepted lessons reach later sessions | a person reads the findings and changes the rules of the repository or the prompts by hand | [#104](https://github.com/GravionLabs/partition/issues/104), [#152](https://github.com/GravionLabs/partition/issues/152), [#153](https://github.com/GravionLabs/partition/issues/153) |
 
 ## Install from a release
@@ -1337,7 +1337,7 @@ Review job-16 of commit 0123456789abcdef0123456789abcdef01234567: changes
 
 ## Take an item over
 
-To go on with an item yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:
+To [take over](../GLOSSARY.md#take-over) an [item](../GLOSSARY.md#item), that is to go on with it yourself while partition works on it, on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item take <user> <owner/repo#n>
@@ -1351,7 +1351,7 @@ A signed-in person can do the same through the web listener, with the role `part
 
 ## Give a handed-over item back
 
-An item with the label `agent:handover` waits for a person. [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. To give it back to partition, on `server`, with `PARTITION_DATABASE_URL` set:
+An item with the label `agent:handover` waits for a person ([handover](../GLOSSARY.md#handover); the web app says **Needs you**). [When an item is handed to you](handover.md) says how to read why, what to do for each reason and the other ways out. To [give it back](../GLOSSARY.md#give-back) to partition, on `server`, with `PARTITION_DATABASE_URL` set:
 
 ```sh
 partition item resume <user> <owner/repo#n>
@@ -1382,7 +1382,7 @@ It finds the merged pull request of the item in the event log and shows its titl
 
 With a conflict, files changed on the base since the merge, it names them and changes nothing: take the change back by hand then. It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and refuses a login without write access and an item with a session that still runs. A second call finds the pull request that is open and says so; after a call that stopped half way, it finishes what is left.
 
-The issue is built again only after you released it (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you release the issue, else the session starts from the old commits.
+The issue is built again only after you marked it as ready again (`partition issue ready`). The item then starts anew, with new budgets. Its branch is `agent/<n>-delivery` again: when GitHub did not delete that branch with the merge, delete it before you mark the issue as ready, else the session starts from the old commits.
 
 The report counts such an item as taken back, not as merged.
 
@@ -1639,7 +1639,7 @@ How the product is built and started belongs to its repository: the session read
 
 What it writes:
 
-- per fault one issue with the label `bug` and no label that releases it, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
+- per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
 - the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
 
 It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
@@ -1690,7 +1690,7 @@ partition release withdraw --reason "<what is wrong>" acme/website 1.4.0
 It shows the release, the version that becomes the latest and what it will write, then asks; `--yes` skips the question. On a yes it
 
 1. makes the version before the latest release again: the highest one below that is no draft, pre-release or withdrawn. A withdrawn version that was not the latest leaves the latest as it is. When there is none before, the withdrawn release becomes a pre-release, so that it is not the latest;
-2. opens an issue with the label `bug` that names the version, the link and the reason, or comments on the open issue that `--issue <n>` names. It sets no ready mark and no accept label: you release it;
+2. opens an issue with the label `bug` that names the version, the link and the reason, or comments on the open issue that `--issue <n>` names. It sets no ready mark and no accept label: you mark it as ready;
 3. puts the mark `<!-- partition: withdrawn -->` at the start of the text of the release, with a note below it: reason, advice and link to the issue.
 
 It writes with `GH_TOKEN` or else `gh auth token`, never with the GitHub App, and writes nothing without write access or for a draft, a pre-release or a version that does not exist. A second call after one that stopped half way does what is missing and nothing twice; when it names an issue to pass with `--issue`, do that.
