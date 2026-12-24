@@ -8,7 +8,7 @@ Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/p
 
 ## A software factory
 
-partition is the production line of a software factory: [what that is, and where partition stands](https://gravionlabs.github.io/partition/software-factory). A dashed box or line is planned and not built, six corners mean that a person decides.
+partition is the production line of a software factory: [what that is, and where partition stands](https://gravionlabs.github.io/partition/software-factory). A dashed box or line is [planned and not built](docs/running.md#not-built-yet), six corners mean that a person decides.
 
 ```mermaid
 flowchart TB
@@ -312,7 +312,7 @@ Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
 ## How partition develops itself
 
-partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is planned and not built, and a hexagon is where a person decides.
+partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is [planned and not built](docs/running.md#not-built-yet), and a hexagon is where a person decides.
 
 ```mermaid
 flowchart TD
@@ -320,7 +320,7 @@ flowchart TD
   I{{"Issue<br/>proposed by partition or written by a person, released by a person"}}
   A["Release within limits<br/>planned (#226, #297)"]
   D["Delivery<br/>implement, review, fix, merge"]
-  F["Learn from findings<br/>planned (#152, #153)"]
+  F["Lessons for sessions<br/>planned (#153)"]
   C["Candidate and test<br/>workflows build, a session tries"]
   R{{"Release<br/>a person approves, partition merges"}}
   N{{"Installation<br/>a person, on each machine"}}
@@ -328,7 +328,8 @@ flowchart TD
 
   O -- "proposals" --> I --> D
   I -.-> A -.-> D
-  D -. "findings that come back" .-> F
+  D -- "findings that come back" --> I
+  D -.-> F
   F -. "accepted lessons" .-> D
   D --> C
   C --> R
@@ -342,7 +343,7 @@ flowchart TD
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
 - **Issue.** In a repository with `--proposals` on partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person releases too.
-- **Learning** is planned: findings that come back become a proposed rule, test or lesson ([#152](https://github.com/GravionLabs/partition/issues/152)), and accepted lessons reach later sessions ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
+- **Learning.** A person starts a [`learn` task](docs/running.md#learn-from-findings), which proposes rules for findings that come back, each as an issue that is not released. Accepted lessons reaching later sessions is planned ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
 
 partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person releases every issue. Later partition releases issues of some kinds within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
 
@@ -364,14 +365,14 @@ partition is young: started by hand in one home LAN, with Claude Code and GitHub
 | :-- | :-- |
 | Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
-| Still open | The GitHub quota per hour over a working day and a lease loss in operation ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users |
+| Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
 The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
 ### Plan
 
-What users miss is listed in one place, [not built yet](docs/running.md#not-built-yet). Beside that, the project itself has open measurements ([#40](https://github.com/GravionLabs/partition/issues/40)) and a parked caching proxy ([#51](https://github.com/GravionLabs/partition/issues/51)), only if a measurement asks for it.
+What users miss, and what the project itself has still open, is listed in one place, [not built yet](docs/running.md#not-built-yet).
 
 partition keeps its own workers: poimen-server does not become one.
 
