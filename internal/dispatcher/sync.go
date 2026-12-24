@@ -1,8 +1,9 @@
 // A conflict of a release pull request (#447): the reader records it, and here
 // a task of the kind flow.KindSync is started for it, whose session merges the
 // default branch into a branch of its own and opens a pull request into the
-// release branch. The dispatcher pushes nothing. All is done from the log, so a
-// restart or a pause starts no second session.
+// release branch. The dispatcher pushes nothing; the flow has that pull request
+// reviewed and merged, and what it leaves to a person is told here. All is done
+// from the log, so a restart or a pause starts no second session.
 
 package dispatcher
 
@@ -24,8 +25,9 @@ import (
 // Events of the sync of releases; all are of no item.
 const (
 	// EventSyncStopped says that a person has to look at a release pull
-	// request: the conflict budget is used, or a pull request of a session does
-	// not contain both heads. The owner is notified of it.
+	// request: the conflict budget is used, the pull request of a session is not
+	// merged, or one of v1 of the flow does not contain both heads. The owner is
+	// notified of it.
 	EventSyncStopped = "release.sync_stopped"
 	// EventSyncCommented records the comment about an EventSyncStopped.
 	EventSyncCommented = "release.sync_commented"
@@ -38,6 +40,7 @@ const (
 const (
 	syncBudget = "budget"
 	syncMerge  = "merge"
+	syncLeft   = "left"
 )
 
 const (
@@ -65,6 +68,8 @@ type syncStopped struct {
 	Budget   int `json:"budget,omitempty"`
 	Task     int `json:"task,omitempty"`
 	Proposed int `json:"proposed,omitempty"`
+	// Why says why the pull request of a session is not merged.
+	Why string `json:"why,omitempty"`
 }
 
 type releaseRef struct {
@@ -238,12 +243,14 @@ func syncInput(p events.ReleasePull) string {
 		p.Pull, events.Code(p.Branch), events.Code(p.BaseBranch), p.Head, p.Base)
 }
 
-// checkSyncs looks once at the pull request of each finished session: it has to
-// contain both heads of its conflict, which a rebase or a squash would not.
+// checkSyncs looks once at each finished task. One that left its pull request
+// to a person tells them. The pull request of a task that is done has to
+// contain both heads of its conflict, which a rebase or a squash would not; the
+// merge of v2 of the flow has looked at that already, v1 merges nothing.
 func (r *Reactor) checkSyncs(ctx context.Context, ref releaseRef, tasks []store.CauseTask) error {
 	var failed error
 	for _, t := range tasks {
-		if t.Step != flow.StepDone {
+		if t.Step != flow.StepDone && t.Step != flow.StepFailed {
 			continue
 		}
 		key := keySyncChecked + t.Ref.String()
@@ -273,6 +280,31 @@ func (r *Reactor) checkSync(ctx context.Context, ref releaseRef, t store.CauseTa
 	var result struct {
 		Number     int    `json:"number"`
 		HeadCommit string `json:"head_commit"`
+	}
+	if t.Step == flow.StepFailed {
+		for _, ev := range all {
+			if ev.Type != flow.EventSyncLeft || ev.Source != store.SourceDispatcher {
+				continue
+			}
+			var left flow.SyncLeft
+			if err := json.Unmarshal(ev.Payload, &left); err != nil {
+				return fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			// Nobody is asked to look at a closed or merged one.
+			open, err := r.syncHost.PullOpen(ctx, ref.repo, ref.pull)
+			if err != nil {
+				return err
+			}
+			if open {
+				if err := r.stopSync(ctx, "sync-left/"+t.Ref.String(), syncStopped{
+					Repo: ref.repo, Pull: ref.pull, Reason: syncLeft, Task: t.Ref.Number, Proposed: left.Pull, Why: left.Why,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		_, _, err = r.store.AppendEvent(ctx, store.NewEvent{Source: store.SourceDispatcher, Key: key, Type: EventSyncChecked})
+		return err
 	}
 	for _, ev := range all {
 		var p struct {
@@ -373,6 +405,10 @@ func (r *Reactor) commentSyncs(ctx context.Context) error {
 }
 
 func syncComment(s syncStopped) string {
+	if s.Reason == syncLeft {
+		return fmt.Sprintf("The pull request #%d, which a session opened to resolve a conflict of this one, is not merged by partition: "+
+			"%s. A person has to look at it.", s.Proposed, s.Why)
+	}
 	if s.Reason == syncMerge {
 		return fmt.Sprintf("The pull request #%d, which a session opened to resolve a conflict of this one, does not contain "+
 			"both heads of the conflict: a commit was rebased, squashed or left out. Do not merge it as it is.", s.Proposed)

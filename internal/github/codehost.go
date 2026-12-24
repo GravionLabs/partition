@@ -239,14 +239,26 @@ const (
 // facts is an error, so no merge follows from an older head; from a newer one
 // none can, since Merge names the head.
 func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error) {
+	found, _, why, err := c.workflowChanges(ctx, repo, number, facts)
+	if err != nil || why != "" || len(found) == 0 {
+		return why, err
+	}
+	return fmt.Sprintf("pull request #%d changes %s; workflows run with the secrets of the repository, so a person has to merge it",
+		number, quotedPaths(found)), nil
+}
+
+// workflowChanges returns the files below .github/workflows/ the pull request
+// touches, each once by the name a reason gives it, and left, the old names of
+// those renamed from one workflow name to another; or why no list of them can
+// be had.
+func (c *Client) workflowChanges(ctx context.Context, repo string, number int, facts events.PullState) (found, left []string, why string, err error) {
 	if facts.ChangedFiles > maxFiles {
-		return fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
+		return nil, nil, fmt.Sprintf("pull request #%d changes %d files and GitHub lists only %d, so changes of workflow files cannot be ruled out; a person has to merge it",
 			number, facts.ChangedFiles, maxFiles), nil
 	}
 	const route = "/pulls/{number}/files"
-	var found []string
 	files := 0
-	err := c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
+	err = c.pages(ctx, repo, route, "/pulls/"+strconv.Itoa(number)+"/files?per_page=100", true, func(body []byte) error {
 		var page []struct {
 			Name     string `json:"filename"`
 			Previous string `json:"previous_filename"`
@@ -268,34 +280,40 @@ func (c *Client) NeedsPerson(ctx context.Context, repo string, number int, facts
 					return fmt.Errorf("the files of #%d are those of commit %q, not of its head %s", number, ref, facts.Head)
 				}
 			}
+			moved := f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir)
 			switch {
 			case strings.HasPrefix(f.Name, workflowDir):
 				found = append(found, f.Name)
-			case f.Status == "renamed" && strings.HasPrefix(f.Previous, workflowDir):
+				if moved {
+					left = append(left, f.Previous)
+				}
+			case moved:
 				found = append(found, f.Previous)
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return nil, nil, "", err
 	}
 	if files != facts.ChangedFiles {
-		return "", fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
+		return nil, nil, "", fmt.Errorf("github: /repos/{repo}%s: %d files of #%d, which changes %d", route, files, number, facts.ChangedFiles)
 	}
-	if len(found) == 0 {
-		return "", nil
-	}
+	return found, left, "", nil
+}
+
+// quotedPaths names the first of the paths for a reason, which becomes a comment: as
+// code a name is only text.
+func quotedPaths(paths []string) string {
 	more := ""
-	if n := len(found) - maxNamed; n > 0 {
-		found, more = found[:maxNamed], fmt.Sprintf(" and %d more", n)
+	if n := len(paths) - maxNamed; n > 0 {
+		paths, more = paths[:maxNamed], fmt.Sprintf(" and %d more", n)
 	}
-	for i, name := range found {
-		// The reason becomes a comment: as code a name is only text.
-		found[i] = "`" + strings.ReplaceAll(strings.Trim(strconv.Quote(name), `"`), "`", "'") + "`"
+	quoted := make([]string, len(paths))
+	for i, name := range paths {
+		quoted[i] = "`" + strings.ReplaceAll(strings.Trim(strconv.Quote(name), `"`), "`", "'") + "`"
 	}
-	return fmt.Sprintf("pull request #%d changes %s%s; workflows run with the secrets of the repository, so a person has to merge it",
-		number, strings.Join(found, ", "), more), nil
+	return strings.Join(quoted, ", ") + more
 }
 
 // mergeMethods are the merge methods GitHub knows.

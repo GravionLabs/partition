@@ -43,6 +43,17 @@
         "head": { "$ref": "common.schema.json#/$defs/commit" },
         "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
         "method": { "enum": ["merge", "squash", "rebase"] },
+        "sync": {
+          "type": "object",
+          "description": "set on the merge of the solution of a conflict of a release pull request",
+          "required": ["base", "branch", "release", "default"],
+          "properties": {
+            "base": { "$ref": "common.schema.json#/$defs/name" },
+            "branch": { "$ref": "common.schema.json#/$defs/name" },
+            "release": { "$ref": "common.schema.json#/$defs/commit" },
+            "default": { "$ref": "common.schema.json#/$defs/commit" }
+          }
+        },
         "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim" },
         "at": { "$ref": "common.schema.json#/$defs/timestamp", "description": "when a timer fires or a claim ends" },
         "run": { "type": "integer", "minimum": 1, "description": "the id of a run of a workflow" },
