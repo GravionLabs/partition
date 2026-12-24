@@ -34,7 +34,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	chrome := browsertest.Chrome(t)
 
-	e, app, role := newBrowserApp(t)
+	// An issue that waits for a blocker, from the moment the test asks for it.
+	var blocked atomic.Bool
+	e, app, role := newBrowserApp(t, func() ([]store.BlockedIssue, []string) {
+		if !blocked.Load() {
+			return nil, nil
+		}
+		return []store.BlockedIssue{{Ref: store.ItemRef{Repo: repo, Number: 300}, Title: "Held back",
+			Blockers: []string{repo + "#1"}, ReadAt: time.Unix(0, 0)}}, nil
+	})
 
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
@@ -267,6 +275,48 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.activeElement.click()`)
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
 	b.Screenshot("hand-over-done.png")
+
+	// The priority of an issue that waits for a blocker is set from its row,
+	// narrow and with the keyboard: the row moves to the top and keeps the focus.
+	blocked.Store(true)
+	enter := func() {
+		for _, kind := range []string{"keyDown", "keyUp"} {
+			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+		}
+	}
+	option := func(number int, at int) string {
+		return fmt.Sprintf(`document.querySelectorAll('[aria-label="Priority of %s #%d"] button')[%d]`, repo, number, at)
+	}
+	fitsPage := `document.documentElement.scrollWidth <= 400`
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/"})
+	b.Until("the choice of the blocked issue", option(300, 0)+` !== undefined`, 30*time.Second)
+	b.Eval(option(300, 0) + `.focus()`)
+	enter()
+	first := `document.querySelector('#waiting-list li .number').textContent`
+	b.Until("the row on top", first+` === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	b.Expect("the focus stays on the control", `document.activeElement === `+option(300, 0))
+	b.Expect("high is said in words", `document.querySelector('#waiting-list li').textContent.includes('High priority')`)
+	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
+	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
+	b.Screenshot("priority-blocked-narrow.png")
+
+	// On the page of an item.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/150"})
+	b.Until("the choice of the item", option(150, 2)+` !== undefined`, 30*time.Second)
+	b.Eval(option(150, 2) + `.focus()`)
+	enter()
+	b.Until("low", option(150, 2)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	b.Expect("the focus stays", `document.activeElement === `+option(150, 2))
+	b.Expect("no sideways scrolling of the item at 400 px", fitsPage)
+	b.Screenshot("priority-item-narrow.png")
+	priorities, err := e.store.Priorities(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(priorities) != 2 || priorities[0].Ref.Number != 150 || priorities[0].Priority != store.PriorityLow ||
+		priorities[1].Ref.Number != 300 || priorities[1].Priority != store.PriorityHigh {
+		t.Errorf("the priorities are not stored: %+v", priorities)
+	}
 
 	// A violation of the content security policy fails the test: the listener is
 	// there before the first script of each document.
@@ -506,8 +556,9 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
 // whoever asks, the authorization code flow without a form, as the user of
-// account-1. role names the role the next sign-in gets.
-func newBrowserApp(t *testing.T) (*env, *httptest.Server, *atomic.Value) {
+// account-1. role names the role the next sign-in gets; blocked, if not nil,
+// names the issues that wait for a blocker.
+func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)) (*env, *httptest.Server, *atomic.Value) {
 	t.Helper()
 	signer := webauthtest.New(t)
 	var clock *fakeClock
@@ -525,6 +576,7 @@ func newBrowserApp(t *testing.T) (*env, *httptest.Server, *atomic.Value) {
 		t.Fatal(err)
 	}
 	e := newEnv(t, Options{
+		Blocked:   blocked,
 		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
 		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
 	})
@@ -546,7 +598,7 @@ func TestTheDashboardInABrowser(t *testing.T) {
 		t.Skip("the binary holds no web app: npm run build in web/")
 	}
 	chrome := browsertest.Chrome(t)
-	e, app, _ := newBrowserApp(t)
+	e, app, _ := newBrowserApp(t, nil)
 	// The browser asks for its own last days, so the events are of those.
 	at := func(when time.Time) {
 		e.clock.mu.Lock()
