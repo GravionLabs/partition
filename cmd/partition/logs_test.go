@@ -92,7 +92,7 @@ func await(t *testing.T, what string, done func() bool) {
 // A running dispatcher and a running worker send their lines, and none holds a
 // token or a key.
 func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
-	database := storetest.NewDatabase(t)
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, database)
 	dir := t.TempDir()
 	write := func(name, content string, mode os.FileMode) string {
@@ -115,7 +115,6 @@ func TestDispatcherAndWorkerSendTheirLogs(t *testing.T) {
 	}
 	crt, key := filepath.Join(dir, "d.crt"), filepath.Join(dir, "d.key")
 	fingerprint := command("cert", "init", "--host", "127.0.0.1", "--cert", crt, "--key", key)
-	command("db", "migrate")
 	command("user", "create", "owner")
 	command("user", "grant", "owner", "a/b")
 	token := command("token", "create", "owner", "server")

@@ -73,16 +73,13 @@ func TestMCPChecksItsArguments(t *testing.T) {
 }
 
 func TestMCPAgainstTheDispatcher(t *testing.T) {
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	pool, err := store.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	s, err := store.New(pool, store.Options{})
 	if err != nil {
 		t.Fatal(err)

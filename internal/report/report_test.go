@@ -37,14 +37,11 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	w := &world{t: t, ctx: context.Background(), now: day}
-	pool, err := store.Connect(w.ctx, storetest.NewDatabase(t))
+	pool, err := store.Connect(w.ctx, storetest.NewMigratedDatabase(t, store.Migrate))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if _, err := store.Migrate(w.ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	if w.store, err = store.New(pool, store.Options{Now: func() time.Time { return w.now }}); err != nil {
 		t.Fatal(err)
 	}

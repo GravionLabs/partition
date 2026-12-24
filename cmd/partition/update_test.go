@@ -210,13 +210,7 @@ func TestUpdateWhileTheOldBinaryRuns(t *testing.T) {
 	if err := os.WriteFile(source, []byte(running), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// go build does not write over a script, so the script goes first.
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("go", "build", "-o", path, source).CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	cached(t, path, "running\x00"+running, func(out string) { runBuild(t, out, source) })
 	old := exec.Command(path)
 	in, err := old.StdinPipe()
 	if err != nil {
@@ -338,12 +332,7 @@ func TestUpdateUsage(t *testing.T) {
 
 // The command works on the archive scripts/release-archives.sh builds.
 func TestUpdateInstallsAReleaseArchive(t *testing.T) {
-	dir := t.TempDir()
-	build := exec.Command("../../scripts/release-archives.sh", "9.8.7", dir)
-	build.Env = append(os.Environ(), "PARTITION_RELEASE_PLATFORMS="+runtime.GOOS+"/"+runtime.GOARCH, "PARTITION_RELEASE_WITHOUT_APP=1")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("release-archives.sh: %v\n%s", err, out)
-	}
+	dir := releaseArchive(t, "9.8.7")
 	archive, err := os.ReadFile(filepath.Join(dir, "partition-9.8.7-"+runtime.GOOS+"-"+runtime.GOARCH+".tar.gz"))
 	if err != nil {
 		t.Fatal(err)

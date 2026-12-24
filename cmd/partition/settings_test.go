@@ -54,9 +54,8 @@ func TestSettingsCommandsCheckTheirArguments(t *testing.T) {
 // alice.
 func database(t *testing.T) *store.Store {
 	t.Helper()
-	url := storetest.NewDatabase(t)
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
-	ran(t, 0, []string{"db", "migrate"})
 	ran(t, 0, []string{"user", "create", "alice"})
 	pool, err := store.Connect(context.Background(), url)
 	if err != nil {

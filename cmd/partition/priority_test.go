@@ -25,7 +25,7 @@ func TestPriorityChecksItsArguments(t *testing.T) {
 }
 
 func TestPrioritySetsAndLists(t *testing.T) {
-	t.Setenv(envDatabaseURL, storetest.NewDatabase(t))
+	t.Setenv(envDatabaseURL, storetest.NewMigratedDatabase(t, store.Migrate))
 	cmd := func(args ...string) string {
 		t.Helper()
 		var stdout, stderr bytes.Buffer
@@ -34,7 +34,6 @@ func TestPrioritySetsAndLists(t *testing.T) {
 		}
 		return stdout.String()
 	}
-	cmd("db", "migrate")
 	cmd("user", "create", "owner")
 	cmd("user", "grant", "owner", "o/r")
 	ctx := context.Background()

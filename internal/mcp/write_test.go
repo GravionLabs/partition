@@ -63,7 +63,7 @@ func TestOnlyASignedInPersonHasToolsThatChange(t *testing.T) {
 }
 
 func TestTheToolsChangeWhatThePersonMayChange(t *testing.T) {
-	database := storetest.NewDatabase(t)
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
 	ctx := context.Background()
 	must := func(err error) {
 		t.Helper()
@@ -74,8 +74,6 @@ func TestTheToolsChangeWhatThePersonMayChange(t *testing.T) {
 	pool, err := store.Connect(ctx, database)
 	must(err)
 	t.Cleanup(pool.Close)
-	_, err = store.Migrate(ctx, pool)
-	must(err)
 	s, err := store.New(pool, store.Options{})
 	must(err)
 
