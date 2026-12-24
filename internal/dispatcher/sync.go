@@ -1,0 +1,401 @@
+// A conflict of a release pull request (#447): the reader records it, and here
+// a task of the kind flow.KindSync is started for it, whose session merges the
+// default branch into a branch of its own and opens a pull request into the
+// release branch. The dispatcher pushes nothing. All is done from the log, so a
+// restart or a pause starts no second session.
+
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+// Events of the sync of releases; all are of no item.
+const (
+	// EventSyncStopped says that a person has to look at a release pull
+	// request: the conflict budget is used, or a pull request of a session does
+	// not contain both heads. The owner is notified of it.
+	EventSyncStopped = "release.sync_stopped"
+	// EventSyncCommented records the comment about an EventSyncStopped.
+	EventSyncCommented = "release.sync_commented"
+	// EventSyncChecked records that the pull request of a sync task was looked
+	// at.
+	EventSyncChecked = "release.sync_checked"
+)
+
+// Reasons of an EventSyncStopped.
+const (
+	syncBudget = "budget"
+	syncMerge  = "merge"
+)
+
+const (
+	keySyncCommented = "commented/"
+	keySyncChecked   = "sync-checked/"
+)
+
+// SyncHost is what the sync of releases asks of the code host.
+type SyncHost interface {
+	// CommentRelease writes a comment that starts with mark on the pull
+	// request, unless one does already.
+	CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error
+	// Contains reports whether head contains the commit.
+	Contains(ctx context.Context, repo, commit, head string) (bool, error)
+	// PullOpen reports whether the pull request is neither closed nor merged.
+	PullOpen(ctx context.Context, repo string, pull int) (bool, error)
+}
+
+type syncStopped struct {
+	Repo   string `json:"repo"`
+	Pull   int    `json:"pull"`
+	Reason string `json:"reason"`
+	// Budget is the conflict budget that is used, Task and Proposed the task
+	// and its pull request that lack a merge.
+	Budget   int `json:"budget,omitempty"`
+	Task     int `json:"task,omitempty"`
+	Proposed int `json:"proposed,omitempty"`
+}
+
+type releaseRef struct {
+	repo string
+	pull int
+}
+
+// syncState is what the log says of one release pull request.
+type syncState struct {
+	conflict store.Event
+	release  events.ReleasePull
+	// clean is the position of the last release.clean, 0 for none.
+	clean int64
+}
+
+// syncReleases starts the session of each conflicting release pull request that
+// is due, checks the pull requests of those that are done and writes the
+// comments that are owed.
+func (r *Reactor) syncReleases(ctx context.Context) error {
+	ctx, set := r.pin(ctx)
+	states, order, err := r.syncStates(ctx)
+	if err != nil || len(order) == 0 {
+		return err
+	}
+	pauses, err := r.store.Pauses(ctx)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, ref := range order {
+		st := states[ref]
+		tasks, err := r.store.CauseTasks(ctx, ref.repo, flow.KindSync, flow.EventTaskRequested, strconv.Itoa(ref.pull)+"/")
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		if err := r.checkSyncs(ctx, ref, tasks); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the sync of %s#%d: %w", ref.repo, ref.pull, err))
+		}
+		if _, paused := pauses.Covering(ref.repo); paused || st.conflict.Position < st.clean || !set.Accepting(ref.repo) {
+			continue
+		}
+		if err := r.startSync(ctx, set, st, tasks); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the sync of %s#%d: %w", ref.repo, ref.pull, err))
+		}
+	}
+	return errors.Join(failed, r.commentSyncs(ctx))
+}
+
+// syncStates are the release pull requests that ever conflicted.
+func (r *Reactor) syncStates(ctx context.Context) (map[releaseRef]*syncState, []releaseRef, error) {
+	states := map[releaseRef]*syncState{}
+	var order []releaseRef
+	for _, typ := range []string{events.ReleaseConflicting, events.ReleaseClean} {
+		all, err := r.store.RepoEventsSince(ctx, events.SourceGitHub, typ, time.Time{})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, ev := range all {
+			var p events.ReleasePull
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				return nil, nil, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			ref := releaseRef{p.Repo, p.Pull}
+			st := states[ref]
+			switch {
+			case typ == events.ReleaseClean:
+				if st != nil {
+					st.clean = ev.Position
+				}
+			case st == nil:
+				states[ref], order = &syncState{conflict: ev, release: p}, append(order, ref)
+			default:
+				st.conflict, st.release = ev, p
+			}
+		}
+	}
+	return states, order, nil
+}
+
+// startSync starts the session of the last conflict, unless one of the pull
+// request is open or its pair of heads had one. With the budget used it asks
+// for a person instead, also when the session of that pair failed. Both only
+// while the release pull request is open: the log does not say so.
+func (r *Reactor) startSync(ctx context.Context, set ReactorRepositories, st *syncState, tasks []store.CauseTask) error {
+	p := st.release
+	cause := fmt.Sprintf("%d/%s/%s", p.Pull, p.Head, p.Base)
+	used, had, failed := 0, false, false
+	for _, t := range tasks {
+		if !slices.Contains(flow.TaskSteps(), t.Step) {
+			return nil
+		}
+		if t.Cause == cause {
+			had, failed = true, t.Step == flow.StepFailed
+		}
+		if t.Requested > st.clean {
+			used += t.Sessions
+		}
+	}
+	if had && !failed {
+		return nil
+	}
+	_, _, policy, err := set.Route(p.Repo, nil)
+	if err != nil {
+		return err
+	}
+	budget := policy.ConflictBudget
+	if budget == 0 {
+		budget = flow.DefaultConflictBudget
+	}
+	stopKey := fmt.Sprintf("sync-stopped/%s#%d/%d", p.Repo, p.Pull, st.clean)
+	if used >= budget {
+		if ev, err := r.store.EventByKey(ctx, store.SourceDispatcher, stopKey); err != nil || ev != nil {
+			return err
+		}
+	} else if had {
+		return nil
+	}
+	if open, err := r.releaseOpen(ctx, st); err != nil || !open {
+		return err
+	}
+	if used >= budget {
+		return r.stopSync(ctx, stopKey, syncStopped{Repo: p.Repo, Pull: p.Pull, Reason: syncBudget, Budget: budget})
+	}
+	ref, started, err := StartTask(ctx, r.store, r.flows, TaskRequest{
+		Kind: flow.KindSync, Repo: p.Repo, Cause: cause, Input: syncInput(p),
+		Base: p.Branch, Ref: fmt.Sprintf("partition/sync-%d-%s-%s", p.Pull, short(p.Head), short(p.Base)),
+		Limit: budget - used,
+	})
+	if started {
+		r.log.Info("session of a conflicting release pull request started", "item", ref.String(), "pull", p.Pull,
+			"head", p.Head, "base", p.Base, "used", used, "budget", budget)
+	}
+	return err
+}
+
+// errReleaseClosed makes the next question about a closed release pull request
+// wait, as one that failed does.
+var errReleaseClosed = errors.New("the release pull request is not open")
+
+// releaseOpen asks whether the pull request of the last conflict is open. A
+// closed one gets no event, so it is asked again, ever more rarely: it may be
+// reopened.
+func (r *Reactor) releaseOpen(ctx context.Context, st *syncState) (bool, error) {
+	if r.syncHost == nil {
+		return false, errNoCodeHost
+	}
+	key := fmt.Sprintf("sync-open/%d", st.conflict.Position)
+	if r.syncWaits(key) {
+		return false, nil
+	}
+	open, err := r.syncHost.PullOpen(ctx, st.release.Repo, st.release.Pull)
+	switch {
+	case err != nil:
+		r.syncTried(key, err)
+		return false, err
+	case !open:
+		r.syncTried(key, errReleaseClosed)
+	default:
+		r.syncTried(key, nil)
+	}
+	return open, nil
+}
+
+func short(commit string) string { return commit[:min(len(commit), 12)] }
+
+// syncInput is what the prompt says about the conflict. Names of branches are
+// written as code, so that they mention nobody and link nothing.
+func syncInput(p events.ReleasePull) string {
+	return fmt.Sprintf("Release pull request #%d, from the release branch %s into the default branch %s, conflicts.\n"+
+		"Head of the release branch: %s\nHead of the default branch: %s\n",
+		p.Pull, events.Code(p.Branch), events.Code(p.BaseBranch), p.Head, p.Base)
+}
+
+// checkSyncs looks once at the pull request of each finished session: it has to
+// contain both heads of its conflict, which a rebase or a squash would not.
+func (r *Reactor) checkSyncs(ctx context.Context, ref releaseRef, tasks []store.CauseTask) error {
+	var failed error
+	for _, t := range tasks {
+		if t.Step != flow.StepDone {
+			continue
+		}
+		key := keySyncChecked + t.Ref.String()
+		if ev, err := r.store.EventByKey(ctx, store.SourceDispatcher, key); err != nil {
+			return err
+		} else if ev != nil {
+			continue
+		}
+		if r.syncWaits(key) {
+			continue
+		}
+		err := r.checkSync(ctx, ref, t, key)
+		r.syncTried(key, err)
+		failed = errors.Join(failed, err)
+	}
+	return failed
+}
+
+func (r *Reactor) checkSync(ctx context.Context, ref releaseRef, t store.CauseTask, key string) error {
+	if r.syncHost == nil {
+		return errNoCodeHost
+	}
+	all, err := r.store.EventsAfter(ctx, t.Ref, 0)
+	if err != nil {
+		return err
+	}
+	var result struct {
+		Number     int    `json:"number"`
+		HeadCommit string `json:"head_commit"`
+	}
+	for _, ev := range all {
+		var p struct {
+			Outcome string          `json:"outcome"`
+			Result  json.RawMessage `json:"result"`
+		}
+		if ev.Type != store.EventJobResult || json.Unmarshal(ev.Payload, &p) != nil || p.Outcome != "succeeded" {
+			continue
+		}
+		if err := json.Unmarshal(p.Result, &result); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+	}
+	// The cause is the pull request and both heads.
+	for _, commit := range strings.Split(t.Cause, "/")[1:] {
+		ok, err := r.syncHost.Contains(ctx, ref.repo, commit, result.HeadCommit)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			// Nobody is asked to look at a closed or merged one.
+			open, err := r.syncHost.PullOpen(ctx, ref.repo, ref.pull)
+			if err != nil {
+				return err
+			}
+			if !open {
+				break
+			}
+			err = r.stopSync(ctx, "sync-lost/"+t.Ref.String(), syncStopped{
+				Repo: ref.repo, Pull: ref.pull, Reason: syncMerge, Task: t.Ref.Number, Proposed: result.Number,
+			})
+			if err != nil {
+				return err
+			}
+			break
+		}
+	}
+	_, _, err = r.store.AppendEvent(ctx, store.NewEvent{Source: store.SourceDispatcher, Key: key, Type: EventSyncChecked})
+	return err
+}
+
+// stopSync records once, by its key, that a person has to look.
+func (r *Reactor) stopSync(ctx context.Context, key string, s syncStopped) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	_, duplicate, err := r.store.AppendEvent(ctx, store.NewEvent{
+		Source: store.SourceDispatcher, Key: key, Type: EventSyncStopped, Payload: data,
+	})
+	if err == nil && !duplicate {
+		r.log.Warn("a release pull request needs a person", "repo", s.Repo, "pull", s.Pull, "reason", s.Reason)
+	}
+	return err
+}
+
+// commentSyncs writes the comments that are owed. One that fails is tried again
+// after a wait.
+func (r *Reactor) commentSyncs(ctx context.Context) error {
+	stops, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventSyncStopped, time.Time{})
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, ev := range stops {
+		done := keySyncCommented + ev.Key
+		if done, err := r.store.EventByKey(ctx, store.SourceDispatcher, done); err != nil {
+			return errors.Join(failed, err)
+		} else if done != nil {
+			continue
+		}
+		if r.syncWaits(done) {
+			continue
+		}
+		var s syncStopped
+		if err := json.Unmarshal(ev.Payload, &s); err != nil {
+			return errors.Join(failed, fmt.Errorf("event %d: %w", ev.Position, err))
+		}
+		if _, set := r.pin(ctx); !set.Accepting(s.Repo) {
+			continue
+		}
+		err := errNoCodeHost
+		if r.syncHost != nil {
+			err = r.syncHost.CommentRelease(ctx, s.Repo, s.Pull, "<!-- partition: "+ev.Key+" -->", syncComment(s))
+		}
+		r.syncTried(done, err)
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the comment on %s#%d: %w", s.Repo, s.Pull, err))
+			continue
+		}
+		if _, _, err := r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+			Source: store.SourceDispatcher, Key: done, Type: EventSyncCommented,
+		}); err != nil {
+			return errors.Join(failed, err)
+		}
+	}
+	return failed
+}
+
+func syncComment(s syncStopped) string {
+	if s.Reason == syncMerge {
+		return fmt.Sprintf("The pull request #%d, which a session opened to resolve a conflict of this one, does not contain "+
+			"both heads of the conflict: a commit was rebased, squashed or left out. Do not merge it as it is.", s.Proposed)
+	}
+	return fmt.Sprintf("This pull request conflicts, and the budget of %d sessions that resolve conflicts is used. "+
+		"A person has to resolve it. The sessions are counted anew once it is clean.", s.Budget)
+}
+
+func (r *Reactor) syncWaits(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now().Before(r.syncRetries[key].at)
+}
+
+// syncTried sets the wait after a failed call, and forgets it after one that is
+// done.
+func (r *Reactor) syncTried(key string, failure error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if failure == nil {
+		delete(r.syncRetries, key)
+		return
+	}
+	wait := min(max(2*r.syncRetries[key].wait, closeRetry), closeRetryMax)
+	r.syncRetries[key] = retry{at: r.now().Add(wait), wait: wait}
+}

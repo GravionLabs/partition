@@ -217,13 +217,13 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
 | `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe` and `learn` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3 |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
 | `flows.<name>.roles.<role>.harness` | the harness of the sessions of the role, default `claude` |
 | `flows.<name>.budget` | worker sessions per item, default 5 |
-| `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget` |
+| `flows.<name>.conflict_budget` | sessions per item that solve conflicts with the base, default 5; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.gates` | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | `merge`, `squash` or `rebase`, default `squash` |
@@ -308,7 +308,7 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base`, `plan`, `observe` and `learn` have the strong tier by default.
+The kinds `red-base`, `plan`, `observe`, `learn` and `sync` have the strong tier by default.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `proposals`, when the `github` section is there.
 
@@ -439,6 +439,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | `reason` | When |
 | :-- | :-- |
 | `handover` | an item was handed over |
+| `release_conflict` | a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) needs a person; `number` is that of the pull request |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |
