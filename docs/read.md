@@ -40,6 +40,8 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 
+[`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks these exchanges with a read token and answers the tool calls of the Model Context Protocol.
+
 ## Versions
 
 The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older release, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
