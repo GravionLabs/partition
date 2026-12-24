@@ -22,7 +22,7 @@ const nodes: Node[] = [
 // Planned boxes lie beside the line of what works today.
 const planned = [
   { y: 176, title: 'Release within limits', by: 'planned: #226, #297' },
-  { y: 326, title: 'Learn from findings', by: 'planned: #152, #153' },
+  { y: 326, title: 'Lessons for sessions', by: 'planned: #153' },
 ];
 const hexagon = (left: number, top: number, width: number, height: number, tip: number) =>
   `M${left} ${top + height / 2} l${tip} ${-height / 2} h${width - 2 * tip} l${tip} ${height / 2} l${-tip} ${height / 2} h${2 * tip - width} z`;
@@ -31,7 +31,7 @@ const hexagon = (left: number, top: number, width: number, height: number, tip: 
 <figure>
   <svg viewBox="0 0 360 850" role="img" aria-labelledby="loop-title loop-text">
     <title id="loop-title">How partition develops itself</title>
-    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Faults of a candidate lead back to an issue. A person decides about the issue, the release and the installation. Planned and not built: partition releases issues within limits, and learns from findings.</desc>
+    <desc id="loop-text">A loop: observe, issue, delivery, candidate and test, release, installation, compare the figures, and observe again. Faults of a candidate lead back to an issue. A person decides about the issue, the release and the installation. Planned and not built: partition releases issues within limits, and gives accepted lessons to later sessions.</desc>
     <defs>
       <marker id="loop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
     </defs>
