@@ -27,6 +27,12 @@ type Item struct {
 	Policy json.RawMessage
 }
 
+// The steps in which an issue is done, as the flows name them.
+const (
+	stepMerged = EndMerged
+	stepClosed = EndClosed
+)
+
 // PutItem creates or replaces the state of an item in the caller's
 // transaction, all but its processed position. A nil Policy keeps the stored
 // one.
@@ -56,6 +62,20 @@ func (s *Store) PutItem(ctx context.Context, tx Tx, item Item) error {
 			return err
 		}
 		owner = &id
+	}
+	// The priority of an issue ends with it, in the transaction that ends it.
+	if item.Ref.Kind == KindIssue && (item.Step == stepMerged || item.Step == stepClosed) {
+		var before string
+		err := tx.QueryRow(ctx, `SELECT step FROM items WHERE repo = $1 AND number = $2 AND kind = 'issue'`,
+			item.Ref.Repo, item.Ref.Number).Scan(&before)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if before != item.Step {
+			if err := s.endPriorityTx(ctx, tx, item.Ref, item.Step); err != nil {
+				return err
+			}
+		}
 	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO items (repo, number, kind, owner_user_id, flow_name, flow_version, step, sessions_used, state, policy)

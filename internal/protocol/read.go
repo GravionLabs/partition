@@ -213,6 +213,7 @@ const (
 	PathUnpause  = "/v1/unpause"
 	PathSlots    = "/v1/slots"
 	PathGiveBack = "/v1/give-back"
+	PathPriority = "/v1/priority"
 )
 
 // MaxWriteBytes is the largest body of these writes.
@@ -249,6 +250,41 @@ type PauseResponse struct {
 	Repo    string      `json:"repo,omitempty"`
 	Changed bool        `json:"changed"`
 	Pauses  []ReadPause `json:"pauses"`
+}
+
+// PriorityRequest asks to set the priority of an issue: high, normal or low.
+type PriorityRequest struct {
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Priority string `json:"priority"`
+}
+
+// PriorityResponse is the answer of a PriorityRequest.
+type PriorityResponse struct {
+	Version  int    `json:"version"`
+	Repo     string `json:"repo"`
+	Number   int    `json:"number"`
+	Old      string `json:"old"`
+	Priority string `json:"priority"`
+	Changed  bool   `json:"changed"`
+	// State is accepted, blocked or not_accepted.
+	State string `json:"state"`
+	// UnreleasedBlockers are those nobody released, which are not worked on,
+	// each as owner/repo#n.
+	UnreleasedBlockers []string `json:"unreleased_blockers"`
+	// RaisedBy is the high issue that makes this one count as high.
+	RaisedBy string `json:"raised_by,omitempty"`
+}
+
+// DecodePriority reads the body of a change of a priority.
+func DecodePriority(data []byte) (PriorityRequest, error) {
+	return decodeWrite[PriorityRequest]("priority.schema.json", data)
+}
+
+// ValidatePriorityResponse checks the answer of a change of a priority.
+func ValidatePriorityResponse(data []byte) error {
+	_, err := check("priority-response.schema.json", data)
+	return err
 }
 
 // SlotsRequest asks to limit the slots of a worker, until a time or without
@@ -484,6 +520,9 @@ type ReadBlockedIssue struct {
 	// Blockers are the open ones, each as owner/repo#n.
 	Blockers []string  `json:"blockers"`
 	ReadAt   time.Time `json:"read_at"`
+	// Priority and RaisedBy are those of a ReadItem.
+	Priority string `json:"priority,omitempty"`
+	RaisedBy string `json:"raised_by,omitempty"`
 }
 
 // Why a number of slots holds.
@@ -559,6 +598,11 @@ type ReadItem struct {
 	// dispatcher of an older release sends neither.
 	CanTakeOver bool `json:"can_take_over"`
 	CanGiveBack bool `json:"can_give_back"`
+	// Priority is high or low, absent for normal; a blocker of a high issue
+	// is high and RaisedBy names that issue as owner/repo#n. A dispatcher of
+	// an older release sends neither.
+	Priority string `json:"priority,omitempty"`
+	RaisedBy string `json:"raised_by,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.

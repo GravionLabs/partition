@@ -1400,6 +1400,31 @@ A merge call that was already on its way to GitHub when the pause began still en
 
 A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
 
+## Priority of an issue
+
+An issue that cannot wait is given the priority high, one that can is given low, while partition runs. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition priority owner/repo#12 high
+partition priority owner/repo#12 normal
+partition priority
+```
+
+It counts from the next claim on, without a restart, for an item, for an issue that waits for a blocker and for one that is not accepted yet; the command says which of the last two it is. It changes the order only: no running session is stopped, and tags, slots, limits, pauses and the cost limit hold as before.
+
+A worker takes waiting jobs in this order:
+
+1. fixes, repairs and reviews, whatever the priority of their issue: what has begun is finished first;
+2. implement sessions of high issues, also before those that wait for more than an hour;
+3. implement sessions of normal issues, and tasks, in [the order without priorities](flow.md);
+4. implement sessions of low issues, after tasks, however long they wait.
+
+Within one priority that order holds too.
+
+**Blockers.** The open blockers of a high issue count as high, over any number of steps and also in another repository of the same user, for as long as the issue is open and high. A blocker set to low by hand counts as high too, and the list names the issue that raises it. A blocker that nobody released (no accept label, ready mark or met `Requires:` line) is not worked on, whatever its priority; the command and the list name it. The dispatcher knows the blockers from its reads of GitHub: those of an issue that waits for a blocker at once, those behind an issue that is not accepted or not released from its next read on, at most 100 issues per read.
+
+A priority ends when the item is merged or the issue is closed; an issue opened again starts as normal. The dispatcher sees the close of an issue that is no item at its next read or webhook. Each change, also such an end, is the event `priority.changed`. The priority of an issue in a repository that is granted to no user is refused. Tasks and releases have none.
+
 ## Limit the slots of a worker
 
 To have a running worker do less, for example while someone works on its machine, lower how many of its slots it uses. On `server`, with `PARTITION_DATABASE_URL` set:

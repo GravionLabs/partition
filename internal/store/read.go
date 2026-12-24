@@ -126,6 +126,8 @@ type State struct {
 	// repository first: its open one, if any, and the last ended one are among
 	// them.
 	Releases []ReleaseRow
+	// Priorities are those that are not normal, of the reader's repositories.
+	Priorities []IssuePriority
 }
 
 // ReleaseRow is a release with its state as stored.
@@ -414,6 +416,16 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			day.Unknown = slices.DeleteFunc(day.Unknown, func(u UncostedSession) bool { return hidden(u.Repo) })
 		}
 		state.CostDay = day
+		priorities, err := prioritiesTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		state.Priorities = slices.DeleteFunc(priorities, func(p IssuePriority) bool { return hidden(p.Ref.Repo) })
+		for i, p := range state.Priorities {
+			if p.RaisedBy != nil && hidden(p.RaisedBy.Repo) {
+				state.Priorities[i].RaisedBy = nil
+			}
+		}
 
 		rows, err = tx.Query(ctx, `
 			SELECT l.job_id, l.id, l.item_repo, l.item_number, wu.name, w.name,
