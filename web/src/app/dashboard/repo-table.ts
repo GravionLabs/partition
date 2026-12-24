@@ -1,0 +1,204 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import type { ReadTrends } from '../data/read';
+import { span } from '../room/time';
+import { dollars } from './figures';
+
+type Row = ReadTrends['repos'][number];
+
+interface Column {
+  title: string;
+  value: (row: Row) => number | string | null;
+  text: (row: Row) => string;
+}
+
+const count = (title: string, value: (row: Row) => number): Column => ({
+  title,
+  value,
+  text: (row) => String(value(row)),
+});
+
+const duration = (title: string, value: (row: Row) => number | null): Column => ({
+  title,
+  value,
+  text: (row) => {
+    const seconds = value(row);
+    return seconds === null ? 'missing' : span(0, seconds * 1000);
+  },
+});
+
+const columns: Column[] = [
+  { title: 'Repository', value: (r) => r.repo, text: (r) => r.repo },
+  count('Merged', (r) => r.merged),
+  count('Merged by hand', (r) => r.merged_by_hand),
+  count('Handed over', (r) => r.handovers),
+  duration('Median to merge', (r) => r.median_lead_seconds),
+  {
+    title: 'Known cost',
+    value: (r) => r.cost.usd,
+    text: (r) => (r.cost.usd === null ? 'missing' : dollars.format(r.cost.usd)),
+  },
+  duration('Working', (r) => r.working_seconds),
+  duration('Waiting', (r) => r.waiting_seconds),
+];
+
+/** The figures of the period per repository; a row sets the filter. */
+@Component({
+  selector: 'app-repo-table',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      padding: 0.25rem 0.5rem;
+      text-align: right;
+      border-bottom: 1px solid var(--h-content-border-color);
+    }
+    th:first-child {
+      text-align: left;
+    }
+    button {
+      min-height: 2rem;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      text-align: inherit;
+      background: transparent;
+      border: 0;
+      cursor: pointer;
+    }
+    tbody tr {
+      cursor: pointer;
+    }
+    tbody button {
+      text-decoration: underline;
+      overflow-wrap: anywhere;
+    }
+    /* Narrow, every row is a block and names its figures itself. */
+    @media (max-width: 48rem) {
+      table,
+      thead,
+      tbody,
+      tr,
+      th,
+      td {
+        display: block;
+      }
+      thead tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1rem;
+      }
+      thead th {
+        border: 0;
+        padding-inline: 0;
+      }
+      td {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        border: 0;
+      }
+      td::before {
+        content: attr(data-title);
+        text-align: left;
+      }
+      tbody tr {
+        border-bottom: 1px solid var(--h-content-border-color);
+        padding-block: 0.5rem;
+      }
+    }
+  `,
+  template: `
+    <div class="scroll">
+      <table aria-label="Figures per repository">
+        <thead>
+          <tr>
+            @for (column of columns; track column.title; let at = $index) {
+              <th scope="col" [attr.aria-sort]="order().column === at ? order().direction : null">
+                <button type="button" (click)="sort(at)">
+                  {{ column.title }}
+                  @if (order().column === at) {
+                    <span aria-hidden="true">{{
+                      order().direction === 'ascending' ? '▲' : '▼'
+                    }}</span>
+                  }
+                </button>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of sorted(); track row.repo) {
+            <tr (click)="filter(row.repo)">
+              <th scope="row">
+                <button type="button" title="Show this repository only">
+                  {{ row.repo }}
+                </button>
+              </th>
+              @for (column of columns.slice(1); track column.title) {
+                <td [attr.data-title]="column.title">{{ column.text(row) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  `,
+})
+export class RepoTable {
+  readonly rows = input.required<Row[]>();
+  protected readonly columns = columns;
+  protected readonly order = signal<{
+    column: number;
+    direction: 'ascending' | 'descending';
+  }>({
+    column: 0,
+    direction: 'ascending',
+  });
+  private readonly router = inject(Router);
+
+  protected readonly sorted = computed(() => {
+    const { column, direction } = this.order();
+    const { value } = columns[column];
+    const sign = direction === 'ascending' ? 1 : -1;
+    return [...this.rows()].sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      // A figure without data comes last, whichever way.
+      if (x === null || y === null) {
+        return Number(x === null) - Number(y === null) || a.repo.localeCompare(b.repo);
+      }
+      const by = typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number);
+      return by * sign || a.repo.localeCompare(b.repo);
+    });
+  });
+
+  /** Names start from A, figures from the largest; the same column again turns around. */
+  protected sort(column: number): void {
+    const now = this.order();
+    const first = column === 0 ? 'ascending' : 'descending';
+    const turned = now.direction === 'ascending' ? 'descending' : 'ascending';
+    this.order.set({
+      column,
+      direction: now.column === column ? turned : first,
+    });
+  }
+
+  protected filter(repo: string): void {
+    void this.router.navigate([], {
+      queryParams: { repo },
+      queryParamsHandling: 'merge',
+    });
+  }
+}

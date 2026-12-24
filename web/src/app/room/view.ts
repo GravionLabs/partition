@@ -1,4 +1,5 @@
 import type { ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import type { PriorityTarget } from '../item/priority';
 import { plainReason } from './reason';
 
 /** A worker not seen for this long is silent, as on the read side. */
@@ -20,6 +21,12 @@ export interface Row {
   href?: string;
   /** Opens the handed-over item in poimen. */
   poimen?: string;
+  /** Absent for a normal one. */
+  priority?: 'high' | 'low';
+  /** The high issue that raises it. */
+  raisedBy?: string;
+  /** Of an issue that waits for a blocker: its priority is set in its row. */
+  change?: PriorityTarget;
 }
 
 export interface Room {
@@ -86,16 +93,28 @@ export function poimenLink(item: ReadItem): string | undefined {
   return `poimen://task?repo=${item.repo}&issue=${item.number}${pull}`;
 }
 
+/** High before normal before low; within a level the order stays. */
+function byPriority(rows: Row[]): Row[] {
+  const level = (row: Row) => (row.priority === 'high' ? 0 : row.priority === 'low' ? 2 : 1);
+  return rows.sort((a, b) => level(a) - level(b));
+}
+
+/** What a row says of the priority of its issue. */
+const priorityOf = (e?: { priority?: 'high' | 'low'; raised_by?: string }) => ({
+  priority: e?.priority,
+  raisedBy: e?.raised_by,
+});
+
 /** The lists of the control room; `repo` narrows them, "" is every repository. */
 export function room(state: ReadState, repo: string): Room {
-  const titles = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i.title ?? '']));
+  const items = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i]));
   const shown = (e: { repo: string }) => !repo || e.repo === repo;
   const row = (
     e: { repo: string; number: number },
     id: string,
     line: string,
     since?: string,
-    title = titles.get(`${e.repo}#${e.number}`) ?? '',
+    title = items.get(`${e.repo}#${e.number}`)?.title ?? '',
   ): Row => ({
     id,
     key: `${e.repo}#${e.number}`,
@@ -105,6 +124,7 @@ export function room(state: ReadState, repo: string): Room {
     line,
     since,
     route: ['/items', ...e.repo.split('/'), String(e.number)],
+    ...priorityOf(items.get(`${e.repo}#${e.number}`)),
   });
   // The oldest first: what is new is added at the end of its list.
   const bySince = <T extends { since: string }>(list: T[]) =>
@@ -124,7 +144,7 @@ export function room(state: ReadState, repo: string): Room {
     running: bySince(state.leases.filter(shown)).map((l) =>
       row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
     ),
-    waiting: [
+    waiting: byPriority([
       ...bySince(state.waiting_jobs.filter(shown)).map((j) =>
         row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
       ),
@@ -136,10 +156,12 @@ export function room(state: ReadState, repo: string): Room {
           undefined,
           b.title,
         ),
+        ...priorityOf(b),
+        change: b,
         route: undefined,
         href: issue(b.repo, b.number),
       })),
-    ],
+    ]),
   };
 }
 
@@ -147,7 +169,7 @@ export interface Column {
   step: string;
   /** The items of which a session holds a lease, the first started first. */
   running: Row[];
-  /** Every other open item, the longest waiting first. */
+  /** Every other open item, high before low, then the longest waiting first. */
   waiting: Row[];
 }
 
@@ -239,6 +261,7 @@ export function board(state: ReadState, repo: string): Board {
       line,
       since,
       href: issue(i.repo, i.number),
+      ...priorityOf(i),
     });
     const running = leases.get(key);
     if (running) {
@@ -257,7 +280,7 @@ export function board(state: ReadState, repo: string): Board {
       .map((c) => ({
         ...c,
         running: oldestFirst(c.running),
-        waiting: oldestFirst(c.waiting),
+        waiting: byPriority(oldestFirst(c.waiting)),
       }))
       .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
     merged,

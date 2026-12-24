@@ -191,6 +191,29 @@ func (b *Browser) Expect(what, script string) {
 	}
 }
 
+// WatchPolicy records what the content security policy refuses on every page
+// loaded from now on.
+func (b *Browser) WatchPolicy() {
+	b.t.Helper()
+	b.Call("Page.enable", map[string]any{})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `
+		window.refused = [];
+		addEventListener('securitypolicyviolation', (e) =>
+			window.refused.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile));`})
+}
+
+// NoPolicyViolation reports what the policy refused on the page as it is now,
+// and fails too when a refusal would not be seen.
+func (b *Browser) NoPolicyViolation() {
+	b.t.Helper()
+	refused, err := b.Evaluate(`window.refused.join('\n')`)
+	if err != nil || refused != "" {
+		b.t.Errorf("refused by the content security policy: %v %v", refused, err)
+	}
+	b.Eval(`document.body.appendChild(document.createElement('i')).setAttribute('style', 'color: red')`)
+	b.Until("a refusal is seen", `window.refused.length > 0`, 5*time.Second)
+}
+
 // Capture returns a picture of what the viewport shows, as PNG.
 func (b *Browser) Capture() []byte {
 	b.t.Helper()

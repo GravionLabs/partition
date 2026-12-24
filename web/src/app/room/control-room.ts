@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
+import { Me } from '../data/me';
 import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
@@ -14,6 +15,7 @@ import { Workers } from './workers';
 @Component({
   selector: 'app-control-room',
   imports: [HelixPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
+  providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
