@@ -10,6 +10,7 @@
   "rules": [
     {"paths": ["**/*.go"], "tests": ["scripts/select"], "why": "the rules are compared with what the Go files and tests read"},
     {"paths": ["web/"], "web": true, "changes": ["internal/web"], "why": "the web app is embedded in the binary, and tests of internal/web read its sources"},
+    {"paths": ["schema/protocol/"], "web": true, "changes": ["schema"], "why": "a test of web/ holds the types of the web app to these schemas"},
     {"paths": ["docs/", "README.md"], "tests": ["docs"], "why": "tests of docs/ check names, links and the research log"},
     {"paths": ["docs/commands.md"], "tests": ["cmd/partition"], "why": "compared with the usage of the binary"},
     {"paths": ["docs/protocol.md", "docs/read.md"], "tests": ["internal/protocol"], "why": "compared with the messages of the protocol"},

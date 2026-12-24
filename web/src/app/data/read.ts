@@ -1,7 +1,14 @@
-/** The messages of the read side (docs/protocol.md, "Read side"). */
+/**
+ * The messages of the read side (docs/protocol.md, "Read side"). read-types.spec.ts holds these
+ * types to the schemas in schema/protocol/: a property of a schema without a field here fails it.
+ */
 export interface ReadWorker {
   user: string;
   name: string;
+  /** Absent when the worker named none: it is unknown. */
+  version?: string;
+  /** Set when the versions of worker and dispatcher are both known and are not the same. */
+  version_differs?: boolean;
   tags: string[];
   slots: number;
   used: number;
@@ -91,8 +98,75 @@ export interface ReadState {
   /** A dispatcher of an older release sends neither. */
   blocked_issues?: ReadBlockedIssue[];
   unread_repos?: string[];
+  /** Absent when the dispatcher names none. */
+  dispatcher_version?: string;
+  /** The pauses that hold. A dispatcher of an older release sends none, and none of the two after
+   * it. */
+  pauses?: ReadPause[];
+  /** Tasks are no items, and their sessions are not in `waiting_jobs` and `leases`. */
+  tasks?: ReadTask[];
+  /** Of each repository the open release and the last ended one. */
+  releases?: ReadRelease[];
   /** Absent without a limit for the cost of a day. */
-  cost_limit?: { limit_usd: number; time_zone: string };
+  cost_limit?: ReadCostLimit;
+}
+
+/** The cost of the current day against its limit. */
+export interface ReadCostLimit {
+  /** `YYYY-MM-DD` in `time_zone`. */
+  day: string;
+  time_zone: string;
+  limit_usd: number;
+  /** The sum of the known costs, so a lower bound. */
+  spent_usd: number;
+  state: 'below' | 'near' | 'reached';
+  sessions_without_cost: number;
+  /** Those of the reader's repositories. */
+  without_cost: string[];
+}
+
+/** No new work starts in its scope. */
+export interface ReadPause {
+  /** Absent for a pause of the instance. */
+  repo?: string;
+  reason?: string;
+  by: string;
+  since: string;
+}
+
+export interface ReadTask {
+  repo: string;
+  number: number;
+  /** The name of its flow. */
+  kind: string;
+  user: string;
+  step: string;
+  /** Why the task failed. */
+  reason?: string;
+  sessions_used: number;
+  budget?: number;
+  flow: { name: string; version: number };
+  /** Its session that waits or runs. */
+  waiting?: ReadWaitingJob;
+  lease?: ReadLease;
+}
+
+export interface ReadRelease {
+  repo: string;
+  number: number;
+  user: string;
+  step: string;
+  open: boolean;
+  /** The commit the release took; `items` are the issues it holds. */
+  commit?: string;
+  items: number[];
+  candidate?: { commit: string; version?: string; url?: string };
+  run_url?: string;
+  /** What an open release waits for, and whether only a person brings it on. */
+  waiting?: string;
+  needs_person?: boolean;
+  /** Why an ended release ended. */
+  reason?: string;
 }
 
 /** An issue only open blockers hold back; it is no item. */
@@ -162,9 +236,82 @@ export interface ReadEvent {
   time: string;
   type: string;
   item: { repo: string; number: number } | null;
+  /** The release of an event of one; its `item` is null. */
+  release?: { repo: string; number: number };
   worker?: { user: string; name: string };
-  data: Record<string, unknown>;
+  data: ReadEventData;
 }
+
+/** A plain value of the data of an event. */
+export type ReadValue = string | number | boolean | null | (string | number | boolean | null)[];
+
+/** What the data of an event can hold; which fields it has depends on its type. */
+export type ReadEventData = {
+  number?: ReadValue;
+  role?: ReadValue;
+  required_tags?: ReadValue;
+  waiting?: ReadValue;
+  pull?: ReadValue;
+  head?: ReadValue;
+  head_ref?: ReadValue;
+  base_ref?: ReadValue;
+  conclusion?: ReadValue;
+  job?: ReadValue;
+  lease?: ReadValue;
+  worker?: ReadValue;
+  expires_at?: ReadValue;
+  outcome?: ReadValue;
+  summary?: ReadValue;
+  from?: ReadValue;
+  to?: ReadValue;
+  commit?: ReadValue;
+  reason?: ReadValue;
+  conflict?: ReadValue;
+  conflicts?: ReadValue;
+  repairs?: ReadValue;
+  budget?: ReadValue;
+  cause?: ReadValue;
+  name?: ReadValue;
+  repo?: ReadValue;
+  user?: ReadValue;
+  by?: ReadValue;
+  old?: ReadValue;
+  new?: ReadValue;
+  until?: ReadValue;
+  kind?: ReadValue;
+  step?: ReadValue | { name?: ReadValue; n?: ReadValue; total?: ReadValue };
+  at?: ReadValue;
+  v?: ReadValue;
+  seq?: ReadValue;
+  ts?: ReadValue;
+  run?: ReadValue;
+  tone?: ReadValue;
+  needsYou?: ReadValue;
+  done?: ReadValue;
+  total?: ReadValue;
+  result?: {
+    number?: ReadValue;
+    head_commit?: ReadValue;
+    branch?: ReadValue;
+    commit?: ReadValue;
+    verdict?: ReadValue;
+  } | null;
+  usage?: {
+    duration_ms?: ReadValue;
+    turns?: ReadValue;
+    cost_usd?: ReadValue;
+    models?: {
+      model?: ReadValue;
+      input_tokens?: ReadValue;
+      output_tokens?: ReadValue;
+      cache_read_tokens?: ReadValue;
+      cache_write_tokens?: ReadValue;
+      cost_usd?: ReadValue;
+    }[];
+  };
+  agent?: { harness?: ReadValue; model?: ReadValue };
+  partition?: { job?: ReadValue; lease?: ReadValue; item?: ReadValue };
+};
 
 /** A part of the events of one item, the oldest first. */
 export interface ReadItemEvents {
@@ -181,6 +328,8 @@ export interface ReadFinding {
   text: string;
   path?: string;
   line?: number;
+  /** What it is about, absent when the review named no kind. */
+  kind?: string;
 }
 
 /** The reviews of one item. */
@@ -235,4 +384,37 @@ export interface ReadReachable {
     selected: { account: string; url: string }[];
   };
   read_at: string;
+}
+
+/** The answer of GET /v1/flows: the registered flows and the routes that lead to them. */
+export interface ReadFlows {
+  version: number;
+  flows: { name: string; latest: number; versions: ReadFlowVersion[] }[];
+  /** Those the reader may see, in the order they are tried. */
+  routes: ReadRoute[];
+}
+
+export interface ReadFlowVersion {
+  version: number;
+  steps: {
+    name: string;
+    kind: 'start' | 'session' | 'wait' | 'merge' | 'person' | 'end';
+    role?: string;
+    other_roles?: string[];
+    /** A policy may switch the step off. */
+    optional?: boolean;
+  }[];
+  /** `from` is `*` for every step but the one it leads to and those that end an item. */
+  transitions: { from: string; to: string; cause: string; disturbance?: boolean }[];
+}
+
+export interface ReadRoute {
+  /** Both absent for the default route. */
+  repo?: string;
+  label?: string;
+  policy: string;
+  flow: string;
+  version: number;
+  steps_off: string[];
+  gates: string[];
 }
