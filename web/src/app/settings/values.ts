@@ -52,7 +52,7 @@ export const scheduleDraft = (value: Schedule | null, timeZone: string): Schedul
   timeZone: value?.time_zone ?? timeZone,
   entries: value
     ? value.schedule.map((e) => ({ ...e, days: [...e.days], slots: String(e.slots) }))
-    : [emptyEntry()],
+    : [],
 });
 
 /**
@@ -68,9 +68,7 @@ export function costValue(draft: CostDraft): { value: CostLimit } | { errors: Fi
   return { value: { usd, time_zone: draft.timeZone.trim() } };
 }
 
-export function scheduleValue(
-  draft: ScheduleDraft,
-): { value: Schedule } | { errors: FieldErrors } {
+export function scheduleValue(draft: ScheduleDraft): { value: Schedule } | { errors: FieldErrors } {
   const errors: FieldErrors = {};
   const schedule = draft.entries.map((entry, i) => {
     const slots = entry.slots.trim();

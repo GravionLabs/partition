@@ -1,0 +1,56 @@
+// Renovate keeps the dependencies current: the Go module, the npm packages of web/ and site/, the GitHub Actions, the
+// images of the Dockerfile and of the compose files in deploy/, and the Node.js of the .nvmrc files. At most two grouped
+// pull requests against release/next (all non-major, all major), gated by CI, merged by a person (no automerge).
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // github>GravionLabs/ci: 7 days minimum release age (security fixes exempt), actions pinned to commit SHAs,
+  // GravionLabs/ci at its major tag @v1.
+  // github>GravionLabs/ci:release-next: pull requests against release/next, one group for all non-major updates and one
+  // for all major ones; no groupName here, a later rule would split them again.
+  extends: [
+    'config:recommended',
+    ':semanticCommits',
+    ':dependencyDashboard',
+    'github>GravionLabs/ci',
+    'github>GravionLabs/ci:release-next',
+  ],
+  // Issue titles start with their level: the dashboard is a PBI.
+  dependencyDashboard: { enabled: true, title: '[PBI] chore: Dependency Dashboard' },
+  // `chore(deps): ...` keeps dependency updates out of the release notes.
+  semanticCommitType: 'chore',
+  semanticCommitScope: 'deps',
+  labels: ['dependencies'],
+  timezone: 'Europe/Zurich',
+  schedule: ['before 6am on monday'],
+  automerge: false,
+  ignorePaths: ['**/node_modules/**', '.agents/**'],
+  // Go: tidy go.mod and go.sum, and rewrite the import paths for a new major of a module.
+  postUpdateOptions: ['gomodTidy', 'gomodUpdateImportPaths'],
+  // A known vulnerability is not held back by the schedule or the release age; it joins the group of its kind.
+  vulnerabilityAlerts: {
+    enabled: true,
+    labels: ['dependencies', 'security'],
+    schedule: ['at any time'],
+  },
+  osvVulnerabilityAlerts: true,
+  packageRules: [
+    {
+      // Raise the range in package.json to the new version instead of leaving it as it was; an exact version stays
+      // exact. In go.mod this also raises the go directive, from which CI takes its Go. Not for .nvmrc: a bare major
+      // there stays a bare major.
+      matchManagers: ['npm', 'gomod'],
+      rangeStrategy: 'bump',
+    },
+    {
+      // Angular 22 (@angular/compiler-cli and @angular/build) has the peer range `typescript >=6.0 <6.1`. Raise this
+      // with the update to an Angular release whose peer range allows a newer TypeScript, in the same pull request.
+      matchPackageNames: ['typescript'],
+      allowedVersions: '<6.1.0',
+    },
+    {
+      // Majors are labelled, and a person decides.
+      matchUpdateTypes: ['major'],
+      addLabels: ['major'],
+    },
+  ],
+}

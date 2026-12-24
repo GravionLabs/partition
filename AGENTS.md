@@ -57,6 +57,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/*_test.go`       | tests of the documents                       |
 | `site/`                | the public site: own pages, and pages written from `docs/` |
 | `skills/partition/`    | skill for operating partition with a coding agent |
+| `.agents/skills/`      | project skills: Go, and pages of the web app |
 | `docs/study-1/`        | documents of the first study, read-only      |
 
 ## Commands
@@ -74,7 +75,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
-In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui` and `helix-shell` are pinned to one version and updated together.
+In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui`, `helix-shell` and `helix-app` are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
@@ -85,6 +86,8 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - Write everything in US English.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
+- Work in `web/`: look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
+- A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.

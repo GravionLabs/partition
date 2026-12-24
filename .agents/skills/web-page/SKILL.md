@@ -1,0 +1,53 @@
+---
+name: web-page
+description: >
+  Steps for changing a page of the web app in web/: start from the components of
+  Helix, keep to the content security policy, look at the page and show it in the
+  pull request. Use for any change of markup or styles in web/.
+---
+
+The rules are in the section "Rules" of [AGENTS.md](../../../AGENTS.md); these are the steps.
+
+## 1. Start from Helix
+
+Before writing markup or styles, look for a component or a whole view that does it.
+
+| What | Where |
+| :-- | :-- |
+| Docs | <https://gravionlabs.github.io/helix/>, components at <https://gravionlabs.github.io/helix/components/> |
+| Demo | <https://gravionlabs.github.io/helix/demo/>: the areas "UI Kit" (components, forms) and "App" (whole views, such as settings) |
+| Sources of both | GravionLabs/helix: `docs/` (`components/`, `HELIX-SHELL.md`, `THEMING.md`, `UX-RULES.md`) and `apps/helix-demo/src/app/pages/`; read only |
+
+- The web app uses `@gravionlabs/helix-ui` (components and tokens) and `@gravionlabs/helix-shell` (frame, page header, form field). Both have **one version**, pinned in `web/package.json`, and are updated together.
+- The published docs and demo show the latest Helix, which may be newer than that version. What the app has is what is in `web/node_modules/@gravionlabs/` after `npm ci`.
+- Other Helix packages, such as `helix-app` with its settings view, are not dependencies. A new one is named and justified in the pull request.
+- Take color, space and font from tokens: `var(--h-text-color)`, `var(--h-text-muted-color)`, `var(--h-content-border-color)`, `var(--h-space-4)`, `var(--h-font-size-sm)`, `var(--h-font-family-sans)`. `docs/THEMING.md` of Helix lists them.
+- When Helix lacks something, say in the pull request what is missing. Do not copy its source or rebuild it quietly.
+
+## 2. Keep to the content security policy
+
+The policy is `Policy` in `internal/web/web.go`: no inline script, and styles only from the app's own files or a `<style>` element with the nonce of the response.
+
+- No `style="…"` attribute in a template, and no `setAttribute('style', …)`: the browser blocks them. Use a class in the `styles` of the component.
+- A component that brings static `style` attributes is blocked too: the dark mode button of `helix-shell` does, so `web/src/app/app.ts` has its own.
+- `ng serve` (`npm start`) does not send the policy. Look at the page as the binary serves it, as below.
+
+## 3. Take the pictures
+
+```sh
+(cd web && npm ci)          # once
+scripts/screenshots.sh      # writes docs/images/
+```
+
+The script builds the image of a demo with invented data from this tree, starts it in a project of its own, signs in, takes the pages light and dark at 1280 pixels and removes the project again. It needs Docker with Compose, Go, Node.js and Chrome. More in [running.md](../../../docs/running.md#pictures-of-the-web-app).
+
+The list of pages is in `TestTakeScreenshots` in `deploy/screenshots_test.go`, the list the test of the script expects in `deploy/demo_test.go`. A new page is added to both, and its picture waits for its data.
+
+Only the control room is taken at 400 pixels. For another page, either add an entry with `narrowWidth` to the list for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
+
+## 4. Look, compare, show
+
+1. Look at the changed page, light and dark, wide and at 400 pixels. Nothing is cut off or scrolls sideways, and text is readable in both themes.
+2. Compare it with a page of Helix (its demo) or of the app that does the same kind of thing: width, headings, cards, form fields, buttons, space.
+3. Commit the pictures of `docs/images/` that changed because of your change.
+4. In the pull request, show the page and name what it was compared with. A committed picture is shown with `![settings](https://github.com/GravionLabs/partition/blob/<commit>/docs/images/settings-light.png?raw=true)`, with the full id of a pushed commit.

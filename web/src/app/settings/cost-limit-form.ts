@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output, viewChild } from '@angular/core';
 import { HxButton, HxField, HxInput } from '@gravionlabs/helix-ui';
 import type { ReadSetting } from '../data/read';
-import { formStyles, injectForm } from './setting-form';
+import { injectForm, rowStyles } from './setting-form';
 import { SettingSave } from './setting-save';
 import { costDraft, type CostLimit, costValue } from './values';
 
@@ -10,15 +10,23 @@ import { costDraft, type CostLimit, costValue } from './values';
   selector: 'app-cost-limit-form',
   imports: [HxButton, HxField, HxInput, SettingSave],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styles: formStyles,
+  styles: rowStyles,
   template: `
-    <form aria-label="Cost limit of the day" novalidate (submit)="$event.preventDefault(); submit()">
+    <form
+      aria-label="Cost limit of the day"
+      novalidate
+      (submit)="$event.preventDefault(); submit()"
+    >
       @if (form.stale()) {
         <p role="status">
           The setting changed while you were typing. The current value is shown above.
         </p>
       }
-      <hx-field label="Limit in USD a day" [error]="form.errors()['usd']">
+      <hx-field
+        label="Limit in USD a day"
+        hint="An amount with a point, such as 12.50"
+        [error]="form.errors()['usd']"
+      >
         <input
           hx-input
           name="usd"

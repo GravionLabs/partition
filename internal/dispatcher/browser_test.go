@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -267,18 +268,69 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
 	b.Screenshot("hand-over-done.png")
 
-	// The settings, narrow: an operator changes the schedule of their worker
-	// with the keyboard and reads the cost limit.
+	// A violation of the content security policy fails the test: the listener is
+	// there before the first script of each document.
+	b.Call("Page.enable", map[string]any{})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.violations = [];
+		document.addEventListener('securitypolicyviolation', (e) => window.violations.push(e.violatedDirective + ' ' + e.blockedURI + ' ' + e.sourceFile + ':' + e.lineNumber))`})
+	policy := func(where string) {
+		t.Helper()
+		b.Expect("no violation of the content security policy "+where,
+			`window.violations.length === 0 || window.violations.join('; ')`)
+	}
+	size := func(width, height int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	named := `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`
+	fits := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-settings-page *:not(.read)')].every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
+		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+	row := func(text string) string {
+		return `[...document.querySelectorAll('.hx-settings-list button')].find((b) => b.textContent.trim() === '` + text + `')`
+	}
+	shows := func(crumb string) string {
+		return `document.querySelector('.hx-settings-header h1')?.textContent.replace(/\s+/g, ' ').trim() === '` + crumb + `'`
+	}
+
+	// A picture and a measure are taken when nothing moves any more.
+	still := func() {
+		b.Until("the end of the transitions", `document.getAnimations().length === 0`, 5*time.Second)
+	}
+
+	// The settings, narrow: first the list, then the page, and a way back. An
+	// operator changes the schedule of their worker with the keyboard.
+	size(400, 800)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
-	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
-	b.Until("the settings", form+` !== null`, 30*time.Second)
+	b.Until("the list of pages", row("owner / mac")+` !== undefined`, 30*time.Second)
+	b.Expect("the list without a page", `document.querySelector('.hx-settings-main') === null`)
+	b.Expect("no sideways scrolling of the list at 400 px", fits)
+	still()
+	b.Screenshot("settings-list-narrow.png")
+	b.Eval(row("Cost limit") + `.click()`)
+	b.Until("the cost limit", shows("General › Cost limit"), 5*time.Second)
 	b.Expect("the cost limit is read-only and says why", `(() => {
 		const page = document.querySelector('app-settings-page');
 		return page.textContent.includes('only an admin changes the cost limit')
 			&& !page.querySelector('app-cost-limit-form');
 	})()`)
-	b.Expect("every control has a name", `[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
-		.every((c) => c.getAttribute('aria-label') || c.textContent.trim() || [...c.labels].some((l) => l.textContent.trim()))`)
+	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
+	b.Until("back to the list", row("owner / mac")+` !== undefined`, 5*time.Second)
+	b.Eval(row("owner / mac") + `.focus()`)
+	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"})
+	b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Enter", "windowsVirtualKeyCode": 13})
+	form := `document.querySelector('form[aria-label="Schedule of owner / mac"]')`
+	b.Until("the page of the worker", form+` !== null`, 5*time.Second)
+	b.Expect("the address names the page", `location.pathname === '/settings/workers/owner/mac/schedule'`)
+	b.Expect("no empty entry", form+`.querySelector('input, table') === null`)
+	still()
+	b.Screenshot("settings-empty-narrow.png")
+	b.Eval(`[...` + form + `.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add entry').click()`)
+	b.Until("the entry", form+`.querySelector('tr.entry') !== null`, 5*time.Second)
+	b.Expect("every control has a name", named)
 	typeIn := func(field, text string) {
 		b.Eval(form + `.querySelector('input[name="` + field + `"]').select()`)
 		b.Call("Input.insertText", map[string]any{"text": text})
@@ -304,19 +356,64 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	submit()
 	b.Until("the refusal at the field", form+`.querySelector('input[name="to"]').getAttribute('aria-invalid') === 'true'`, 10*time.Second)
 	b.Expect("the input stays", form+`.querySelector('input[name="to"]').value === '25:00'`)
+	still()
 	b.Screenshot("settings-refused.png")
 	typeIn("to", "06:00")
 	submit()
 	b.Until("saved", `document.querySelector('app-settings-page').textContent.includes('mon 22:00–06:00: 1 slot')
 		&& document.querySelector('app-settings-page').textContent.includes('Changed by owner')`, 10*time.Second)
-	b.Expect("no sideways scrolling of the settings at 400 px", `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-settings-page input, app-settings-page button')]
-			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
+	b.Expect("no sideways scrolling of the settings at 400 px", fits)
+	still()
 	b.Screenshot("settings-narrow.png")
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("settings-narrow-dark.png")
+	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
+	b.Until("back to the list", row("owner / mac")+` !== undefined`, 5*time.Second)
+	still()
+	b.Screenshot("settings-list-narrow-dark.png")
+	b.Eval(row("owner / mac") + `.click()`)
+	b.Until("the page of the worker again", form+` !== null`, 5*time.Second)
+	policy("at 400 px")
+
+	// Wide: the tree beside the page, an entry on one line.
+	size(1440, 900)
+	b.Until("the tree", `document.querySelector('app-settings-page [role="tree"]') !== null`, 5*time.Second)
+	still()
+	b.Expect("an entry takes one line", `(() => {
+		const boxes = [...document.querySelectorAll('tr.entry input, tr.entry button')].map((c) => c.getBoundingClientRect());
+		return boxes.length === 11 && Math.max(...boxes.map((b) => b.top)) < Math.min(...boxes.map((b) => b.bottom));
+	})()`)
+	still()
+	b.Screenshot("settings-dark.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
 	b.Screenshot("settings.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
+	// on a Mac, Ctrl elsewhere.
+	mod := 2
+	if runtime.GOOS == "darwin" {
+		mod = 4
+	}
+	b.Eval(`document.querySelector('.hx-settings-tree [role="treeitem"]').focus()`)
+	for _, kind := range []string{"keyDown", "keyUp"} {
+		b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": "f", "code": "KeyF", "windowsVirtualKeyCode": 70, "modifiers": mod})
+	}
+	b.Expect("the keyboard reaches the search", `document.activeElement.classList.contains('hx-settings-search')`)
+	b.Call("Input.insertText", map[string]any{"text": "mac"})
+	labels := `[...document.querySelectorAll('.hx-settings-tree .hx-tree-node-label')].map((n) => n.textContent.trim()).join()`
+	b.Until("the page found", labels+` === 'Workers,owner / mac'`, 5*time.Second)
+	// The address names the page, so a reload and the back button lead to it.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
+	b.Until("the page after a load", shows("General › Repositories"), 30*time.Second)
+	b.Eval(`[...document.querySelectorAll('.hx-settings-tree .hx-tree-node-label')].find((n) => n.textContent.trim() === 'owner / mac').click()`)
+	b.Until("the page of the tree", form+` !== null`, 5*time.Second)
+	b.Eval(`history.back()`)
+	b.Until("back", shows("General › Repositories"), 5*time.Second)
+	b.Call("Page.reload", map[string]any{})
+	b.Until("the page after a reload", shows("General › Repositories"), 30*time.Second)
+	policy("at 1440 px")
 	stored, err := e.store.ChangedSettings(e.ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -348,7 +445,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	card := `document.querySelector('app-repository-card')`
 	b.Until("the repository", card+` !== null`, 30*time.Second)
 	b.Expect("an operator is offered no new repository, base or user", `document.querySelector('app-repository-add-form') === null
@@ -380,7 +477,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// An admin adds one, which starts switched off.
 	role.Store("boss")
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings"})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
 	form = `document.querySelector('form[aria-label="Add a repository"]')`
 	b.Until("the form to add", form+` !== null`, 30*time.Second)
 	typeIn("repo", "acme/new")
@@ -396,6 +493,15 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Screenshot("repositories.png")
+	policy("on the repositories")
+
+	// The admin changes the cost limit on its page.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/cost-limit"})
+	b.Until("the form of the cost limit", `document.querySelector('app-cost-limit-form input') !== null`, 30*time.Second)
+	still()
+	b.Screenshot("settings-cost-dark.png")
+	policy("on the cost limit")
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
