@@ -296,15 +296,16 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
+| [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
 
 An `acceptance` task runs only when a person [starts it](running.md#try-out-the-merged-result). It changes no code and pushes nothing, and what it started is stopped with it.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
-| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base, result `verdict`, for `observe` `report`, for `learn` `proposals` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
+| `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `sync` the pull request it opened | `done` |
 | `running` | a session that ended `failed`, or gave no verdict | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -312,10 +313,21 @@ An `acceptance` task runs only when a person [starts it](running.md#try-out-the-
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
-- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
+
+### A conflicting release pull request
+
+When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing, and it neither reviews nor merges that pull request.
+
+- **Once.** One session per pull request and pair of heads, and at most one open task per pull request: a conflict of new heads waits for it to end. Only the last conflict of a pull request counts, and none once it is clean. All of this is read from the log, so a restart starts nothing twice. A [pause](running.md#pause), or a repository that is switched off, holds the start back.
+- **Budget.** The sessions count against `conflict_budget` (default 5) of the policy that [`routes`](configuration.md#flows-and-routes) gives an issue of the repository without a label. Every counted session counts, also one that ran again after a lost lease; a cancelled one does not. They are counted anew once the pull request is clean.
+- **Past the budget** no session starts. The dispatcher records `release.sync_stopped` once, writes a comment on the release pull request and [notifies](running.md#notifications) the owner. A comment that fails is tried again with a growing wait.
+- **Check.** When a task is done, the dispatcher compares once whether the head its session named contains both heads of the conflict, which it does not after a rebase or a squash. If not, the same comment and notification say so.
+
+A task that failed is not run again for the same pair of heads. `partition task start` refuses the kind.
 
 ### A red base leads to a bug issue
 

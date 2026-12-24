@@ -39,6 +39,10 @@ const (
 	// rules that would keep them from coming back. It writes nothing; the
 	// dispatcher writes them as proposals. Only a person starts it.
 	KindLearn = "learn"
+	// KindSync merges the default branch into a new branch from the release
+	// branch of a release pull request that conflicts, and opens a pull request
+	// into the release branch (#447). Only the dispatcher starts it.
+	KindSync = "sync"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -93,7 +97,13 @@ type TaskRequest struct {
 	// Needs are the tags a worker must have.
 	Needs []string `json:"needs,omitempty"`
 	// Ref is the commit the session starts at; empty is the head of the base.
+	// Of KindSync it is the new branch of the session.
 	Ref string `json:"ref,omitempty"`
+	// Base replaces the base of the repository: of KindSync the release branch.
+	Base string `json:"base,omitempty"`
+	// Limit is, of KindSync, the number of sessions left of the conflict
+	// budget; zero sets none.
+	Limit int `json:"limit,omitempty"`
 	// Given is, of KindCandidate, the items and criteria the session was given.
 	Given []GivenItem `json:"given,omitempty"`
 }
@@ -124,6 +134,16 @@ type taskState struct {
 	// Dropping says that the task was taken back; a session that runs may
 	// still finish, but none is started again.
 	Dropping bool `json:"dropping,omitempty"`
+	// Limit is TaskRequest.Limit.
+	Limit int `json:"limit,omitempty"`
+}
+
+// budget is that of the policy, or the lower limit of the request.
+func (s taskState) budget(policy Policy) int {
+	if s.Limit > 0 {
+		return min(s.Limit, policy.Budget)
+	}
+	return policy.Budget
 }
 
 // Name implements Flow.
@@ -144,6 +164,8 @@ func (t Task) resultSchema() string {
 		return protocol.ResultCandidateReport
 	case KindLearn:
 		return protocol.ResultProposals
+	case KindSync:
+		return resultPullRequest
 	}
 	return resultVerdict
 }
@@ -193,9 +215,9 @@ func (t Task) Decide(item Item, ev Event, policy Policy) Decision {
 		switch {
 		case st.Dropping:
 			return t.end(item, ev, st, StepDropped, "")
-		case item.SessionsUsed >= policy.Budget:
+		case item.SessionsUsed >= st.budget(policy):
 			return t.end(item, ev, st, StepFailed,
-				fmt.Sprintf("the budget of %d sessions is used; last: the lease of the session was lost", policy.Budget))
+				fmt.Sprintf("the budget of %d sessions is used; last: the lease of the session was lost", st.budget(policy)))
 		}
 		job := *st.Job
 		job.Counted = true
@@ -220,13 +242,20 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		return t.end(item, ev, taskState{}, StepFailed, "the policy has no prompt for "+t.Kind)
 	}
 	name := "task-" + strconv.Itoa(item.Number)
+	base, branch := policy.Base, "agent/"+name
+	if t.Kind == KindSync {
+		if request.Base == "" || request.Ref == "" {
+			return t.end(item, ev, taskState{}, StepFailed, "only a conflict of a release pull request starts this task")
+		}
+		base, branch = request.Base, request.Ref
+	}
 	job := Job{
 		Role: t.Kind,
-		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", policy.Base, "{input}", request.Input).
+		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", base, "{ref}", branch, "{input}", request.Input).
 			Replace(prompt),
 		// Origin has no such branch, so the worktree starts at the head of the
 		// base without touching the local base branch.
-		Ref: "agent/" + name, Base: policy.Base,
+		Ref: branch, Base: base,
 		Tier: policy.Tier, Harness: policy.Harness, ResultSchema: t.resultSchema(),
 		RequiredTags: request.Needs, User: policy.User, Counted: true, Priority: PriorityTask,
 	}
@@ -241,7 +270,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 			job.Harness = o.Harness
 		}
 	}
-	return t.to(item, ev, taskState{Job: &job}, StepRunning, job)
+	return t.to(item, ev, taskState{Job: &job, Limit: request.Limit}, StepRunning, job)
 }
 
 // result follows the end of the session.
@@ -267,6 +296,16 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			var r protocol.CandidateReportResult
 			if err := json.Unmarshal(p.Result, &r); err != nil || r.Commit == "" {
 				return t.end(item, ev, st, StepFailed, "the session gave no report")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
+		if t.Kind == KindSync {
+			var r struct {
+				Number     int    `json:"number"`
+				HeadCommit string `json:"head_commit"`
+			}
+			if err := json.Unmarshal(p.Result, &r); err != nil || r.Number <= 0 || r.HeadCommit == "" {
+				return t.end(item, ev, st, StepFailed, "the session gave no pull request")
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
@@ -335,10 +374,11 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
 		p.Prompts[kind] = string(data)
 	}
+	// Solving conflicts takes the strong tier too.
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of, and
 	// learning generalizes from findings.
-	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn {
+	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn || kind == KindSync {
 		p.Tier = p.StrongTier
 	}
 	return p

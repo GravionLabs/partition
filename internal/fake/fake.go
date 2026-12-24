@@ -386,6 +386,11 @@ type Merge struct {
 // CodeHost holds pull requests and appends their events. It merges like
 // GitHub: only the head it is given, and it appends pull_request.merged.
 type CodeHost struct {
+	// The comments of release pull requests and the commits heads lack.
+	comments       map[string][]string
+	commentFailure error
+	lacking        map[[2]string]bool
+
 	log events.Log
 
 	mu         sync.Mutex
@@ -947,4 +952,56 @@ func (t *Tracker) NotADependency(repo string, pull int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.notDependency[repo+"#"+strconv.Itoa(pull)] = true
+}
+
+// CommentRelease writes the comment with the mark on a pull request once, see
+// dispatcher.SyncHost.
+func (h *CodeHost) CommentRelease(_ context.Context, repo string, number int, mark, body string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.commentFailure != nil {
+		return h.commentFailure
+	}
+	key := pullKey(repo, number)
+	if slices.ContainsFunc(h.comments[key], func(c string) bool { return strings.HasPrefix(c, mark) }) {
+		return nil
+	}
+	if h.comments == nil {
+		h.comments = map[string][]string{}
+	}
+	h.comments[key] = append(h.comments[key], mark+"\n"+body)
+	return nil
+}
+
+// Comments returns the comments on a pull request.
+func (h *CodeHost) Comments(repo string, number int) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.comments[pullKey(repo, number)])
+}
+
+// FailComments makes every comment on a release pull request fail with err;
+// nil ends it.
+func (h *CodeHost) FailComments(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.commentFailure = err
+}
+
+// Lack makes head not contain the commit, as after a rebase or a squash; every
+// other head contains every commit.
+func (h *CodeHost) Lack(commit, head string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lacking == nil {
+		h.lacking = map[[2]string]bool{}
+	}
+	h.lacking[[2]string{commit, head}] = true
+}
+
+// Contains reports whether head contains the commit.
+func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return !h.lacking[[2]string{commit, head}], nil
 }

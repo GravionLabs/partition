@@ -259,15 +259,17 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var plans dispatcher.PlanTracker
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
+	var sync dispatcher.SyncHost
 	if gh != nil {
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		proposals = gh.client
 		releases = gh.client
+		sync = gh.client
 	}
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
-		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases,
+		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
 		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals,
 	})
 	if err != nil {
