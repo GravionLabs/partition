@@ -52,6 +52,8 @@ type SyncHost interface {
 	CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error
 	// Contains reports whether head contains the commit.
 	Contains(ctx context.Context, repo, commit, head string) (bool, error)
+	// PullOpen reports whether the pull request is neither closed nor merged.
+	PullOpen(ctx context.Context, repo string, pull int) (bool, error)
 }
 
 type syncStopped struct {
@@ -143,18 +145,26 @@ func (r *Reactor) syncStates(ctx context.Context) (map[releaseRef]*syncState, []
 }
 
 // startSync starts the session of the last conflict, unless one of the pull
-// request is open, its pair of heads had one or the budget is used.
+// request is open or its pair of heads had one. With the budget used it asks
+// for a person instead, also when the session of that pair failed. Both only
+// while the release pull request is open: the log does not say so.
 func (r *Reactor) startSync(ctx context.Context, set ReactorRepositories, st *syncState, tasks []store.CauseTask) error {
 	p := st.release
 	cause := fmt.Sprintf("%d/%s/%s", p.Pull, p.Head, p.Base)
-	used := 0
+	used, had, failed := 0, false, false
 	for _, t := range tasks {
-		if t.Cause == cause || !slices.Contains(flow.TaskSteps(), t.Step) {
+		if !slices.Contains(flow.TaskSteps(), t.Step) {
 			return nil
+		}
+		if t.Cause == cause {
+			had, failed = true, t.Step == flow.StepFailed
 		}
 		if t.Requested > st.clean {
 			used += t.Sessions
 		}
+	}
+	if had && !failed {
+		return nil
 	}
 	_, _, policy, err := set.Route(p.Repo, nil)
 	if err != nil {
@@ -164,9 +174,19 @@ func (r *Reactor) startSync(ctx context.Context, set ReactorRepositories, st *sy
 	if budget == 0 {
 		budget = flow.DefaultConflictBudget
 	}
+	stopKey := fmt.Sprintf("sync-stopped/%s#%d/%d", p.Repo, p.Pull, st.clean)
 	if used >= budget {
-		return r.stopSync(ctx, fmt.Sprintf("sync-stopped/%s#%d/%d", p.Repo, p.Pull, st.clean),
-			syncStopped{Repo: p.Repo, Pull: p.Pull, Reason: syncBudget, Budget: budget})
+		if ev, err := r.store.EventByKey(ctx, store.SourceDispatcher, stopKey); err != nil || ev != nil {
+			return err
+		}
+	} else if had {
+		return nil
+	}
+	if open, err := r.releaseOpen(ctx, st); err != nil || !open {
+		return err
+	}
+	if used >= budget {
+		return r.stopSync(ctx, stopKey, syncStopped{Repo: p.Repo, Pull: p.Pull, Reason: syncBudget, Budget: budget})
 	}
 	ref, started, err := StartTask(ctx, r.store, r.flows, TaskRequest{
 		Kind: flow.KindSync, Repo: p.Repo, Cause: cause, Input: syncInput(p),
@@ -178,6 +198,34 @@ func (r *Reactor) startSync(ctx context.Context, set ReactorRepositories, st *sy
 			"head", p.Head, "base", p.Base, "used", used, "budget", budget)
 	}
 	return err
+}
+
+// errReleaseClosed makes the next question about a closed release pull request
+// wait, as one that failed does.
+var errReleaseClosed = errors.New("the release pull request is not open")
+
+// releaseOpen asks whether the pull request of the last conflict is open. A
+// closed one gets no event, so it is asked again, ever more rarely: it may be
+// reopened.
+func (r *Reactor) releaseOpen(ctx context.Context, st *syncState) (bool, error) {
+	if r.syncHost == nil {
+		return false, errNoCodeHost
+	}
+	key := fmt.Sprintf("sync-open/%d", st.conflict.Position)
+	if r.syncWaits(key) {
+		return false, nil
+	}
+	open, err := r.syncHost.PullOpen(ctx, st.release.Repo, st.release.Pull)
+	switch {
+	case err != nil:
+		r.syncTried(key, err)
+		return false, err
+	case !open:
+		r.syncTried(key, errReleaseClosed)
+	default:
+		r.syncTried(key, nil)
+	}
+	return open, nil
 }
 
 func short(commit string) string { return commit[:min(len(commit), 12)] }
@@ -245,7 +293,15 @@ func (r *Reactor) checkSync(ctx context.Context, ref releaseRef, t store.CauseTa
 			return err
 		}
 		if !ok {
-			err := r.stopSync(ctx, "sync-lost/"+t.Ref.String(), syncStopped{
+			// Nobody is asked to look at a closed or merged one.
+			open, err := r.syncHost.PullOpen(ctx, ref.repo, ref.pull)
+			if err != nil {
+				return err
+			}
+			if !open {
+				break
+			}
+			err = r.stopSync(ctx, "sync-lost/"+t.Ref.String(), syncStopped{
 				Repo: ref.repo, Pull: ref.pull, Reason: syncMerge, Task: t.Ref.Number, Proposed: result.Number,
 			})
 			if err != nil {

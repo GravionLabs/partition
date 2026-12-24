@@ -390,6 +390,7 @@ type CodeHost struct {
 	comments       map[string][]string
 	commentFailure error
 	lacking        map[[2]string]bool
+	closedReleases map[string]bool
 
 	log events.Log
 
@@ -997,6 +998,24 @@ func (h *CodeHost) Lack(commit, head string) {
 		h.lacking = map[[2]string]bool{}
 	}
 	h.lacking[[2]string{commit, head}] = true
+}
+
+// SetReleaseOpen closes a release pull request or opens it again; every other
+// one is open.
+func (h *CodeHost) SetReleaseOpen(repo string, number int, open bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closedReleases == nil {
+		h.closedReleases = map[string]bool{}
+	}
+	h.closedReleases[pullKey(repo, number)] = !open
+}
+
+// PullOpen reports whether the release pull request is open.
+func (h *CodeHost) PullOpen(_ context.Context, repo string, number int) (bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return !h.closedReleases[pullKey(repo, number)], nil
 }
 
 // Contains reports whether head contains the commit.

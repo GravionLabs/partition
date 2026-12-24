@@ -23,6 +23,17 @@ func (c *Client) Contains(ctx context.Context, repo, commit, head string) (bool,
 	return compare.Status == "ahead" || compare.Status == "identical", nil
 }
 
+// PullOpen reports whether the pull request is neither closed nor merged.
+func (c *Client) PullOpen(ctx context.Context, repo string, pull int) (bool, error) {
+	var p struct {
+		State string `json:"state"`
+	}
+	if err := c.get(ctx, repo, "/pulls/{n}", "/pulls/"+strconv.Itoa(pull), &p); err != nil {
+		return false, err
+	}
+	return p.State == "open", nil
+}
+
 // CommentRelease writes a comment that starts with mark on the pull request,
 // unless one does already.
 func (c *Client) CommentRelease(ctx context.Context, repo string, pull int, mark, body string) error {

@@ -322,12 +322,12 @@ An `acceptance` task runs only when a person [starts it](running.md#try-out-the-
 
 When a release pull request [conflicts](github-app.md#conflicts-of-release-pull-requests), the dispatcher starts a task of the kind `sync`. Its session runs on the strong tier on a new branch `partition/sync-<pull>-<head>-<base>` from the release branch, merges the default branch with a merge commit, never a rebase or a squash, and opens a pull request into the release branch ([prompt](../internal/flow/prompts/sync.md)). The dispatcher pushes nothing, and it neither reviews nor merges that pull request.
 
-- **Once.** One session per pull request and pair of heads, and at most one open task per pull request: a conflict of new heads waits for it to end. Only the last conflict of a pull request counts, and none once it is clean. All of this is read from the log, so a restart starts nothing twice. A [pause](running.md#pause), or a repository that is switched off, holds the start back.
+- **Once.** One session per pull request and pair of heads, and at most one open task per pull request: a conflict of new heads waits for it to end. Only the last conflict of a pull request counts, and none once it is clean. All of this is read from the log, so a restart starts nothing twice. A closed or merged pull request gets no event, so the dispatcher asks GitHub whether it is open before it starts a session or asks for a person, and does neither if not. A [pause](running.md#pause), or a repository that is switched off, holds the start back.
 - **Budget.** The sessions count against `conflict_budget` (default 5) of the policy that [`routes`](configuration.md#keys) gives an issue of the repository without a label. Every counted session counts, also one that ran again after a lost lease; a cancelled one does not. They are counted anew once the pull request is clean.
 - **Past the budget** no session starts. The dispatcher records `release.sync_stopped` once, writes a comment on the release pull request and [notifies](running.md#notifications) the owner. A comment that fails is tried again with a growing wait.
 - **Check.** When a task is done, the dispatcher compares once whether the head its session named contains both heads of the conflict, which it does not after a rebase or a squash. If not, the same comment and notification say so.
 
-A task that failed is not run again for the same pair of heads. `partition task start` refuses the kind.
+A task that failed is not run again for the same pair of heads; if it used up the budget, a person is asked right away, without waiting for a head to move. `partition task start` refuses the kind.
 
 ### A red base leads to a bug issue
 

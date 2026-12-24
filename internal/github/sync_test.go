@@ -21,6 +21,20 @@ func TestContainsIsAComparisonWithTheCommit(t *testing.T) {
 	}
 }
 
+func TestAReleasePullRequestIsOpenUntilItIsClosedOrMerged(t *testing.T) {
+	for state, want := range map[string]bool{"open": true, "closed": false} {
+		f := newFake(t)
+		f.set("/pulls/3", m{"state": state})
+		got, err := newAppClient(t, f).PullOpen(context.Background(), repo, 3)
+		if err != nil || got != want {
+			t.Errorf("%s: %v, %v", state, got, err)
+		}
+	}
+	if _, err := newAppClient(t, newFake(t)).PullOpen(context.Background(), repo, 3); err == nil {
+		t.Error("a read that failed is no error")
+	}
+}
+
 func TestTheCommentOfAReleasePullRequestIsWrittenOnce(t *testing.T) {
 	const mark = "<!-- partition: k -->"
 	f := newFake(t)

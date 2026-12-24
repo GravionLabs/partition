@@ -247,12 +247,52 @@ func TestALostSessionCountsAgainstTheConflictBudget(t *testing.T) {
 	lose()
 	lose()
 	e.none()
+	// No head moved: the failed session of the current conflict is enough.
+	e.react()
+	e.restartSync(syncOptions(2))
+	e.react()
+	e.none()
+	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 1 || e.events(EventSyncStopped) != 1 || len(c) != 1 {
+		t.Fatalf("%d tasks, %d stops, comments %q", n, e.events(EventSyncStopped), c)
+	}
 	e.conflict(3, head(1), head(3))
 	e.react()
 	e.react()
 	e.none()
 	if n := e.syncTasks(); n != 1 || e.events(EventSyncStopped) != 1 {
 		t.Errorf("%d tasks, %d stops", n, e.events(EventSyncStopped))
+	}
+}
+
+func TestAClosedReleasePullRequestGetsNoSessionAndNoStop(t *testing.T) {
+	e := newReactEnv(t, syncOptions(2))
+	e.conflict(3, head(1), head(2))
+	e.react()
+	job := e.take()
+	// A conflict waits, and a person closes the pull request meanwhile.
+	e.conflict(3, head(1), head(3))
+	e.host.SetReleaseOpen(repo, 3, false)
+	e.resolve(job, 21, head(5))
+	e.react()
+	e.none()
+	if n := e.syncTasks(); n != 1 {
+		t.Fatalf("%d tasks of a closed pull request", n)
+	}
+	// Reopened, it is found after a wait.
+	e.host.SetReleaseOpen(repo, 3, true)
+	e.clock.Advance(closeRetryMax)
+	e.react()
+	job = e.take()
+	// The budget is used by the session of a pull request that is closed.
+	e.host.SetReleaseOpen(repo, 3, false)
+	e.host.Lack(head(1), head(6))
+	e.resolve(job, 22, head(6))
+	e.conflict(3, head(1), head(4))
+	e.react()
+	e.react()
+	e.none()
+	if n, c := e.syncTasks(), e.host.Comments(repo, 3); n != 2 || e.events(EventSyncStopped) != 0 || len(c) != 0 {
+		t.Errorf("%d tasks, %d stops, comments %q", n, e.events(EventSyncStopped), c)
 	}
 }
 
