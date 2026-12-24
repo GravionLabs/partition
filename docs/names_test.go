@@ -50,7 +50,7 @@ func ownNames(text string) []string {
 	return found
 }
 
-// publishedPages returns the files of docs/ that site/pages.mjs publishes.
+// publishedPages returns the files that site/pages.mjs publishes, from docs/.
 func publishedPages(t *testing.T) []string {
 	t.Helper()
 	script := read(t, "../site/pages.mjs")
@@ -61,6 +61,10 @@ func publishedPages(t *testing.T) []string {
 	}
 	var names []string
 	for _, match := range regexp.MustCompile(`(?m)^\s*'?([\w-]+)'?:`).FindAllStringSubmatch(list, -1) {
+		if match[1] == "glossary" {
+			names = append(names, glossaryPath)
+			continue
+		}
 		names = append(names, match[1]+".md")
 	}
 	if len(names) == 0 {
@@ -103,7 +107,8 @@ func TestPublishedTextsNameNothingOfOurs(t *testing.T) {
 	}
 	// The own pages of the site; the pages written from docs/ lie beside them.
 	for _, path := range filesBelow(t, "../site/src/content/docs") {
-		if !slices.Contains(pages, filepath.Base(path)) {
+		// The written glossary lies there too, under another name than its source.
+		if !slices.Contains(pages, filepath.Base(path)) && filepath.Base(path) != "glossary.md" {
 			texts[path] = read(t, path)
 		}
 	}
