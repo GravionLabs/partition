@@ -96,6 +96,8 @@ Source `github` for both paths, so the same change is one event.
 | `check.flaky` | `<repo>#0/check.flaky/<commit>/<check>` | a check that failed on a commit has passed on the same one ([flaky checks](#flaky-checks)) |
 | `base.red` | `<repo>#0/base.red/<commit>`; `/<position of the base event before>` follows, unless it is the first | the head of the base has a failed check and the base was not red |
 | `base.green` | as `base.red`, with `base.green` | the head of a red base is green again |
+| `release.conflicting` | `<repo>#<pr>/release.conflicting/<head>/<head of the default branch>` | [a release pull request](#conflicts-of-release-pull-requests) conflicts, once per pair of heads |
+| `release.clean` | `<repo>#<pr>/release.clean/<position of the conflict>` | it no longer conflicts, once after a conflict |
 | `defect.reported` | `<repo>#<bug>/defect.reported/<cause, 0 for none>`; after a withdrawal of the pair `/<position of the withdrawal>` follows | a bug issue counts ([bug issues](#bug-issues)) |
 | `defect.withdrawn` | `<repo>#<bug>/defect.withdrawn/<cause>/<position of the report>` | a reported pair counts no more |
 
@@ -188,6 +190,23 @@ The calls are `GET /repos/{repo}/issues?state=all&labels=agent:proposal`, `GET /
 
 For a [release](flow.md#the-release-pull-request-and-the-approval) the dispatcher creates the branch `partition/release-<n>-<k>` at the commit of a candidate and a pull request from it into the default branch, and never pushes to the branch. It merges it with a merge commit, with the commit of the candidate as `sha`, only after a person approved that commit. A release that changes workflow files is merged by a person. The app does not ask for `workflows`: GitHub may refuse even the branch of such a commit, and then the release names the command for a person. The pull request is closed with a comment that starts with `<!-- partition:release-closed -->` when a newer candidate replaces it or the release is stopped, and the branch is deleted when the release ends. The pull request belongs to no item: its head is no branch of an issue and its base is not the `base` of the repository. A ruleset of the default branch holds for the merge, since the app is no bypass actor; when it refuses, the release asks a person.
 
+## Conflicts of release pull requests
+
+A change that goes straight into the default branch can make a release pull request conflict, which is no item and which partition does not deliver. The reader therefore watches every open pull request from a branch `release/*` of the repository itself into the default branch, whatever follows `release/`, and never one of a fork. It needs no setting: it runs for every repository that is switched on, and a [pause](running.md#pause) of the repository or the instance holds it back. It only reads, and webhooks do not do it.
+
+`release.conflicting` and `release.clean` belong to the repository, not to an item (the number in the key is that of the pull request), so they wake no flow. Both have `repo`, `pull`, `branch`, `head`, `base_branch` (the default branch) and `base` (its head), the heads GitHub answered for. A conflict is recorded once per pull request and pair of heads, a clean state once after a conflict, and nothing before the first conflict. The last of the two events of a pull request says its state; one that is closed or merged is no longer read and gets no event. Should a head go back to a pair that had a conflict before, as after a forced push, that pair is not recorded again. A restart reads each pair again and records nothing twice.
+
+A move of either head leads to a new query. While GitHub answers `UNKNOWN`, as it does right after a move, nothing is recorded and the next read asks again.
+
+Calls per read and repository, on top of the list of open pull requests the reader reads anyway:
+
+| Call | When | Quota |
+| :-- | :-- | :-- |
+| `GET /repos/{repo}/git/ref/heads/{default branch}`, one | there is an open release pull request | REST, conditional |
+| GraphQL `mergeable`, one query per release pull request | either head moved, the answer was unknown, or once after a start | GraphQL |
+
+With unmoved heads and a known answer the ref answers 304 and no query is asked, so it costs no quota.
+
 ## Faults of releases
 
 For a [release](flow.md#faults-and-the-loop) the dispatcher writes each fault as an issue of the app with the label `bug` and no label that releases it, or as a comment on the open issue that has it. The first line of the body or comment is a mark, `<!-- partition:fault release=<n> fault=<candidate>/<number> -->`. Only a text of an app with the mark in its first line counts.
@@ -271,7 +290,7 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 

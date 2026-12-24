@@ -94,6 +94,8 @@ func TestEveryEventIsSentToTheViewerWithItsNamedFields(t *testing.T) {
 			`"usage":{"duration_ms":723000,"turns":9,"cost_usd":0.4211}}`},
 		{d, "new", "item.brand_new", 7, `{"reason":"unnamed-payload"}`},
 		{gh, "red", events.BaseRed, 0, `{"repo":"acme/shop","branch":"main","commit":"` + headA + `","failed_checks":[{"name":"ci"}],"merges":[]}`},
+		{gh, "conflict", events.ReleaseConflicting, 0, `{"repo":"acme/shop","pull":3,"branch":"release/next","head":"` + headA + `",` +
+			`"base_branch":"main","base":"` + headA + `","other":"unnamed-field"}`},
 		{store.WorkerSource("owner", "mac"), "3/a", "run.finished", 7,
 			`{"v":1,"seq":2,"type":"run.finished","outcome":"failed","text":"unnamed-text","partition":{"job":"job-2","lease":"lease-3"}}`},
 		{store.WorkerSource("owner", "mac"), "3/b", "claude.tool", 7, `{"type":"claude.tool","outcome":"unnamed-outcome"}`},
@@ -109,7 +111,8 @@ func TestEveryEventIsSentToTheViewerWithItsNamedFields(t *testing.T) {
 		for _, message := range []string{
 			"step changed: review → fix", "handover: the budget is used [redacted]",
 			"session succeeded: review says changes, findings: 1, 12m3s, $0.42", "item brand new",
-			"base red: main of acme/shop", "run finished", "claude tool",
+			"base red: main of acme/shop",
+			"release conflicting: release/next into main of acme/shop", "run finished", "claude tool",
 		} {
 			for _, line := range viewer.Lines(message) {
 				if line["key"] == a.key {
