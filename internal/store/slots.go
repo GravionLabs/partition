@@ -284,22 +284,7 @@ func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w W
 			return nil
 		}
 		p.WorkerID = id
-		payload, err := json.Marshal(p)
-		if err != nil {
-			return err
-		}
-		// The lock of the worker makes the last position of its events stable.
-		var last int64
-		if err := tx.QueryRow(ctx, `
-			SELECT coalesce(max(position), 0) FROM events
-			WHERE type IN ('worker.slots_limited', 'worker.slots_unlimited') AND payload->>'worker_id' = $1`,
-			strconv.FormatInt(id, 10)).Scan(&last); err != nil {
-			return err
-		}
-		if _, _, err := s.appendEvent(ctx, tx, NewEvent{
-			Source: SourceDispatcher, Key: fmt.Sprintf("slots/%d/%d", id, last),
-			Type: typ, Payload: payload,
-		}); err != nil {
+		if err := s.appendSlots(ctx, tx, typ, p); err != nil {
 			return err
 		}
 		changed = true
@@ -316,4 +301,25 @@ func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w W
 		return WorkerSlots{}, false, err
 	}
 	return w, changed, nil
+}
+
+// appendSlots appends the event of a limit. The caller holds the lock of the
+// row of the worker, which makes the last position of its events stable.
+func (s *Store) appendSlots(ctx context.Context, tx pgx.Tx, typ string, p slotsPayload) error {
+	payload, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	var last int64
+	if err := tx.QueryRow(ctx, `
+		SELECT coalesce(max(position), 0) FROM events
+		WHERE type IN ('worker.slots_limited', 'worker.slots_unlimited') AND payload->>'worker_id' = $1`,
+		strconv.FormatInt(p.WorkerID, 10)).Scan(&last); err != nil {
+		return err
+	}
+	_, _, err = s.appendEvent(ctx, tx, NewEvent{
+		Source: SourceDispatcher, Key: fmt.Sprintf("slots/%d/%d", p.WorkerID, last),
+		Type: typ, Payload: payload,
+	})
+	return err
 }

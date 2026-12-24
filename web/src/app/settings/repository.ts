@@ -1,5 +1,4 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
-import type { FieldErrors } from './values';
 
 export interface Release {
   candidate_workflow: string;
@@ -30,7 +29,10 @@ export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
   { key: 'flaky_issues', label: 'Issues for flaky checks' },
   { key: 'red_base_issues', label: 'Bug issues for a red base' },
-  { key: 'dependency_issues', label: 'Issues for red dependency updates and alerts' },
+  {
+    key: 'dependency_issues',
+    label: 'Issues for red dependency updates and alerts',
+  },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
 ] as const;
@@ -228,12 +230,9 @@ export const missing = (repo: string, user: string) =>
 export function consequences(
   repo: string,
   instanceAccept: string | null,
-  current: Repository | null,
+  current: Repository,
   next: Repository,
 ): string[] {
-  if (!current) {
-    return [`It starts switched off. ${missing(repo, next.user)}`];
-  }
   const notes: string[] = [];
   if (next.base !== current.base) {
     notes.push(
@@ -275,16 +274,11 @@ export function repositoryField(message: string): string {
   return key ? key[1] : '';
 }
 
-export const nameErrors = (repo: string, base: string, user: string): FieldErrors => {
-  const errors: FieldErrors = {};
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
-    errors['repo'] = 'Write the repository as owner/name.';
-  }
-  if (!base) {
-    errors['base'] = 'Write the branch the work is merged into.';
-  }
-  if (!user) {
-    errors['user'] = 'Write the user whose workers take the jobs.';
-  }
-  return errors;
-};
+/** Whether this is the name of a repository. */
+export const validName = (repo: string) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo);
+
+/** What goes and what stays when a repository is removed (docs/configuration.md). */
+export const removal = (repo: string) => [
+  `partition forgets the settings of ${repo}: base, user, labels, switches and release. It accepts no issue of it and starts no task.`,
+  'What stays: the repository on GitHub with its issues and pull requests, the events, merged items and figures partition recorded, the grants of its users and the clones of the workers. It can be added again and starts switched off.',
+];

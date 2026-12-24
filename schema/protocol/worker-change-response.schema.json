@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/worker-change-response.schema.json",
+  "title": "answer to a change of a worker",
+  "type": "object",
+  "required": ["version", "user", "worker"],
+  "properties": {
+    "version": { "const": 1 },
+    "user": { "$ref": "common.schema.json#/$defs/name" },
+    "worker": { "$ref": "common.schema.json#/$defs/name" },
+    "token": { "type": "string", "pattern": "^ptn_" },
+    "command": { "type": "string" },
+    "config": { "type": "string" }
+  },
+  "additionalProperties": false
+}

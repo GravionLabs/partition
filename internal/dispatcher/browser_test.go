@@ -623,28 +623,72 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the focus is on the row of the reloaded dialog", `document.activeElement === `+row1)
 	pictures("repository-table")
 
-	// An admin adds one, which starts switched off, and is shown its dialog.
+	// An admin chooses two of those the GitHub App can reach, which start
+	// switched off, and removes one of them again.
+	e.server.listReachable = func(context.Context) (protocol.ReachableRepositories, error) {
+		return protocol.ReachableRepositories{
+			Repositories: []protocol.ReachableRepository{
+				{Repo: repo, DefaultBranch: "main"},
+				{Repo: "acme/new", DefaultBranch: "trunk"},
+				{Repo: "acme/more", DefaultBranch: "main"},
+				{Repo: "acme/an-archived-repository-with-a-rather-long-name", DefaultBranch: "main", Archived: true},
+			},
+			Unread: []protocol.UnreadInstallation{},
+			Missing: protocol.MissingRepositories{
+				Note:       "A repository is missing when the app is not installed for it.",
+				InstallURL: "https://github.example/apps/partition/installations/new",
+				Selected:   []protocol.SelectedInstallation{{Account: "acme", URL: "https://github.example/acme"}},
+			},
+		}, nil
+	}
 	role.Store("boss")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
-	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add a repository')`
+	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add repositories')`
 	b.Until("the button to add", add+` !== undefined`, 30*time.Second)
+	// The pictures are named by the theme they begin in.
+	if light, err := b.Evaluate(`!document.documentElement.classList.contains('app-dark')`); err != nil {
+		t.Fatal(err)
+	} else if light != true {
+		b.Eval(darkMode)
+	}
 	b.Eval(add + `.click()`)
-	form = `document.querySelector('form[aria-label="Add a repository"]')`
-	b.Until("the dialog to add", form+` !== null`, 5*time.Second)
-	typeIn("repo", "acme/new")
-	typeIn("base", "release/next")
+	form = `document.querySelector('form[aria-label="Add repositories"]')`
+	choice := func(name string) string {
+		return `[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim().startsWith('` + name + `'))`
+	}
+	b.Until("the list", choice("acme/new")+` !== undefined`, 10*time.Second)
+	b.Expect("one partition has cannot be chosen", choice(repo)+`.getAttribute('aria-disabled') === 'true'`)
+	b.Expect("an archived one is marked", choice("acme/an-archived")+`.textContent.includes('(archived)')`)
+	b.Eval(choice("acme/new") + `.click()`)
+	b.Eval(choice("acme/more") + `.click()`)
+	b.Until("the bases", form+`.querySelector('input[name="base acme/new"]')?.value === 'trunk'`, 5*time.Second)
 	typeIn("user", "owner")
 	pictures("repository-add-form")
-	confirm(form+`.querySelector('button[type="submit"]')`, 2)
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question", dialogs(2), 5*time.Second)
 	b.Expect("it is said to start off", `document.querySelector('[role="dialog"] .follows').textContent.includes('starts switched off')`)
+	still()
 	b.Screenshot("repository-add.png")
-	key("Enter", 13)
-	b.Until("added", dialogs(1)+` && `+sheet+`?.textContent.includes('Added acme/new. It is switched off.')`, 10*time.Second)
-	b.Expect("it is said what is missing", sheet+`.textContent.includes('partition user grant owner acme/new')`)
-	b.Expect("the address names the new one", `location.pathname === '/settings/repositories/acme/new/settings'`)
+	b.Eval(dialogButton("Add") + `.click()`)
+	results := `[...document.querySelectorAll('ul[aria-label="Result"] li')].map((li) => li.textContent).join()`
+	b.Until("added", dialogs(1)+` && `+results+`.includes('partition user grant owner acme/more')`, 10*time.Second)
+	b.Expect("it is said that they are off", results+`.includes('Added. It is switched off.')`)
+	b.Eval(`document.querySelector('ul[aria-label="Result"]').scrollIntoView()`)
 	pictures("repository-added")
 	key("Escape", 27)
 	b.Until("closed again", dialogs(0), 5*time.Second)
+
+	b.Eval(rowOf("acme/new") + `.click()`)
+	remove := sheet + `?.querySelector('button[name="remove"]')`
+	b.Until("the dialog of the new one", remove+` != null`, 10*time.Second)
+	b.Eval(remove + `.scrollIntoView({ block: 'end' })`)
+	pictures("repository-remove")
+	b.Eval(remove + `.click()`)
+	b.Until("the question to remove", dialogs(2), 5*time.Second)
+	b.Expect("what stays is said", `document.querySelectorAll('[role="dialog"] .follows')[1].textContent.includes('What stays:')`)
+	pictures("repository-remove-question")
+	b.Eval(`[...document.querySelectorAll('[role="dialog"]')].at(-1).querySelector('[hxDialogFooter] button:last-child').click()`)
+	b.Until("removed", dialogs(0)+` && document.querySelector('app-settings-page').textContent.includes('Removed acme/new.') && `+rowOf("acme/new")+` === undefined`, 10*time.Second)
 	size(1280, 800)
 	b.Screenshot("repositories.png")
 	policy("on the repositories")
@@ -692,6 +736,44 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	key("Enter", 13)
 	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
 	policy("on the labels")
+
+	// The admin adds a worker, is shown its token once, and removes it again.
+	size(1440, 900)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers"})
+	pageButton := func(name string) string {
+		return `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === '` + name + `')`
+	}
+	b.Until("the page to add a worker", pageButton("Add worker")+` !== undefined`, 30*time.Second)
+	b.Expect("it is said where the worker starts",
+		`document.querySelector('.hx-settings-main').textContent.includes('partition starts no process there')`)
+	b.Eval(pageButton("Add worker") + `.click()`)
+	form = `document.querySelector('form[aria-label="Add a worker"]')`
+	b.Until("the dialog to add a worker", form+` !== null`, 5*time.Second)
+	typeIn("worker", "laptop")
+	pictures("worker-add")
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the token", `document.querySelector('pre.token')?.textContent.startsWith('ptn_') === true`, 10*time.Second)
+	b.Expect("the token is in no address and no storage", `!location.href.includes('ptn_') &&
+		!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes('ptn_')`)
+	pictures("worker-token")
+	b.Eval(dialogButton("Done") + `.click()`)
+	b.Until("the token is gone", dialogs(0)+` && !document.body.textContent.includes('ptn_')`, 5*time.Second)
+	// The next navigation starts a new document, without what these dialogs reported.
+	policy("in the dialogs of a new worker")
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/schedule"})
+	b.Until("the page of the new worker", pageButton("Remove worker")+` !== undefined`, 30*time.Second)
+	b.Eval(pageButton("New token") + `.click()`)
+	b.Until("the question for a new token", dialogs(1), 5*time.Second)
+	pictures("worker-new-token")
+	b.Eval(dialogButton("Cancel") + `.click()`)
+	b.Until("cancelled", dialogs(0), 5*time.Second)
+	b.Eval(pageButton("Remove worker") + `.click()`)
+	b.Until("the question before removing", dialogs(1), 5*time.Second)
+	pictures("worker-remove")
+	b.Eval(dialogButton("Remove") + `.click()`)
+	b.Until("removed", `document.querySelector('app-workers').textContent.includes('Removed owner / laptop.')
+		&& location.pathname === '/settings/workers'`, 10*time.Second)
+	policy("on the workers")
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in
@@ -716,9 +798,10 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 		t.Fatal(err)
 	}
 	e := newEnv(t, Options{
-		Blocked:   blocked,
-		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		Blocked:        blocked,
+		RepoUsers:      map[string]string{repo: "owner", otherRepo: "owner"},
+		Web:            &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+		WorkerListener: testListener,
 	})
 	clock = e.clock
 	ctx, cancel := context.WithCancel(e.ctx)
