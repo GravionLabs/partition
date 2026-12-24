@@ -204,6 +204,43 @@ type DependencyIssue struct {
 	NotOne bool
 }
 
+// DependencyAlert is an open Dependabot alert with a fixed version. Everything
+// but Number and CreatedAt is text of an advisory or a repository.
+type DependencyAlert struct {
+	Number    int
+	Ecosystem string
+	Package   string
+	// Range is the vulnerable version range, Fixed the first version outside.
+	Range    string
+	Fixed    string
+	Severity string
+	Manifest string
+	// Advisory is the GHSA id.
+	Advisory  string
+	CreatedAt time.Time
+}
+
+// DependencyAlerts is what a read of the alerts of a repository gave.
+type DependencyAlerts struct {
+	Alerts []DependencyAlert
+	// Missing, when set, says why the alerts can not be read and how to add
+	// what is missing.
+	Missing string
+}
+
+// AlertReport is what the dispatcher tells the tracker about alerts that are
+// due and that the log names no issue for.
+type AlertReport struct {
+	Base   string
+	Alerts []DependencyAlert
+}
+
+// NamedAlerts are the alerts an issue of the dispatcher names.
+type NamedAlerts struct {
+	Issue  int
+	Alerts []int
+}
+
 // Checks is the payload of ChecksCompleted.
 type Checks struct {
 	Pull       int    `json:"pull"`

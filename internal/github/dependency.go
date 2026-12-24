@@ -97,7 +97,7 @@ func dependencyChecks(failed []events.FailedCheck) string {
 
 // touches is the Touches: line of the files. A name that the line can not
 // hold, as one with a space or a comma, is counted instead of named.
-func touches(files []string) string {
+func touches(files []string, of string) string {
 	var named []string
 	for _, f := range files {
 		if len(named) == dependencyFilesMax {
@@ -114,7 +114,7 @@ func touches(files []string) string {
 		line = "Touches: (no file could be named)"
 	}
 	if rest := len(files) - len(named); rest > 0 {
-		line += fmt.Sprintf("\n\nFiles of the pull request that this line does not name: %d.", rest)
+		line += fmt.Sprintf("\n\n%s that this line does not name: %d.", of, rest)
 	}
 	return line
 }
@@ -137,7 +137,7 @@ func dependencyBody(p dependencyPullRead, r events.DependencyReport, files []str
 		"Merging the pull request of the bot, pushing to its branch, and other updates.\n\n" +
 		"## Risk\n\n" +
 		"Level: medium. A new version of a dependency can change behavior that no check covers.\n\n" +
-		touches(files) + "\n"
+		touches(files, "Files of the pull request") + "\n"
 }
 
 // dependencyPullRead is a pull request as ReportDependency reads it.

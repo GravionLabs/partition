@@ -1,0 +1,161 @@
+package dispatcher
+
+// The issue of dependency alerts. With dependency_issues the alerts of a
+// repository are read at most once an hour, and those that stayed open get one
+// issue, which a person releases. The log says when the alerts were read and
+// which of them an issue names; the tracker itself says what its issues hold,
+// so a stop between a write and its record writes nothing twice.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+const (
+	// EventDependencyAlertsRead records that the alerts of a repository are
+	// about to be read. It is of no item.
+	EventDependencyAlertsRead = "dependency.alerts_read"
+	// EventDependencyAlertsReported records the alerts an issue names. It is
+	// of no item.
+	EventDependencyAlertsReported = "dependency.alerts_reported"
+)
+
+const (
+	// alertsEvery is the least time between two reads of the alerts of a
+	// repository.
+	alertsEvery = time.Hour
+	// alertDue is how long an alert is left to the update bot.
+	alertDue = 7 * 24 * time.Hour
+)
+
+type alertsRead struct {
+	Repo string    `json:"repo"`
+	At   time.Time `json:"at"`
+}
+
+type alertsReported struct {
+	Repo   string `json:"repo"`
+	Issue  int    `json:"issue"`
+	Alerts []int  `json:"alerts"`
+}
+
+// reportAlerts writes the issues of alerts that are due.
+func (r *Reactor) reportAlerts(ctx context.Context) error {
+	ctx, set := r.pin(ctx)
+	if r.dependencies == nil {
+		return nil
+	}
+	var failed error
+	for _, repo := range set.DependencyRepositories() {
+		if !set.Accepting(repo) {
+			continue
+		}
+		if err := r.reportRepoAlerts(ctx, repo, set.Base(repo)); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("the dependency alerts of %s: %w", repo, err))
+		}
+	}
+	return failed
+}
+
+// reportRepoAlerts returns the errors of the store. A call to the tracker that
+// fails is logged and made again with the next read.
+func (r *Reactor) reportRepoAlerts(ctx context.Context, repo, base string) error {
+	now := r.now()
+	// The keys of the reads are <repo>#0/<time>.
+	latest, err := r.store.LatestPerSubject(ctx, store.SourceDispatcher, repo, EventDependencyAlertsRead)
+	if err != nil {
+		return err
+	}
+	if ev, ok := latest[0]; ok {
+		var last alertsRead
+		if err := json.Unmarshal(ev.Payload, &last); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		if now.Sub(last.At) < alertsEvery {
+			return nil
+		}
+	}
+	// Recorded before the read, so that a failure or a stop does not read
+	// again before the hour is over.
+	if err := r.recordAlerts(ctx, EventDependencyAlertsRead, repo+"#0/"+now.UTC().Format(time.RFC3339Nano),
+		alertsRead{Repo: repo, At: now.UTC()}); err != nil {
+		return err
+	}
+	read, err := r.dependencies.DependencyAlerts(ctx, repo)
+	if err != nil {
+		r.log.Warn("reading the dependency alerts failed", "repo", repo, "error", err)
+		return ctx.Err()
+	}
+	if read.Missing != "" {
+		if r.firstMissing(repo) {
+			r.log.Warn("no issues of dependency alerts", "repo", repo, "missing", read.Missing)
+		}
+		return nil
+	}
+	records, err := r.store.RepoEventsSince(ctx, store.SourceDispatcher, EventDependencyAlertsReported, time.Time{})
+	if err != nil {
+		return err
+	}
+	told := map[int]bool{}
+	for _, ev := range records {
+		var p alertsReported
+		if err := json.Unmarshal(ev.Payload, &p); err != nil {
+			return fmt.Errorf("event %d: %w", ev.Position, err)
+		}
+		if p.Repo != repo {
+			continue
+		}
+		for _, n := range p.Alerts {
+			told[n] = true
+		}
+	}
+	report := events.AlertReport{Base: base}
+	for _, a := range read.Alerts {
+		if !told[a.Number] && now.Sub(a.CreatedAt) >= alertDue {
+			report.Alerts = append(report.Alerts, a)
+		}
+	}
+	if len(report.Alerts) == 0 {
+		return nil
+	}
+	named, err := r.dependencies.ReportAlerts(ctx, repo, report)
+	if err != nil {
+		r.log.Warn("reporting dependency alerts failed", "repo", repo, "error", err)
+		return ctx.Err()
+	}
+	for _, n := range named {
+		if err := r.recordAlerts(ctx, EventDependencyAlertsReported, "dependency-alerts/"+repo+"#"+strconv.Itoa(n.Issue),
+			alertsReported{Repo: repo, Issue: n.Issue, Alerts: n.Alerts}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// firstMissing says whether this is the first time since the start that the
+// alerts of the repository can not be read.
+func (r *Reactor) firstMissing(repo string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	first := !r.alertsMissing[repo]
+	r.alertsMissing[repo] = true
+	return first
+}
+
+func (r *Reactor) recordAlerts(ctx context.Context, typ, key string, payload any) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, _, err = r.store.AppendEvent(context.WithoutCancel(ctx), store.NewEvent{
+		Source: store.SourceDispatcher, Type: typ, Key: key, Payload: data,
+	})
+	return err
+}

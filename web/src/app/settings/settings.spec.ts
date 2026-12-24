@@ -593,13 +593,13 @@ describe('the repositories on the page', () => {
 
     const toggle = box('dependency_issues') as HTMLInputElement;
     expect(toggle.checked).toBe(false);
-    expect(text(settings())).toContain('Issues for red dependency updates');
+    expect(text(settings())).toContain('Issues for red dependency updates and alerts');
     toggle.click();
     await press('Change repository', card());
     await press('Change', dialog()!);
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
-    expect(text(card())).toContain('Switched on for it: Issues for red dependency updates');
+    expect(text(card())).toContain('Switched on for it: Issues for red dependency updates and alerts');
   });
 
   it('adds a repository and says that it starts off and what is missing', async () => {

@@ -90,7 +90,11 @@ type Tracker struct {
 	dependencyWait time.Time
 	closedIssues   map[int]bool
 	notDependency  map[string]bool
-	proposals      []Proposal
+	// alerts is what a read of the alerts of a repository answers.
+	alerts      map[string]events.DependencyAlerts
+	alertReads  map[string]int
+	alertIssues map[string][]alertsIssue
+	proposals   []Proposal
 	// accepted holds the key of the standing acceptance, withdrawal the
 	// position of the withdrawal after it.
 	accepted map[store.ItemRef]string
@@ -106,6 +110,7 @@ type Tracker struct {
 func NewTracker(log events.Log) *Tracker {
 	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
 		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
+		alerts: map[string]events.DependencyAlerts{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
 }
@@ -849,6 +854,76 @@ func (t *Tracker) ReportDependency(_ context.Context, repo string, r events.Depe
 	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: kind,
 		Text: strconv.Itoa(r.Pull) + " " + r.News + " " + r.Head})
 	return found, nil
+}
+
+// WriteAlertsIssue is the kind of the write of an issue of dependency alerts.
+const WriteAlertsIssue = "alerts_issue"
+
+type alertsIssue struct {
+	number int
+	alerts []int
+}
+
+// SetDependencyAlerts sets what DependencyAlerts answers for a repository.
+func (t *Tracker) SetDependencyAlerts(repo string, read events.DependencyAlerts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alerts[repo] = read
+}
+
+// AlertReads returns how often the alerts of a repository were read.
+func (t *Tracker) AlertReads(repo string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.alertReads[repo]
+}
+
+// DependencyAlerts returns what SetDependencyAlerts set.
+func (t *Tracker) DependencyAlerts(_ context.Context, repo string) (events.DependencyAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.alertReads[repo]++
+	if t.fail != nil {
+		return events.DependencyAlerts{}, t.fail
+	}
+	return t.alerts[repo], nil
+}
+
+// ReportAlerts keeps one open issue of alerts per repository and names no
+// alert twice. A write is recorded as "<repo> <alerts>". CloseIssue closes one.
+func (t *Tracker) ReportAlerts(_ context.Context, repo string, r events.AlertReport) ([]events.NamedAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.fail != nil {
+		return nil, t.fail
+	}
+	var named []events.NamedAlerts
+	told, open := map[int]bool{}, false
+	for _, i := range t.alertIssues[repo] {
+		named = append(named, events.NamedAlerts{Issue: i.number, Alerts: i.alerts})
+		open = open || !t.closedIssues[i.number]
+		for _, n := range i.alerts {
+			told[n] = true
+		}
+	}
+	if open {
+		return named, nil
+	}
+	issue := alertsIssue{number: 300 + len(t.alertIssues[repo])}
+	var text []string
+	for _, a := range r.Alerts {
+		if !told[a.Number] {
+			issue.alerts = append(issue.alerts, a.Number)
+			text = append(text, strconv.Itoa(a.Number))
+		}
+	}
+	if len(issue.alerts) == 0 {
+		return named, nil
+	}
+	t.alertIssues[repo] = append(t.alertIssues[repo], issue)
+	t.writes = append(t.writes, Write{Item: store.ItemRef{Repo: repo, Number: issue.number}, Kind: WriteAlertsIssue,
+		Text: repo + " " + strings.Join(text, ",")})
+	return append(named, events.NamedAlerts{Issue: issue.number, Alerts: issue.alerts}), nil
 }
 
 // HoldDependencyComments makes ReportDependency ask to wait until then before

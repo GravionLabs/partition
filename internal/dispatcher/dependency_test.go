@@ -14,6 +14,16 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
+// ReportAlerts is cut as ReportDependency is.
+func (l *lateDependencies) ReportAlerts(ctx context.Context, repo string, r events.AlertReport) ([]events.NamedAlerts, error) {
+	named, err := l.Tracker.ReportAlerts(ctx, repo, r)
+	if l.cut {
+		l.cut = false
+		return nil, errors.New("stopped")
+	}
+	return named, err
+}
+
 // lateDependencies is the fake tracker of an environment. With cut set, one
 // report is written and then fails, as when the dispatcher stops before its
 // record.

@@ -146,7 +146,8 @@ type Repo struct {
 	// looks for the cause and writes a bug issue.
 	RedBaseIssues bool `yaml:"red_base_issues" json:"red_base_issues"`
 	// DependencyIssues makes the dispatcher write an issue for a dependency
-	// update pull request of a bot whose checks are red.
+	// update pull request of a bot whose checks are red, and one for the
+	// dependency alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
@@ -786,7 +787,7 @@ func (f *File) FlakyIssues(repo string) bool {
 }
 
 // DependencyIssues reports whether the dispatcher writes issues for the red
-// dependency updates of a repository; false for one that is not listed.
+// dependency updates and the dependency alerts of a repository; false for one that is not listed.
 func (f *File) DependencyIssues(repo string) bool {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	return i >= 0 && f.Repos[i].DependencyIssues
