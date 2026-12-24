@@ -98,6 +98,35 @@ export interface ReadTotals {
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
+/** The figures of a day or a repository; a figure without data is null. */
+export interface ReadTrendFigures {
+  merged: number;
+  merged_by_hand: number;
+  handovers: number;
+  median_lead_seconds: number | null;
+  cost: ReadTotals['cost'];
+  working_seconds: number | null;
+  waiting_seconds: number | null;
+}
+
+/** The answer of GET /v1/trends. */
+export interface ReadTrends {
+  version: number;
+  since: string;
+  until: string;
+  time_zone: string;
+  repo?: string;
+  read_at: string;
+  days: (ReadTrendFigures & { day: string })[];
+  repos: (ReadTrendFigures & { repo: string })[];
+  workers: {
+    user: string;
+    name: string;
+    slots_last_registered: number;
+    days: { day: string; busy_seconds: number | null }[];
+  }[];
+}
+
 export interface ReadEvent {
   version: number;
   position: number;
