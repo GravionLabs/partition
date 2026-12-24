@@ -19,6 +19,8 @@ WorkingDirectory=%h/partition
 EnvironmentFile=%h/.config/partition/service.env
 Environment=PARTITION_SERVICE=systemd:%n
 RuntimeDirectory=partition-worker-%i
+# The state beside the pid file, for partition update, outlives a restart.
+RuntimeDirectoryPreserve=restart
 ExecStartPre=-/bin/rm -f %t/partition-worker-%i/worker.pid
 ExecStart=%h/.local/bin/partition worker --dispatcher ${PARTITION_DISPATCHER_URL} --token-file %i.token --config %i.yaml --pid-file %t/partition-worker-%i/worker.pid $PARTITION_WORKER_FLAGS
 Restart=on-failure

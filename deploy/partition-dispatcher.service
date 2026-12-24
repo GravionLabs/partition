@@ -23,6 +23,9 @@ Environment=PARTITION_SERVICE=systemd:%n
 # The pid file is for partition restart and update. It lives in a directory of
 # the unit, and one left over never blocks a start.
 RuntimeDirectory=partition-dispatcher
+# The state beside the pid file has to outlive an automatic restart: partition
+# update reads there what an exchange migrated.
+RuntimeDirectoryPreserve=restart
 ExecStartPre=-/bin/rm -f %t/partition-dispatcher/dispatcher.pid
 ExecStart=%h/.local/bin/partition dispatch --listen ${PARTITION_LISTEN} --config partition.yaml --cert dispatcher.crt --key dispatcher.key --pid-file %t/partition-dispatcher/dispatcher.pid $PARTITION_DISPATCH_FLAGS
 # After a failure only: a stop by you stays a stop.

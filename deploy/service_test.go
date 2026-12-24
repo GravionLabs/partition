@@ -167,6 +167,16 @@ func TestAPidFileLeftOverDoesNotKeepAUnitFromStarting(t *testing.T) {
 	}
 }
 
+func TestTheStateOfAnExchangeSurvivesARestart(t *testing.T) {
+	for _, unit := range units {
+		// Else systemd removes the runtime directory, and with it the state
+		// beside the pid file, before it starts the process again.
+		if v := unitValue(t, unit, "Service", "RuntimeDirectoryPreserve"); v != "restart" {
+			t.Errorf("%s: RuntimeDirectoryPreserve=%s", unit, v)
+		}
+	}
+}
+
 func TestNoSecretIsInAUnitAndThePathHasOnePlace(t *testing.T) {
 	for _, unit := range units {
 		text := readFile(t, unit)
