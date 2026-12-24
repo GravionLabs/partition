@@ -1,6 +1,6 @@
 # GitHub as an event source
 
-`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate and the issues and comments of its [faults](flow.md#faults-and-the-loop) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal).
+`partition dispatch` is the only process of partition that reads GitHub for work, package [`internal/github`](../internal/github/). It reads with installation tokens of a GitHub App of your own ([create one](#create-your-app)). Its only writes are the handover of an item, its end, the merge of an approved commit, where configured the close of its issue, the comment of a [report](flow.md#the-report-flow) with the close of its issue, the start of the candidate workflow of a [release](flow.md#releases), the branch, pull request and merge of its candidate the issues and comments of its [faults](flow.md#faults-and-the-loop), the issues and comments about [flaky checks](#flaky-checks), [dependency updates](#dependency-updates) and [dependency alerts](#dependency-alerts), the issues of [proposals](#proposals), the removal of [the plan label](#the-plan-label) and the comment on a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) ([flow.md](flow.md)). Your own login is never used by it. Terms: [ready mark](../GLOSSARY.md#ready-mark), [accept label](../GLOSSARY.md#accept-label), [proposal](../GLOSSARY.md#proposal).
 
 ## Create your app
 
@@ -16,7 +16,7 @@ partition has no app of its own and no default: each instance uses the app of th
    chmod 600 ~/.config/partition/app.pem
    ```
 
-4. On the page of the app choose **Install App**, then the account, and select the repositories: every configured one and every one a `Requires:` line names.
+4. On the page of the app choose **Install App**, then the account, and select the repositories: every configured one and every one a [`Requires:`](#requires) line names.
 5. Put id and key file into `partition.yaml`, then run `partition config check partition.yaml`:
 
    ```yaml
@@ -90,9 +90,9 @@ Source `github` for both paths, so the same change is one event.
 
 | Type | Key | When |
 | :-- | :-- | :-- |
-| `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | open, with the accept label and no skip label, the ready mark holds, no open blocker, every `Requires:` line met |
+| `item.accepted` | `<repo>#<n>/ready/<body sha256>`; after a withdrawal `/<position of the withdrawal>` follows | in a repository that is switched on: open, with the accept label and no skip label, the ready mark holds, no open blocker, every [`Requires:`](#requires) line met |
 | `plan.requested` | `<repo>#<n>/plan.requested/<text sha256>/<id of the labeled event>`; `/<position of the request before>` follows, unless it is the first | an open issue has [the plan label](#the-plan-label), with another text or label event than at the last request |
-| `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, loses the accept label, gets a skip label or its mark no longer holds the body |
+| `item.withdrawn` | the key of the acceptance with `withdrawn` for `ready` | an accepted item is closed, deleted or transferred, loses the accept label, gets a skip label or its mark no longer holds the body, also in a repository that is switched off; [`partition item revert`](#taking-a-merge-back) writes it too |
 | `pull_request.opened` | `<repo>#<pr>/head/<commit>` | the first head of a pull request the log sees |
 | `pull_request.head_changed` | `<repo>#<pr>/head/<commit>` | every later head |
 | `pull_request.merged` | `<repo>#<pr>/merged` | |
@@ -113,7 +113,7 @@ Source `github` for both paths, so the same change is one event.
 - **Labels** of `item.accepted` are all labels of the issue at acceptance, in `labels`; a route with `label` in [configuration.md](configuration.md) matches on them.
 - **Waiting** is `waiting` of `item.accepted`: how many open issues of the same repository wait for the item, directly or through others, each counted once. It orders new items in the queue ([flow.md](flow.md)). It is counted once, right before the acceptance, with conditional reads of `/issues/{n}/dependencies/blocking`: none for an issue that blocks nothing, which the issue itself says, else one per issue on the way that blocks others, at most 20. Beyond that, and when a read fails, it is the number seen until then. It is not counted again, so it may be old: issues closed, opened or linked later do not change it. An event without it stays valid and counts as none.
 - **Paths** are `paths` of `item.accepted`: the files of the lines `Touches:` of the issue, separated by commas. The line is read like `Requires:`, not in a code fence or an HTML comment. A leading `./`, backticks and spaces do not matter, a text in brackets after a path is dropped, and an entry with a space in it is no path. The line is a plan, not a promise; it orders new items in the queue ([flow.md](flow.md)). An event without it stays valid and has no overlap with any item.
-- **The item of a pull request** is `Closes #<n>` in its body, else its branch `<type>/<n>-<slug>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
+- **The item of a pull request** is the `#<n>` after the first closing keyword in its body, else that of its branch `<type>/<n>-<slug>`. The keywords are `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` and `resolved`, without case, and a colon may follow one, as in `Closes #<n>`. A pull request from a fork belongs to no item, and so does one whose base branch is not the base its item was accepted with, such as a release pull request into `main`. An item keeps that base when the `base` of its repository changes, so its pull request is still recognized; a number with no accepted item goes by the current `base`. A pull request retargeted to the base gets its item with its next head, or when it is closed or merged.
 - **An item** exists in the store only once it has an `item.accepted`; earlier events of it wait until then.
 - A blocker added after the acceptance does not withdraw it.
 - **A close** is read for every item that is not merged or closed, also after its acceptance was withdrawn: by the webhook `issues` (`closed`), and by the reader, which lists the open issues of the repository once per read and reads those of the items that are not in the list. So the first read after a start finds the issues closed before. A reopened and closed issue gives a new event; without the webhook the reader sees that only when it read the issue as open in between.
@@ -219,6 +219,26 @@ For a [release](flow.md#faults-and-the-loop) the dispatcher writes each fault as
 
 The calls are `GET /repos/{repo}/issues?state=all&since=…` before a write, `GET /repos/{repo}/issues/{n}` for the known fault issues, `POST /repos/{repo}/issues`, and the comments of an issue (`GET` and `POST`). They use the token that writes issues.
 
+## Requires
+
+A line `Requires:` in the text of an issue names work of another repository, or of the same one, that the issue waits for. It has one of two forms:
+
+```text
+Requires: <owner>/<repo>@M<nnn> released
+Requires: <owner>/<repo>#<n>
+```
+
+| Form | Waits for |
+| :-- | :-- |
+| `<owner>/<repo>@M<nnn> released` | a closed milestone of that repository whose title starts with that number: `M013`, `M13 Topic` and `M013 (1.2.0)` are the same. `rc` in place of `released` waits for the same |
+| `<owner>/<repo>#<n>` | the Feature `#<n>`: closed as completed, and released. It is released when a release holds its last closed PBI or Bug, a sub-issue whose title starts with `[PBI]` or `[Bug]` or that has that label: the version in brackets in the title of its milestone, as `(1.2.0)`, is tagged, `v1.2.0` or `1.2.0`, or the highest tag `v<x.y.z>` holds a merge commit of it, of a pull request that closed it or has `(#<number>)` in its title |
+
+- **How it is read.** One requirement a line, also as a list item; backticks do not matter. A line in a code fence or an HTML comment is not read, and a line of neither form is dropped, so it holds nothing back.
+- **The Feature counts too.** The lines of the issue and, when its parent is a Feature (`[Feature]` in the title, or the label), those of the Feature must all be met.
+- **What is not found is not met**, such as a repository the app is not installed on.
+
+An issue that is not accepted because of a line is read again with the next read.
+
 ## The ready mark
 
 The accept label alone accepts nothing. The author of an issue in a public repository can edit its text after a person set the label, and the text becomes the task of an agent. The mark records which text a person accepted: after an edit it no longer holds, and an accepted issue is withdrawn.
@@ -239,7 +259,7 @@ With `PARTITION_DATABASE_URL` the command takes the accept label of the reposito
 partition issue ready --check <owner/repo#n>
 ```
 
-This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a `Requires:` line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
+This writes nothing and says whether the issue would be accepted, and if not every reason: closed, the accept label, a skip label, the mark, an open blocker, a [`Requires:`](#requires) line. It too needs a login with write access, as GitHub tells only such a login who may write. It exits with 0 when the issue would be accepted.
 
 Another tool may write the mark too: every comment of that form by such a person counts, whoever wrote the program.
 
@@ -296,7 +316,7 @@ An unchanged list answers with 304, which costs no quota. In the counts it is pa
 ## The two paths
 
 - **Webhook** `POST /webhooks/github`: the `X-Hub-Signature-256` HMAC is checked first; a wrong or missing one is 401. An item and checks are read again from the API, a pull request event is taken from the payload. A failed read or append is 500. GitHub does not resend a failed delivery by itself; the reader makes up for it.
-- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
+- **Reader**: once at start and every interval it lists the open issues with the accept label of each repository and the open pull requests, and with [the plan label](#the-plan-label) on those with that label, reads the issues that have a [priority](running.md#priority-of-an-issue) and the open blockers of the high ones, at most 100 issues, looks again at accepted items and open pull requests the lists no longer hold, and reads the check suites of each open head, [the conflicts of release pull requests](#conflicts-of-release-pull-requests), [the base](#the-base) and [the bug issues](#bug-issues). After a close by the dispatcher it reads that repository at once, see [the close](#the-close). Every read is conditional (ETag per route and token); a 304 costs no quota and uses the cached answer.
 
 ### The candidates from pinax
 
