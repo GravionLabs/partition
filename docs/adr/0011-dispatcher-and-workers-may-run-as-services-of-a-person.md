@@ -1,6 +1,6 @@
 # ADR 0011: Dispatcher and workers may run as services of a person
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 - Issues: #356
 - Builds on: [ADR 0003](0003-scope-and-exit-criteria-of-the-second-study.md), [ADR 0005](0005-go-the-dispatcher-moves-from-study-to-operation.md), [ADR 0007](0007-a-web-app-on-the-read-side-of-the-dispatcher.md), [ADR 0009](0009-what-partition-may-change-about-itself.md)
