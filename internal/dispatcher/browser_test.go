@@ -415,7 +415,31 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("no sideways scrolling of the settings at 400 px", fits)
 	still()
 	b.Screenshot("settings-narrow.png")
+
+	// The same page limits the slots by hand.
+	limit := `document.querySelector('form[aria-label="Limit of owner / mac"]')`
+	for _, field := range []string{"slots", "until"} {
+		b.Expect("the field "+field, limit+`.querySelector('input[name="`+field+`"]') !== null`)
+	}
+	b.Eval(limit + `.querySelector('input[name="slots"]').select()`)
+	b.Call("Input.insertText", map[string]any{"text": "1"})
+	b.Eval(limit + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question of the limit", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+	b.Eval(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Change').click()`)
+	b.Until("the limit holds", `document.querySelector('app-worker-slots').textContent.includes('Decided by: a limit set by hand')
+		&& document.querySelector('app-worker-slots').textContent.includes('May use now: 1 slot')`, 20*time.Second)
+	b.Expect("no sideways scrolling with the limit at 400 px", fits)
+	// The slots are at the top of the page.
+	top := func() {
+		b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+		still()
+	}
+	top()
+	b.Screenshot("worker-slots-narrow.png")
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	top()
+	b.Screenshot("worker-slots-narrow-other-theme.png")
+	b.Eval(`document.querySelector('app-settings-page form[aria-label="Schedule of owner / mac"]').scrollIntoView()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
 	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
@@ -439,6 +463,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	still()
 	b.Screenshot("settings.png")
+	b.Eval(`document.querySelector('app-worker-slots').scrollIntoView()`)
+	still()
+	b.Screenshot("worker-slots.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("worker-slots-other-theme.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	// Mod+F reaches the search, which finds a page by the name of the worker: Cmd
 	// on a Mac, Ctrl elsewhere.
@@ -464,6 +495,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Call("Page.reload", map[string]any{})
 	b.Until("the page after a reload", shows("General › Repositories"), 30*time.Second)
 	policy("at 1440 px")
+	held, err := e.store.WorkerSlots(e.ctx, "owner", "mac")
+	if err != nil || held.Limit == nil || held.Limit.Slots != 1 {
+		t.Errorf("the limit is not stored: %+v %v", held, err)
+	}
 	stored, err := e.store.ChangedSettings(e.ctx)
 	if err != nil {
 		t.Fatal(err)
