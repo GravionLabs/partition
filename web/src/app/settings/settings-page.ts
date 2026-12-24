@@ -23,6 +23,7 @@ import {
 } from '@gravionlabs/helix-app';
 import { HxButton, HxDialog, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
+import { Additions } from './additions';
 import { Api } from '../data/api';
 import { DashboardStore } from '../data/dashboard.store';
 import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
@@ -156,7 +157,7 @@ function page(
     WorkerSlots,
     Workers,
   ],
-  providers: [Sends],
+  providers: [Additions, Sends],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     rowStyles,
@@ -288,9 +289,12 @@ function page(
             </p>
             @if (cards.admin) {
               <p class="add">
-                <button hx-button type="button" (click)="adding.set(true)">Add a repository</button>
+                <button #add hx-button type="button" (click)="adding.set(true)">
+                  Add repositories
+                </button>
               </p>
             }
+            <p class="removed" role="status">{{ removed() }}</p>
             <app-repository-table
               [settings]="cards.repositorySettings"
               [open]="opened()"
@@ -393,7 +397,6 @@ function page(
               [mayChange]="card.mayChange"
               [instanceAccept]="cards.instanceAccept"
               [now]="now()"
-              [notice]="added() === repo ? 'Added ' + repo + '. It is switched off.' : ''"
               (answered)="take($event)"
             />
           } @else {
@@ -402,18 +405,13 @@ function page(
         }
       </hx-dialog>
       <hx-dialog
-        header="Add a repository"
+        header="Add repositories"
         [visible]="adding() && !reopening()"
         (visibleChange)="$event || addClosed()"
         [canClose]="mayClose"
       >
         @if (adding() && cards.admin) {
-          <app-repository-add-form
-            [repositories]="cards.repositories"
-            [instanceAccept]="cards.instanceAccept"
-            (answered)="take($event)"
-            (added)="showAdded($event)"
-          />
+          <app-repository-add-form [repositories]="cards.repositories" />
         }
       </hx-dialog>
       <hx-dialog
@@ -473,7 +471,9 @@ export class SettingsPage {
   /** The repository whose dialog is shown. It follows the address, unless something is typed. */
   protected readonly opened = signal('');
   protected readonly adding = signal(false);
-  protected readonly added = signal('');
+  /** What is said after a repository was removed. */
+  protected readonly removed = signal('');
+  private readonly addButton = viewChild<ElementRef<HTMLButtonElement>>('add');
   /** Whether the person is asked to discard what they typed. */
   protected readonly asking = signal(false);
   /** For a moment, to open again a dialog that the back button closed. */
@@ -604,6 +604,7 @@ export class SettingsPage {
   );
 
   constructor() {
+    inject(Additions).answered = (setting) => this.take(setting);
     const resize = () => this.narrow.set(this.media.matches);
     this.media.addEventListener('change', resize);
     inject(DestroyRef).onDestroy(() => this.media.removeEventListener('change', resize));
@@ -739,12 +740,6 @@ export class SettingsPage {
     }
   }
 
-  protected showAdded(repo: string): void {
-    this.adding.set(false);
-    this.added.set(repo);
-    this.openRepository(repo);
-  }
-
   /** Asked before Escape or the close button close a dialog. */
   protected readonly mayClose = (): boolean => {
     const dirty = this.dirty();
@@ -837,7 +832,10 @@ export class SettingsPage {
   protected focusRow(): void {
     const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('[data-repo]');
     const name = [...rows].find((e) => e.dataset['repo'] === this.lastOpened);
-    name?.closest('tr')?.focus();
+    // A removed one has its row until the table is drawn again.
+    const there = this.cards()?.repositories.some((r) => r.repo === this.lastOpened);
+    const row = there ? name?.closest('tr') : null;
+    (row ?? this.addButton()?.nativeElement)?.focus();
   }
 
   private dirty(): boolean {
@@ -847,20 +845,30 @@ export class SettingsPage {
   private show(repo: string): void {
     this.asking.set(false);
     if (repo) {
+      this.removed.set('');
       this.lastOpened = repo;
       // The back button may have closed the dialog of the one before.
       if (this.opened()) {
         this.reopen();
       }
     }
-    if (repo !== this.added()) {
-      this.added.set('');
-    }
     this.opened.set(repo);
   }
 
-  /** A setting never goes back to an earlier revision, whatever answer comes last. */
+  /**
+   * A setting never goes back to an earlier revision, whatever answer comes last. A repository
+   * without a value was removed: it leaves the list, and its dialog closes.
+   */
   protected take(setting: ReadSetting): void {
+    if (setting.name === 'repository' && setting.value === null) {
+      const key = keyOf(setting).toLowerCase();
+      this.settings.update((all) => (all ?? []).filter((s) => keyOf(s).toLowerCase() !== key));
+      if (this.opened().toLowerCase() === setting.repo!.toLowerCase()) {
+        this.closeRepository();
+        this.removed.set(`Removed ${setting.repo}.`);
+      }
+      return;
+    }
     this.settings.update((all) => newest(all ?? [], [setting]));
   }
 

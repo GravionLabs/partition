@@ -47,7 +47,7 @@ For one added by mistake or no longer wanted ([repositories and labels](../../..
 partition settings repo remove <owner/repo> --by <user>
 ```
 
-A refusal names what is open. The history stays.
+A refusal names what is open. The history stays. An admin can also add and remove repositories in the [web app](../../../docs/running.md#repositories).
 
 ## Only after a yes
 
