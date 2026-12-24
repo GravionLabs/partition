@@ -206,6 +206,25 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		})
 	}
 
+	// The lanes keep their names in view while the board scrolls sideways, and
+	// a step keeps its column.
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
+	b.Until("the board at 375 px", `document.querySelectorAll('app-board a').length === 200`, 30*time.Second)
+	b.Expect("lanes and columns at 375 px", `(() => {
+		const board = document.querySelector('app-board .board');
+		board.scrollLeft = board.scrollWidth;
+		const left = board.getBoundingClientRect().left;
+		const heads = [...board.querySelectorAll('h2.step')].map((h) => h.getBoundingClientRect().left);
+		return board.scrollLeft > 0 && document.documentElement.scrollWidth <= 375
+			&& [...board.querySelectorAll('.lane-name h2')].every((h) => Math.abs(h.getBoundingClientRect().left - left) < 1)
+			&& [...board.querySelectorAll('.lane')].every((lane) => [...lane.querySelectorAll('.cell')]
+				.every((cell, at) => Math.abs(cell.getBoundingClientRect().left - heads[at]) < 1));
+	})()`)
+	b.Screenshot("board-scrolled.png")
+
 	// With one card the columns still reach the end of the page, without scrolling it.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
@@ -214,7 +233,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the board of one card", `document.querySelectorAll('app-board a').length === 1`, 30*time.Second)
 	b.Expect("the columns are as high as the page", `(() => {
 		const main = document.querySelector('.layout-main');
-		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section').getBoundingClientRect().bottom;
+		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;
 		return gap >= 0 && gap < 40 && main.scrollHeight <= main.clientHeight;
 	})()`)
 	b.Screenshot("board-one-card.png")

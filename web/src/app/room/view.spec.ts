@@ -1,124 +1,228 @@
-import { item, state } from '../../testing/dispatcher';
-import { relative } from './time';
-import { poimenLink, repositories, room, silent, waitReason } from './view';
+import { item, state } from "../../testing/dispatcher";
+import { relative } from "./time";
+import {
+  board,
+  poimenLink,
+  repositories,
+  room,
+  silent,
+  waitReason,
+} from "./view";
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
   lease: `lease-${number}`,
-  repo: 'acme/shop',
+  repo: "acme/shop",
   number,
-  user: 'alice',
-  worker: 'mac',
-  role: 'implement',
+  user: "alice",
+  worker: "mac",
+  role: "implement",
   since,
   expires_at: since,
 });
 
-describe('room', () => {
-  it('makes a sentence from every code of the read side', () => {
+describe("room", () => {
+  it("makes a sentence from every code of the read side", () => {
     const codes = [
-      'paused',
-      'daily_cost_limit',
-      'no_worker',
-      'no_worker_seen',
-      'no_worker_with_tags',
-      'no_free_slot',
-      'accounts_at_limit',
-      'slot_limit',
-      'queued',
+      "paused",
+      "daily_cost_limit",
+      "no_worker",
+      "no_worker_seen",
+      "no_worker_with_tags",
+      "no_free_slot",
+      "accounts_at_limit",
+      "slot_limit",
+      "queued",
     ];
     for (const reason of codes) {
-      expect(waitReason({ reason, needs: ['macos'] })).toMatch(/^[A-Z].* .*\.$/);
+      expect(waitReason({ reason, needs: ["macos"] })).toMatch(
+        /^[A-Z].* .*\.$/,
+      );
     }
-    expect(waitReason({ reason: 'no_worker_with_tags', needs: ['macos', 'gpu'] })).toContain(
-      'macos, gpu',
-    );
+    expect(
+      waitReason({ reason: "no_worker_with_tags", needs: ["macos", "gpu"] }),
+    ).toContain("macos, gpu");
   });
 
-  it('shows an unknown code as it is', () => {
-    expect(waitReason({ reason: 'moon_phase' })).toBe('moon_phase');
+  it("shows an unknown code as it is", () => {
+    expect(waitReason({ reason: "moon_phase" })).toBe("moon_phase");
   });
 
-  it('sorts into needs you, running and waiting, the oldest first', () => {
+  it("sorts into needs you, running and waiting, the oldest first", () => {
     const lists = room(
       state(1, {
         items: [
-          { ...item(1, 'handover'), title: 'One', handover_reason: 'Checks are red.' },
-          { ...item(2), title: 'Two' },
+          {
+            ...item(1, "handover"),
+            title: "One",
+            handover_reason: "Checks are red.",
+          },
+          { ...item(2), title: "Two" },
           item(3),
         ],
-        leases: [lease(3, '2026-12-22T09:00:00Z'), lease(2, '2026-12-22T08:00:00Z')],
+        leases: [
+          lease(3, "2026-12-22T09:00:00Z"),
+          lease(2, "2026-12-22T08:00:00Z"),
+        ],
         blocked_issues: [
           {
-            repo: 'acme/shop',
+            repo: "acme/shop",
             number: 4,
-            title: 'Four',
-            user: 'alice',
-            blockers: ['acme/shop#3'],
-            read_at: '2026-12-22T09:00:00Z',
+            title: "Four",
+            user: "alice",
+            blockers: ["acme/shop#3"],
+            read_at: "2026-12-22T09:00:00Z",
           },
         ],
       }),
-      '',
+      "",
     );
 
     expect(lists.needs.map((r) => [r.number, r.title, r.line])).toEqual([
-      [1, 'One', 'Checks are red.'],
+      [1, "One", "Checks are red."],
     ]);
     expect(lists.running.map((r) => [r.number, r.line])).toEqual([
-      [2, 'implement on mac'],
-      [3, 'implement on mac'],
+      [2, "implement on mac"],
+      [3, "implement on mac"],
     ]);
     expect(lists.waiting.map((r) => [r.title, r.line])).toEqual([
-      ['Four', 'Blocked by acme/shop#3.'],
+      ["Four", "Blocked by acme/shop#3."],
     ]);
   });
 
-  it('narrows the lists to a repository, and keeps the selected one to choose', () => {
+  it("narrows the lists to a repository, and keeps the selected one to choose", () => {
     const s = state(1, {
-      items: [item(1, 'handover'), { ...item(2, 'handover'), repo: 'acme/app' }],
+      items: [
+        item(1, "handover"),
+        { ...item(2, "handover"), repo: "acme/app" },
+      ],
     });
 
-    expect(room(s, 'acme/app').needs.map((r) => r.number)).toEqual([2]);
-    expect(repositories(s, 'acme/gone')).toEqual(['acme/app', 'acme/gone', 'acme/shop']);
+    expect(room(s, "acme/app").needs.map((r) => r.number)).toEqual([2]);
+    expect(repositories(s, "acme/gone")).toEqual([
+      "acme/app",
+      "acme/gone",
+      "acme/shop",
+    ]);
   });
 
-  it('counts a worker as silent after two minutes without a heartbeat', () => {
-    const now = Date.parse('2026-12-22T10:02:00Z');
-    const worker = { last_seen: '2026-12-22T10:00:00Z' } as never;
+  it("counts a worker as silent after two minutes without a heartbeat", () => {
+    const now = Date.parse("2026-12-22T10:02:00Z");
+    const worker = { last_seen: "2026-12-22T10:00:00Z" } as never;
 
     expect(silent(worker, now)).toBe(false);
     expect(silent(worker, now + 1)).toBe(true);
     expect(silent({} as never, now)).toBe(true);
   });
 
-  it('writes relative times', () => {
+  it("writes relative times", () => {
     const now = 1_000_000_000;
 
-    expect(relative(now - 1_000, now)).toBe('now');
-    expect(relative(now - 42_000, now)).toBe('42 s ago');
-    expect(relative(now - 5 * 60_000, now)).toBe('5 min ago');
-    expect(relative(now - 3 * 3_600_000, now)).toBe('3 h ago');
-    expect(relative(now + 2 * 86_400_000, now)).toBe('in 2 d');
+    expect(relative(now - 1_000, now)).toBe("now");
+    expect(relative(now - 42_000, now)).toBe("42 s ago");
+    expect(relative(now - 5 * 60_000, now)).toBe("5 min ago");
+    expect(relative(now - 3 * 3_600_000, now)).toBe("3 h ago");
+    expect(relative(now + 2 * 86_400_000, now)).toBe("in 2 d");
   });
 });
 
-describe('poimenLink', () => {
-  it.each([
-    'group/project/repo',
-    'shop',
-    'acme/',
-    'acme/shop&pr=1',
-    'acme/my shop',
-    '../shop',
-    'acme/..',
-  ])('is none for %s, which is not owner/name on GitHub', (repo) => {
-    expect(poimenLink({ ...item(1, 'handover'), repo })).toBeUndefined();
+describe("board", () => {
+  const job = (number: number, since: string) => ({
+    job: `job-${number}`,
+    repo: "acme/shop",
+    number,
+    user: "alice",
+    role: "implement",
+    since,
+    reason: "paused",
+  });
+  const numbers = (cards: { number: number }[]) => cards.map((c) => c.number);
+
+  it("puts an item in Running exactly when a session of it holds a lease", () => {
+    for (const step of ["implement", "checks", "merge", "handover"]) {
+      const items = [item(1, step), item(2, step)];
+      const [column] = board(
+        state(1, { items, leases: [lease(2, "2026-12-22T09:00:00Z")] }),
+        "",
+      ).columns;
+
+      expect(numbers(column.running), step).toEqual([2]);
+      expect(numbers(column.waiting), step).toEqual([1]);
+    }
   });
 
-  it('takes every character of a GitHub name', () => {
-    expect(poimenLink({ ...item(1, 'handover'), repo: 'a-1/.github_x.y' })).toBe(
-      'poimen://task?repo=a-1/.github_x.y&issue=1',
-    );
+  it("keeps a lease of another repository away from an item", () => {
+    const items = [{ ...item(2), repo: "acme/app" }];
+    const [column] = board(
+      state(1, { items, leases: [lease(2, "2026-12-22T09:00:00Z")] }),
+      "",
+    ).columns;
+
+    expect(column.running).toEqual([]);
+  });
+
+  it("orders Waiting by the longest wait, and Running by the start", () => {
+    const [column] = board(
+      state(1, {
+        items: [1, 2, 3, 4, 5].map((n) => item(n)),
+        leases: [
+          lease(1, "2026-12-22T09:00:00Z"),
+          lease(2, "2026-12-22T08:00:00Z"),
+        ],
+        // Item 3 has no job: the state does not say since when it waits.
+        waiting_jobs: [
+          job(4, "2026-12-22T09:00:00Z"),
+          job(5, "2026-12-22T07:00:00Z"),
+        ],
+      }),
+      "",
+    ).columns;
+
+    expect(numbers(column.running)).toEqual([2, 1]);
+    expect(numbers(column.waiting)).toEqual([5, 4, 3]);
+  });
+
+  it("says for every step without a job what it waits for", () => {
+    const words = (step: string) =>
+      board(state(1, { items: [item(1, step)] }), "").columns[0].waiting[0]
+        .line;
+
+    expect(words("checks")).toBe("Waits for the checks.");
+    expect(words("merge")).toBe("Waits for the merge.");
+    expect(words("handover")).toBe("Waits for a person.");
+    expect(words("constructor")).toBe("Waits in the step constructor.");
+  });
+
+  it("narrows the cards of both lanes to a repository", () => {
+    const items = [
+      item(1),
+      { ...item(2), repo: "acme/app" },
+      { ...item(3), repo: "acme/app" },
+    ];
+    const leases = [{ ...lease(2, "2026-12-22T09:00:00Z"), repo: "acme/app" }];
+    const [column] = board(state(1, { items, leases }), "acme/app").columns;
+
+    expect(numbers(column.running)).toEqual([2]);
+    expect(numbers(column.waiting)).toEqual([3]);
+  });
+});
+
+describe("poimenLink", () => {
+  it.each([
+    "group/project/repo",
+    "shop",
+    "acme/",
+    "acme/shop&pr=1",
+    "acme/my shop",
+    "../shop",
+    "acme/..",
+  ])("is none for %s, which is not owner/name on GitHub", (repo) => {
+    expect(poimenLink({ ...item(1, "handover"), repo })).toBeUndefined();
+  });
+
+  it("takes every character of a GitHub name", () => {
+    expect(
+      poimenLink({ ...item(1, "handover"), repo: "a-1/.github_x.y" }),
+    ).toBe("poimen://task?repo=a-1/.github_x.y&issue=1");
   });
 });

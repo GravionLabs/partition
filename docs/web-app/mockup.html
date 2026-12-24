@@ -33,9 +33,9 @@ h1{font-size:32px;line-height:1.1;margin:0 0 6px}h2{font-size:18px;margin:32px 0
 .need .row div span{color:var(--need)}
 .w{border-top:1px solid var(--line);padding:12px 0}.w p{margin:2px 0;font-size:14px;color:var(--mut)}.slots{display:flex;gap:4px;margin:8px 0}.slots i{flex:1;height:12px;border-radius:3px;border:1px solid var(--brand)}.slots .on{background:var(--fill)}
 dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0;font-size:15px}dt{color:var(--mut)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
-.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:12px;overflow-x:auto;margin-top:20px}
-.board section{background:var(--side);border-radius:10px;padding:12px}.board h2{margin:0 0 8px}
-.board button{display:block;width:100%;text-align:left;padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;font-size:14px}.board b{color:var(--brand)}
+.board{display:grid;grid-template-columns:repeat(var(--n),minmax(150px,1fr));gap:12px;overflow-x:auto;margin-top:20px}
+.board h2{display:block;margin:0}.board h2 small,.board button small{display:block;font-size:13px;font-weight:400;color:var(--mut)}.lane{grid-column:1/-1;display:grid;grid-template-columns:subgrid;row-gap:8px}.lane>h2,.lane>p{grid-column:1/-1;position:sticky;left:0;width:max-content;margin:0}.lane>h2{padding-top:8px}.lane>div{background:var(--side);border-radius:10px;padding:0 12px}
+.board button{display:block;width:100%;text-align:left;padding:10px 0;border:0;border-top:1px solid var(--line);border-radius:0;font-size:14px}.board button:first-child{border-top:0}.board b{color:var(--brand)}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.pri{background:var(--fill);color:#fff}.sec{border-color:var(--line)}
 .steps{display:flex;gap:6px;margin:20px 0;font-size:14px}.steps span{flex:1;border-top:6px solid var(--line);padding-top:6px;color:var(--mut)}.steps .d{border-color:var(--fill)}.steps .n{color:var(--ink);font-weight:600}
 .ev{border-left:2px solid var(--line);padding:0 0 18px 18px;margin-left:6px}.ev p{margin:2px 0}.ev time{font-size:14px;color:var(--mut)}.ev ul{margin:4px 0;padding-left:18px;font-size:15px}
@@ -69,7 +69,10 @@ return`<div class="cols"><div><div class="need">${sec('Needs you',h,i=>row(i,i.w
 <aside><h2>Workers</h2>${workers.map(wk).join('')}
 <h2>Today</h2><dl><dt>Merged</dt><dd>12</dd><dt>Handed over</dt><dd>1</dd><dt>Median to merge</dt><dd>20 min</dd><dt>Cost, known for 30 of 34 sessions</dt><dd>$9.10</dd></dl></aside></div><p class="note" style="margin-top:32px">All items, workers, times and figures are examples.</p>`}
 function crew(){return`<div class="wide">${workers.map(wk).join('')}</div>`}
-function board(){return`<div class="board" style="margin:0">${['new',...steps,'handover'].map(s=>{const a=list().filter(i=>i.s===s);return`<section><h2>${s} <i>${a.length}</i></h2>${a.map(i=>`<button data-i="${i.n}"><b>#${i.n}</b> ${i.t}</button>`).join('')}</section>`}).join('')}</div>`}
+function board(){const all=['new',...steps,'handover'],l=list(),min=a=>parseInt(a.age,10);
+const lane=(name,a,line)=>`<section class="lane" aria-label="${name}"><h2>${name} <i>${a.length}</i></h2>${a.length?'':'<p class="note">Nothing here.</p>'}${all.map(s=>`<div>${a.filter(i=>i.s===s).sort((x,y)=>min(y)-min(x)).map(i=>`<button data-i="${i.n}"><b>#${i.n}</b> ${i.t}<small>${line(i)}</small></button>`).join('')}</div>`).join('')}</section>`;
+const run=l.filter(i=>i.w),wait=l.filter(i=>!i.w);
+return`<div class="board" style="margin:0;--n:${all.length}">${all.map(s=>`<h2>${s}:<small>${run.filter(i=>i.s===s).length} running, ${wait.filter(i=>i.s===s).length} waiting</small></h2>`).join('')}${lane('Running',run,i=>`${i.s} on ${i.w}, started ${i.age} ago`)}${lane('Waiting',wait,i=>i.wait||'Waits for a person.')}</div>`}
 function item(){const i=items.find(x=>x.n===cur),k=steps.indexOf(i.s),h=i.s==='handover';
 return`<button class="sec" data-v="room">Back</button><h1 style="margin-top:18px;font-size:28px">${i.t}</h1><p class="note">${i.r} #${i.n}${i.pr?`, pull request #${i.pr}`:''}, ${i.u} of 5 sessions used, flow default v5</p>
 ${h?`<div class="need" style="margin-top:18px"><p><strong>Needs you.</strong> ${i.why}</p></div>`:`<div class="steps">${steps.map((s,j)=>`<span class="${j<=k?'d':''} ${j===k?'n':''}">${s}</span>`).join('')}</div>`}${i.wait?`<p><strong>Waits:</strong> ${i.wait}</p>`:''}
