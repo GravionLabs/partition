@@ -205,12 +205,12 @@ type user struct {
 }
 
 // users returns the worktrees git counts as using branch.
-func (r *repositories) users(ctx context.Context, clone, branch string) ([]user, error) {
+func (r *repositories) users(ctx context.Context, clone string, at places, branch string) ([]user, error) {
 	out, err := r.in(ctx, clone, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(clone, r.worktreeDir)
+	dir := filepath.Join(clone, at.WorktreeDir)
 	var found []user
 	for entry := range strings.SplitSeq(out, "\n\n") {
 		var path string
@@ -238,9 +238,13 @@ func (r *repositories) users(ctx context.Context, clone, branch string) ([]user,
 			continue
 		}
 		u := user{path: path}
-		if name := filepath.Base(path); strings.HasPrefix(name, worktreePrefix) && sameFile(filepath.Dir(path), dir) {
+		name := filepath.Base(path)
+		if strings.HasPrefix(name, worktreePrefix) && sameFile(filepath.Dir(path), dir) {
 			// Git resolves links in its paths; markers do not.
 			u = user{path: filepath.Join(dir, name), own: true}
+		} else if _, err := os.Stat(path + markerSuffix); err == nil && strings.HasPrefix(name, worktreePrefix) {
+			// Of a worktree directory that was in force before.
+			u = user{path: path, own: true}
 		}
 		found = append(found, u)
 	}
@@ -262,7 +266,8 @@ func (r *repositories) running(path string) bool {
 	if err != nil || json.Unmarshal(data, &w) != nil {
 		return true
 	}
-	return w.inUse()
+	// The marker names the path as the session has it, which git may resolve.
+	return r.isActive(w.Path) || w.inUse()
 }
 
 // inUse reports whether another running worker made the worktree.
@@ -272,9 +277,9 @@ func (w *worktree) inUse() bool { return w.PID != os.Getpid() && alive(w.PID) }
 // its commits is only there. name names the kept branch of commits that no
 // worktree of partition has. It changes nothing when it may not free every
 // worktree.
-func (r *repositories) freeBranch(ctx context.Context, clone, branch, name string) error {
+func (r *repositories) freeBranch(ctx context.Context, clone string, at places, branch, name string) error {
 	const notKept = "The unpushed commits on the branch could not be moved to a kept branch."
-	users, err := r.users(ctx, clone, branch)
+	users, err := r.users(ctx, clone, at, branch)
 	if err != nil {
 		return because("The worktrees of the clone could not be listed.", err)
 	}

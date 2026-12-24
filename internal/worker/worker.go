@@ -88,6 +88,7 @@ type Worker struct {
 	exchange   Exchange
 	client     *client
 	log        *slog.Logger
+	settings   *settings
 	repos      *repositories
 	limits     limits
 	// pulling is held during a pull. A session that met the limit waits for it
@@ -113,9 +114,8 @@ func New(opts Options) (*Worker, error) {
 	log = logs.Context(log, slog.String("worker", opts.Config.Name))
 	return &Worker{
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
-		registered: opts.Registered, exchange: opts.Exchange,
+		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
 		repos: &repositories{
-			pattern: opts.Config.Repositories, worktreeDir: opts.Config.WorktreeDir,
 			git: "git", gh: "gh", timeout: 2 * time.Minute, clone: 10 * time.Minute, log: log,
 		},
 	}, nil
@@ -131,8 +131,9 @@ func (w *Worker) harness(name string) (Harness, bool) {
 }
 
 // Run registers the worker and pulls jobs until ctx ends. Then it pulls no
-// more, gives the running sessions the grace time of the configuration, or
-// until now is closed, stops the rest and returns.
+// more, gives each running session the grace time it started with, or until
+// now is closed, stops the rest and returns. The settings the dispatcher sends
+// hold from the next session on, and the worker registers again after a change.
 //
 // On a request for the exchange it pulls no more, waits for its sessions, each
 // at most its time limit, tries the installed binary and replaces itself with
@@ -156,14 +157,26 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	// swept is closed when the cleanup at the start has ended: an exchange
 	// must not leave its git behind.
 	swept := make(chan struct{})
+	start := w.inForce().places
 	running.Go(func() {
 		defer close(swept)
-		w.repos.sweep(sessions)
+		w.repos.sweep(sessions, start)
+		w.logLeft(sessions, start, true)
 	})
+	announcing, stopAnnouncing := context.WithCancel(ctx)
+	var announcer sync.WaitGroup
+	announcer.Go(func() { w.announce(announcing, start) })
+	defer func() {
+		stopAnnouncing()
+		announcer.Wait()
+	}()
 
-	// finished carries the repository of a session that ended.
-	finished := make(chan string, w.config.Slots)
-	busy := 0
+	// ended takes the sessions that ended. A session never waits there, however
+	// the number of slots changes.
+	ended := &endings{signal: make(chan struct{}, 1)}
+	// live holds the running sessions by their number.
+	live := map[int]session{}
+	number := 0
 	// sessions per repository, in lower case, for the shares.
 	perRepo := map[string]int{}
 	var failure error
@@ -172,9 +185,9 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	asked := func() {
 		if !exchanging {
 			exchanging = true
-			w.log.Info("exchange asked for, no more jobs are pulled", "sessions", busy)
+			w.log.Info("exchange asked for, no more jobs are pulled", "sessions", len(live))
 		}
-		w.waiting(busy)
+		w.waiting(len(live))
 	}
 	for failure == nil && ctx.Err() == nil {
 		select {
@@ -182,14 +195,14 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			asked()
 		default:
 		}
-		if exchanging && busy == 0 && isClosed(swept) {
+		if exchanging && len(live) == 0 && isClosed(swept) {
 			w.replace(ctx)
 			exchanging = false
 			continue
 		}
 		var wait <-chan time.Time
-		if !exchanging && busy < w.config.Slots {
-			job, err := w.pullShared(ctx, w.config.Slots-busy, perRepo)
+		if slots := w.inForce().slots; !exchanging && len(live) < slots {
+			job, err := w.pullShared(ctx, slots-len(live), perRepo)
 			switch {
 			case hasStatus(err, http.StatusUnauthorized):
 				failure = fmt.Errorf("pull: %w", err)
@@ -198,31 +211,40 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 				w.log.Warn("pull failed", "error", err)
 			case job != nil:
 				w.jobLog(*job).Info("job leased", "job", job.JobID, "repo", job.Session.Repo, "item", job.Session.Item, "role", job.Session.Role)
-				busy++
+				// What holds now holds for the whole session.
+				in := w.inForce()
 				repo := strings.ToLower(job.Session.Repo)
 				perRepo[repo]++
+				number++
+				id := number
+				one, stop := context.WithCancelCause(sessions)
+				live[id] = session{repo: repo, grace: in.grace, stop: stop}
 				running.Go(func() {
-					defer func() { finished <- repo }()
-					w.runJob(sessions, *job)
+					defer ended.add(id)
+					w.runJob(one, *job, in)
 				})
 				continue
 			}
 			wait = time.After(w.timing.pull)
 		}
 		var cleaned <-chan struct{}
-		if exchanging && busy == 0 {
+		if exchanging && len(live) == 0 {
 			cleaned = swept
 		}
 		select {
 		case <-ctx.Done():
 		case <-w.exchange.Requests:
 			asked()
-		case repo := <-finished:
-			busy--
-			perRepo[repo]--
-			if exchanging {
-				w.waiting(busy)
+		case <-ended.signal:
+			for _, id := range ended.take() {
+				perRepo[live[id].repo]--
+				live[id].stop(nil)
+				delete(live, id)
 			}
+			if exchanging {
+				w.waiting(len(live))
+			}
+		case <-w.settings.wake:
 		case <-wait:
 		case <-cleaned:
 		}
@@ -233,8 +255,15 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 		running.Wait()
 		close(done)
 	}()
-	grace := time.Duration(w.config.Grace)
-	if busy > 0 {
+	grace := time.Duration(0)
+	for _, s := range live {
+		grace = max(grace, s.grace)
+		timer := time.AfterFunc(s.grace, func() { s.stop(errShutdown) })
+		defer timer.Stop()
+	}
+	if len(live) == 0 {
+		grace = w.inForce().grace
+	} else {
 		w.log.Info("waiting for the running sessions", "grace", grace)
 	}
 	select {
@@ -245,6 +274,35 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 	stopSessions(errShutdown)
 	<-done
 	return failure
+}
+
+// session is one that runs.
+type session struct {
+	repo  string
+	grace time.Duration
+	stop  context.CancelCauseFunc
+}
+
+// endings collects the numbers of the sessions that ended.
+type endings struct {
+	mu     sync.Mutex
+	ids    []int
+	signal chan struct{}
+}
+
+func (e *endings) add(id int) {
+	e.mu.Lock()
+	e.ids = append(e.ids, id)
+	e.mu.Unlock()
+	signalOn(e.signal)
+}
+
+func (e *endings) take() []int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	ids := e.ids
+	e.ids = nil
+	return ids
 }
 
 // replace exchanges the process for the installed binary. It returns when the
@@ -281,11 +339,15 @@ func isClosed(c <-chan struct{}) bool {
 	}
 }
 
-// register announces the worker, again while the dispatcher cannot be
-// reached. A refusal is an error.
-func (w *Worker) register(ctx context.Context) error {
+// registration is the message that says what holds.
+func (w *Worker) registration() *protocol.RegisterRequest {
+	in := w.inForce()
 	req := &protocol.RegisterRequest{
-		Header: header, Name: w.config.Name, Tags: w.config.Tags, Slots: w.config.Slots,
+		Header: header, Name: w.config.Name, Tags: w.config.Tags, Slots: in.slots,
+		Revision: &in.revision, Refused: in.refused,
+	}
+	if m := w.config.MaxSlots; m != nil {
+		req.MaxSlots = *m
 	}
 	if protocol.ValidVersion(w.version) {
 		req.Version = w.version
@@ -293,9 +355,16 @@ func (w *Worker) register(ctx context.Context) error {
 	for _, h := range w.config.Harnesses {
 		req.Harnesses = append(req.Harnesses, protocol.Harness{Harness: h.Harness, Accounts: h.Accounts})
 	}
+	return req
+}
+
+// register announces the worker, again while the dispatcher cannot be
+// reached. A refusal is an error.
+func (w *Worker) register(ctx context.Context) error {
 	for {
 		var resp protocol.RegisterResponse
-		err := w.client.call(ctx, protocol.PathRegister, req, &resp)
+		answered := w.asking()
+		err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp)
 		var status *statusError
 		switch {
 		case err == nil && resp.Accepted:
@@ -304,6 +373,7 @@ func (w *Worker) register(ctx context.Context) error {
 			w.log = logs.Context(w.log, slog.String("worker", resp.Worker))
 			w.repos.log = w.log
 			w.log.Info("registered", "user", resp.User, "worker", resp.Worker)
+			answered(resp.Settings)
 			return nil
 		case err == nil:
 			return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
@@ -319,22 +389,37 @@ func (w *Worker) register(ctx context.Context) error {
 	}
 }
 
-// pullShared asks for one job as the shares of the configuration say: first
+// registerAgain says once what holds after a change. The leases stay.
+func (w *Worker) registerAgain(ctx context.Context) error {
+	var resp protocol.RegisterResponse
+	answered := w.asking()
+	if err := w.client.call(ctx, protocol.PathRegister, w.registration(), &resp); err != nil {
+		return err
+	}
+	if !resp.Accepted {
+		return fmt.Errorf("the dispatcher refused the worker: %s", resp.Reason)
+	}
+	answered(resp.Settings)
+	return nil
+}
+
+// pullShared asks for one job as the shares in force say: first
 // for the repositories whose share is not used up, then, when a slot may go to
 // any repository, once more for every one. running counts the sessions per
 // repository in lower case.
 func (w *Worker) pullShared(ctx context.Context, free int, running map[string]int) (*protocol.Job, error) {
-	if len(w.config.Shares) == 0 {
+	in := w.inForce()
+	if len(in.shares) == 0 {
 		return w.pull(free)
 	}
 	var repos []string
 	// unshared is how many slots without a share are free; slots in use beyond
 	// the shares take them.
-	unshared, over := w.config.Slots, 0
+	unshared, over := in.slots, 0
 	for _, n := range running {
 		over += n
 	}
-	for _, s := range w.config.Shares {
+	for _, s := range in.shares {
 		used := running[strings.ToLower(s.Repo)]
 		if used < s.Slots {
 			repos = append(repos, s.Repo)
@@ -343,7 +428,7 @@ func (w *Worker) pullShared(ctx context.Context, free int, running map[string]in
 		over -= min(used, s.Slots)
 	}
 	unshared -= over
-	lend := w.config.Lend == nil || *w.config.Lend
+	lend := in.lend
 	// Without lending, the shares are kept by what is not asked for: with a
 	// slot without a share free, one pull for every repository is enough.
 	if len(repos) == 0 || (!lend && unshared > 0) {
@@ -362,6 +447,7 @@ func (w *Worker) pull(free int, repos ...string) (*protocol.Job, error) {
 	w.pulling.Lock()
 	defer w.pulling.Unlock()
 	var resp protocol.PullResponse
+	answered := w.asking()
 	err := w.client.call(context.Background(), protocol.PathPull, &protocol.PullRequest{
 		Header: header, FreeSlots: free, Accounts: w.limits.accounts(w.config.Harnesses, time.Now()),
 		Repos: repos,
@@ -369,6 +455,7 @@ func (w *Worker) pull(free int, repos ...string) (*protocol.Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	answered(resp.Settings)
 	// An older dispatcher ignores repos. Its job is leased, so it runs.
 	if job := resp.Job; job != nil && len(repos) > 0 &&
 		!slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, job.Session.Repo) }) {
