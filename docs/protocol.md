@@ -421,6 +421,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | findings | `GET /v1/findings?repo=<owner/repo>&number=<n>` | 200, the reviews of the item; 400 without both; 404 for no such item |
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
+| trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
 
 The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
 

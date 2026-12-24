@@ -32,8 +32,12 @@ type SessionRecord struct {
 
 // WorkerRecord is a worker and the slots it registered last.
 type WorkerRecord struct {
+	// Worker is <user>/<worker>.
 	Worker string
 	Slots  int
+	User   string
+	// Revoked says that the worker may not sign in any more.
+	Revoked bool
 }
 
 // ReviewQuery names what Records reads for the findings of the reviews.
@@ -178,7 +182,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 		return out, fmt.Errorf("store: records: sessions: %w", err)
 	}
 
-	rows, err = tx.Query(ctx, `SELECT u.name || '/' || w.name, w.slots FROM workers w JOIN users u ON u.id = w.user_id ORDER BY 1`)
+	rows, err = tx.Query(ctx, `SELECT u.name || '/' || w.name, w.slots, u.name, w.revoked_at IS NOT NULL FROM workers w JOIN users u ON u.id = w.user_id ORDER BY 1`)
 	if err != nil {
 		return out, fmt.Errorf("store: records: workers: %w", err)
 	}

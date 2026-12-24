@@ -39,6 +39,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
+- **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks these exchanges with a read token and answers the tool calls of the Model Context Protocol.
 
@@ -66,9 +67,42 @@ The figures are those of [`partition report`](running.md#report), worked out by 
 
 A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
 
+## Trends of a period
+
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most 31 days, also 31 calendar days of the time zone that a change of the clocks makes an hour longer. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+
+```js
+{
+  "version": 1, "since": "2030-03-30T23:00:00Z", "until": "2030-04-01T22:00:00Z",
+  "time_zone": "Europe/Berlin", "read_at": "2030-03-31T10:00:00Z",
+  "days": [{
+    "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
+    "working_seconds": 3600, "waiting_seconds": 900
+  }],
+  "repos": [{
+    "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
+    "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
+    "working_seconds": 3600, "waiting_seconds": 900
+  }],
+  "workers": [{
+    "user": "owner", "name": "mac", "slots_last_registered": 2,
+    "days": [{"day": "2030-03-31", "busy_seconds": 3600}]
+  }]
+}
+```
+
+- **Days** are those of `time_zone` that the period touches and that have begun, the oldest first: a day in the future is not in `days`, and today counts up to `read_at`. A day lasts from one midnight to the next, also when that is 23 or 25 hours; the first and the last one are cut to the period.
+- **The figures** of a day and of a repository are those of the totals. A merge counts on the day it happened, with its lead time; an item whose merge was taken back within the period counts on no day. A handover counts on its day. A session and its cost count on the day it started. So the days, and the repositories, add up to what `GET /v1/totals` says for the same period: `merged`, `merged_by_hand`, `handovers` and the three figures of `cost`. A median does not add up.
+- `working_seconds` is the time of the items with a session, `waiting_seconds` the time without one, added over the items, as in [`partition report`](running.md#report): neither counts the time an item was merged or with a person.
+- **`repos`** are the repositories with anything of this in the period.
+- **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
+- **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events` and `GET /v1/totals` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals` and `GET /v1/trends` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 A person reads as the user their account is linked to, by the same rule as a read token. With the role `partition-admin` they see what belongs to every user, as a token made with `--all`; `partition-operator` shows nothing more. An account without a link gets 403 `account_not_linked`.
 

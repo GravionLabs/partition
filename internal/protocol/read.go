@@ -20,6 +20,8 @@ const (
 	PathItemEvents = "/v1/item-events"
 	// PathTotals takes the query parameters since, until and repo.
 	PathTotals = "/v1/totals"
+	// PathTrends takes since, until, time_zone and repo.
+	PathTrends = "/v1/trends"
 )
 
 // PathSettings is where a signed-in person reads the settings, with GET, and
@@ -658,6 +660,64 @@ type ReadCost struct {
 	SessionsWithCost int      `json:"sessions_with_cost"`
 }
 
+// ReadTrends is the answer of GET /v1/trends: the figures of the period since
+// until, without until, per day of TimeZone, per repository and per worker.
+type ReadTrends struct {
+	Version  int       `json:"version"`
+	Since    time.Time `json:"since"`
+	Until    time.Time `json:"until"`
+	TimeZone string    `json:"time_zone"`
+	Repo     string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt time.Time `json:"read_at"`
+	// Days are the days of the period that have begun, the oldest first.
+	Days    []ReadTrendDay    `json:"days"`
+	Repos   []ReadTrendRepo   `json:"repos"`
+	Workers []ReadTrendWorker `json:"workers"`
+}
+
+// ReadTrendFigures are the figures of a day or of a repository.
+type ReadTrendFigures struct {
+	Merged       int `json:"merged"`
+	MergedByHand int `json:"merged_by_hand"`
+	Handovers    int `json:"handovers"`
+	// MedianLeadSeconds is null when partition merged no item.
+	MedianLeadSeconds *int64   `json:"median_lead_seconds"`
+	Cost              ReadCost `json:"cost"`
+	// WorkingSeconds and WaitingSeconds are null when no item was open.
+	WorkingSeconds *int64 `json:"working_seconds"`
+	WaitingSeconds *int64 `json:"waiting_seconds"`
+}
+
+// ReadTrendDay are the figures of a day, YYYY-MM-DD.
+type ReadTrendDay struct {
+	Day string `json:"day"`
+	ReadTrendFigures
+}
+
+// ReadTrendRepo are the figures of a repository over the whole period.
+type ReadTrendRepo struct {
+	Repo string `json:"repo"`
+	ReadTrendFigures
+}
+
+// ReadTrendWorker is the use of the slots of a worker.
+type ReadTrendWorker struct {
+	User string `json:"user"`
+	Name string `json:"name"`
+	// SlotsLastRegistered are not those of the day: a share of use worked out
+	// with them is an estimate for older days.
+	SlotsLastRegistered int                  `json:"slots_last_registered"`
+	Days                []ReadTrendWorkerDay `json:"days"`
+}
+
+// ReadTrendWorkerDay is the use of a worker on a day.
+type ReadTrendWorkerDay struct {
+	Day string `json:"day"`
+	// BusySeconds is the time of all its sessions together, null without one.
+	BusySeconds *int64 `json:"busy_seconds"`
+}
+
 // ReadEvent is one message of the stream.
 type ReadEvent struct {
 	Version  int       `json:"version"`
@@ -705,6 +765,14 @@ func ValidateReadFindings(data []byte) error {
 func ValidateReadTotals(data []byte) error {
 	if _, err := check("read-totals.schema.json", data); err != nil {
 		return fmt.Errorf("read totals: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadTrends checks the trends of a period against their schema.
+func ValidateReadTrends(data []byte) error {
+	if _, err := check("read-trends.schema.json", data); err != nil {
+		return fmt.Errorf("read trends: %w", err)
 	}
 	return nil
 }
