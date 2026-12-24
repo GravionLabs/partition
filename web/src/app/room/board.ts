@@ -1,20 +1,15 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-} from "@angular/core";
-import { HelixPageHeader } from "@gravionlabs/helix-shell";
-import { DashboardStore } from "../data/dashboard.store";
-import { Ago } from "./ago";
-import { KeepFocus } from "./keep-focus";
-import { injectNow, injectRepoFilter } from "./page";
-import { RepoFilter } from "./repo-filter";
-import { board } from "./view";
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { DashboardStore } from '../data/dashboard.store';
+import { Ago } from './ago';
+import { KeepFocus } from './keep-focus';
+import { injectNow, injectRepoFilter } from './page';
+import { RepoFilter } from './repo-filter';
+import { board } from './view';
 
 /** The open items by step, the running ones above the waiting ones. */
 @Component({
-  selector: "app-board",
+  selector: 'app-board',
   imports: [Ago, HelixPageHeader, KeepFocus, RepoFilter],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -117,6 +112,9 @@ import { board } from "./view";
       display: block;
       opacity: 0.8;
     }
+    .since {
+      display: block;
+    }
   `,
   template: `
     <helix-page-header title="Board" subtitle="Where is every item?" />
@@ -133,10 +131,7 @@ import { board } from "./view";
           @for (column of view.columns; track column.step) {
             <h2 class="step">
               {{ column.step }}:
-              <span
-                >{{ column.running.length }} running,
-                {{ column.waiting.length }} waiting</span
-              >
+              <span>{{ column.running.length }} running, {{ column.waiting.length }} waiting</span>
             </h2>
           }
           @for (lane of lanes(); track lane.name) {
@@ -164,17 +159,16 @@ import { board } from "./view";
                         >
                           <span class="number">#{{ card.number }}</span
                           >&ngsp;
-                          <span class="title">{{
-                            card.title || "No title"
-                          }}</span>
+                          <span class="title">{{ card.title || 'No title' }}</span>
                           @if (filter.named()) {
                             <span class="repo">{{ card.repo }}</span>
                           }
                           <span class="line">
                             {{ card.line }}
                             @if (card.since) {
-                              {{ lane.since }}
-                              <app-ago [at]="card.since" [now]="now()" />
+                              <span class="since"
+                                >{{ lane.since }} <app-ago [at]="card.since" [now]="now()"
+                              /></span>
                             }
                           </span>
                         </a>
@@ -204,8 +198,8 @@ export class Board {
     const columns = this.view()?.columns ?? [];
     return (
       [
-        ["Running", "running", "started", "Nothing is running."],
-        ["Waiting", "waiting", "queued", "Nothing is waiting."],
+        ['Running', 'running', 'Started', 'Nothing is running.'],
+        ['Waiting', 'waiting', 'Queued', 'Nothing is waiting.'],
       ] as const
     ).map(([name, of, since, empty]) => ({
       name,

@@ -1,10 +1,5 @@
-import type {
-  ReadItem,
-  ReadState,
-  ReadWaitingJob,
-  ReadWorker,
-} from "../data/read";
-import { plainReason } from "./reason";
+import type { ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import { plainReason } from './reason';
 
 /** A worker not seen for this long is silent, as on the read side. */
 export const silentAfter = 2 * 60_000;
@@ -34,33 +29,31 @@ export interface Room {
 }
 
 /** Why a job waits, for the codes of the read side; another code is shown as it is. */
-export function waitReason(
-  job: Pick<ReadWaitingJob, "reason" | "needs">,
-): string {
-  const tags = job.needs?.length ? job.needs.join(", ") : "";
+export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): string {
+  const tags = job.needs?.length ? job.needs.join(', ') : '';
   switch (job.reason) {
-    case "paused":
-      return "New work is paused.";
-    case "daily_cost_limit":
-      return "The cost of the day has reached its limit.";
-    case "no_worker":
-      return "No worker may work in this repository.";
-    case "no_worker_seen":
-      return "No worker was seen in the last two minutes.";
-    case "no_worker_with_tags":
+    case 'paused':
+      return 'New work is paused.';
+    case 'daily_cost_limit':
+      return 'The cost of the day has reached its limit.';
+    case 'no_worker':
+      return 'No worker may work in this repository.';
+    case 'no_worker_seen':
+      return 'No worker was seen in the last two minutes.';
+    case 'no_worker_with_tags':
       return tags
         ? `No worker that was seen has every tag it needs: ${tags}.`
-        : "No worker that was seen has the tags it needs.";
-    case "no_free_slot":
-      return "No suitable worker has a free slot.";
-    case "accounts_at_limit":
-      return "The accounts of every suitable worker are at their limit.";
-    case "slot_limit":
-      return "A suitable worker is held back by the limit of its slots.";
-    case "queued":
-      return "It is queued: just added, or behind another job of its item.";
+        : 'No worker that was seen has the tags it needs.';
+    case 'no_free_slot':
+      return 'No suitable worker has a free slot.';
+    case 'accounts_at_limit':
+      return 'The accounts of every suitable worker are at their limit.';
+    case 'slot_limit':
+      return 'A suitable worker is held back by the limit of its slots.';
+    case 'queued':
+      return 'It is queued: just added, or behind another job of its item.';
     default:
-      return job.reason || "No reason is known.";
+      return job.reason || 'No reason is known.';
   }
 }
 
@@ -72,9 +65,7 @@ export function repositories(state: ReadState, selected: string): string[] {
     ...state.leases,
     ...(state.blocked_issues ?? []),
   ].map((entry) => entry.repo);
-  return [...new Set([...all, ...(state.unread_repos ?? []), selected])]
-    .filter(Boolean)
-    .sort();
+  return [...new Set([...all, ...(state.unread_repos ?? []), selected])].filter(Boolean).sort();
 }
 
 export const issue = (repo: string, number: number) =>
@@ -88,25 +79,23 @@ const onGitHub = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
  * Item from Link…"); none for another item. poimen refuses other parameters.
  */
 export function poimenLink(item: ReadItem): string | undefined {
-  if (item.step !== "handover" || item.inactive || !onGitHub.test(item.repo)) {
+  if (item.step !== 'handover' || item.inactive || !onGitHub.test(item.repo)) {
     return undefined;
   }
-  const pull = item.pull ? `&pr=${item.pull}` : "";
+  const pull = item.pull ? `&pr=${item.pull}` : '';
   return `poimen://task?repo=${item.repo}&issue=${item.number}${pull}`;
 }
 
 /** The lists of the control room; `repo` narrows them, "" is every repository. */
 export function room(state: ReadState, repo: string): Room {
-  const titles = new Map(
-    state.items.map((i) => [`${i.repo}#${i.number}`, i.title ?? ""]),
-  );
+  const titles = new Map(state.items.map((i) => [`${i.repo}#${i.number}`, i.title ?? '']));
   const shown = (e: { repo: string }) => !repo || e.repo === repo;
   const row = (
     e: { repo: string; number: number },
     id: string,
     line: string,
     since?: string,
-    title = titles.get(`${e.repo}#${e.number}`) ?? "",
+    title = titles.get(`${e.repo}#${e.number}`) ?? '',
   ): Row => ({
     id,
     key: `${e.repo}#${e.number}`,
@@ -115,7 +104,7 @@ export function room(state: ReadState, repo: string): Room {
     title,
     line,
     since,
-    route: ["/items", ...e.repo.split("/"), String(e.number)],
+    route: ['/items', ...e.repo.split('/'), String(e.number)],
   });
   // The oldest first: what is new is added at the end of its list.
   const bySince = <T extends { since: string }>(list: T[]) =>
@@ -123,12 +112,12 @@ export function room(state: ReadState, repo: string): Room {
 
   return {
     needs: state.items
-      .filter((i) => i.step === "handover" && !i.inactive && shown(i))
+      .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
       .map((i) => ({
         ...row(
           i,
           `${i.repo}#${i.number}`,
-          plainReason(i.handover_reason || "No reason was recorded."),
+          plainReason(i.handover_reason || 'No reason was recorded.'),
         ),
         poimen: poimenLink(i),
       })),
@@ -143,7 +132,7 @@ export function room(state: ReadState, repo: string): Room {
         ...row(
           b,
           `blocked-${b.repo}#${b.number}`,
-          `Blocked by ${b.blockers.join(", ")}.`,
+          `Blocked by ${b.blockers.join(', ')}.`,
           undefined,
           b.title,
         ),
@@ -174,18 +163,10 @@ export interface Board {
  * The steps of the flows in their order; the read side does not carry it. A step
  * that is not here follows them, by name. Handover is always last.
  */
-const stepOrder = [
-  "new",
-  "implement",
-  "checks",
-  "review",
-  "fix",
-  "repair",
-  "merge",
-];
+const stepOrder = ['new', 'implement', 'checks', 'review', 'fix', 'repair', 'merge'];
 
 function rank(step: string): number {
-  if (step === "handover") {
+  if (step === 'handover') {
     return stepOrder.length + 1;
   }
   const at = stepOrder.indexOf(step);
@@ -194,24 +175,20 @@ function rank(step: string): number {
 
 /** What an item without a waiting job waits for, by its step. */
 const stepWaits: Record<string, string> = {
-  new: "Waits to be started.",
-  implement: "Waits for its next session.",
-  checks: "Waits for the checks.",
-  review: "Waits for its next session.",
-  fix: "Waits for its next session.",
-  repair: "Waits for its next session.",
-  merge: "Waits for the merge.",
-  handover: "Waits for a person.",
+  new: 'Waits to be started.',
+  implement: 'Waits for its next session.',
+  checks: 'Waits for the checks.',
+  review: 'Waits for its next session.',
+  fix: 'Waits for its next session.',
+  repair: 'Waits for its next session.',
+  merge: 'Waits for the merge.',
+  handover: 'Waits for a person.',
 };
 
 /** The entries of each item, the oldest first. */
-function byItem<T extends { repo: string; number: number; since: string }>(
-  list: T[],
-) {
+function byItem<T extends { repo: string; number: number; since: string }>(list: T[]) {
   const found = new Map<string, T[]>();
-  for (const e of [...list].sort(
-    (a, b) => Date.parse(a.since) - Date.parse(b.since),
-  )) {
+  for (const e of [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since))) {
     const key = `${e.repo}#${e.number}`;
     found.set(key, [...(found.get(key) ?? []), e]);
   }
@@ -223,8 +200,7 @@ function byItem<T extends { repo: string; number: number; since: string }>(
  * the state does not say since when an item without a job waits.
  */
 function oldestFirst(cards: Row[]): Row[] {
-  const at = (card: Row) =>
-    card.since ? Date.parse(card.since) : Number.MAX_VALUE;
+  const at = (card: Row) => (card.since ? Date.parse(card.since) : Number.MAX_VALUE);
   return cards.sort((a, b) => at(a) - at(b));
 }
 
@@ -239,11 +215,11 @@ export function board(state: ReadState, repo: string): Board {
     .filter((i) => !repo || i.repo === repo)
     .sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   for (const i of items) {
-    if (i.step === "merged") {
+    if (i.step === 'merged') {
       merged++;
       continue;
     }
-    if (i.inactive || i.step === "closed") {
+    if (i.inactive || i.step === 'closed') {
       inactive++;
       continue;
     }
@@ -259,16 +235,14 @@ export function board(state: ReadState, repo: string): Board {
       key,
       repo: i.repo,
       number: i.number,
-      title: i.title ?? "",
+      title: i.title ?? '',
       line,
       since,
       href: issue(i.repo, i.number),
     });
     const running = leases.get(key);
     if (running) {
-      const sessions = running
-        .map((l) => `${l.role} on ${l.worker}`)
-        .join(", ");
+      const sessions = running.map((l) => `${l.role} on ${l.worker}`).join(', ');
       column.running.push(card(sessions, running[0].since));
       continue;
     }
@@ -285,9 +259,7 @@ export function board(state: ReadState, repo: string): Board {
         running: oldestFirst(c.running),
         waiting: oldestFirst(c.waiting),
       }))
-      .sort(
-        (a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step),
-      ),
+      .sort((a, b) => rank(a.step) - rank(b.step) || a.step.localeCompare(b.step)),
     merged,
     inactive,
   };
