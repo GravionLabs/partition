@@ -56,6 +56,11 @@ type Source struct {
 	reopened map[string]map[int]bool
 	// open holds the pull requests of the last list of each repository.
 	open map[string]map[int]bool
+	// releases are the heads of each release pull request with a known answer
+	// to whether it conflicts, see reconcileReleases.
+	releases map[string]releaseHeads
+	// pauses is nil until UsePauses.
+	pauses Pauses
 	// due holds the repositories Wake named that no read has begun for since.
 	due map[string]bool
 	// blocked holds the issues that wait only for open blockers, read those
@@ -90,7 +95,8 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		client: client, log: log, logger: logger, list: repositories,
 		locks:  map[string]*sync.Mutex{},
 		counts: map[Via]*SourceCount{}, open: map[string]map[int]bool{}, reopened: map[string]map[int]bool{},
-		due: map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
+		releases: map[string]releaseHeads{},
+		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, read: map[string]bool{},
 		labels:    func(string) config.Labels { return config.DefaultLabels() },
 		planLabel: func(string) string { return "" },
@@ -357,6 +363,10 @@ type pull struct {
 	} `json:"head"`
 	Base struct {
 		Ref string `json:"ref"`
+		// Repo is set in lists and deliveries of GitHub.
+		Repo *struct {
+			DefaultBranch string `json:"default_branch"`
+		} `json:"repo"`
 	} `json:"base"`
 	// User is who opened the pull request.
 	User *struct {
