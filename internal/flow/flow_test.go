@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"slices"
 	"strconv"
@@ -299,12 +300,61 @@ func TestTheDefaultFlowV4DecidesLikeV3ButForWhatItChanges(t *testing.T) {
 	}
 }
 
+// firstRandomRunVersion is the first version of the default flow the random
+// runs hold for.
+const firstRandomRunVersion = 4
+
+// randomRunFlows gives the versions of the default flow the random runs are
+// played for: the newest of the registry, and with PARTITION_TEST_FULL=1 every
+// one from firstRandomRunVersion on.
+func randomRunFlows(t *testing.T, r *flow.Registry) []flow.Flow {
+	t.Helper()
+	latest, ok := r.Latest("default")
+	if !ok {
+		t.Fatal("no default flow is registered")
+	}
+	if os.Getenv("PARTITION_TEST_FULL") != "1" {
+		return []flow.Flow{latest}
+	}
+	var flows []flow.Flow
+	for _, v := range r.Versions("default") {
+		if f, ok := r.Get("default", v); ok && v >= firstRandomRunVersion {
+			flows = append(flows, f)
+		}
+	}
+	return flows
+}
+
+func TestTheRandomRunsCoverTheNewestVersionAndAllInAFullRun(t *testing.T) {
+	r, err := flow.NewRegistry(named{"default", 3}, named{"default", 11}, named{"default", 4}, named{"default", 10}, named{"draft", 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		full string
+		want []int
+	}{
+		{"", []int{11}},
+		{"0", []int{11}},
+		{"1", []int{4, 10, 11}},
+	} {
+		t.Setenv("PARTITION_TEST_FULL", c.full)
+		var got []int
+		for _, f := range randomRunFlows(t, r) {
+			got = append(got, f.Version())
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("PARTITION_TEST_FULL=%q: versions %v, want %v", c.full, got, c.want)
+		}
+	}
+}
+
 // TestTheWaitForARedBaseAlwaysEnds answers every merge of an item with reads
 // that never let it be merged, in random orders: something is always due next,
 // and the item is handed over once the wait for the base and one for checks
 // that run again have passed.
 func TestTheWaitForARedBaseAlwaysEnds(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}} {
+	for _, f := range randomRunFlows(t, flow.Builtin()) {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); waitEnds(t, f) })
 	}
 }
@@ -469,7 +519,7 @@ func TestTheRepairPromptNamesTheDisturbanceAndTheLimits(t *testing.T) {
 // with the sessions and merges they ask for in flight: while the issue is taken
 // back nothing is started, and never are two sessions in flight.
 func TestAWithdrawnItemStartsNothing(t *testing.T) {
-	for _, f := range []flow.Flow{flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}} {
+	for _, f := range randomRunFlows(t, flow.Builtin()) {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { t.Parallel(); withdrawnStartsNothing(t, f) })
 	}
 }
