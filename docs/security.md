@@ -1,6 +1,6 @@
 # What partition enforces and what it does not
 
-This page says what partition protects, at which boundaries, and where it does not. It describes the code as it is; it is no audit and promises no more than the sections it links to.
+This page says what partition protects, at which boundaries, and where it does not. It describes the code as it is; it is no audit and promises no more than the sections it links to. What the words mean is in the [glossary](../GLOSSARY.md).
 
 partition is made for people who trust each other, on their own machines in a home LAN, with repositories they trust. An agent session runs with the rights of the person who started the worker.
 
