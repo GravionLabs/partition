@@ -259,6 +259,10 @@ type FlowSpec struct {
 	// Steps switches optional steps of the flow on or off; the order of the
 	// steps belongs to the flow.
 	Steps map[string]string `yaml:"steps"`
+	// Reproduction is "required" when an implement session has to show that its
+	// test fails without the fix, for a flow that knows it; nil asks for
+	// nothing.
+	Reproduction *string `yaml:"reproduction"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -557,6 +561,15 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 		default:
 			return none, fmt.Errorf("%s: %q is not on or off; the optional steps are %v", stepKey, value, optional)
 		}
+	}
+	if r := spec.Reproduction; r != nil {
+		if _, ok := fl.(flow.PolicyReproduction); !ok {
+			return none, fmt.Errorf("%s.reproduction: flow %s does not know it", key, named)
+		}
+		if *r != flow.ReproductionRequired {
+			return none, fmt.Errorf("%s.reproduction: %q is not %s; leave the key out to ask for nothing", key, *r, flow.ReproductionRequired)
+		}
+		p.Reproduction = *r
 	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {

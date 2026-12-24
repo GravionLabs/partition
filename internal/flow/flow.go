@@ -184,6 +184,10 @@ type Policy struct {
 	Gates []string `json:"gates,omitempty"`
 	// StepsOff are the optional steps of the flow that are switched off.
 	StepsOff []string `json:"steps_off,omitempty"`
+	// Reproduction is ReproductionRequired when the implement session has to
+	// show that its test fails without the fix, else empty; see
+	// PolicyReproduction.
+	Reproduction string `json:"reproduction,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -428,7 +432,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, Draft{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, Draft{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Release{})
 	if err != nil {
