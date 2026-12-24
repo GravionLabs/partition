@@ -70,6 +70,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
+| `PARTITION_TEST_FULL=1 go test ./...`   | also the random runs of the older versions of the default flow   |
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
