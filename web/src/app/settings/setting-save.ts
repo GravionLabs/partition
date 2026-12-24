@@ -259,10 +259,7 @@ export class SettingSave {
         if (this.gone) {
           say(`The change was refused: ${body.message}`);
         } else {
-          this.refused.emit({
-            field: this.fieldOf()(body.message),
-            message: body.message,
-          });
+          this.refused.emit({ field: this.fieldOf()(body.message), message: body.message });
         }
       } else if (body.error && Object.hasOwn(refusals, body.error)) {
         say(refusals[body.error]);
