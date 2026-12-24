@@ -216,6 +216,39 @@ func TestANewLendHoldsForTheNextPulls(t *testing.T) {
 	f.await(0, 1)
 }
 
+// New settings with the answer of the first pull must not meet a second one
+// that was decided with those before.
+func TestNoSecondPullAfterNewSettingsCameWithTheFirst(t *testing.T) {
+	shares := &[]Share{{Repo: "owner/a", Slots: 1}}
+	for name, next := range map[string]protocol.WorkerValues{
+		"lend":  {Slots: ptr(2), Shares: shares, Lend: ptr(false)},
+		"slots": {Slots: ptr(1), Shares: shares, Lend: ptr(true)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := startSlots(t, 2)
+			before := f.apply(1, protocol.WorkerValues{Slots: ptr(2), Shares: shares, Lend: ptr(true)})
+			f.queue("owner/b", 1)
+			f.send(2, next)
+			// One session of another repository runs, one slot is free.
+			job, err := f.worker.pullShared(context.Background(), before, 1, map[string]int{"owner/c": 1})
+			if err != nil || job != nil {
+				t.Fatalf("job %+v, %v", job, err)
+			}
+			f.notHandedOut(1)
+			f.dispatcher.snapshot(func() {
+				if n := len(f.dispatcher.pulls); n != 1 {
+					t.Errorf("%d pulls, want 1", n)
+				}
+			})
+			select {
+			case <-f.worker.settings.wake:
+			default:
+				t.Error("the loop is not woken to decide again")
+			}
+		})
+	}
+}
+
 func TestNewSharesHoldForTheNextPulls(t *testing.T) {
 	f := startSlots(t, 2)
 	f.send(1, protocol.WorkerValues{Shares: &[]Share{{Repo: "owner/a", Slots: 2}}, Lend: ptr(false)})

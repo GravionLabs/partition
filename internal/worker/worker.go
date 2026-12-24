@@ -201,8 +201,8 @@ func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
 			continue
 		}
 		var wait <-chan time.Time
-		if slots := w.inForce().slots; !exchanging && len(live) < slots {
-			job, err := w.pullShared(ctx, slots-len(live), perRepo)
+		if before := w.inForce(); !exchanging && len(live) < before.slots {
+			job, err := w.pullShared(ctx, before, before.slots-len(live), perRepo)
 			switch {
 			case hasStatus(err, http.StatusUnauthorized):
 				failure = fmt.Errorf("pull: %w", err)
@@ -403,12 +403,13 @@ func (w *Worker) registerAgain(ctx context.Context) error {
 	return nil
 }
 
-// pullShared asks for one job as the shares in force say: first
-// for the repositories whose share is not used up, then, when a slot may go to
-// any repository, once more for every one. running counts the sessions per
-// repository in lower case.
-func (w *Worker) pullShared(ctx context.Context, free int, running map[string]int) (*protocol.Job, error) {
-	in := w.inForce()
+// pullShared asks for one job as the shares of in say: first for the
+// repositories whose share is not used up, then, when a slot may go to any
+// repository, once more for every one. When other settings came with the first
+// answer, it does not ask again: the caller decides anew with them. free are
+// the free slots of in, running counts the sessions per repository in lower
+// case.
+func (w *Worker) pullShared(ctx context.Context, in inForce, free int, running map[string]int) (*protocol.Job, error) {
 	if len(in.shares) == 0 {
 		return w.pull(free)
 	}
@@ -435,7 +436,8 @@ func (w *Worker) pullShared(ctx context.Context, free int, running map[string]in
 		return w.pull(free)
 	}
 	job, err := w.pull(free, repos...)
-	if err != nil || job != nil || !lend || ctx.Err() != nil {
+	// The answer may have brought new settings, which also wakes the caller.
+	if err != nil || job != nil || !lend || ctx.Err() != nil || w.inForce().revision != in.revision {
 		return job, err
 	}
 	return w.pull(free)
