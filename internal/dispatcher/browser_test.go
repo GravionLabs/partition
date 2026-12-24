@@ -552,6 +552,42 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	still()
 	b.Screenshot("settings-cost-dark.png")
 	policy("on the cost limit")
+
+	// The labels of the instance: an admin changes the accept label and is told
+	// first what follows.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/labels"})
+	form = `document.querySelector('form[aria-label="Accept label of the instance"]')`
+	b.Until("the labels", form+` !== null`, 30*time.Second)
+	b.Expect("every control of the labels has a name", named)
+	still()
+	b.Screenshot("labels.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("labels-dark.png")
+	size(400, 800)
+	b.Until("one column", `document.querySelector('app-settings-page [role="tree"]') === null`, 5*time.Second)
+	still()
+	b.Expect("no sideways scrolling of the labels at 400 px", fits)
+	b.Screenshot("labels-narrow-dark.png")
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	still()
+	b.Screenshot("labels-narrow.png")
+	b.Eval(`document.querySelector('.hx-settings-scroll').scrollTop = 1e6`)
+	still()
+	b.Expect("the labels with a fixed name are in the flow of the page", `(() => {
+		const list = document.querySelector('app-settings-page dl');
+		const heading = list.previousElementSibling.getBoundingClientRect();
+		return list.getBoundingClientRect().top >= heading.bottom && list.offsetParent !== null;
+	})()`)
+	b.Screenshot("labels-fixed-narrow.png")
+	typeIn("accept_label", "go")
+	confirm(form + `.querySelector('button[type="submit"]')`)
+	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('without the label go')`)
+	still()
+	b.Screenshot("labels-ask-narrow.png")
+	key("Enter", 13)
+	b.Until("the label changed", `document.querySelector('app-label-form .value').textContent.trim() === 'go'`, 10*time.Second)
+	policy("on the labels")
 }
 
 // newBrowserApp is a dispatcher with the web app and an issuer that signs in

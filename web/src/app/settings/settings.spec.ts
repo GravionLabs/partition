@@ -187,6 +187,7 @@ describe('SettingsPage', () => {
       'General',
       'Cost limit',
       'Repositories',
+      'Labels',
       'Workers',
       'alice / mac',
       'bob / server',
@@ -923,5 +924,226 @@ describe('the values of the settings', () => {
     expect(refusedField('schedule[1].days: names no day')).toBe('1.days');
     expect(refusedField('schedule[1]: overlaps schedule[0] on mon')).toBe('1.entry');
     expect(refusedField('schedule: names no entry')).toBe('');
+  });
+});
+
+describe('SettingsPage, the labels', () => {
+  const accept = (value: string | null, revision = 1, by = 'bob'): ReadSetting => ({
+    name: 'accept_label',
+    revision,
+    value,
+    by,
+    at: '2026-12-22T09:00:00Z',
+  });
+  const skip = (value: string[] | null, revision = 1): ReadSetting => ({
+    name: 'skip_labels',
+    revision,
+    value,
+    by: 'bob',
+    at: '2026-12-22T09:00:00Z',
+  });
+  const repository = (repo: string, label: string | null): ReadSetting => ({
+    name: 'repository',
+    repo,
+    revision: 1,
+    value: { ...newRepository('main', 'alice'), accept_label: label },
+  });
+  const acceptForm = () => form('Accept label of the instance');
+  const skipForm = () => form('Skip labels of the instance');
+  const input = (name: 'accept_label' | 'skip_labels') =>
+    field(name, name === 'accept_label' ? acceptForm() : skipForm());
+  const choose = async (of: HTMLFormElement, choice: 'default' | 'none' | 'own') => {
+    of.querySelector<HTMLInputElement>(`input[type="radio"][value="${choice}"]`)!.click();
+    await settle();
+  };
+  const chosen = (of: HTMLFormElement) =>
+    of.querySelector<HTMLInputElement>('input[type="radio"]:checked')!.value;
+  const submitAccept = () => press('Change accept label');
+  const submitSkip = () => press('Change skip labels');
+  const notes = () => [...dialog()!.querySelectorAll('.follows')].map((e) => text(e));
+
+  beforeEach(() => {
+    fakeBrowser();
+    dispatcher = new Dispatcher();
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    dispatcher.settings = [];
+  });
+
+  afterEach(tearDown);
+
+  it('is a page of General that the search finds', async () => {
+    await render('labels');
+
+    expect(crumb()).toBe('General › Labels');
+    await search('skip');
+    expect(tree()).toEqual(['General', 'Labels']);
+  });
+
+  it('sets and removes the accept label, from the defaults that were never set', async () => {
+    await render('labels');
+    expect(text(main())).toContain('The default: ready');
+    expect(text(main())).toContain('Never changed.');
+    expect(chosen(acceptForm())).toBe('default');
+
+    await type(input('accept_label'), ' go ');
+    expect(chosen(acceptForm())).toBe('own');
+    await submitAccept();
+    expect(values('old')).toEqual(['The default: ready']);
+    expect(values('new')).toEqual(['go']);
+    await press('Change', dialog()!);
+    expect(posts()).toEqual([{ name: 'accept_label', revision: 0, value: 'go' }]);
+    expect(text(main())).toContain('Saved. It holds at once.');
+    expect(input('accept_label').value).toBe('go');
+
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: null,
+    });
+  });
+
+  it('tells no skip label from the default', async () => {
+    dispatcher.settings = [skip([])];
+    await render('labels');
+    expect(text(main())).toContain('No skip label');
+    expect(chosen(skipForm())).toBe('none');
+
+    await choose(skipForm(), 'default');
+    await submitSkip();
+    expect(values('old')).toEqual(['No skip label']);
+    expect(values('new')).toEqual(['The default: interactive, needs-decision']);
+    await press('Change', dialog()!);
+    expect(chosen(skipForm())).toBe('default');
+
+    await choose(skipForm(), 'none');
+    await submitSkip();
+    await press('Change', dialog()!);
+    await type(input('skip_labels'), ' a, ,b ');
+    await submitSkip();
+    await press('Change', dialog()!);
+    expect(posts().map((p) => p.value)).toEqual([null, [], ['a', 'b']]);
+  });
+
+  it('asks nothing for an empty label and for what is already set', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Nothing is changed yet.');
+    await type(input('accept_label'), '  ');
+    await submitAccept();
+    expect(described(input('accept_label'))).toContain('Write the label, or choose the default.');
+    await choose(skipForm(), 'own');
+    await submitSkip();
+    expect(described(input('skip_labels'))).toContain('Write a label, or choose no skip label');
+    expect(dialog()).toBeNull();
+  });
+
+  it('says what a new accept label does, and names the repositories that keep their own', async () => {
+    dispatcher.settings = [
+      repository('acme/shop', null),
+      repository('acme/web', 'web-go'),
+      repository('acme/api', 'api-go'),
+    ];
+    await render('labels');
+    await type(input('accept_label'), 'go');
+    await submitAccept();
+
+    expect(notes()).toEqual([
+      'Open issues without the label go are not accepted any more.',
+      'These repositories have a label of their own and stay as they are: ' +
+        'acme/api (api-go), acme/web (web-go).',
+    ]);
+    expect(posts()).toEqual([]);
+  });
+
+  it('warns about the default too, and not when the label stays the same', async () => {
+    dispatcher.settings = [accept('go')];
+    await render('labels');
+    await choose(acceptForm(), 'default');
+    await submitAccept();
+    expect(notes()).toEqual(['Open issues without the label ready are not accepted any more.']);
+    await press('Cancel', dialog()!);
+
+    await type(input('accept_label'), 'GO');
+    await submitAccept();
+    expect(notes()).toEqual([]);
+  });
+
+  it.each(['operator', 'none'])('shows no form to a person with the role %s', async (role) => {
+    dispatcher.me = { user: 'alice', roles: role === 'none' ? [] : [role] };
+    await render('labels');
+
+    expect(controls()).toBeNull();
+    expect(text(main())).toContain('only an admin changes them');
+    expect(text(main())).toContain('agent:handover');
+  });
+
+  it('lists the labels with a fixed name, and says the ready mark is needed', async () => {
+    await render('labels');
+
+    expect([...main().querySelectorAll('dt')].map((e) => text(e))).toEqual(
+      expect.arrayContaining(['agent:handover', 'agent:proposal', 'agent:plan']),
+    );
+    expect([...main().querySelectorAll('dd')].every((e) => text(e).endsWith('.'))).toBe(true);
+    expect(main().querySelector('dl')!.querySelector('input, button')).toBeNull();
+    expect(text(main())).toContain(
+      'Whatever the accept label is, an issue also needs the ready mark',
+    );
+  });
+
+  it('shows a refusal of the dispatcher at the field of its label', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered(
+        {
+          error: 'invalid_value',
+          message: 'repository acme/shop: the accept label "ready" is also a skip label',
+        },
+        400,
+      ),
+    );
+    await type(input('skip_labels'), 'ready');
+    await submitSkip();
+    await press('Change', dialog()!);
+
+    expect(input('skip_labels').getAttribute('aria-invalid')).toBe('true');
+    expect(described(input('skip_labels'))).toContain('is also a skip label');
+    expect(input('skip_labels').value).toBe('ready');
+    expect(input('accept_label').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('asks again when someone else changed the label meanwhile', async () => {
+    await render('labels');
+    dispatcher.changes.push(
+      answered({ error: 'changed_since', setting: accept('theirs', 1, 'carol') }, 409),
+    );
+    await type(input('accept_label'), 'mine');
+    await submitAccept();
+    await press('Change', dialog()!);
+
+    expect(text(dialog()!)).toContain('carol changed this setting meanwhile.');
+    expect(values('old')).toEqual(['theirs']);
+    expect(values('new')).toEqual(['mine']);
+    await press('Change', dialog()!);
+    expect(posts()[1]).toEqual({
+      name: 'accept_label',
+      revision: 1,
+      value: 'mine',
+    });
+  });
+
+  it('says that the label changed while a person was typing', async () => {
+    await render('labels');
+    await type(input('accept_label'), 'mine');
+    dispatcher.settings = [accept('theirs')];
+    dispatcher.snapshot = state(11);
+    await settle(15_000);
+
+    expect(text(acceptForm())).toContain('The setting changed while you were typing.');
+    expect(input('accept_label').value).toBe('mine');
   });
 });

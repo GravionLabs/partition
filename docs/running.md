@@ -948,7 +948,7 @@ The control room and the [board](#the-board) mark such an issue with **High prio
 
 ### Settings
 
-**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit** and **Repositories**; **Workers** has one page, `user / name`, for each worker you may see, and the group is missing when there is none. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/mac/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
+**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories** and **Labels**; **Workers** has one page, `user / name`, for each worker you may see, and the group is missing when there is none. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/mac/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
 
 A page of the [cost limit of the day](configuration.md#daily-cost-limit) or of the [schedule](configuration.md#schedule-of-the-slots) of a worker shows what is in force and who changed it last and when; a setting that was never set says so. A worker without a schedule shows that its maximum counts, and **Add entry**.
 
@@ -958,7 +958,7 @@ The limit is an amount in USD written with a point, such as `12.50`, and the tim
 
 Before anything is sent the app shows the current and the new value and asks. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. When no answer comes within 30 s, it sends nothing again by itself and reads the settings anew.
 
-The page **Repositories** lists those you may see, with user, base, whether each is on or off, and what is switched on; [rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who releases the issues of faults, are not offered ([configuration](configuration.md#settings-in-the-store)). The labels of the instance are changed [on `server`](commands.md).
+The page **Repositories** lists those you may see, with user, base, whether each is on or off, and what is switched on; [rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who releases the issues of faults, are not offered ([configuration](configuration.md#settings-in-the-store)).
 
 To add a repository from the web app:
 
@@ -967,6 +967,8 @@ To add a repository from the web app:
 3. Change its labels, switches and release section under **Change the settings**, and **Switch on**.
 
 Before a change of user or base, and before switching on or off, the app says what follows and asks. When someone else changed another key meanwhile, your change keeps theirs.
+
+The page **Labels** has the two [labels of the instance](configuration.md#settings-in-the-store): the accept label and the skip labels. Only `partition-admin` sees their values and changes them; anyone else is told so. Each shows what is in force and who changed it last, and is set to the default (`ready`; `interactive` and `needs-decision`) or to labels you write, several separated by commas; **No skip label** skips nothing, which is not the default. Before another accept label is saved, the app says that open issues without it are not accepted any more, and names the repositories with an accept label of their own, which stay as they are. The page also lists, read-only, the labels whose name is fixed (the plan label is the default of a repository) with what each is for. Whatever the accept label is, an issue also needs the [ready mark](#mark-an-issue-as-ready).
 
 ### The board
 
