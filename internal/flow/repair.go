@@ -258,6 +258,11 @@ func (d *decider) repaired(r sessionResult, summary string) Decision {
 
 // goOn returns the item to where it stopped.
 func (d *decider) goOn(rep *repairState, commit string) Decision {
+	// An implement session that still has to name its reproduction runs again:
+	// its pull request is no reason to go on to the review.
+	if d.st.Unreproduced != "" && rep.Stopped != nil && rep.Stopped.Role == RoleImplement {
+		return d.session(StepImplement, *rep.Stopped)
+	}
 	if d.st.Pull == 0 && !d.adoptOpened() {
 		// Only an implement session stops without a pull request.
 		if rep.Stopped == nil {

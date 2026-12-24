@@ -48,7 +48,7 @@ func TestAPolicyNamesTheVersionOfItsFlow(t *testing.T) {
 
 func TestLoadRefusesAVersion(t *testing.T) {
 	for name, tt := range map[string]struct{ spec, want string }{
-		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9]"},
+		"not registered": {"{flow: default, version: 99}", "flows.trial.version: flow default has no version 99; its versions are [1 2 3 4 5 6 7 8 9 10]"},
 		"zero":           {"{flow: default, version: 0}", "flows.trial.version: flow default has no version 0"},
 		"of draft":       {"{flow: draft, version: 2}", "its versions are [1]"},
 		"a later step":   {"{flow: default, version: 4, steps: {repair: off}}", `flow default v4 has no optional step "repair"`},
@@ -60,5 +60,30 @@ func TestLoadRefusesAVersion(t *testing.T) {
 				t.Errorf("err = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+func TestAPolicyAsksForAReproduction(t *testing.T) {
+	load := func(spec string) (*File, error) {
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+	}
+	f, err := load("{flow: default, reproduction: required}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for repo, want := range map[string]string{"a/c": flow.ReproductionRequired, "a/b": ""} {
+		if _, _, p, err := f.Route(repo, nil); err != nil || p.Reproduction != want {
+			t.Errorf("%s: reproduction %q, %v; want %q", repo, p.Reproduction, err, want)
+		}
+	}
+	for spec, want := range map[string]string{
+		"{flow: draft, reproduction: required}":               "flows.trial.reproduction: flow draft does not know it",
+		"{flow: default, version: 9, reproduction: required}": "flows.trial.reproduction: flow default v9 does not know it",
+		"{flow: default, reproduction: optional}":             `flows.trial.reproduction: "optional" is not required`,
+		`{flow: default, reproduction: ""}`:                   `flows.trial.reproduction: "" is not required`,
+	} {
+		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", spec, err, want)
+		}
 	}
 }
