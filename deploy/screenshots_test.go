@@ -1,0 +1,197 @@
+package deploy
+
+import (
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/GravionLabs/partition/internal/browsertest"
+)
+
+// The widths of the pictures in CSS pixels, their lowest height and their pixels
+// per CSS pixel.
+const (
+	pictureWidth  = 1280
+	narrowWidth   = 400
+	pictureHeight = 800
+	pictureScale  = 2
+)
+
+// countRequests counts the reads of a page that are under way, up to their
+// parsed body. The stream of events counts until it answers, not while it lasts.
+const countRequests = `(() => {
+	window.__pending = 0;
+	const counted = (promise) => {
+		window.__pending++;
+		return promise.finally(() => setTimeout(() => window.__pending--));
+	};
+	const fetch = window.fetch;
+	window.fetch = (...args) => counted(fetch.apply(window, args));
+	const json = Response.prototype.json;
+	Response.prototype.json = function () { return counted(json.call(this)); };
+})()`
+
+// pageState is "ready" when the page has its data and its fonts, "error: …" when
+// it shows an error and "" while it loads. %s says when the data of the page is
+// shown.
+const pageState = `(() => {
+	const text = document.body.innerText;
+	const gate = document.querySelector('app-gate h1')?.textContent.trim();
+	if (gate && gate !== 'partition') return 'error: ' + gate;
+	for (const message of ['Connection lost', 'could not be read', 'No such item']) {
+		if (text.includes(message)) return 'error: ' + message;
+	}
+	const ready = window.__pending === 0 && document.fonts.status === 'loaded'
+		&& !text.includes('Reading what happened') && (%s);
+	return ready ? 'ready' : '';
+})()`
+
+// waitFor waits until the page is ready, two frames after it, and says what
+// error it shows instead.
+func waitFor(b *browsertest.Browser, data string, within time.Duration) error {
+	deadline := time.Now().Add(within)
+	for ready := 0; ; time.Sleep(50 * time.Millisecond) {
+		state, err := b.Evaluate(fmt.Sprintf(pageState, data))
+		switch text, _ := state.(string); {
+		case err == nil && text == "ready":
+			// Twice in a row, with the page painted in between.
+			if ready++; ready == 2 {
+				b.Call("Runtime.evaluate", map[string]any{"awaitPromise": true, "expression": `document.fonts.ready.then(
+					() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))`})
+				return nil
+			}
+			continue
+		case err == nil && text != "":
+			return fmt.Errorf("the page shows an %s", text)
+		}
+		ready = 0
+		if time.Now().After(deadline) {
+			page, _ := b.Evaluate(`location.href + '\n' + document.body.innerText.slice(0, 2000)`)
+			return fmt.Errorf("not ready after %s (%v)\n%v", within, err, page)
+		}
+	}
+}
+
+// fullHeight is the height of a viewport in which nothing of the page scrolls.
+const fullHeight = `Math.ceil(Math.max(document.documentElement.scrollHeight,
+	...[...document.querySelectorAll('body *')]
+		.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.clientHeight > 0)
+		.map((n) => innerHeight + n.scrollHeight - n.clientHeight)))`
+
+func viewport(b *browsertest.Browser, width, height int) {
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
+}
+
+// TestTakeScreenshots takes the pictures for scripts/screenshots.sh, which
+// starts the demo it needs; go test alone skips it.
+func TestTakeScreenshots(t *testing.T) {
+	address := os.Getenv("PARTITION_PICTURES_ADDRESS")
+	if address == "" {
+		t.Skip("run scripts/screenshots.sh to take pictures")
+	}
+	chrome, dir := browsertest.Find(), os.Getenv("PARTITION_PICTURES_DIR")
+	if chrome == "" || dir == "" {
+		t.Fatal("no Chrome or no directory for the pictures")
+	}
+	b := browsertest.Start(t, chrome)
+	b.Call("Page.enable", map[string]any{})
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
+	b.Call("Emulation.setScrollbarsHidden", map[string]any{"hidden": true})
+	viewport(b, pictureWidth, pictureHeight)
+	signInDemo(b, address, os.Getenv("PARTITION_PICTURES_USER"), os.Getenv("PARTITION_PICTURES_PASSWORD"))
+
+	room := `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	if err := waitFor(b, room, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
+	pages := []struct {
+		name, path, data string
+		width            int
+	}{
+		{"control-room", "/", room, pictureWidth},
+		{"control-room-narrow", "/", room, narrowWidth},
+		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
+		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
+		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
+		{"item-merged-by-person", "/items/acme/shop/103",
+			item + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, pictureWidth},
+	}
+	for _, theme := range []string{"light", "dark"} {
+		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
+			map[string]any{"name": "prefers-color-scheme", "value": theme}}})
+		for _, p := range pages {
+			name := p.name + "-" + theme + ".png"
+			viewport(b, p.width, pictureHeight)
+			b.Call("Page.navigate", map[string]any{"url": address + p.path})
+			// The page before is gone once the address and a new count are there.
+			b.Until(name, fmt.Sprintf(`location.pathname === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
+			data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, theme == "dark", p.data)
+			if err := waitFor(b, data, time.Minute); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			height, err := b.Evaluate(fullHeight)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if full, ok := height.(float64); ok && int(full) > pictureHeight {
+				viewport(b, p.width, int(full))
+				if err := waitFor(b, data, time.Minute); err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+			}
+			picture, err := shrink(b.Capture())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(picture) >= maxPicture {
+				t.Errorf("%s: %d bytes, not below %d", name, len(picture), maxPicture)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), picture, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A picture waits for the data of its page, and a page that shows an error is
+// none to take.
+func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	open := func(body string) {
+		b.Call("Page.navigate", map[string]any{"url": "data:text/html," + url.PathEscape("<body>"+body+"</body>")})
+		b.Until("the page", `document.readyState === 'complete' && document.body.innerHTML !== ''`, time.Minute)
+		b.Eval(`window.__pending = 0`)
+	}
+	data := `document.querySelector('li') !== null`
+	open(`<ul><li>one</li></ul>`)
+	if err := waitFor(b, data, time.Minute); err != nil {
+		t.Errorf("a page with its data: %v", err)
+	}
+	for what, body := range map[string]string{
+		"no data yet":    `<ul></ul>`,
+		"the history":    `<ul><li>one</li></ul><p>Reading what happened …</p>`,
+		"the first view": `<app-gate><h1>partition</h1></app-gate>`,
+	} {
+		open(body)
+		if err := waitFor(b, data, 200*time.Millisecond); err == nil {
+			t.Errorf("%s: taken", what)
+		}
+	}
+	for _, body := range []string{
+		`<app-gate><h1>The dispatcher cannot be reached</h1></app-gate>`,
+		`<ul><li>one</li></ul><p>The figures could not be read.</p>`,
+		`<span>Connection lost</span><ul><li>one</li></ul>`,
+		`<h1>No such item</h1>`,
+	} {
+		open(body)
+		if err := waitFor(b, data, time.Minute); err == nil || !strings.Contains(err.Error(), "error") {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}

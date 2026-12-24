@@ -104,6 +104,13 @@ flows:
   # and restart; items already started finish on their version.
   # trial:
   #   flow: default
+  # A bug fix shows that its test fails without the fix: the implement session
+  # names the test, or why none can show the bug, and the review runs it without
+  # the fix. A result without either starts one more session, the second in a
+  # row hands over. Only for default from v10 on; see docs/flow.md.
+  # bug:
+  #   flow: default
+  #   reproduction: required
   # A second flow: it opens a pull request and hands it over to a person.
   # sketch:
   #   flow: draft
@@ -111,6 +118,8 @@ flows:
 routes:
   # Issues with the label draft at acceptance; the first match wins.
   # - {label: draft, policy: sketch}
+  # Issues with the label flow:bug at acceptance.
+  # - {label: "flow:bug", policy: bug}
   # - {repo: acme/shop, policy: trial}
   # The default: a route without repo. It is required.
   - policy: standard

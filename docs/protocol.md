@@ -357,7 +357,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 | Shape | Fields |
 | :-- | :-- |
-| `pull_request` | `number`, `head_commit` |
+| `pull_request` | `number`, `head_commit`, optional [`reproduction`](#reproduction) |
 | `verdict` | `verdict` (`approve` or `changes`), `commit` (the reviewed commit), `findings` (each `text`, optional `path`, `line` and [`kind`](#kind-of-a-finding)), optional `evidence` |
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
@@ -369,6 +369,19 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
 `report` is the result of the [watching session](flow.md#observing-a-period). Unlike the other shapes it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+
+### Reproduction
+
+`reproduction` shows that the test of a bug fix fails without the fix. An implement session gives it when its prompt asks for it, as those of `default` v10 do for a policy with `reproduction: required` ([flow.md](flow.md#reproduction-of-a-bug)). It holds either the first three fields or `no_test`.
+
+| Field | Meaning |
+| :-- | :-- |
+| `test` | the name of the test |
+| `command` | the command that runs only this test |
+| `failure` | the failing line of its output without the fix |
+| `no_test` | why the bug cannot be shown by a test |
+
+The field is additive, and the protocol version stays 1: a dispatcher and a worker of the version before take a result with and without it. The shape is in `$defs/reproduction` of [`result-pull_request.schema.json`](../schema/protocol/result-pull_request.schema.json) and is **not enforced**, since a refused result would be lost; the flow takes another shape as missing.
 
 ### Evidence
 

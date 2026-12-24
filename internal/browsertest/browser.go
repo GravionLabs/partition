@@ -16,16 +16,22 @@ import (
 	"time"
 )
 
-// Chrome returns the Chrome to drive, PARTITION_CHROME or one on the PATH, and
-// skips the test without one.
-func Chrome(t *testing.T) string {
-	t.Helper()
+// Find returns the Chrome to drive, PARTITION_CHROME or one on the PATH, and ""
+// without one.
+func Find() string {
 	chrome := os.Getenv("PARTITION_CHROME")
 	for _, name := range []string{"google-chrome", "chromium", "chromium-browser"} {
 		if chrome == "" {
 			chrome, _ = exec.LookPath(name)
 		}
 	}
+	return chrome
+}
+
+// Chrome is Find, and skips the test without a Chrome.
+func Chrome(t *testing.T) string {
+	t.Helper()
+	chrome := Find()
 	if chrome == "" {
 		t.Skip("no Chrome on the PATH")
 	}
@@ -57,7 +63,7 @@ func Start(t *testing.T, chrome string) *Browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	// The certificates are those of the test servers. The sandbox is not
 	// available on every runner, and the pages are our own.
 	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--remote-debugging-pipe", "--no-sandbox",
@@ -208,6 +214,20 @@ func (b *Browser) NoPolicyViolation() {
 	b.Until("a refusal is seen", `window.refused.length > 0`, 5*time.Second)
 }
 
+// Capture returns a picture of what the viewport shows, as PNG.
+func (b *Browser) Capture() []byte {
+	b.t.Helper()
+	var shot struct {
+		Data string `json:"data"`
+	}
+	b.decode(b.Call("Page.captureScreenshot", map[string]any{}), &shot)
+	data, err := base64.StdEncoding.DecodeString(shot.Data)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return data
+}
+
 // Screenshot writes a picture of the page to PARTITION_SCREENSHOTS, if set.
 func (b *Browser) Screenshot(name string) {
 	b.t.Helper()
@@ -215,15 +235,7 @@ func (b *Browser) Screenshot(name string) {
 	if dir == "" {
 		return
 	}
-	var shot struct {
-		Data string `json:"data"`
-	}
-	b.decode(b.Call("Page.captureScreenshot", map[string]any{}), &shot)
-	data, err := base64.StdEncoding.DecodeString(shot.Data)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(dir, name), data, 0o600)
-	}
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), b.Capture(), 0o600); err != nil {
 		b.t.Fatal(err)
 	}
 }
