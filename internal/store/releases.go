@@ -49,6 +49,9 @@ func (s *Store) StartRelease(ctx context.Context, release NewRelease) (ref ItemR
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(lower($1), 0))`, "release:"+ref.Repo); err != nil {
 			return err
 		}
+		if err := s.refuseRemoved(ctx, tx, ref.Repo); err != nil {
+			return err
+		}
 		var repo string
 		var number int
 		err = tx.QueryRow(ctx, `

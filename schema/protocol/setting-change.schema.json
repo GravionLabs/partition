@@ -37,7 +37,7 @@
         "name": { "const": "repository" },
         "user": false,
         "worker": false,
-        "value": { "$ref": "setting.schema.json#/$defs/repository" }
+        "value": { "anyOf": [{ "type": "null" }, { "$ref": "setting.schema.json#/$defs/repository" }] }
       }
     },
     {

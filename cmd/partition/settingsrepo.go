@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	settingsRepoUsage   = "partition settings repo (add|set|on|off) <owner/repo> [keys] --by <user>, or show [<owner/repo>]"
+	settingsRepoUsage   = "partition settings repo (add|set|on|off|remove) <owner/repo> [keys] --by <user>, or show [<owner/repo>]"
 	settingsLabelsUsage = "partition settings labels [--accept <label>] [--skip <a,b>] [--inherit <accept-label|skip-labels>] [--by <user>], one label at a time"
 )
 
@@ -31,14 +31,13 @@ func labelList(s string) []string {
 	return out
 }
 
-// repoCommand runs partition settings repo. There is no command that deletes a
-// repository: it is switched off (ADR 0010).
+// repoCommand runs partition settings repo.
 func repoCommand(args []string, stdout, stderr io.Writer) int {
 	usageError := func() int {
 		fmt.Fprintln(stderr, "partition: usage: "+settingsRepoUsage)
 		return 2
 	}
-	if len(args) == 0 || !slices.Contains([]string{"add", "set", "on", "off", "show"}, args[0]) {
+	if len(args) == 0 || !slices.Contains([]string{"add", "set", "on", "off", "remove", "show"}, args[0]) {
 		return usageError()
 	}
 	verb := args[0]
@@ -79,8 +78,24 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showRepositories(ctx, s, words, stdout) })
 	}
-	if len(words) != 1 || *by == "" || ((verb == "on" || verb == "off") && keys != 0) || (verb == "set" && keys == 0) {
+	if len(words) != 1 || *by == "" || ((verb == "on" || verb == "off" || verb == "remove") && keys != 0) || (verb == "set" && keys == 0) {
 		return usageError()
+	}
+	if verb == "remove" {
+		return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+			err := dispatcher.RemoveRepository(ctx, s, words[0], *by)
+			// An unknown user is ErrNotFound too.
+			if errors.Is(err, store.ErrNotFound) {
+				if known, knownErr := s.UserExists(ctx, *by); knownErr == nil && known {
+					return fmt.Errorf("the store does not hold %s", words[0])
+				}
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "Removed %s. Its history stays. A running dispatcher goes by it at once.\n", words[0])
+			return nil
+		})
 	}
 	inherited := []string{}
 	if given["inherit"] {

@@ -65,7 +65,9 @@ type settingPayload struct {
 	// Old is left out for a setting that had no value.
 	Old json.RawMessage `json:"old,omitempty"`
 	New json.RawMessage `json:"new"`
-	By  string          `json:"by"`
+	// Removed says that the setting was taken out of the store; New is null.
+	Removed bool   `json:"removed,omitempty"`
+	By      string `json:"by"`
 }
 
 // SetSetting writes a value and the event of the change in one transaction. by
@@ -129,6 +131,75 @@ func (s *Store) UpdateSetting(ctx context.Context, scope SettingScope, name, by 
 		return false, err
 	}
 	return changed, nil
+}
+
+// RemoveSetting takes a setting out of the store and appends the event of that,
+// with the old value, in one transaction. check may be nil; it also runs for a
+// setting the store does not hold, and its error is returned with nothing
+// written. Without an error of check, such a setting is ErrNotFound.
+func (s *Store) RemoveSetting(ctx context.Context, scope SettingScope, name, by string, check SettingCheck) error {
+	if err := validChange(Setting{Scope: scope, Name: name, Value: json.RawMessage("null")}, by); err != nil {
+		return err
+	}
+	return s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := lockSettings(ctx, tx, by); err != nil {
+			return err
+		}
+		p := settingPayload{Repo: scope.Repo, User: scope.User, Worker: scope.Worker, Name: name,
+			New: json.RawMessage("null"), Removed: true, By: by}
+		var old []byte
+		err := tx.QueryRow(ctx, `
+			SELECT repo, value FROM settings
+			WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4`,
+			scope.Repo, scope.User, scope.Worker, name).Scan(&p.Repo, &old)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		p.Old = old
+		if check != nil {
+			if err := check(ctx, tx, old); err != nil {
+				return err
+			}
+		}
+		if old == nil {
+			return fmt.Errorf("setting %s: %w", name, ErrNotFound)
+		}
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM settings
+			WHERE lower(repo) = lower($1) AND user_name = $2 AND worker = $3 AND name = $4`,
+			p.Repo, p.User, p.Worker, name); err != nil {
+			return err
+		}
+		return s.appendSetting(ctx, tx, p)
+	})
+}
+
+// ErrRemoved refuses new work of a repository that was removed from the store.
+var ErrRemoved = errors.New("store: the repository was removed")
+
+// refuseRemoved is ErrRemoved for a repository that was removed and not added
+// again. It takes the lock of the settings, shared, so a removal at the same
+// time either sees the work that is being written or comes first.
+func (s *Store) refuseRemoved(ctx context.Context, tx Tx, repo string) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(`+settingsLock+`)`); err != nil {
+		return err
+	}
+	var removed bool
+	err := tx.QueryRow(ctx, `
+		SELECT payload ? 'removed' FROM events
+		WHERE type = 'setting.changed' AND source = $1
+		  AND lower(payload->>'repo') = lower($2) AND payload->>'name' = 'repository'
+		ORDER BY position DESC LIMIT 1`, SourceDispatcher, repo).Scan(&removed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if removed {
+		return fmt.Errorf("repository %s: %w", repo, ErrRemoved)
+	}
+	return nil
 }
 
 // HeldError refuses an import of settings the store holds already.
@@ -222,7 +293,14 @@ func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string,
 	p := settingPayload{Repo: set.Scope.Repo, User: set.Scope.User, Worker: set.Scope.Worker, Name: set.Name, New: set.Value, By: by}
 	// A repository keeps one spelling, that of any of its settings.
 	if set.Scope.Repo != "" {
-		err := tx.QueryRow(ctx, `SELECT repo FROM settings WHERE lower(repo) = lower($1) LIMIT 1`, set.Scope.Repo).Scan(&p.Repo)
+		// Also that of one that was removed: its items are named with it.
+		err := tx.QueryRow(ctx, `
+			SELECT repo FROM (
+				SELECT repo, 0 AS rank, 0::bigint AS position FROM settings WHERE lower(repo) = lower($1)
+				UNION ALL
+				SELECT payload->>'repo', 1, position FROM events
+				WHERE type = 'setting.changed' AND source = $2 AND lower(payload->>'repo') = lower($1)) r
+			ORDER BY rank, position DESC LIMIT 1`, set.Scope.Repo, SourceDispatcher).Scan(&p.Repo)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return false, err
 		}
@@ -252,26 +330,34 @@ func (s *Store) setSettingTx(ctx context.Context, tx Tx, set Setting, by string,
 		p.Repo, p.User, p.Worker, set.Name, []byte(set.Value)); err != nil {
 		return false, err
 	}
+	if err := s.appendSetting(ctx, tx, p); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// appendSetting appends the event of a change under lockSettings.
+func (s *Store) appendSetting(ctx context.Context, tx Tx, p settingPayload) error {
 	payload, err := json.Marshal(p)
 	if err != nil {
-		return false, err
+		return err
 	}
 	// The lock makes the last position of the events of settings stable.
 	var last int64
 	if err := tx.QueryRow(ctx, `
 		SELECT coalesce(max(position), 0) FROM events WHERE type = 'setting.changed'`).Scan(&last); err != nil {
-		return false, err
+		return err
 	}
 	if _, duplicate, err := s.appendEvent(ctx, tx, NewEvent{
 		Source: SourceDispatcher, Key: "setting/" + strconv.FormatInt(last, 10),
 		Type: EventSettingChanged, Payload: payload,
 	}); err != nil {
-		return false, err
+		return err
 	} else if duplicate {
 		// Without its event the value could not be rebuilt.
-		return false, errors.New("store: the event of the setting is in the log already")
+		return errors.New("store: the event of the setting is in the log already")
 	}
-	return true, nil
+	return nil
 }
 
 // Settings returns the current settings: those of the instance, of the workers,
@@ -292,20 +378,25 @@ type ChangedSetting struct {
 }
 
 // SettingRevisionTx returns the position of the event of the last change of a
-// setting, 0 without one. In a SettingCheck it holds until the change is
+// setting, 0 without one and for one that was removed since. In a SettingCheck it holds until the change is
 // written.
 func (s *Store) SettingRevisionTx(ctx context.Context, tx Tx, scope SettingScope, name string) (int64, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	var revision int64
 	err := tx.QueryRow(ctx, `
-		SELECT coalesce(max(position), 0) FROM events
+		SELECT CASE WHEN payload ? 'removed' THEN 0 ELSE position END FROM events
 		WHERE type = 'setting.changed' AND source = $1
 		  AND lower(coalesce(payload->>'repo', '')) = lower($2)
 		  AND coalesce(payload->>'user', '') = $3
 		  AND coalesce(payload->>'worker', '') = $4
-		  AND payload->>'name' = $5`,
+		  AND payload->>'name' = $5
+		-- The CASE is named position too.
+		ORDER BY events.position DESC LIMIT 1`,
 		SourceDispatcher, scope.Repo, scope.User, scope.Worker, name).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, fmt.Errorf("store: revision of %s: %w", name, err)
 	}
@@ -375,7 +466,8 @@ func settingsTx(ctx context.Context, q interface {
 }
 
 // RebuildSettings replaces the table of the settings with what the events say:
-// of each setting the value of its last change.
+// of each setting the value of its last change, and none of one that was
+// removed last.
 func (s *Store) RebuildSettings(ctx context.Context) error {
 	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(`+settingsLock+`)`); err != nil {
@@ -386,14 +478,17 @@ func (s *Store) RebuildSettings(ctx context.Context) error {
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO settings (repo, user_name, worker, name, value)
-			SELECT DISTINCT ON (lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
-					coalesce(payload->>'worker', ''), payload->>'name')
-				coalesce(payload->>'repo', ''), coalesce(payload->>'user', ''), coalesce(payload->>'worker', ''),
-				payload->>'name', payload->'new'
-			FROM events
-			WHERE type = 'setting.changed' AND source = $1
-			ORDER BY lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
-				coalesce(payload->>'worker', ''), payload->>'name', position DESC`, SourceDispatcher)
+			SELECT repo, user_name, worker, name, value FROM (
+				SELECT DISTINCT ON (lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
+						coalesce(payload->>'worker', ''), payload->>'name')
+					coalesce(payload->>'repo', '') AS repo, coalesce(payload->>'user', '') AS user_name,
+					coalesce(payload->>'worker', '') AS worker, payload->>'name' AS name, payload->'new' AS value,
+					payload ? 'removed' AS removed
+				FROM events
+				WHERE type = 'setting.changed' AND source = $1
+				ORDER BY lower(coalesce(payload->>'repo', '')), coalesce(payload->>'user', ''),
+					coalesce(payload->>'worker', ''), payload->>'name', position DESC) last
+			WHERE NOT removed`, SourceDispatcher)
 		return err
 	})
 	if err != nil {

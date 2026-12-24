@@ -137,6 +137,12 @@ func (s *Store) appendEvent(ctx context.Context, tx pgx.Tx, ev NewEvent) (int64,
 	if ev.Item != nil {
 		repo, number, kind = &ev.Item.Repo, &ev.Item.Number, ev.Item.Kind
 	}
+	// The one event that brings an item of a repository into the store.
+	if ev.Source == SourceGitHub && ev.Type == EventItemAccepted && ev.Item != nil {
+		if err := s.refuseRemoved(ctx, tx, ev.Item.Repo); err != nil {
+			return 0, false, err
+		}
+	}
 	var position int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO events (source, key, type, item_repo, item_number, item_kind, payload, created_at)

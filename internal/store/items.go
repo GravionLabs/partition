@@ -234,6 +234,33 @@ func (s *Store) WatchedItems(ctx context.Context, repo string) ([]int, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int])
 }
 
+// OpenItems returns what of a repository has not ended: the issues, tasks and
+// releases whose step is none of those of their kind in ended, and the issues
+// with an acceptance no flow has seen yet. The repository is compared without
+// case.
+func (s *Store) OpenItems(ctx context.Context, tx Tx, repo string, ended map[Kind][]string) ([]ItemRef, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := tx.Query(ctx, `
+		SELECT repo, number, kind FROM items
+		WHERE lower(repo) = lower($1) AND step <> ALL(CASE kind
+			WHEN 'issue' THEN $2::text[] WHEN 'task' THEN $3::text[] ELSE $4::text[] END)
+		UNION
+		SELECT e.item_repo, e.item_number, e.item_kind FROM events e
+		LEFT JOIN items i ON i.repo = e.item_repo AND i.number = e.item_number AND i.kind = e.item_kind
+		WHERE lower(e.item_repo) = lower($1) AND e.source = $5 AND e.type = $6
+			AND e.position > coalesce(i.processed_position, 0)
+		ORDER BY 3, 2`, repo, ended[KindIssue], ended[KindTask], ended[KindRelease], SourceGitHub, EventItemAccepted)
+	if err != nil {
+		return nil, fmt.Errorf("store: open items: %w", err)
+	}
+	items, err := pgx.CollectRows(rows, scanRef)
+	if err != nil {
+		return nil, fmt.Errorf("store: open items: %w", err)
+	}
+	return items, nil
+}
+
 // ItemBase returns the base branch of the policy an item was accepted with;
 // empty when the item is unknown or has no policy.
 func (s *Store) ItemBase(ctx context.Context, ref ItemRef) (string, error) {
