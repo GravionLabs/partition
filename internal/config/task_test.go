@@ -70,6 +70,24 @@ func TestRedBaseIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
 	}
 }
 
+func TestDependencyIssuesAreOffUnlessARepositorySetsThem(t *testing.T) {
+	f, err := LoadMoved(writeFile(t, validFile), flow.Builtin())
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := f.Repos[0].Repo
+	if got := f.DependencyRepositories(); len(got) != 0 || f.DependencyIssues(name) {
+		t.Errorf("by default %v", got)
+	}
+	set := strings.Replace(validFile, "user: owner}", "user: owner, dependency_issues: true}", 1)
+	if f, err = LoadMoved(writeFile(t, set), flow.Builtin()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.DependencyRepositories(); len(got) != 1 || got[0] != name || !f.DependencyIssues(name) || f.DependencyIssues("a/b") {
+		t.Errorf("set: %v", got)
+	}
+}
+
 func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	load := func(tasks string) (*File, error) { return LoadMoved(writeFile(t, validFile+tasks), flow.Builtin()) }
 	f, err := load("")

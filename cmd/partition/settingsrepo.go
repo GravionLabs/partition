@@ -52,6 +52,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	closeIssues := flags.Bool("close-issues", false, "close the issue after a merge")
 	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
+	dependencies := flags.Bool("dependency-issues", false, "write an issue for a red dependency update")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
@@ -125,6 +126,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("close-issues", &r.CloseIssues, *closeIssues)
 		boolean("flaky-issues", &r.FlakyIssues, *flaky)
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
+		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
 		if given["plan-label"] {

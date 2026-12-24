@@ -253,10 +253,12 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 ```json
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
- "close_issues":false,"flaky_issues":false,"red_base_issues":false,"proposals":false,
+ "close_issues":false,"flaky_issues":false,"red_base_issues":false,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
+
+`dependency_issues` may be absent, in a stored value and in a change, and is `false` then. Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). A repository is switched off, not removed. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
