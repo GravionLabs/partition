@@ -14,7 +14,7 @@ const groups: { name: string; stations: Station[] }[] = [
     stations: [
       { title: 'Intake', by: 'ideas, bug reports, findings' },
       { title: 'Shaping', by: 'planned: #510', planned: true },
-      { title: 'Release of an issue', by: 'a person accepts the text', person: true },
+      { title: 'Ready mark', by: 'a person accepts the text', person: true },
     ],
   },
   {
@@ -74,7 +74,7 @@ const hexagon = (left: number, top: number, width: number, height: number, tip: 
 <figure>
   <svg viewBox={`0 0 360 ${legend + 90}`} role="img" aria-labelledby="factory-title factory-text">
     <title id="factory-title">The stations of a software factory</title>
-    <desc id="factory-text">Work moves through the stations intake, shaping, release of an issue, build, verify, merge, candidate and test, release of software, deployment and operation. Changes requested by verify go back to build. Faults of a candidate and faults and feedback from operation go back to intake. Merge feeds learning, which sends proposals back to intake and accepted lessons to build. A person sets goals, rules and limits and decides about the release of an issue and the release of software. Planned and not built: shaping, deployment, operation, and accepted lessons that reach build.</desc>
+    <desc id="factory-text">Work moves through the stations intake, shaping, ready mark, build, verify, merge, candidate and test, release of software, deployment and operation. Changes requested by verify go back to build. Faults of a candidate and faults and feedback from operation go back to intake. Merge feeds learning, which sends proposals back to intake and accepted lessons to build. A person sets goals, rules and limits and decides about the ready mark of an issue and the release of software. Planned and not built: shaping, deployment, operation, and accepted lessons that reach build.</desc>
     <defs>
       <marker id="factory-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 10 5 0 10z"></path></marker>
     </defs>

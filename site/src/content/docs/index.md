@@ -12,7 +12,7 @@ hero:
       link: /running
 ---
 
-A dispatcher holds the state of every issue. Workers on your machines run the sessions: implement, review, fix. The dispatcher merges only the commit its own review approved.
+A dispatcher holds the state of every issue. [Workers](/glossary#worker) on your machines run the [sessions](/glossary#session): implement, review, fix. The dispatcher merges only the commit its own review approved.
 
 - **No issue is taken twice.** Every session has a lease with a fencing token; a late result is refused.
 - **Events, not polling.** Everything that happens is an event in one log, and the flow of an issue reacts to it.

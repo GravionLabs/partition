@@ -42,7 +42,9 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		exactlyTests bool
 	}{
 		{name: "nothing", web: "none", exactlyTests: true},
-		{name: "a file for agents", files: []string{"AGENTS.md"}, web: "none", exactlyTests: true},
+		{name: "a skill for agents", files: []string{".agents/skills/web-page/SKILL.md"}, web: "none", exactlyTests: true},
+		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
+		{name: "the glossary", files: []string{"GLOSSARY.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a document", files: []string{"docs/running.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a compared document", files: []string{"docs/read.md"}, web: "none",
 			tests: []string{"docs", "internal/protocol"}, not: []string{"deploy", "scripts"}},
