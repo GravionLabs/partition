@@ -1,0 +1,42 @@
+# A worker as a service of your account, never a system unit (ADR 0011). An
+# example: copy it to ~/.config/systemd/user/, fill in the files it names and
+# switch it on yourself (docs/running.md, "Run as services").
+#
+# The name behind the @ is the name of the worker's files, so one unit fits
+# several workers of a machine: partition-worker@server reads server.yaml and
+# server.token. Each needs a token and a `repositories` folder of its own.
+[Unit]
+Description=partition worker %i
+# At least 5 minutes of tries, then down within 15 minutes of failures, for
+# example with a revoked token, which no further try helps.
+StartLimitIntervalSec=15min
+StartLimitBurst=35
+
+[Service]
+Type=simple
+WorkingDirectory=%h/partition
+# PATH with gh and the harness, the URL of the dispatcher and further flags.
+EnvironmentFile=%h/.config/partition/service.env
+Environment=PARTITION_SERVICE=systemd:%n
+RuntimeDirectory=partition-worker-%i
+# The state beside the pid file, for partition update, outlives a restart.
+RuntimeDirectoryPreserve=restart
+ExecStartPre=-/bin/rm -f %t/partition-worker-%i/worker.pid
+ExecStart=%h/.local/bin/partition worker --dispatcher ${PARTITION_DISPATCHER_URL} --token-file %i.token --config %i.yaml --pid-file %t/partition-worker-%i/worker.pid $PARTITION_WORKER_FLAGS
+# The journal keeps why a run failed. This puts its last line on the unit, where
+# systemctl status shows it, also once the unit stays down.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec systemd-notify --status="$$(journalctl --user -o cat -n 1 -t partition _SYSTEMD_INVOCATION_ID=$$INVOCATION_ID)"'
+# Only the commands of the unit set that text, no other process of it.
+NotifyAccess=exec
+Restart=on-failure
+RestartSec=10s
+# The first SIGTERM goes to the worker alone: it lets its sessions end within
+# `grace` of its configuration (10 minutes by default). systemd kills only after
+# the time below, which has to be longer than `grace`: raise both together.
+KillMode=mixed
+TimeoutStopSec=12min
+# A session that runs out of memory must not stop the worker.
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

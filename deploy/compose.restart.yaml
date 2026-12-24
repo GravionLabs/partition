@@ -1,0 +1,8 @@
+# Added to compose.yaml when the database runs beside the services of a person
+# (ADR 0011): it comes back after a crash and, once Docker starts, after a
+# restart of the machine. A stop by you stays a stop. Without this file nothing
+# changes. Name both files in every command:
+#   docker compose -f deploy/compose.yaml -f deploy/compose.restart.yaml up -d
+services:
+  postgres:
+    restart: unless-stopped
