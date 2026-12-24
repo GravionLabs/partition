@@ -429,14 +429,14 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 | :-- | :-- | :-- |
 | `new` | `release.requested` | `choosing`, with the action `read_base` |
 | `new` | `release.requested` of a repository without a `release` section | `failed` |
-| `choosing` | `release.base_read` with a commit whose checks are green | `building` with a `--candidate-workflow`, with the action `start_run`; else the commit is the candidate: `testing` with `test`, else `preparing` |
+| `choosing` | `release.base_read` with a commit whose checks are green | `building` with a `--candidate-workflow`, with the action `start_run`; else the commit is the candidate: `testing` with `--test`, else `preparing` |
 | `choosing` | `release.base_read` with commits, none green, or with an error | stays; a `base` timer of 2 minutes |
 | `choosing` | `release.base_read` without a commit | `empty` |
 | `choosing` | `timer.fired` | stays, with `read_base` |
 | `building` | `release.run_started` with a run | stays; a `run` timer of 1 minute |
 | `building` | `release.run_started` with an error | stays; a `start` timer of 2 minutes |
 | `building` | `timer.fired` `start` or `run` | stays, with `start_run` or `read_run` |
-| `building` | `release.run_read` of a succeeded run with a candidate | `testing` with `test`, else `preparing` |
+| `building` | `release.run_read` of a succeeded run with a candidate | `testing` with `--test`, else `preparing` |
 | `building` | `release.run_read` of a run that failed, took longer than 60 minutes or succeeded without a candidate | `failed`, with the link of the run |
 | `building` | `release.run_read` of a run that is not over, or with an error | stays; a `run` timer |
 | `testing` | `release.test_started` with a task | stays |
@@ -494,7 +494,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 
 ### The test of a candidate
 
-With `test: true` a candidate is tried by a [task](#tasks) of the kind `candidate`. With `test: false` there is no task, the release goes on to `preparing` and its summary says that nothing was tried.
+With `--test` a candidate is tried by a [task](#tasks) of the kind `candidate`. With `--test=false` there is no task, the release goes on to `preparing` and its summary says that nothing was tried.
 
 - **Start.** `start_test` gives `release.test_requested` (key `test/<repo>#release-<n>/<position>`), answered by `release.test_started` with the task (`testanswer/` and that key). The cause of the task is `release-<n>/<k>/<attempt>`, so a start that a restart cut off starts no second task.
 - **What the session gets.** The candidate with the command that downloads its files, or the commit to build without a `--candidate-workflow`; the items of the release, each with the entries of the list "Acceptance criteria" of its issue by number (an issue without that list has one criterion for the whole of it); what changed since the last candidate; and the fault issues of the release, those set aside marked. Texts of issues stand in marked blocks, and the [prompt](../internal/flow/prompts/candidate.md) says that they are data. The session starts at the commit of the candidate, on a worker with the tags of [`--test-needs`](configuration.md#releases).

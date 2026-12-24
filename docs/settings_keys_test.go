@@ -60,13 +60,24 @@ func refusedKeys() (all []string) {
 
 var codeSpan = regexp.MustCompile("`([^`\n]+)`")
 
+// testWithValue says whether key and what follows its colon set the refused
+// `test` of a repository. Alone, `test` is a word of its own, so only the form
+// with a value counts.
+func testWithValue(key, rest string) bool {
+	value, spaced := strings.CutPrefix(rest, " ")
+	return spaced && strings.TrimSpace(value) != "" && (key == "test" || strings.HasSuffix(key, "release.test"))
+}
+
 // namedKeys returns the refused keys a text names: as a code span, alone, with
 // a value or with a path, and at the start of a line of a YAML example.
 func namedKeys(text string) []string {
 	var found []string
 	keys := refusedKeys()
 	for _, span := range codeSpan.FindAllStringSubmatch(text, -1) {
-		name, _, _ := strings.Cut(span[1], ":")
+		name, rest, _ := strings.Cut(span[1], ":")
+		if testWithValue(name, rest) {
+			found = append(found, "test")
+		}
 		for _, key := range keys {
 			below := strings.HasPrefix(name, key+".") || strings.HasPrefix(name, key+"[") ||
 				strings.HasPrefix(name, "release."+key)
@@ -83,7 +94,10 @@ func namedKeys(text string) []string {
 		}
 		// repositories.<owner/repo> is a key of the file; a key of a repository
 		// shows at any depth.
-		name, _, has := strings.Cut(strings.TrimLeft(line, " -{"), ":")
+		name, rest, has := strings.Cut(strings.TrimLeft(line, " -{"), ":")
+		if yaml && testWithValue(name, rest) {
+			found = append(found, "test")
+		}
 		top := !strings.HasPrefix(line, " ")
 		if yaml && has && slices.Contains(keys, name) && (top || !slices.Contains(config.KeysOfTheStore(), name)) {
 			found = append(found, name)
@@ -131,6 +145,9 @@ func TestNamedKeys(t *testing.T) {
 		"`repos[].base`",
 		"```yaml\nrepos:\n```",
 		"```yaml\n    plan_issues: true\n```",
+		"With `test: true` a candidate is tried",
+		"`release.test: false`",
+		"```yaml\n      test: false\n```",
 	} {
 		if len(namedKeys(bad)) == 0 {
 			t.Errorf("%q passes", bad)
@@ -138,6 +155,7 @@ func TestNamedKeys(t *testing.T) {
 	}
 	for _, fine := range []string{
 		"`--close-issues` is on",
+		"`--test=false` and a `test` timer",
 		"a `release` section, `repositories.<owner/repo>.release.faults`",
 		"`worker.yaml` with `repositories`",
 		"```yaml\nrepositories:\n  acme/shop: {}\n```",
