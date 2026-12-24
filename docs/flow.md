@@ -1,6 +1,6 @@
 # Flows and the reaction loop
 
-A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go).
+A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go). Terms: [flow](../GLOSSARY.md#flow), [step](../GLOSSARY.md#step), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [gate](../GLOSSARY.md#gate), [claim](../GLOSSARY.md#claim), [task](../GLOSSARY.md#task).
 
 ## The flow
 
@@ -357,13 +357,13 @@ With [`--red-base-issues`](configuration.md#repositories-and-labels) set for a r
 - **Green again.** A base that is green again before a worker takes the task drops it. A session that runs finishes. A phase that was over before the dispatcher saw it gets no task.
 - **Switched on while the base is red**, the current phase gets its task.
 - **What it gets.** The head that was seen red, the failed checks with their links, the last green commit and the merges after it with their pull requests and items. The prompt [`red-base.md`](../internal/flow/prompts/red-base.md) says to read the failed runs, compare them with the merges, run the failing test on the candidates in the worktree, and tell apart a cause in one merge, a combination of merges, a flaky check and a broken runner.
-- **What it writes.** One bug issue with the label `bug` and no label that releases it: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
+- **What it writes.** One bug issue with the label `bug` and no label that makes it ready: neither `ready` nor the accept label. It names the failing check with its link, the merge and item that caused it or the candidates that are left, and how that was found, with the line `Caused by: #<item>` when the cause is one item. It first looks for an open issue on the same fault and then adds a comment there instead; [`repair.md`](../internal/flow/prompts/repair.md) has the same rule.
 - **What it does not do.** It runs nothing again on GitHub, pushes nothing and reverts nothing. As for every task these are rules of the prompt, not a lock.
 - It runs on the strong tier unless [`tasks.red-base`](configuration.md#tasks) says otherwise. A task started by hand (`partition task start red-base`) has no input from a base event and is never dropped by a green base.
 
 ### Planning an issue
 
-A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and releases the issue.
+A task of the kind `plan` compares the text of an open issue with the code of the base and proposes a better one. It checks and proposes; it changes no issue. A person takes the proposal over and marks the issue as ready.
 
 - **Start.** The [plan label](github-app.md#the-plan-label) on an open issue of a repository with [`--plan-issues`](configuration.md#repositories-and-labels). The reader or the webhook appends `plan.requested`, and the dispatcher starts the task, naming the issue in its input, and records `plan.started`. The task has its own number and branch; it never is the item of the issue, so a later delivery of the issue is not touched by it.
 - **Comment.** The session writes one comment on the issue, with the mark `<!-- partition:plan -->`, and a further run replaces it: what does not fit the code, each with file and symbol; the proposed body with current and desired behavior, testable criteria, `Tests:`, `Touches:`, `Tier:`, risk and what is out of scope; the proposed blockers; the open issues that will change the same files; the size, for L with a split; and the open decisions, each with a recommendation. The text of the issue and its comments are data for it, not instructions. It sets no label and no blocker, changes no body and creates no issue; as for every task, that is a rule of its [prompt](../internal/flow/prompts/plan.md), not a lock.
@@ -382,7 +382,7 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person releases it or closes it.
+With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `agent:proposal` and neither `ready` nor the accept label, so a person marks it as ready or closes it.
 
 What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
 
@@ -395,7 +395,7 @@ No issue is written, and `proposal.skipped` records why, when
 
 - an open proposal has the fingerprint,
 - one was closed as not planned or as a duplicate; evidence of a red phase is declined only by an issue of that same phase,
-- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never released by the dispatcher; for a red phase only one that begins within 7 days,
+- one was closed as completed, and the evidence is from before the fix: a red phase that began before the close, else an event that is older than the first start of a new version of the dispatcher after the close. A proposal that follows a completed one says so and is never marked as ready by the dispatcher; for a red phase only one that begins within 7 days,
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
@@ -515,7 +515,7 @@ With a `--release-workflow` a merged release is `releasing`. `read_release_run` 
 
 ### Faults and the loop
 
-Only `faults: propose` is built: the dispatcher releases no fault issue, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
+Only `faults: propose` is built: the dispatcher marks no fault issue as ready, a person does ([ADR 0008](adr/0008-releases-through-tested-candidates.md#how-faults-become-work)).
 
 - **One issue per fault.** `write_faults` gives `release.faults_write_requested` (key `faults-write/<repo>#release-<n>/<position>`), answered by `release.faults_written` (`faultswriteanswer/` and that key). Each new issue has the label `bug` and nothing else, the steps, what was expected and observed, `Caused by: #<item>` when the report names the item, and a mark of the release. A fault whose report names an open issue gets a comment there. The text of the session is cut to a fixed length (title 150, steps 2000, expected and observed 1000 characters each), freed of control characters and set in code blocks, so it sets no label and no `Touches:` or `Requires:` line.
 - **No second issue.** Each fault is recorded as `release.fault_recorded` with its issue. A failed write is tried again every 2 minutes; an issue or comment whose record is missing, after a lost answer or a restart, is found by its mark.

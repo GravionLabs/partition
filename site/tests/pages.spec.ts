@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { page, pages, target } from '../pages.mjs';
+import { page, pages, source, target } from '../pages.mjs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -13,6 +13,14 @@ describe('the pages from docs/', () => {
     expect(target('https://example.org/x')).toBe('https://example.org/x');
   });
 
+  it('publishes GLOSSARY.md as the page of the glossary and links to its terms', () => {
+    expect(source('glossary')).toBe('GLOSSARY.md');
+    expect(source('flow')).toBe('docs/flow.md');
+    expect(target('../GLOSSARY.md#fencing-token')).toBe('/glossary#fencing-token');
+    expect(target('docs/flow.md#claims', '.')).toBe('/flow#claims');
+    expect(page('# G\n\n[c](docs/flow.md#claims) [t](#task)\n', 'D', '.')).toContain('[c](/flow#claims) [t](#task)');
+  });
+
   it('turns a link to an ADR into text and leaves code alone', () => {
     const text = page('# T\n\nSee [ADR 0004](adr/0004-x.md). A flow ([ADR 0004](adr/0004-x.md)) decides.\n\n```md\n[a](b.md)\n```\n', 'D');
     expect(text).toContain('See ADR 0004. A flow decides.');
@@ -23,7 +31,7 @@ describe('the pages from docs/', () => {
   it('publishes no ADR and ignores every written page in git', () => {
     const ignored = read('../.gitignore');
     for (const [name, description] of Object.entries(pages)) {
-      expect(page(read(`../../docs/${name}.md`), description)).not.toMatch(/\]\([^)]*adr\//);
+      expect(page(read(`../../${source(name)}`), description)).not.toMatch(/\]\([^)]*adr\//);
       expect(ignored).toContain(`/src/content/docs/${name}.md\n`);
     }
   });

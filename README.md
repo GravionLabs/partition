@@ -1,6 +1,6 @@
 # partition
 
-partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at the same time. A dispatcher holds the state of every issue, workers run the sessions (implement, review, fix), and the dispatcher merges only the commit its own review approved.
+partition takes ready GitHub issues and delivers them as reviewed, merged code, with the coding agents of several machines at the same time. A dispatcher holds the state of every issue, [workers](GLOSSARY.md#worker) run the [sessions](GLOSSARY.md#session) (implement, review, fix), and the dispatcher merges only the commit its own review approved.
 
 It is an **event-driven multi-user, multi-agent system**: everything that happens is an event in one log, and the agents of several people on several machines work from it without doing anything twice.
 
@@ -16,7 +16,7 @@ flowchart TB
   subgraph before["Before the line"]
     I["Intake"]
     S["Shaping<br/>planned: #510"]
-    R{{"Release of an issue"}}
+    R{{"Ready mark"}}
   end
   subgraph line["The production line"]
     B["Build"]
@@ -306,7 +306,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -317,8 +317,8 @@ partition delivers its own repository, and the aim is a loop: what goes wrong or
 ```mermaid
 flowchart TD
   O["Observe<br/>a session, started by a person with partition task start observe"]
-  I{{"Issue<br/>proposed by partition or written by a person, released by a person"}}
-  A["Release within limits<br/>planned (#226, #297)"]
+  I{{"Issue<br/>proposed by partition or written by a person, marked as ready by a person"}}
+  A["Ready mark within limits<br/>planned (#226, #297)"]
   D["Delivery<br/>implement, review, fix, merge"]
   F["Lessons for sessions<br/>planned (#153)"]
   C["Candidate and test<br/>workflows build, a session tries"]
@@ -341,11 +341,11 @@ flowchart TD
 ```
 
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
-- **Issue.** In a repository with `--proposals` on partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not released. A person releases it or closes it.
-- **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person releases too.
-- **Learning.** A person starts a [`learn` task](docs/running.md#learn-from-findings), which proposes rules for findings that come back, each as an issue that is not released. Accepted lessons reaching later sessions is planned ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
+- **Issue.** In a repository with `--proposals` on partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not [marked as ready](GLOSSARY.md#ready-mark). A person marks it as ready or closes it.
+- **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person marks as ready too.
+- **Learning.** A person starts a [`learn` task](docs/running.md#learn-from-findings), which proposes rules for findings that come back, each as an issue that is not [marked as ready](GLOSSARY.md#ready-mark). Accepted lessons reaching later sessions is planned ([#153](https://github.com/GravionLabs/partition/issues/153)). Only what a person accepted reaches a prompt or a rule.
 
-partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person releases every issue. Later partition releases issues of some kinds within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
+partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person marks every issue as ready. Later partition marks issues of some kinds as ready within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
 
 ## License
 

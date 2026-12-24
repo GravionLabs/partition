@@ -21,6 +21,8 @@ var fields = map[string][]string{
 	"protocol.md": {"repos", "proposals", "daily_cost_limit"},
 	// The pull of a worker.
 	"worker.md": {"repos"},
+	// The names of a term in the protocol.
+	"GLOSSARY.md": {"repos", "accept_label"},
 	// The reason a job waits and the tool of the MCP server.
 	"running.md": {"daily_cost_limit", "workers"},
 	// A shape of a result.

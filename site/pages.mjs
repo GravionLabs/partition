@@ -1,13 +1,14 @@
-// Writes the pages that come from docs/ into src/content/docs/ before the
-// site is built. docs/ stays the only source; the written files are ignored by
+// Writes the pages that come from docs/ and GLOSSARY.md into src/content/docs/
+// before the site is built. Those files stay the only source; the written files are ignored by
 // git. ADRs are not published: a link to one becomes plain text.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 
 const repository = 'https://github.com/GravionLabs/partition';
 
-/** The published files of docs/ and their descriptions, in the order of the sidebar. */
+/** The published pages and their descriptions, in the order of the sidebar. */
 export const pages = {
+  glossary: 'The words of partition: what each term means, the names it has and the words to avoid.',
   running: 'Start the database, the dispatcher and the workers, by hand, as services or in a container.',
   handover: 'What a person does with an item that is handed to them.',
   commands: 'Every command of partition, with its purpose.',
@@ -21,15 +22,23 @@ export const pages = {
   security: 'What partition enforces at each trust boundary, and what it does not.',
 };
 
-/** The target of a link of docs/ on the site, or undefined when it is not published. */
-export function target(link) {
+/** The pages whose file is not docs/<name>.md, from the root of the repository. */
+export const sources = { glossary: 'GLOSSARY.md' };
+
+/** The file of a page, from the root of the repository. */
+export function source(name) {
+  return sources[name] ?? `docs/${name}.md`;
+}
+
+/** The target on the site of a link of a file in `folder`, or undefined when it is not published. */
+export function target(link, folder = 'docs') {
   if (/^([a-z]+:|#|\/)/i.test(link)) return link;
   const [path = '', hash] = link.split('#');
-  const file = posix.join('docs', path);
+  const file = posix.join(folder, path);
   if (file.startsWith('docs/adr/')) return undefined;
   const anchor = hash === undefined ? '' : `#${hash}`;
-  const page = /^docs\/([^/]+)\.md$/.exec(file)?.[1];
-  if (page !== undefined && Object.hasOwn(pages, page)) return `/${page}${anchor}`;
+  const page = Object.keys(pages).find((name) => source(name) === file);
+  if (page !== undefined) return `/${page}${anchor}`;
   return `${repository}/${file.endsWith('/') ? 'tree' : 'blob'}/main/${file}${anchor}`;
 }
 
@@ -42,8 +51,8 @@ export function picture(link) {
   return posix.join('../../../../docs', link);
 }
 
-/** The page of the site for the Markdown of a file of docs/. */
-export function page(markdown, description) {
+/** The page of the site for the Markdown of a file in `folder`. */
+export function page(markdown, description, folder = 'docs') {
   const [, title, body] = /^# (.+)\n([\s\S]*)$/.exec(markdown) ?? [];
   if (title === undefined || body === undefined) throw new Error('the file does not start with a title');
   let fenced = false;
@@ -54,7 +63,7 @@ export function page(markdown, description) {
     const plain = line.replace(/ \(\[[^\]]*\]\(adr\/[^)]*\)\)/g, '');
     return plain.replace(/(!?)\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)/g, (_, image, text, link) => {
       if (image) return `![${text}](${picture(link)})`;
-      const to = target(link);
+      const to = target(link, folder);
       return to === undefined ? text : `[${text}](${to})`;
     });
   });
@@ -66,8 +75,9 @@ export function writePages() {
   const to = new URL('./src/content/docs/', import.meta.url);
   mkdirSync(to, { recursive: true });
   for (const [name, description] of Object.entries(pages)) {
-    const from = new URL(`../docs/${name}.md`, import.meta.url);
-    writeFileSync(new URL(`${name}.md`, to), page(readFileSync(from, 'utf8'), description));
+    const from = new URL(`../${source(name)}`, import.meta.url);
+    const markdown = readFileSync(from, 'utf8');
+    writeFileSync(new URL(`${name}.md`, to), page(markdown, description, posix.dirname(source(name))));
   }
 }
 
