@@ -1,19 +1,4 @@
 {
-  "skills": {
-    "go-implementation": {
-      "commit": "2f87c0129b33ee3db6d1112596d2d439002140d0",
-      "computedHash": "41199941029196182e69df3381ba32785e10e6ed9475a13a7fb7e1aca56a40d8",
-      "skillPath": "skills/go/go-implementation/SKILL.md",
-      "source": "GravionLabs/skills",
-      "sourceType": "github"
-    },
-    "go-test": {
-      "commit": "2f87c0129b33ee3db6d1112596d2d439002140d0",
-      "computedHash": "f9dcb445866f8a3c35269ee73b294b82f0ee53dc5a7bff59d416a608c8575703",
-      "skillPath": "skills/go/go-test/SKILL.md",
-      "source": "GravionLabs/skills",
-      "sourceType": "github"
-    }
-  },
+  "skills": {},
   "version": 2
 }
