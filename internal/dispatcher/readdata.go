@@ -52,6 +52,9 @@ var (
 			with("step", named("name n total")).
 			with("partition", named("job lease item"))
 
+	pullFields  = named("pull head head_ref base_ref")
+	checkFields = named("pull head conclusion")
+
 	dispatcherFields = map[string]fields{
 		"job.leased": jobFields, "job.lease_lost": jobFields, "job.dropped": jobFields,
 		"job.result": resultFields, "job.result_refused": resultFields,
@@ -86,9 +89,9 @@ func fieldsOf(source, typ string) fields {
 		case typ == "item.accepted" || typ == "item.withdrawn":
 			return itemFields
 		case strings.HasPrefix(typ, "pull_request."):
-			return named("pull head head_ref base_ref")
+			return pullFields
 		case typ == "checks.completed":
-			return named("pull head conclusion")
+			return checkFields
 		}
 	}
 	return nil
