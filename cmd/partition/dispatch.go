@@ -222,6 +222,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		source.UsePauses(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
