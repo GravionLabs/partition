@@ -139,6 +139,30 @@ describe('ControlRoom', () => {
     vi.useRealTimers();
   });
 
+  it('shows a reason in plain words, with code between backticks and HTML as text', async () => {
+    await render(
+      state(10, {
+        items: [
+          {
+            ...item(1, 'handover'),
+            handover_reason: 'the merge was refused: workflow_files: `ci.yml` <b>x</b>',
+          },
+          {
+            ...item(2, 'handover'),
+            handover_reason: 'the merge was refused: moon_phase',
+          },
+        ],
+      }),
+    );
+
+    expect(section('needs')).toContain(
+      'only a person may merge a change to workflow files: ci.yml <b>x</b>',
+    );
+    expect(section('needs')).toContain('the merge was refused: moon_phase');
+    expect(row(1).querySelector('code')!.textContent).toBe('ci.yml');
+    expect(row(1).querySelector('b')).toBeNull();
+  });
+
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {
     const snapshot = full();
     snapshot.items[0] = { ...snapshot.items[0], pull: 7 };

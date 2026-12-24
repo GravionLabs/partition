@@ -1,4 +1,5 @@
 import type { ReadEvent, ReadFinding, ReadFindings } from '../data/read';
+import { plainReason, refusalWords } from '../room/reason';
 
 export type Outcome = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
 
@@ -51,8 +52,42 @@ const object = (value: unknown) =>
 
 const because = (reason: unknown) => (text(reason) ? `: ${text(reason)}` : '.');
 
+const inOrder = (events: ReadEvent[]) => [...events].sort((a, b) => a.position - b.position);
+
+/**
+ * The event by which a person merged the item after its handover: GitHub's
+ * merge, or the step from handover to merged. None when partition merged it.
+ */
+export function mergedByPerson(events: ReadEvent[]): ReadEvent | undefined {
+  let handedOver = false;
+  let merged: ReadEvent | undefined;
+  for (const event of inOrder(events)) {
+    switch (event.type) {
+      case 'item.step_changed': {
+        const to = text(event.data['to']);
+        if (to === 'merged') {
+          merged ??= handedOver ? event : undefined;
+        } else if (to !== 'closed') {
+          handedOver = to === 'handover';
+        }
+        break;
+      }
+      case 'pull_request.merged':
+        merged ??= handedOver ? event : undefined;
+        break;
+      case 'item.merge_done':
+        merged = undefined;
+        break;
+      case 'item.reverted':
+        handedOver = false;
+        merged = undefined;
+    }
+  }
+  return merged;
+}
+
 /** What an event says; null for one that is not shown, the type for one the app does not know. */
-function describe(event: ReadEvent): string | null {
+function describe(event: ReadEvent, byPerson: boolean): string | null {
   const data = event.data;
   const pull = number(data['pull']);
   const request = pull ? `pull request #${pull}` : 'the pull request';
@@ -72,7 +107,7 @@ function describe(event: ReadEvent): string | null {
     case 'item.merge_done':
       return `Merged ${request}.`;
     case 'item.merge_refused':
-      return `Merge of ${request} refused${because(data['reason'])}`;
+      return `Merge of ${request} refused${because(refusalWords(text(data['reason'])))}`;
     case 'item.merge_failed':
       return `Merge of ${request} failed${because(data['reason'])}`;
     case 'item.conflict_session':
@@ -80,7 +115,9 @@ function describe(event: ReadEvent): string | null {
     case 'item.repair_session':
       return `A session repairs ${request}${because(data['cause'])}`;
     case 'tracker.write':
-      return data['kind'] === 'handover' ? `Handed over to a person${because(data['reason'])}` : null;
+      return data['kind'] === 'handover'
+        ? `Handed over to a person${because(plainReason(text(data['reason'])))}`
+        : null;
     case 'tracker.write_failed':
       return `Writing to GitHub failed: ${text(data['kind'])}.`;
     case 'job.dropped':
@@ -90,7 +127,7 @@ function describe(event: ReadEvent): string | null {
     case 'pull_request.head_changed':
       return `New commits on ${request}.`;
     case 'pull_request.merged':
-      return `GitHub merged ${request}.`;
+      return byPerson ? `A person merged ${request}.` : `GitHub merged ${request}.`;
     case 'pull_request.closed':
       return `Closed ${request}.`;
     case 'checks.completed':
@@ -134,14 +171,16 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   const notes: Note[] = [];
   const reviews = new Map(findings?.reviews.map((r) => [r.job, r.findings]));
 
-  for (const event of [...events].sort((a, b) => a.position - b.position)) {
+  const person = mergedByPerson(events);
+
+  for (const event of inOrder(events)) {
     const data = event.data;
     const job = data['job'];
     const inSession =
       (typeof job === 'number' || typeof job === 'string') &&
       (event.worker || (event.type.startsWith('job.') && event.type !== 'job.dropped'));
     if (!inSession) {
-      const said = describe(event);
+      const said = describe(event, event === person);
       if (said !== null) {
         const { position, time } = event;
         notes.push({ kind: 'note', id: `event-${position}`, position, time, text: said });
@@ -199,27 +238,42 @@ const paths: Record<string, string[]> = { default: ['implement', 'review', 'fix'
 
 export interface Step {
   name: string;
-  /** Passed or current: the bar is filled. */
+  /** The item went through it, or stands on it: the bar is filled. */
   done: boolean;
   current: boolean;
+  /** Says why a merged item did not go through it. */
+  skipped?: string;
 }
 
 /**
  * The steps of an item with the current one marked: the main path of its flow,
- * or, for a flow or a step off that path, the steps it went through.
+ * or, for a flow or a step off that path, the steps it went through. A step is
+ * done only when the events say the item was there.
  */
 export function steps(flow: string, current: string, events: ReadEvent[]): Step[] {
-  let names = paths[flow] ?? [];
-  if (current === 'merged' && names.length) {
-    return names.map((name) => ({ name, done: true, current: false }));
+  let went: string[] = [];
+  for (const event of inOrder(events)) {
+    if (event.type === 'item.reverted') {
+      // The item starts anew.
+      went = [];
+    } else if (event.type === 'item.step_changed') {
+      went.push(text(event.data['from']), text(event.data['to']));
+    }
   }
-  if (!names.includes(current)) {
-    const passed = [...events]
-      .sort((a, b) => a.position - b.position)
-      .filter((e) => e.type === 'item.step_changed')
-      .map((e) => text(e.data['to']));
-    names = [...new Set([...passed, current])].filter((s) => s && s !== 'new');
-  }
-  const at = names.indexOf(current);
-  return names.map((name, i) => ({ name, done: i <= at, current: i === at }));
+  const main = paths[flow] ?? [];
+  const names =
+    main.includes(current) || (current === 'merged' && main.length)
+      ? main
+      : [...new Set([...went, current])].filter((s) => s && s !== 'new');
+  return names.map((name) => {
+    const done = name === current || went.includes(name);
+    const skipped =
+      !done && current === 'merged'
+        ? // partition merges from the step merge only.
+          name === 'merge'
+          ? 'by a person'
+          : 'not needed'
+        : undefined;
+    return { name, done, current: name === current, skipped };
+  });
 }

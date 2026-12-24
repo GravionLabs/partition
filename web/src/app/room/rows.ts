@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Ago } from './ago';
+import { Prose } from './reason';
 import type { Row } from './view';
 
 /**
@@ -10,7 +11,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, NgTemplateOutlet, RouterLink],
+  imports: [Ago, NgTemplateOutlet, Prose, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -87,7 +88,7 @@ import type { Row } from './view';
           @if (repos()) {
             {{ row.repo }} ·
           }
-          {{ row.line }}
+          <app-prose [text]="row.line" />
         </span>
       </span>
       @if (row.since) {

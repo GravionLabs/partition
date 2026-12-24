@@ -1,4 +1,5 @@
 import type { ReadItem, ReadState, ReadWaitingJob, ReadWorker } from '../data/read';
+import { plainReason } from './reason';
 
 /** A worker not seen for this long is silent, as on the read side. */
 export const silentAfter = 2 * 60_000;
@@ -112,7 +113,7 @@ export function room(state: ReadState, repo: string): Room {
     needs: state.items
       .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
       .map((i) => ({
-        ...row(i, `${i.repo}#${i.number}`, i.handover_reason || 'No reason was recorded.'),
+        ...row(i, `${i.repo}#${i.number}`, plainReason(i.handover_reason || 'No reason was recorded.')),
         poimen: poimenLink(i),
       })),
     running: bySince(state.leases.filter(shown)).map((l) =>
