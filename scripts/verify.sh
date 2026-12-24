@@ -1,14 +1,58 @@
 #!/usr/bin/env bash
 # The gate of this repository (.agents/config.json): the web app, format, vet, tests.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
+# Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
+#        verify.sh --changed [<base>]   what the difference to <base> reaches,
+#                                       uncommitted files included; <base> is by
+#                                       default the merge base with origin/release/next
+# The selection is scripts/select with the rules of scripts/changed-paths.json.
+# PARTITION_GATE_SELECTOR is a folder that holds other ones in place of scripts/:
+# CI passes those of the base commit.
 set -euo pipefail
+
+usage() {
+	echo "usage: verify.sh [--changed [<base>]]" >&2
+	exit 2
+}
+changed=0 base=''
+if [[ $# -gt 0 ]]; then
+	[[ "$1" == --changed && $# -le 2 ]] || usage
+	changed=1 base=${2:-}
+fi
 cd "$(dirname "$0")/.."
 
+all=1 web=all packages=(./...)
+if ((changed)); then
+	selector=${PARTITION_GATE_SELECTOR:-scripts}
+	# Anything but a clear "all=0" means everything.
+	if plan=$(go run "$selector/select/main.go" --rules "$selector/changed-paths.json" --base "$base") &&
+		[[ $'\n'"$plan"$'\n' == *$'\nall=0\n'* ]]; then
+		all=0 web=none packages=()
+		while IFS='=' read -r key value; do
+			case $key in
+			web) web=$value ;;
+			package) packages+=("$value") ;;
+			esac
+		done <<<"$plan"
+	else
+		echo "verify: everything runs"
+	fi
+fi
+if ((all)); then
+	export PARTITION_TEST_FULL=1
+fi
+
 # The web app first: the Go tests then run with the app embedded.
-if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-	(cd web && npm ci && npm run lint && npm test && npm run build)
-else
-	echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+if [[ "$web" != none ]]; then
+	if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+		if [[ "$web" == build ]]; then
+			(cd web && npm ci && npm run build)
+		else
+			(cd web && npm ci && npm run lint && npm test && npm run build)
+		fi
+	else
+		echo "verify: Node.js is not available; the web app in web/ is not built, linted or tested"
+	fi
 fi
 
 # The files of the repository only: npm packages may hold Go files.
@@ -19,6 +63,11 @@ if [[ -n "$unformatted" ]]; then
 	exit 1
 fi
 go vet ./...
+
+if [[ ${#packages[@]} -eq 0 ]]; then
+	echo "verify: no test is reached by this change"
+	exit 0
+fi
 
 unset PARTITION_TEST_DATABASE_URL
 if docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
@@ -31,4 +80,4 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-go test ./...
+go test "${packages[@]}"

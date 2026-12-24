@@ -35,6 +35,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `deploy/`              | compose files, user units, Keycloak, examples |
 | `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
+| `scripts/select/`      | what of the gate a change reaches, with `scripts/changed-paths.json` |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
 | `scripts/try-candidate.sh`  | a candidate in an instance of its own, by hand |
 | `scripts/release-archives.sh` | the archives of a release (`release.yml`) |
@@ -68,7 +69,8 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 
 | Command                                 | Does                                                             |
 | :-------------------------------------- | :--------------------------------------------------------------- |
-| `scripts/verify.sh`                     | the gate: web app, `gofmt -l` empty, `go vet`, `go test`         |
+| `scripts/verify.sh`                     | the whole gate: web app, `gofmt -l` empty, `go vet`, `go test`, with `PARTITION_TEST_FULL=1` |
+| `scripts/verify.sh --changed [<base>]`  | the gate for what the difference to the base reaches             |
 | `go test ./...`                         | tests; live and database tests are skipped                       |
 | `PARTITION_TEST_DATABASE_URL=<url> go test ./...` | also the database tests, against your own Postgres 18  |
 | `PARTITION_LIVE=1 go test ./...`        | also the live tests against GitHub                               |
@@ -76,19 +78,21 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
+`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/` changes and built when a test needs it. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+
 `scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
 In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start` for a development server. The build writes to `internal/web/static/app/`, which is not committed; `go build` afterwards embeds it, and a binary built without it says on its start page that the app is missing. `helix-ui`, `helix-shell` and `helix-app` are pinned to one version and updated together.
 
 `npm test` and `npm run build` in `site/` check the site; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
-CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after a check passed.
+CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. `.agents/config.json` names `scripts/verify.sh --changed` as the gate of a session.
 
 ## Rules
 
 - Write everything in US English.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
-- Run `scripts/verify.sh` before a commit. Never use `--no-verify`.
+- Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
 - Standard library first. A new dependency is named and justified in the pull request.
