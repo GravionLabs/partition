@@ -1,0 +1,181 @@
+package dispatcher
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/store"
+)
+
+func (e *env) setting(scope store.SettingScope, name, value string) {
+	e.t.Helper()
+	if _, err := e.store.SetSetting(e.ctx, scope, name, json.RawMessage(value), "owner", nil); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// exchanges registers, pulls and, with the job it gets, heartbeats and returns
+// the settings of the three answers.
+func (e *env) exchanges(token string, req protocol.RegisterRequest) (sent [3]*protocol.SentSettings) {
+	e.t.Helper()
+	req.Header, req.Name, req.Tags = header, "box", []string{}
+	req.Harnesses = []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}}
+	var registered protocol.RegisterResponse
+	if status := e.call(protocol.PathRegister, token, req, &registered); status != http.StatusOK || !registered.Accepted {
+		e.t.Fatalf("register: %d %+v", status, registered)
+	}
+	e.enqueue(int(e.count(`SELECT count(*) FROM events`)) + 100)
+	var pulled protocol.PullResponse
+	if status := e.call(protocol.PathPull, token, protocol.PullRequest{Header: header, FreeSlots: 1, Accounts: []protocol.Account{}}, &pulled); status != http.StatusOK || pulled.Job == nil {
+		e.t.Fatalf("pull: %d %+v", status, pulled)
+	}
+	var beat protocol.HeartbeatResponse
+	if status := e.call(protocol.PathHeartbeat, token, protocol.HeartbeatRequest{Header: header,
+		Lease: protocol.Lease{LeaseID: pulled.Job.LeaseID, FencingToken: pulled.Job.FencingToken}}, &beat); status != http.StatusOK || beat.Status != protocol.StatusOK {
+		e.t.Fatalf("heartbeat: %d %+v", status, beat)
+	}
+	return [3]*protocol.SentSettings{registered.Settings, pulled.Settings, beat.Settings}
+}
+
+func TestTheAnswersCarryTheSettingsOfTheWorkerKeyByKey(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	own := store.SettingScope{User: "owner", Worker: "box"}
+	want := func(slots string) {
+		t.Helper()
+		for i, sent := range e.exchanges(token, protocol.RegisterRequest{Slots: 10}) {
+			raw, _ := json.Marshal(sent)
+			if sent == nil || string(raw) != slots {
+				t.Errorf("answer %d: %s, want %s", i, raw, slots)
+			}
+		}
+	}
+	want(`{"revision":0}`)
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":2,"grace":"1m"}`)
+	first, err := e.store.WorkerSettings(e.ctx, "owner", "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.setting(own, protocol.SettingWorker, `{"slots":3,"time_limit":"2h"}`)
+	second, err := e.store.WorkerSettings(e.ctx, "owner", "box")
+	if err != nil || second.Revision <= first.Revision {
+		t.Fatalf("revisions %d, %d, %v", first.Revision, second.Revision, err)
+	}
+	raw, _ := json.Marshal(second.Revision)
+	want(`{"revision":` + string(raw) + `,"slots":3,"time_limit":"2h","grace":"1m"}`)
+}
+
+func TestSettingsThatCannotBeReadFailNoExchange(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":0}`)
+	for i, sent := range e.exchanges(token, protocol.RegisterRequest{Slots: 2}) {
+		if sent != nil {
+			t.Errorf("answer %d: %+v", i, sent)
+		}
+	}
+	if got := e.log.lines("settings of the worker are not sent", "slots must be at least 1"); len(got) != 3 {
+		t.Errorf("log lines %v", got)
+	}
+}
+
+func TestAWorkerRegistersAgainAndTheStateShowsWhatItApplies(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":1}`)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := func() protocol.ReadWorker {
+		t.Helper()
+		state := e.state(read)
+		if len(state.Workers) != 1 {
+			t.Fatalf("workers %+v", state.Workers)
+		}
+		return state.Workers[0]
+	}
+	sent := e.exchanges(token, protocol.RegisterRequest{Slots: 3})[0]
+	if w := worker(); w.FollowsSettings || w.SettingsRevision != nil || w.SettingsCurrent != nil || w.MaxSlots != 0 || w.RefusedSettings != nil {
+		t.Errorf("an older worker: %+v", w)
+	}
+	// The store says 1 slot; the worker ignores it and keeps its 3.
+	for number := range 2 {
+		e.enqueue(number + 1)
+		if e.pull(token, 1) == nil {
+			t.Fatal("no job under the registered slots")
+		}
+	}
+	if w := worker(); w.Slots != 3 || w.Used != 3 {
+		t.Errorf("slots %+v", w)
+	}
+
+	req := protocol.RegisterRequest{
+		Header: header, Name: "box", Tags: []string{}, Slots: 3, MaxSlots: 4, Revision: &sent.Revision,
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"personal"}}},
+		Refused:   []protocol.RefusedSetting{{Key: "slots", Reason: "no"}},
+	}
+	var resp protocol.RegisterResponse
+	if status := e.call(protocol.PathRegister, token, req, &resp); status != http.StatusOK || !resp.Accepted {
+		t.Fatalf("register: %d %+v", status, resp)
+	}
+	w := worker()
+	if !w.FollowsSettings || *w.SettingsRevision != sent.Revision || !*w.SettingsCurrent || w.MaxSlots != 4 ||
+		!slices.Equal(w.RefusedSettings, req.Refused) || w.Used != 3 {
+		t.Errorf("a follower with its leases: %+v", w)
+	}
+	if n := e.count(`SELECT count(*) FROM leases WHERE released_at IS NULL`); n != 3 {
+		t.Errorf("%d leases", n)
+	}
+	e.setting(store.SettingScope{}, protocol.SettingWorkerDefaults, `{"slots":2}`)
+	if w := worker(); *w.SettingsCurrent {
+		t.Errorf("after a change: %+v", w)
+	}
+}
+
+func TestSettingsOfWorkersOnTheWebListener(t *testing.T) {
+	e := settingsEnv(t)
+	admin := e.access("owner", "boss")
+	operator := e.access("guest", "hand")
+	viewer := e.access("guest")
+	defaults := func(revision int64, value string) string {
+		return changeBody(protocol.SettingWorkerDefaults, "", revision, value)
+	}
+	own := func(user, value string) string { return changeBody(protocol.SettingWorker, user, 0, value) }
+
+	e.changed(admin, defaults(0, `{"slots":2}`))
+	e.changed(admin, own("owner", `{"slots":3}`))
+	got := e.changed(operator, own("guest", `{"grace":"1m"}`))
+	if got.By != "guest" || got.Revision == 0 {
+		t.Errorf("%+v", got)
+	}
+	for name, tt := range map[string]struct{ token, body string }{
+		"defaults by an operator":   {operator, defaults(0, `{"slots":9}`)},
+		"a worker of another":       {operator, own("owner", `{"slots":9}`)},
+		"own worker without a role": {viewer, own("guest", `{"slots":9}`)},
+		"defaults without a role":   {viewer, defaults(0, `{"slots":9}`)},
+	} {
+		if status, out := e.change(tt.token, tt.body); status != http.StatusForbidden {
+			t.Errorf("%s: %d %s", name, status, out)
+		}
+	}
+	for token, want := range map[string][]string{
+		admin:    {"worker_defaults", "worker guest", "worker owner"},
+		operator: {"worker guest"},
+		viewer:   {"worker guest"},
+	} {
+		if seen := e.seen(token); !slices.Equal(seen, want) {
+			t.Errorf("seen %v, want %v", seen, want)
+		}
+	}
+	if status, out := e.change(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `{"repositories":"/{owner}/{repo}"}`)); status != http.StatusBadRequest {
+		t.Errorf("an absolute path: %d %s", status, out)
+	}
+	removed := e.changed(admin, changeBody(protocol.SettingWorker, "guest", got.Revision, `null`))
+	if string(removed.Value) != "null" {
+		t.Errorf("%+v", removed)
+	}
+}

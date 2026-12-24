@@ -1,4 +1,4 @@
-# Slots, pause, priorities, schedules and cost limit
+# Slots, pause, priorities, schedules, settings of workers and cost limit
 
 On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply without a restart. Look first:
 
@@ -6,6 +6,8 @@ On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply w
 partition settings show
 partition slots <user> <worker>
 partition settings schedule <user> <worker>
+partition settings worker <user> <worker>
+partition settings worker-defaults
 ```
 
 ## Slots of a worker
@@ -27,6 +29,16 @@ For times that repeat ([schedule of the slots](../../../docs/configuration.md#sc
 ```sh
 partition settings schedule <user> <worker> <file> --by <user>
 partition settings schedule <user> <worker> --clear --by <user>
+```
+
+## Settings of workers
+
+Slots, shares, time limits and paths that the store holds for all workers or one ([settings of the workers](../../../docs/configuration.md#settings-of-the-workers)). Setting a file replaces what was set before, so show that first. Workers do not apply them yet.
+
+```sh
+partition settings worker <user> <worker> <file> --by <user>
+partition settings worker-defaults <file> --by <user>
+partition settings worker <user> <worker> --clear --by <user>
 ```
 
 ## Pause

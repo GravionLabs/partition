@@ -171,6 +171,12 @@ type WorkerState struct {
 	LastSeen *time.Time
 	// AtLimit holds the accounts of the last pull whose limit is not over.
 	AtLimit []protocol.Account
+	// Applied is the revision of the settings the worker applies, nil when it
+	// does not follow settings, and Revision the one that holds.
+	Applied  *int64
+	Revision int64
+	MaxSlots int
+	Refused  []protocol.RefusedSetting
 }
 
 // ItemState is an item the dispatcher has a state for.
@@ -295,7 +301,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		rows, err := tx.Query(ctx, `
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
-				w.last_seen, w.accounts_at_limit, w.version, w.id
+				w.last_seen, w.accounts_at_limit, w.version, w.id,
+				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -304,10 +311,16 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Workers, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (WorkerState, error) {
 			var w WorkerState
-			var raw []byte
+			var raw, refused []byte
 			var id int64
-			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id); err != nil {
+			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id,
+				&w.Applied, &w.MaxSlots, &refused, &w.Revision); err != nil {
 				return w, err
+			}
+			if refused != nil {
+				if err := json.Unmarshal(refused, &w.Refused); err != nil {
+					return w, fmt.Errorf("worker %s: %w", w.Name, err)
+				}
 			}
 			schedule := schedules[WorkerName{w.User, w.Name}]
 			w.Limit = holding(schedule, limits[id], now)

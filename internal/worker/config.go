@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -65,11 +67,7 @@ type Config struct {
 }
 
 // Share is how many slots are kept for one repository.
-type Share struct {
-	// Repo is owner/repo, compared without case.
-	Repo  string `yaml:"repo"`
-	Slots int    `yaml:"slots"`
-}
+type Share = protocol.Share
 
 // Harness is a coding agent with the one account it is logged in with.
 type Harness struct {
@@ -206,27 +204,7 @@ func (c *Config) checkShares() error {
 	if c.Lend != nil && len(c.Shares) == 0 {
 		return errors.New("lend needs shares")
 	}
-	seen := map[string]bool{}
-	left := c.Slots
-	for _, s := range c.Shares {
-		_, name, _ := strings.Cut(s.Repo, "/")
-		if !repoPattern.MatchString(s.Repo) || name == "." || name == ".." {
-			return fmt.Errorf("shares: repo %q is not owner/repo", s.Repo)
-		}
-		if seen[strings.ToLower(s.Repo)] {
-			return fmt.Errorf("shares: repo %q is named twice", s.Repo)
-		}
-		seen[strings.ToLower(s.Repo)] = true
-		if s.Slots < 1 {
-			return fmt.Errorf("shares: the share of %s must be at least 1", s.Repo)
-		}
-		// Counting down cannot overflow as a sum could.
-		if s.Slots > left {
-			return fmt.Errorf("shares: their sum is above slots, %d", c.Slots)
-		}
-		left -= s.Slots
-	}
-	return nil
+	return config.CheckShares(c.Shares, &c.Slots)
 }
 
 // ReadToken reads the worker token. The file must have mode 0600.

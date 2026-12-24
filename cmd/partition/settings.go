@@ -24,6 +24,8 @@ const (
 	settingsShowUsage   = "partition settings show"
 	settingsLimitUsage  = "partition settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>"
 	settingsSchedUsage  = "partition settings schedule <user> <worker> [(<file> | --clear) --by <user>]"
+	settingsWorkerUsage = "partition settings worker <user> <worker> [(<file> | --clear) --by <user>]"
+	settingsDfltUsage   = "partition settings worker-defaults [(<file> | --clear) --by <user>]"
 	configImportUsage   = "partition config import <file> --by <user>"
 	noCostLimitToEndMsg = "Nothing changed: there is no limit."
 )
@@ -87,13 +89,15 @@ func settingsCommand(args []string, stdout, stderr io.Writer) int {
 		return withStore(stderr, func(ctx context.Context, s *store.Store) error { return showSettings(ctx, s, stdout) })
 	case len(args) > 0 && args[0] == "schedule":
 		return scheduleSettingCommand(args[1:], stdout, stderr)
+	case len(args) > 0 && (args[0] == "worker" || args[0] == "worker-defaults"):
+		return workerSettingsCommand(args[0] == "worker-defaults", args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "cost-limit":
 	case len(args) > 0 && args[0] == "repo":
 		return repoCommand(args[1:], stdout, stderr)
 	case len(args) > 0 && args[0] == "labels":
 		return labelsCommand(args[1:], stdout, stderr)
 	default:
-		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsSchedUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
+		return usageError(strings.Join([]string{settingsShowUsage, settingsLimitUsage, settingsSchedUsage, settingsWorkerUsage, settingsDfltUsage, settingsRepoUsage, settingsLabelsUsage}, "\n       "))
 	}
 
 	flags := flag.NewFlagSet("settings cost-limit", flag.ContinueOnError)

@@ -19,7 +19,8 @@
       "properties": {
         "protocol_version": { "$ref": "common.schema.json#/$defs/protocolVersion" },
         "status": { "$ref": "common.schema.json#/$defs/leaseStatus" },
-        "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" }
+        "lease_expires_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "settings": { "$ref": "common.schema.json#/$defs/sentSettings" }
       },
       "if": { "properties": { "status": { "const": "ok" } }, "required": ["status"] },
       "then": { "required": ["lease_expires_at"] }

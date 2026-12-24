@@ -252,9 +252,9 @@ backup:
 
 ## Settings in the store
 
-A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) and the [schedule of the slots](#schedule-of-the-slots) of each worker. Their old keys `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers` are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
+A setting that changes in operation, at short notice, is in the store and not in `partition.yaml`: the [repositories and labels](#repositories-and-labels), the [daily cost limit](#daily-cost-limit) the [schedule of the slots](#schedule-of-the-slots) of each worker and the [settings of the workers](#settings-of-the-workers). The old keys of the first three, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`, are moved keys: the dispatcher, `config check` and every command that reads the file refuse a file that still has one of them, also without a value, and an [exchange](running.md#exchange-the-running-dispatcher) with such a file is refused, so the running dispatcher goes on. An existing file is [taken over](running.md#take-the-settings-over-into-the-store) with `partition config import`.
 
-Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule is a setting of its worker: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
+Every change is an event with the user, the time, the old and the new value. `partition settings show` prints the settings with who changed each and when. Only an admin changes a setting of the instance; a schedule and the settings of one worker are settings of that worker, the defaults of the workers one of the instance: on `server` whoever can write the database counts as one, and `--by` names the user of the event. A change applies without a restart.
 
 ## Daily cost limit
 
@@ -296,6 +296,32 @@ The file may also have `user` and `worker`, as an entry of the old key `workers`
 Outside every entry the maximum counts, `slots` of [`worker.yaml`](worker.md#configuration). A change applies from the next claim on, without a restart. The dispatcher works out the number at each pull, so there is no timer and nothing is started or stopped; running sessions go on. A number [set by hand](running.md#limit-the-slots-of-a-worker) comes before the schedule until it ends or is cleared. The times are those of the clock of the zone: a time the change to summer time skips is not reached, and one the change back repeats counts both times.
 
 Refused are entries that overlap, a worker no token was made for, a wrong time zone and a number below 0. A refused change writes nothing.
+
+## Settings of the workers
+
+The store holds, for all workers as defaults and for one worker, keys of [`worker.yaml`](worker.md#configuration) ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md#note-of-2026-12-24)). The dispatcher [sends them to the worker](protocol.md#settings-of-a-worker) and [shows what it applies](read.md#settings-of-the-workers). No worker of this release applies them yet: each goes on with its file, and the dispatcher counts the slots it registered.
+
+```sh
+partition settings worker-defaults                                   # show them
+partition settings worker-defaults defaults.yaml --by alice          # set them
+partition settings worker alice laptop laptop.yaml --by alice        # of one worker
+partition settings worker alice laptop --clear --by alice
+```
+
+The file has any of these keys, and setting it replaces what was set before:
+
+```yaml
+slots: 4
+shares:                              # of one worker only
+  - {repo: acme/shop, slots: 2}
+lend: false
+time_limit: 2h
+grace: 5m
+repositories: Source/{owner}/{repo}  # below the root of the worker
+worktree_dir: .worktrees
+```
+
+A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 
