@@ -19,7 +19,7 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task) of a [release](#releases), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -40,7 +40,7 @@ The contract tests hold each description to the fixtures: every `item.step_chang
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -315,7 +315,7 @@ The table is that of v1 of a task. `sync` is at v2, which goes on from the pull 
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
-- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
+- **Rights.** A decision of a task with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused, and the dispatcher never calls the tracker or the code host for a task, with one exception: the merge of `sync` v2, the only task that may `merge`; what it reads and comments about a [conflicting release pull request](#a-conflicting-release-pull-request) is work of the reaction loop, not of the task. The session itself is not fenced: it runs with the login of the worker, so what it may write is a rule of its prompt.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
@@ -423,7 +423,7 @@ A task of the kind `learn` turns review findings that come back into proposals a
 
 ## Releases
 
-A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It stays at version 1 while its parts are built. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
+A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [`release.go`](../internal/flow/release.go)). It is at version 1. It chooses a commit, builds its candidate, tests it, runs the [loop over its faults](#faults-and-the-loop), does the [pull request, approval and merge](#the-release-pull-request-and-the-approval) and follows [the release run](#the-release-run). The release runs no session of its own, only the [task](#the-test-of-a-candidate) that tries the candidate. Its writes to GitHub are the start of the candidate workflow, the issues and comments of faults, and the branch, pull request and merge of a candidate.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
@@ -488,7 +488,7 @@ A release is a run of the flow `release` for one repository ([ADR 0008](adr/0008
 - **The run** is read every minute: `read_run` gives `release.run_requested` (`run/…`), answered by `release.run_read` (`runanswer/` and that key). The 60 minutes are those of the run, from its creation to its end.
 - **What a succeeded run gave** is the pre-release with assets whose tag `candidate/<version>` points at the commit. For a commit that adds or changes a file below `.github/workflows/` against the default branch it is the artifact `candidate-<version>` of the run. A candidate that cannot be read for the moment is read again.
 - **What it waits for** is in the state of the release, shown by [`partition release status`](running.md#releases).
-- **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror` or `close` is refused.
+- **Rights.** A release merges with `merge_release` only. A decision of a release with a `merge`, `read_pull`, `handover`, `resume`, `mirror`, `close` or `publish_report` is refused.
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, the rest from its [`release` section](configuration.md#releases). It is stored with the release at its first decision.
 - **Items** go on being delivered and merged meanwhile.
 
@@ -573,6 +573,21 @@ Events the loop writes, all with the source `dispatcher`:
 | `release.test_requested` | `test/<repo>#release-<n>/<position>` |
 | `release.test_started` | `testanswer/` and the key of the request |
 | `release.test_ended` | `testended/<repo>#task-<n>` |
+| `release.faults_write_requested`, `release.faults_written` | `faults-write/<repo>#release-<n>/<position>`; `faultswriteanswer/` and that key |
+| `release.fault_recorded` | `fault/<repo>#release-<n>/<candidate>/<number of the fault>` |
+| `release.faults_read_requested`, `release.faults_read` | `faults-read/<repo>#release-<n>/<position>`; `faultsreadanswer/` and that key |
+| `release.release_run_requested`, `release.release_run_read` | `release-run/<repo>#release-<n>/<position>`; `releaserunanswer/` and that key |
+| `release.stop_requested`, written by `partition release stop` | `release-stop/<repo>#release-<n>/<processed position>` |
+| `task.dropped` | `task-drop/<repo>#task-<n>` |
+| `item.reverted`, written by [`partition item revert`](running.md#take-a-merge-back) | `reverted/<repo>#<n>/<number of the revert>` |
+| `plan.started`, `plan.closed` | `plan-started/` and the key of the request; `plan-closed/` and that key |
+| `report.accepted`, `report.entry_refused` | `report/<repo>#task-<n>/<position>`; `report-refused/<repo>#task-<n>/<position>/<entry>` |
+| `rules.accepted`, `rules.proposal_refused` | `rules/<repo>#task-<n>/<position>`; `rule-refused/<repo>#task-<n>/<position>/<entry>` |
+| `proposal.written`, `proposal.skipped` | `proposal/<repo>/<entry>` |
+| `proposal.state` | `proposal-state/<repo>#<issue>/<time>/<open>` |
+| `release.sync_stopped` | `sync-stopped/<repo>#<pull>/<position of the last `release.clean`, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` |
+| `release.sync_checked` | `sync-checked/<repo>#task-<n>` |
+| `release.sync_commented` | `commented/` and the key of the `release.sync_stopped` |
 | `release.continue_requested`, written by `partition release continue` | `release-continue/<repo>#release-<n>/<position>` |
 | `release.approve_requested`, written by `partition release approve` | `release-approve/<repo>#release-<n>/<position>` |
 | `release.open_requested`, `release.opened` | `release-open/<repo>#release-<n>/<position>`; `openanswer/` and that key |

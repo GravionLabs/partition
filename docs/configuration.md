@@ -9,7 +9,7 @@ partition dispatch --listen 192.168.1.10:8443 --config partition.yaml --cert dis
 
 ## Example
 
-The repository `acme/shop` with `alice` as the only user ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret):
+A file with the `github` section, one policy of the `default` flow and the route to it ([`deploy/partition.example.yaml`](../deploy/partition.example.yaml) is a commented file to start from, without a webhook secret). The repositories and their users are not in it but [in the store](#repositories-and-labels):
 
 ```yaml
 request_timeout: 30s
@@ -217,7 +217,8 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.admin_role`, `web.operator_role` | the names of the two roles in that claim; they differ. Required |
 | `flows.<name>.flow` | a registered flow, `default`, `draft` or `report`; a [task flow](flow.md#tasks) is refused |
 | `tasks.<kind>` | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}` and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3. `prompt`, `tier` and `harness` of `sync` are those of the session that resolves; its review keeps the built-in prompt and the strong tier, and takes the harness of the kind |
+| `tasks.<kind>.run_cost_usd`, `.week_cost_usd` | of `observe` only: the [two limits of its known cost](#tasks), default 5 and 20 USD |
+| `tasks.<kind>.prompt`, `.tier`, `.harness`, `.budget` | a prompt file, default the built-in one, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; the tier, default `standard`, for `red-base`, `plan`, `observe`, `learn` and `sync` `strong`; the harness, default `claude`; the sessions of a task that count, default 3. `prompt`, `tier` and `harness` of `sync` are those of the session that resolves; its review keeps the built-in prompt and the strong tier, and takes the harness of the kind |
 | `flows.<name>.version` | the version of the flow new items start on, default the latest; one that is not registered is refused with those that are. An item keeps the version it started on ([try a version](#try-a-version-of-a-flow)) |
 | `flows.<name>.roles.<role>.prompt` | a prompt file; default: the prompt of the flow. The placeholders are in [flow.md](flow.md) |
 | `flows.<name>.roles.<role>.tier` | replaces the tier before the strong tier takes over, for `review` and `repair` the strong tier |
@@ -317,11 +318,11 @@ shares:                              # of one worker only
 lend: false
 time_limit: 2h
 grace: 5m
-repositories: Source/{owner}/{repo}  # below the root of the worker
+repositories: Source/{owner}/{repo}  # below root of worker.yaml
 worktree_dir: .worktrees
 ```
 
-A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
+A key that is left out is not set. For each key the value of the worker counts before the default. The values are checked as `worker.yaml` checks them: `slots` at least 1; `shares` of `owner/repo`, each once, at least 1 each, and their sum at most the `slots` of the same file when it has them; `lend` of one worker only with `shares` in the same file; `time_limit` and `grace` positive durations. `repositories` and `worktree_dir` are relative and have no `..`; `repositories` is relative to the root of the worker, the folder that `root` of its [`worker.yaml`](worker.md#configuration) names, and holds `{owner}` and `{repo}`. An unknown key is refused, as is a worker no token was made for. A refused change writes nothing.
 
 ## Tasks
 

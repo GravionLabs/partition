@@ -44,8 +44,11 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "nothing", web: "none", exactlyTests: true},
 		{name: "a file for agents", files: []string{"AGENTS.md"}, web: "none", exactlyTests: true},
 		{name: "a document", files: []string{"docs/running.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
-		{name: "a compared document", files: []string{"docs/read.md"}, web: "none",
+		{name: "a compared document", files: []string{"docs/protocol.md"}, web: "none",
 			tests: []string{"docs", "internal/protocol"}, not: []string{"deploy", "scripts"}},
+		// The dispatcher embeds the web app, so its test needs the app built.
+		{name: "a document the dispatcher is compared with", files: []string{"docs/read.md"}, web: "build",
+			tests: []string{"docs", "internal/protocol", "internal/dispatcher"}, not: []string{"deploy", "scripts"}},
 		{name: "the flow", files: []string{"internal/flow/default.go"}, web: "build",
 			tests: []string{"internal/flow", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/select", "docs"},
 			not:   []string{"internal/notify"}},
