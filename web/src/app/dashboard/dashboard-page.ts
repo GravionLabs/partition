@@ -119,12 +119,22 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
     @if (figures(); as f) {
       @if (nothing() === 'empty') {
         <p role="status">
-          Nothing happened in these {{ days() }} days: no item was open and no session ran.
+          @if (filter.repo(); as repo) {
+            Nothing happened for {{ repo }} in these {{ days() }} days: none of its items was open
+            and no session ran for it.
+          } @else {
+            Nothing happened in these {{ days() }} days: no item was open and no session ran.
+          }
         </p>
       } @else if (nothing() === 'idle') {
         <p role="status">
-          partition did not run in these {{ days() }} days: no session ran. What is shown happened
-          without it.
+          @if (filter.repo(); as repo) {
+            No session ran for {{ repo }} in these {{ days() }} days. What is shown happened without
+            one.
+          } @else {
+            partition did not run in these {{ days() }} days: no session ran. What is shown happened
+            without it.
+          }
         </p>
       }
       <div class="cards">

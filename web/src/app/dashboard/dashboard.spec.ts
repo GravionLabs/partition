@@ -368,6 +368,30 @@ describe('the dashboard', () => {
     expect(clean(page())).not.toContain('Nothing happened');
   });
 
+  it('says of an empty period of one repository only what holds for it', async () => {
+    dispatcher.trends = trends({ days: [day('2026-12-22')] });
+    dispatcher.figures = totals();
+    await render('/dashboard?repo=acme/app');
+    expect(clean(page())).toContain(
+      'Nothing happened for acme/app in these 7 days: ' +
+        'none of its items was open and no session ran for it.',
+    );
+    expect(clean(page())).not.toContain('no item was open');
+    expect(clean(page())).not.toContain('did not run');
+  });
+
+  it('does not say of one repository without a session that partition did not run', async () => {
+    dispatcher.trends = trends({
+      days: [day('2026-12-22', { waiting_seconds: 60, working_seconds: 0 })],
+    });
+    await render('/dashboard?repo=acme/app');
+    expect(clean(page())).toContain(
+      'No session ran for acme/app in these 7 days. What is shown happened without one.',
+    );
+    expect(clean(page())).not.toContain('did not run');
+    expect(clean(page())).not.toContain('Nothing happened');
+  });
+
   it('has a text of its own for an answer that fails, and reads again', async () => {
     dispatcher.trendAnswers.push(Dispatcher.answer({}, 500));
     await render();
