@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 )
 
@@ -33,6 +34,8 @@ type ReadRepositories interface {
 	Accepted() []string
 	// ReleaseRepositories are those a release can start for.
 	ReleaseRepositories() []string
+	// RouteStarts are the routes of partition.yaml in the order they are tried.
+	RouteStarts() []config.RouteStart
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -63,3 +66,6 @@ type fixedRead struct {
 func (f *fixedRead) Users() map[string]string      { return f.users }
 func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+
+// RouteStarts are none: Options name no routes.
+func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }
