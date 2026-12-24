@@ -12,7 +12,7 @@ import (
 
 var (
 	// plannedWords call something planned or not built.
-	plannedWords = regexp.MustCompile(`(?i)\b(planned|not built)\b`)
+	plannedWords = regexp.MustCompile(`(?i)\b(planned|not (yet )?built)\b`)
 	// declined is how GitHub and the guides name an issue that nobody will do.
 	declined = regexp.MustCompile(`(?i)\bnot planned\b`)
 	// tableLink leads to the table of what is not built.
@@ -162,6 +162,7 @@ func TestUnlisted(t *testing.T) {
 		"a listed issue":                {"Planned ([#2](https://example.org/issues/2)).", 0},
 		"an issue without a row":        {"This is not built ([#3](https://example.org/issues/3)).", 1},
 		"one of two without a row":      {"S[\"planned (#2, #3)\"]", 1},
+		"not yet built":                 {"This is not yet built (#3).", 1},
 		"a link to the table":           {"It is [not built yet](docs/running.md#not-built-yet).", 0},
 		"neither":                       {"This is planned.", 1},
 		"the link is another sentence":  {"This is planned. See [there](#not-built-yet).", 1},

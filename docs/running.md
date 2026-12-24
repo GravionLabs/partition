@@ -62,7 +62,7 @@ This is the one place that names what partition does not do yet, with the issue 
 
 | What | Today | Issue |
 | :-- | :-- | :-- |
-| A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | none |
+| A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a release by a person, within limits | a person releases every issue, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
 | Accepted lessons reach later sessions | a [`learn` task](#learn-from-findings) that a person starts proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and no session is given lessons | [#153](https://github.com/GravionLabs/partition/issues/153) |
@@ -81,7 +81,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A published image of the dispatcher | [you build it](#build-the-image) from the archive of a release | [#291](https://github.com/GravionLabs/partition/issues/291) |
 | The worker as a service on macOS | on `laptop` you start it in a terminal | [#360](https://github.com/GravionLabs/partition/issues/360) |
 | Signed and notarized binaries | a release has a SHA-256 file for each archive | none |
-| Use by a second person in operation | one user so far; a second one is shown in tests | none |
+| Use by a second person in operation | one user so far; a second one is shown in tests | [#469](https://github.com/GravionLabs/partition/issues/469), [#544](https://github.com/GravionLabs/partition/issues/544) |
 | Measured figures of a working day: the GitHub quota per hour and a lease loss | not measured in operation | [#40](https://github.com/GravionLabs/partition/issues/40) |
 | A caching proxy | parked until a measurement asks for it | [#51](https://github.com/GravionLabs/partition/issues/51) |
 
