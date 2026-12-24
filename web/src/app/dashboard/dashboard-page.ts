@@ -53,6 +53,9 @@ const shortDay = new Intl.DateTimeFormat("en-US", {
 const hours = (seconds: number | null) =>
   seconds === null ? null : Math.round(seconds / 360) / 10;
 
+const cents = (usd: number | null) =>
+  usd === null ? null : Math.round(usd * 100) / 100;
+
 /** The figures of the last 7 or 30 days, for all repositories or one. */
 @Component({
   selector: "app-dashboard-page",
@@ -156,15 +159,7 @@ const hours = (seconds: number | null) =>
         }
       </div>
       <p class="note">
-        The cost is a lower bound: it is known for
-        {{ f.totals.cost.sessions_with_cost }} of
-        {{ f.totals.cost.sessions }} sessions. The share of slots in use is an
-        estimate: it is worked out with the slots of the last registration of
-        each worker
-        @if (filter.repo()) {
-          , and counts the sessions of this repository only
-        }
-        . Today counts up to now. Figures from
+        {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
       @if (nothing() !== "empty") {
@@ -179,6 +174,7 @@ const hours = (seconds: number | null) =>
             heading="Known cost per day (USD)"
             unit="USD"
             type="bar"
+            [format]="dollars"
             [days]="labels()"
             [series]="costs()"
           />
@@ -210,6 +206,7 @@ const hours = (seconds: number | null) =>
 })
 export class DashboardPage {
   protected readonly periods = periods;
+  protected readonly dollars = dollars.format;
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   private readonly api = inject(Api);
@@ -231,6 +228,22 @@ export class DashboardPage {
   protected readonly nothing = computed(() => {
     const figures = this.figures();
     return figures ? quiet(figures.trends) : null;
+  });
+  /** What the figures of the cards can and cannot say. */
+  protected readonly note = computed(() => {
+    const cost = this.figures()?.totals.cost;
+    if (!cost) {
+      return "";
+    }
+    const only = this.filter.repo()
+      ? ", and counts the sessions of this repository only"
+      : "";
+    return (
+      `The cost is a lower bound: it is known for ${cost.sessions_with_cost} ` +
+      `of ${cost.sessions} sessions. The share of slots in use is an estimate: ` +
+      `it is worked out with the slots of the last registration of each ` +
+      `worker${only}. Today counts up to now.`
+    );
   });
   protected readonly cards = computed<Card[]>(() => {
     const figures = this.figures();
@@ -301,7 +314,9 @@ export class DashboardPage {
   protected readonly costs = computed(() => [
     {
       label: "Known cost",
-      values: this.figures()?.trends.days.map((d) => d.cost.usd) ?? [],
+      // The dispatcher sums without rounding; a chart shows whole cents.
+      values:
+        this.figures()?.trends.days.map((d) => cents(d.cost.usd)) ?? [],
     },
   ]);
   protected readonly times = computed(() => {

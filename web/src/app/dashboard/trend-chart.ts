@@ -113,6 +113,8 @@ export class TrendChart {
   readonly days = input.required<string[]>();
   readonly series = input.required<Series[]>();
   readonly type = input<"line" | "bar">("line");
+  /** How a table writes a value. */
+  readonly format = input<(value: number) => string>(String);
   /** What a table says where there is no value. */
   readonly missing = input("missing");
 
@@ -137,6 +139,6 @@ export class TrendChart {
   }));
 
   protected text(value: number | null): string {
-    return value === null ? this.missing() : String(value);
+    return value === null ? this.missing() : this.format()(value);
   }
 }

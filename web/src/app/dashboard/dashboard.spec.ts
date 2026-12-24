@@ -248,10 +248,39 @@ describe("the dashboard", () => {
 
   it("says that the cost is a lower bound and the share an estimate", async () => {
     await render();
-    expect(clean(page())).toContain(
-      "The cost is a lower bound: it is known for 5 of 6 sessions.",
+    const note = () => clean(page().querySelector(".note")!);
+    const start =
+      "The cost is a lower bound: it is known for 5 of 6 sessions. " +
+      "The share of slots in use is an estimate: it is worked out with " +
+      "the slots of the last registration of each worker";
+    expect(note()).toContain(`${start}. Today counts up to now. Figures from `);
+
+    await select("#repo", "acme/app");
+    expect(note()).toContain(
+      `${start}, and counts the sessions of this repository only. ` +
+        "Today counts up to now. Figures from ",
     );
-    expect(clean(page())).toContain("The share of slots in use is an estimate");
+  });
+
+  it("shows the cost of a day in whole cents", async () => {
+    dispatcher.trends = trends({
+      days: [
+        day("2026-12-22", {
+          cost: {
+            usd: 0.1 + 0.2 + 1.2345678,
+            sessions: 3,
+            sessions_with_cost: 3,
+          },
+        }),
+      ],
+    });
+    await render();
+    const table = page().querySelectorAll("app-trend-chart table")[1];
+    expect(clean(table.querySelector("tbody td")!)).toBe("$1.53");
+    const chart = charts.find(
+      (c) => c.data.datasets[0]["label"] === "Known cost",
+    )!;
+    expect(chart.data.datasets[0]["data"]).toEqual([1.53]);
   });
 
   it("charts each day, with units and the values as a table", async () => {
@@ -278,7 +307,7 @@ describe("the dashboard", () => {
     ]);
     expect(tables[1]).toEqual([
       "Day Known cost",
-      "Dec 21 1.5",
+      "Dec 21 $1.50",
       "Dec 22 missing",
     ]);
     expect(tables[2]).toEqual([
