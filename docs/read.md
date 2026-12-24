@@ -276,7 +276,7 @@ The answer is `{"version":1,"user":"alice","worker":"mac","max":2,"used":0,"limi
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
-| `partition-admin` | every setting | every setting; only they add a repository and change its `user` and `base` and the labels of the instance |
+| `partition-admin` | every setting | every setting; only they add or remove a repository and change its `user` and `base` and the labels of the instance |
 | `partition-operator` | the schedules of their own workers and their own repositories | the schedules of their own workers; of their own repositories the labels, the switches, the release section and `on` |
 | none | the schedules of their own workers and their own repositories | nothing |
 
@@ -295,7 +295,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 
 `dependency_issues` may be absent, in a stored value and in a change, and is `false` then. Every other key is required.
 
-A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). A repository is switched off, not removed. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
+A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -395,7 +395,7 @@ A worker of the state has `slots`, its maximum, `used`, its live leases, and `fr
 
 ## Settings
 
-A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as `partition.yaml` names it, that of a worker's setting the user of the worker, and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
+A change of a [setting kept in the store](store.md#settings) is the event `setting.changed`, of no item. A reader sees it when it may see the scope: the change of a repository's setting its user, as `partition.yaml` names it, that of a worker's setting the user of the worker (of a removed repository, the user its value named), and that of an instance's setting only a token made with `--all` (or a person with `partition-admin`). `data` has `repo`, or `user` and `worker`, then `name`, `old`, `new` and `by`, and for the removal of a repository `removed` `true` with `new` `null`. As for every event, `old` or `new` that holds an object, or a list with one, is left out. The state does not list the settings; a signed-in person [reads them](#read-and-change-settings).
 
 ## How to follow
 

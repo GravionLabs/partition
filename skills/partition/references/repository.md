@@ -37,8 +37,18 @@ partition settings labels
 
 4. Check with `partition settings repo show <owner/repo>`. An issue is delivered only once a person [marked it as ready](../../../docs/running.md#mark-an-issue-as-ready).
 
-Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A `--release` section needs a restart of the dispatcher before a release starts ([update.md](update.md)). No command deletes a repository; `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+Change keys with `partition settings repo set <owner/repo> --base <branch> --by <user>`; every key is [listed](../../../docs/configuration.md#repositories-and-labels). A `--release` section needs a restart of the dispatcher before a release starts ([update.md](update.md)). `partition settings repo off <owner/repo> --by <user>` accepts nothing new and lets items in work go on.
+
+## Remove a repository
+
+For one added by mistake or no longer wanted ([repositories and labels](../../../docs/configuration.md#repositories-and-labels)). Switch it off, wait until nothing of it is in work, then:
+
+```sh
+partition settings repo remove <owner/repo> --by <user>
+```
+
+A refusal names what is open. The history stays.
 
 ## Only after a yes
 
-Adding a repository, the grant, switching on or off and every change of its keys. Show all commands of the steps with their values first.
+Adding a repository, the grant, switching on or off, removing and every change of its keys. Show all commands of the steps with their values first.

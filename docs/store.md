@@ -127,7 +127,8 @@ A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-wh
 - **Checks.** The caller may give a check, which runs before the write and under the lock; when it refuses, nothing is written. Which user may change what, and whether a value is valid, is for the caller to check.
 - **No change, no event.** Values are compared as JSON, so another order of keys is the same value. Repository names are compared without case and keep the spelling of their first change.
 - **Order.** A change and a rebuild take one advisory lock, so changes are in the log in the order in which they apply.
-- **The log is the authority.** `RebuildSettings` replaces the table with the last value of each setting in the log.
+- **Removal.** `RemoveSetting` deletes the row and writes the same event with `new` `null` and `removed` `true`, so no `null` is stored, which a version before would take for a repository without a name. The revision of a removed setting is 0, and a repository that is added again keeps its spelling. Once a repository was removed and until it is added again, the store refuses the acceptance of an issue of it and a new task or release, under the same lock, so work that starts at the time of a removal is either seen by its check or not started.
+- **The log is the authority.** `RebuildSettings` replaces the table with the last value of each setting in the log, without those that were removed.
 - **No restart.** Nothing is cached: `Settings` reads the table, so a running dispatcher sees a change that another process made.
 
 Migration `0014` adds the table and an index of these events. It is compatible from release 0.3.0: a version before reads neither. Who sees the events is in [read.md](read.md#settings).

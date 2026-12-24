@@ -309,9 +309,22 @@ func (s *Server) changeValueSetting(ctx context.Context, by string, scope store.
 }
 
 // changeRepositorySetting adds or changes a repository (ADR 0010). Only an
-// admin adds one and changes its base or user; its user changes the rest. A
-// new one starts switched off.
+// admin adds one, changes its base or user and, with the value null, removes
+// it; its user changes the rest. A new one starts switched off.
 func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Account, user string, change protocol.SettingChange) error {
+	if string(change.Value) == "null" {
+		if !isAdmin(account) {
+			return errNoRight
+		}
+		err := removeRepository(ctx, s.store, change.Repo, user, func(ctx context.Context, tx store.Tx) error {
+			return s.fromRevision(ctx, tx, store.SettingScope{Repo: change.Repo}, change)
+		})
+		// As with the other settings, removing what is not there is done.
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
 	var v storedRepository
 	if err := json.Unmarshal(change.Value, &v); err != nil {
 		return errShape
