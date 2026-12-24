@@ -714,6 +714,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	pictures("worker-token")
 	b.Eval(dialogButton("Done") + `.click()`)
 	b.Until("the token is gone", dialogs(0)+` && !document.body.textContent.includes('ptn_')`, 5*time.Second)
+	// The next navigation starts a new document, without what these dialogs reported.
+	policy("in the dialogs of a new worker")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/workers/owner/laptop/schedule"})
 	b.Until("the page of the new worker", pageButton("Remove worker")+` !== undefined`, 30*time.Second)
 	b.Eval(pageButton("New token") + `.click()`)
