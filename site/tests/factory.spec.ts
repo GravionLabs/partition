@@ -49,7 +49,7 @@ function disagreements(source: string, page: string, list: string): string[] {
 }
 
 const names = [
-  'Intake', 'Shaping', 'Release of an issue', 'Build', 'Verify', 'Merge', 'Candidate and test',
+  'Intake', 'Shaping', 'Ready mark', 'Build', 'Verify', 'Merge', 'Candidate and test',
   'Release of software', 'Deployment', 'Operation', 'Learning',
 ];
 
@@ -71,7 +71,7 @@ describe('the page about the software factory', () => {
     expect(drawn(component).map((s) => s.title)).toEqual(names);
     const listed = [...section(factory, 'The stations').matchAll(/^\d+\. \*\*([^*]+)\*\*/gm)].map((match) => match[1]);
     expect(listed).toEqual(names);
-    expect(drawn(component).filter((s) => s.person).map((s) => s.title)).toEqual(['Release of an issue', 'Release of software']);
+    expect(drawn(component).filter((s) => s.person).map((s) => s.title)).toEqual(['Ready mark', 'Release of software']);
     expect(component).toContain('nodes.map(');
   });
 

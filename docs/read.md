@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side). Terms: [read side](../GLOSSARY.md#read-side), [item](../GLOSSARY.md#item).
 
 ## Read token
 
@@ -46,13 +46,13 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 ## Versions
 
-The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older release, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
+The state names the version of the dispatcher (`dispatcher_version`) and of each worker (`version`), as each worker sent it at its last registration. A worker that sent none, one of an older version of partition, has no `version`: it is unknown. `version_differs` is true for a worker whose version is known and is not that of the dispatcher; an unknown one is not marked. Nothing is refused because of a version. `partition status` shows the same ([running.md](running.md#read-the-state)).
 
 The event log has them too, so figures can be read against versions: `dispatcher.started` with the `version` at a start of a dispatcher, and again when the repositories a release can start for change ([store.md](store.md#guarantees)), and `worker.version` with `user`, `worker` and `version` whenever a worker registers with another version than before, empty when it no longer names one. Both are events without an item, so the stream sends them to a reader with `--all` only.
 
 ## Settings of the workers
 
-Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older release does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older release sends none of these fields.
+Each worker of the state has `follows_settings`: whether it named, at its last registration, the revision of the [settings](configuration.md#settings-of-the-workers) it applies. A worker of an older version of partition does not follow settings: it is `false`, and the worker has none of the fields below. A follower has `settings_revision`, the applied one, `settings_current`, whether that is the one that holds now, and, when it has them, `max_slots` and `refused_settings`, a list of `key` and `reason`. `slots`, `used` and `free` are those of its registration, whatever the store says. A dispatcher of an older version of partition sends none of these fields.
 
 ## The past of an item
 
@@ -251,7 +251,7 @@ The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`:
 | `partition-operator` | in their own repositories |
 | none | nothing |
 
-The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","priority":"high","changed":true,"state":"blocked","unreleased_blockers":["owner/name#3"]}`. `state` is `accepted`, `blocked` (it waits for a blocker) or `not_accepted`; `unreleased_blockers` are those nobody released; `raised_by` names the high issue that makes this one count as high, and is absent else. A value the issue has already has `changed` `false` and writes no event. A repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
+The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","priority":"high","changed":true,"state":"blocked","unreleased_blockers":["owner/name#3"]}`. `state` is `accepted`, `blocked` (it waits for a blocker) or `not_accepted`; `unreleased_blockers` are those nobody marked as ready; `raised_by` names the high issue that makes this one count as high, and is absent else. A value the issue has already has `changed` `false` and writes no event. A repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
 
 ### Limit the slots of a worker
 
@@ -353,13 +353,13 @@ Each change is an event of no item, written with it in one transaction: `worker.
 
 ## What an item is
 
-`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older release has neither: take both as false.
+`can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 
 `budget` is the number of sessions the policy of the item allows, beside the `sessions_used`. An item without a stored policy has none.
 
-`inactive` marks an item that is not merged and that nobody has to act on; a display leaves it out of what needs a person. Every other item, and every item of a dispatcher of an older release, has none.
+`inactive` marks an item that is not merged and that nobody has to act on; a display leaves it out of what needs a person. Every other item, and every item of a dispatcher of an older version of partition, has none.
 
 | `inactive` | Means |
 | :-- | :-- |
@@ -370,7 +370,7 @@ A handed-over item whose issue is closed moves to the step `closed` ([flow.md](f
 
 ## Priorities
 
-An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older release, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
+An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older version of partition, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
 ## Issues that wait for a blocker
 
@@ -384,15 +384,15 @@ No event says that the list changed: read the state again.
 
 ## Tasks
 
-`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older release does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
+`tasks` of the state lists the [tasks](flow.md#tasks), apart from the items; a dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `kind`, `user`, `step` (`new`, `running`, `done`, `failed` or `dropped`), `sessions_used`, `budget` and `flow`, the `reason` of a failed one, and its session as `waiting` or `lease` when there is one. A task number is not an issue number, so these sessions are **not** in `waiting_jobs` and `leases`, and a reader of the first version, which ignores `tasks`, shows them nowhere; the `used` slots of a worker count them. A reader sees tasks by the rule of the items. The stream and the past of an item hold no event of a task, so read the state again for them.
 
 ## Releases
 
-`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older release does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended.
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended.
 
 A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
 
-A change of a release is followed as one of an item: its events are in the stream. Such an event has `item` `null` and names the release in `release` (`repo` and `number`); read the state again after it. `GET /v1/item-events` answers for issues only. A reader of an older release ignores `release` and takes the event for one without an item.
+A change of a release is followed as one of an item: its events are in the stream. Such an event has `item` `null` and names the release in `release` (`repo` and `number`); read the state again after it. `GET /v1/item-events` answers for issues only. A reader of an older version of partition ignores `release` and takes the event for one without an item.
 
 `partition status` lists the open releases and says when one waits for a person; `partition release status` shows an ended one too.
 
@@ -416,15 +416,15 @@ The reason is judged by the rules of the claim on what each worker last reported
 
 ## Cost of the day
 
-With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older release, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
+With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older version of partition, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
 
 ## Pauses
 
-`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older release sends no `pauses`.
+`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
 
 ## Slot limits
 
-A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself appends no event; a change of the schedule is the event `setting.changed`. A dispatcher of an older release sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
+A worker of the state has `slots`, its maximum, `used`, its live leases, and `free`, what it may still take. `slots_by` says why that number holds: `maximum`, `schedule` for an entry of the [schedule](configuration.md#schedule-of-the-slots) of the worker, or `by_hand` for a [number set by hand](running.md#limit-the-slots-of-a-worker). `slots_until` is when that changes by itself, left out when it does not; with `maximum` it is the start of the next entry. While a number by hand or of the schedule holds, the worker also has `limit`, and `limit_until` equal to `slots_until`; `free` then counts against the limit. A change is the event `worker.slots_limited` or `worker.slots_unlimited` of no item, so only a token with `--all` gets it on the stream. A limit that ends by itself appends no event; a change of the schedule is the event `setting.changed`. A dispatcher of an older version of partition sends no `slots_by` and `slots_until`, and may send neither `limit` nor `limit_until`.
 
 ## Settings
 
