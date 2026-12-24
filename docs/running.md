@@ -1488,6 +1488,7 @@ While paused:
 - no job is given out, and no merge is asked for or done: an approved item waits;
 - running sessions end as usual, with their heartbeats and results;
 - events and new issues come in, and their sessions wait in the queue;
+- [the conflicts of release pull requests](github-app.md#conflicts-of-release-pull-requests) are not read; they are recorded after the pause;
 - no timer of a flow fires. A timer that was due fires after the pause;
 - the paused time does not count against a wait of a flow, for checks or for a red base: its end moves by the length of the pause, so no wait ends in a handover because of it.
 
