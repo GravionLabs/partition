@@ -742,6 +742,28 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
 
+## Ask from a coding agent
+
+`partition mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio: a coding agent asks it for the state instead of running `status`. It takes the URL, fingerprint and [read token](read.md#read-token) of `status` and runs on any machine that reaches the dispatcher. To add it to Claude Code, for every project of yours:
+
+```sh
+claude mcp add --scope user partition -- partition mcp \
+  --dispatcher https://<server name>:8443 \
+  --token-file /home/<you>/.config/partition/alice.read-token \
+  --fingerprint sha256:<64 hex>
+```
+
+Give the token file as an absolute path and keep it at mode 0600. The command holds the path, never the token. `claude mcp list` shows whether the server starts, and `claude mcp remove --scope user partition` takes it out again. The client starts and ends the server; partition installs no service.
+
+| Tool | Answers |
+| :-- | :-- |
+| `state` | what needs a person, what runs and what waits, with the reason; blocked issues, pauses and the cost limit; `repo` limits it |
+| `workers` | the workers with slots, limits, accounts at their limit, version and last heartbeat |
+| `item` | one item (`repo`, `number`) with its step, the findings of its reviews and its events |
+| `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
+
+Every tool only reads and shows what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
+
 ## Notifications
 
 With [`notify.url_file`](configuration.md#notifications) the dispatcher sends a short message when an item needs a person, so nobody has to watch GitHub or `partition status`. It is off by default. On `server`:
