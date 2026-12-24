@@ -112,15 +112,17 @@ describe('the priority on the page of an item', () => {
     }
   });
 
-  it.each([{ step: 'merged' }, { step: 'closed' }, { inactive: 'withdrawn' }])(
-    'is only its value for %o',
-    async (more) => {
-      await render(state(16, { items: [issue(undefined, more)] }));
+  it.each([
+    { step: 'merged' },
+    { step: 'closed' },
+    { step: 'done' },
+    { inactive: 'withdrawn' },
+  ])('is only its value for %o', async (more) => {
+    await render(state(16, { items: [issue(undefined, more)] }));
 
-      expect(group()).toBeNull();
-      expect(text()).toContain('Priority: Normal');
-    },
-  );
+    expect(group()).toBeNull();
+    expect(text()).toContain('Priority: Normal');
+  });
 
   it('names the issue that raises it', async () => {
     await render(state(16, { items: [issue('high', { raised_by: 'acme/shop#7' })] }));

@@ -244,10 +244,10 @@ export class ItemPage {
       ? { ...item, step: 'handover', handover_reason: 'You took it over.' }
       : item;
   });
-  /** The item as its priority is shown, at most one; a merged or inactive one keeps its value. */
+  /** The item as its priority is shown, at most one; an ended or inactive one keeps its value. */
   protected readonly priority = computed(() => {
     const item = this.stored();
-    const fixed = !!item && (!!item.inactive || item.step === 'merged' || item.step === 'closed');
+    const fixed = !!item && (!!item.inactive || ['merged', 'closed', 'done'].includes(item.step));
     return item ? [{ ...item, fixed }] : [];
   });
   protected readonly poimen = computed(() => {
