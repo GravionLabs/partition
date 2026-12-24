@@ -391,6 +391,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
 	still()
 	b.Screenshot("settings-narrow-dark.png")
+	b.Eval(`[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'All settings').click()`)
+	b.Until("back to the list", row("owner / mac")+` !== undefined`, 5*time.Second)
+	still()
+	b.Screenshot("settings-list-narrow-dark.png")
+	b.Eval(row("owner / mac") + `.click()`)
+	b.Until("the page of the worker again", form+` !== null`, 5*time.Second)
 	policy("at 400 px")
 
 	// Wide: the tree beside the page, an entry on one line.
