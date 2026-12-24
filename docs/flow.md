@@ -33,14 +33,14 @@ A `Description` has `Steps` and `Transitions`. `Describe` is pure: every call re
 
 - A step has a `Name`, a `Kind` (`start`, `session`, `wait`, `merge`, `person` or `end`), the `Role` of its session (only of the kind `session`) and `Optional`, set for the steps a policy may switch off.
 - A transition has `From`, `To`, a `Cause` in a few words and `Disturbance`, which is false for the normal way. A step an item stays in is no transition.
-- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first.
+- `From` may be `*` (`AnyStep`): every step but the one it leads to and those that end an item, as for the handover of the default flow. A transition of its own between the same steps comes first. A step an item stays in is no transition, but for a disturbance that starts a further session of the step, told something new: `From` and `To` are the same, as for `implement` without a reproduction (v10).
 - The move from `handover` to `closed` is in the description, though the dispatcher makes it and no flow does.
 
 The contract tests hold each description to the fixtures: every `item.step_changed` of a sequence, and every one a sample event of `contract.json` leads to, is a described transition. The transitions no sequence shows are listed by name in [`describe_test.go`](../internal/flow/describe_test.go), so a change of a description or of the fixtures shows.
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v9, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1 and the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1 and `plan` v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -55,12 +55,13 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v9; v1 to v8 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 | Step | Event | Next |
 | :-- | :-- | :-- |
 | `new` | `item.accepted` | `implement`: a session on the new branch `agent/<n>-delivery` from the base, result `pull_request` |
 | `implement` | result with a pull request | `review`: a session detached at the head, strong tier, result `verdict` |
+| `implement` | result without a reproduction the policy asks for (v10) | `implement`: one more session, told what is missing; the second one in a row gives `handover`, see [Reproduction of a bug](#reproduction-of-a-bug) |
 | `review` | before the session starts (v2) | the action `read_pull`: does the pull request conflict with its base? |
 | `review` | `item.pull_read` with a conflict (v2) | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
@@ -88,7 +89,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 | `handover` | `item.resumed` without one (v3) | `implement` |
 | `handover` | `pull_request.merged` of a pull request of the item (v3) | `merged`: a person merged it |
 | `merge`, `implement`, `review`, `fix` | a technical disturbance that would give `handover` (v5) | `repair`: a session that looks at it before a person does, result `verdict`, see [Repair sessions](#repair-sessions) |
-| `repair` | verdict `approve` (v5) | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed |
+| `repair` | verdict `approve` (v5) | back to where the item stopped: a new head to `review`, a head a review approved to `merge`, else the session that had failed; an implement session that still has to name its reproduction runs again (v10) |
 | `repair` | verdict `changes` (v5) | `handover` with the findings |
 | any but `new`, `merged` | `item.withdrawn` (v4) | `handover`; with a merge asked for, only once its outcome is known, see below |
 | `handover` | `item.accepted` after `item.withdrawn` (v4) | with an open pull request `review` of its head, in full, else `implement`; a session that still runs is waited for |
@@ -126,7 +127,7 @@ An outcome of a merge names the position of the event whose decision asked for i
 - Every change of the step appends `item.step_changed` and mirrors the step.
 - **The policy of the merge**: `merge_method` (`merge`, `squash` or `rebase`, default `squash`), `checks_timeout_minutes` (default 60), `base_timeout_minutes` (v4, default 120) and `merge_attempts` (default 3).
 - The prompts are policy. The defaults are [`internal/flow/prompts/`](../internal/flow/prompts/); `{repo}`, `{item}`, `{base}`, `{branch}`, `{pull}`, `{head}` and `{findings}` are replaced.
-- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. What the flow itself adds to the prompt of `implement` is the [check before the end](#check-before-the-end).
+- **A session does not wait for CI.** The prompts of `implement` and `fix` say: run the gate on the machine, push, open the pull request where the role does so, write the result and end. The dispatcher follows the checks and starts the next session when one is needed. The base is brought into the branch at most once, right before the last run of the gate; a later conflict is left to a later session. A failed test is repeated only as often as is needed to tell a flaky one from a broken one, and the pull request names a failure that is not of the change. `repair` still waits, at most 30 minutes, for a run it started again. When a session is stopped is told by its worker ([worker.md](worker.md#a-job)). A policy with a prompt of its own has to say these things itself. No flow version changes with this. What the flow itself adds to the prompt of `implement` is the [check before the end](#check-before-the-end) and, when the policy asks for it, the request for the [reproduction of a bug](#reproduction-of-a-bug).
 
 ### Evidence of a review
 
@@ -160,6 +161,17 @@ From v9 on an implement session is asked to check its work before it ends, so it
 - **What reviews find.** A list of at most seven points, one line each and each for a [kind of finding](protocol.md#kind-of-a-finding): `criterion-missed`, `wrong-behavior`, `test-missing`, `test-weak`, `docs-outdated`, `rule-broken` and `security`. The list was made from the kinds themselves, not from counted findings.
 - **Only new sessions of `implement`.** A review, a fix and a repair are not given it, and neither is the session of `draft`. A session that runs again gets the prompt it had.
 - **No decision depends on it.** v9 decides like v8: nothing checks that the session did what it was asked, and the review stays as it is.
+
+### Reproduction of a bug
+
+A session that fixes a bug may write a test that passes with and without the fix. From v10 on a policy can ask for the proof with `reproduction: required` ([configuration.md](configuration.md#example)); without the key v10 decides like v9, with the same prompts.
+
+- **The implement session** is asked to write the test first, see it fail, then fix, and to name in its result either the test, the command that runs it and the failing line of its output without the fix, or why the bug cannot be shown by a test ([protocol.md](protocol.md#reproduction)). v10 adds [`reproduction.md`](../internal/flow/prompts/reproduction.md) to the implement prompt, also to one of the policy's own.
+- **A result without either** starts one more implement session on the same branch, told what is missing and which pull request is open. A second such result in a row hands the item over with both reasons. Both sessions count against `budget`; with the budget used the item is handed over at once. A lost, cancelled or failed session in between runs again as ever, also after a repair, and does not start the count anew. An item given back or accepted again does.
+- **The review** is told what was named, quoted as data of a session and cut to 500 characters a value, and to take back the fix, run the test and restore the worktree; [`reproduction-review.md`](../internal/flow/prompts/reproduction-review.md). A test that is green without the fix is a finding of the kind `test-weak`. A bug a test could show, named as one none can, is `test-missing`. When nothing was named, for example after an item was given back, the review is told to find the test itself. After a solved conflict nothing is taken back.
+- **The merge** has the gates it had. Nothing of the dispatcher runs the test or checks what a session says: the review does, and what it says is in the log.
+
+**Updating.** Dispatcher and workers go on working with each other in any order. A worker from before v10 does not name the field to its session, but the prompt of the job does, and the worker passes the result on unchanged. A dispatcher from before v10 ignores a field a session sends.
 
 ### Repair sessions
 
