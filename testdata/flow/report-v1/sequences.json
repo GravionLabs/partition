@@ -2726,7 +2726,7 @@
                 },
                 {
                   "severity": "low",
-                  "security": false,
+                  "security": true,
                   "title": "Open",
                   "place": "b.go:2",
                   "evidence": "no check",
@@ -2763,7 +2763,7 @@
                   },
                   {
                     "severity": "low",
-                    "security": false,
+                    "security": true,
                     "title": "Open",
                     "place": "b.go:2",
                     "evidence": "no check",

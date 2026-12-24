@@ -58,6 +58,9 @@ const EventReportPublished = "item.report_published"
 
 // ReportPublished is the payload of EventReportPublished.
 type ReportPublished struct {
+	// Report is what was published or, with Withheld, kept back. The
+	// dispatcher proposes issues for its findings; the flow does not read it.
+	Report *protocol.Report `json:"report,omitempty"`
 	// Withheld says that the report was not published, as it names a security
 	// flaw and the repository is public.
 	Withheld bool `json:"withheld"`
@@ -234,16 +237,21 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	refuted := 0
 	for i := range report.Findings {
 		confirmed, note := false, "the check said nothing about it"
+		refutes := false
 		for _, c := range checks {
 			if c.Finding != i+1 {
 				continue
 			}
+			// The finding keeps the mark: it is never proposed as an issue.
+			report.Findings[i].Security = report.Findings[i].Security || c.Security
 			// One entry against a finding is enough.
-			if !c.Confirmed {
-				confirmed, note = false, c.Note
-				break
+			switch {
+			case refutes:
+			case !c.Confirmed:
+				refutes, confirmed, note = true, false, c.Note
+			default:
+				confirmed, note = true, ""
 			}
-			confirmed, note = true, ""
 		}
 		report.Findings[i].Unconfirmed, report.Findings[i].Note = !confirmed, note
 		if !confirmed {
