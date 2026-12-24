@@ -330,6 +330,7 @@ func TestTheWritesAreForSignedInPeopleOnTheWebListenerOnly(t *testing.T) {
 	e.item(repo, 10, "owner", "default", 7, flow.StepHandover)
 	writes := map[string]string{
 		protocol.PathPause:    `{}`,
+		protocol.PathPriority: `{"repo":"` + repo + `","number":10,"priority":"low"}`,
 		protocol.PathUnpause:  `{}`,
 		protocol.PathSlots:    `{"user":"owner","worker":"box","slots":1}`,
 		protocol.PathGiveBack: takeOverBody(repo, 10),

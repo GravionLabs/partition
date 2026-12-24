@@ -62,6 +62,7 @@ var (
 		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
 		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
 		"setting.changed":          named("repo user worker name old new by"),
+		"priority.changed":         named("repo number old new by reason"),
 		"item.pull_read_requested": readFields, "item.pull_read": readFields,
 		"item.conflict_session": fixFields, "item.repair_session": fixFields,
 		"item.claimed": claimFields, "item.claim_refused": claimFields, "item.claim_released": claimFields,

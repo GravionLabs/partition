@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/priority-response.schema.json",
+  "title": "priority response",
+  "type": "object",
+  "required": [
+    "version",
+    "repo",
+    "number",
+    "old",
+    "priority",
+    "changed",
+    "state",
+    "unreleased_blockers"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "old": {
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ]
+    },
+    "priority": {
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ]
+    },
+    "changed": {
+      "type": "boolean"
+    },
+    "state": {
+      "enum": [
+        "accepted",
+        "blocked",
+        "not_accepted"
+      ]
+    },
+    "unreleased_blockers": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      }
+    },
+    "raised_by": {
+      "$ref": "common.schema.json#/$defs/name"
+    }
+  },
+  "additionalProperties": false
+}

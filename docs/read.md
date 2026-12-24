@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [set the priority of an issue](#priority-of-an-issue), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -170,6 +170,18 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 
 The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `reason`, `by` and `since` as in the [state](#pauses). A pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo`.
 
+### Priority of an issue
+
+`POST /v1/priority` with `{"repo":"owner/name","number":12,"priority":"high"}` is [`partition priority`](running.md#priority-of-an-issue); `priority` is `high`, `normal` or `low`. The rights are those of the pause of a repository:
+
+| Roles of the person | May set the priority of an issue |
+| :-- | :-- |
+| `partition-admin` | in every repository |
+| `partition-operator` | in their own repositories |
+| none | nothing |
+
+The answer is `{"version":1,"repo":"owner/name","number":12,"old":"normal","priority":"high","changed":true,"state":"blocked","unreleased_blockers":["owner/name#3"]}`. `state` is `accepted`, `blocked` (it waits for a blocker) or `not_accepted`; `unreleased_blockers` are those nobody released; `raised_by` names the high issue that makes this one count as high, and is absent else. A value the issue has already has `changed` `false` and writes no event. A repository that is granted to no user is 404 `no_repo`.
+
 ### Limit the slots of a worker
 
 `POST /v1/slots` with `{"user":"alice","worker":"mac","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](running.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
@@ -257,6 +269,10 @@ A refusal changes nothing:
 | `repo_not_configured` | its repository is not in `partition.yaml` any more, so the dispatcher reads nothing of it |
 
 A handed-over item whose issue is closed moves to the step `closed` ([flow.md](flow.md#a-closed-issue)).
+
+## Priorities
+
+An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older release, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
 ## Issues that wait for a blocker
 

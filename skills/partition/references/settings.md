@@ -1,4 +1,4 @@
-# Slots, pause, schedules and cost limit
+# Slots, pause, priorities, schedules and cost limit
 
 On the machine of the dispatcher, with `PARTITION_DATABASE_URL` set. All apply without a restart. Look first:
 
@@ -41,6 +41,17 @@ partition unpause --repo <owner/repo>
 ```
 
 Before an unpause, read who paused and why (`state` or `partition status`). The instance and each repository are paused on their own.
+
+## Priority of an issue
+
+It changes the order of the queue only ([priority of an issue](../../../docs/running.md#priority-of-an-issue)). The list without arguments only reads.
+
+```sh
+partition priority
+partition priority <owner/repo#n> high
+partition priority <owner/repo#n> normal
+partition priority <owner/repo#n> low
+```
 
 ## Daily cost limit
 
