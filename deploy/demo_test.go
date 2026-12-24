@@ -1,10 +1,13 @@
 package deploy
 
 import (
+	"bytes"
 	"fmt"
+	"image/png"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -65,6 +68,17 @@ func TestDemoComposeIsIsolated(t *testing.T) {
 			t.Errorf("demo.sh lacks %q", want)
 		}
 	}
+}
+
+// signInDemo signs the user of the demo in, from its start page to the app.
+func signInDemo(b *browsertest.Browser, address, user, password string) {
+	b.Call("Page.navigate", map[string]any{"url": address + "/"})
+	button := `[...document.querySelectorAll('button')].find((n) => n.textContent.trim() === 'Sign in')`
+	b.Until("the sign-in page", button+` !== undefined`, time.Minute)
+	b.Eval(button + `.click()`)
+	b.Until("the form of Keycloak", `document.querySelector('#username') !== null && location.origin === '`+address+`'`, time.Minute)
+	b.Eval(`document.querySelector('#username').value = '` + user + `'; document.querySelector('#password').value = '` + password + `';
+		document.querySelector('#kc-login').click()`)
 }
 
 // The demo starts with its one command in a project of its own, a person signs
@@ -175,14 +189,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 
 	b := browsertest.Start(t, chrome)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false})
-	b.Call("Page.navigate", map[string]any{"url": address + "/"})
-	button := `[...document.querySelectorAll('button')].find((n) => n.textContent.trim() === 'Sign in')`
-	b.Until("the sign-in page", button+` !== undefined`, time.Minute)
-	b.Eval(button + `.click()`)
-	b.Until("the form of Keycloak", `document.querySelector('#username') !== null && location.origin === '`+address+`'`, time.Minute)
-	b.Eval(`document.querySelector('#username').value = '` + user + `'; document.querySelector('#password').value = '` + password + `';
-		document.querySelector('#kc-login').click()`)
-
+	signInDemo(b, address, user, password)
 	// The control room: what needs a person, runs and waits, workers, figures.
 	b.Until("the control room", `document.querySelectorAll('app-rows a:not(.poimen)').length === 10`, time.Minute)
 	rows := func(section string, n int) {
@@ -197,7 +204,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	b.Until("the figures of today", `(() => {
 		const figures = Object.fromEntries([...document.querySelectorAll('app-today dt')]
 			.map((n) => [n.textContent.trim(), n.nextElementSibling.textContent.trim()]));
-		return figures['Merged'] === '4' && figures['Handed over'] === '2' && figures['Median to merge'] !== 'missing';
+		return figures['Merged'] === '4' && figures['Merged by hand'] === '1' && figures['Handed over'] === '3' && figures['Median to merge'] !== 'missing';
 	})()`, 30*time.Second)
 	b.Screenshot("demo-control-room.png")
 
@@ -207,9 +214,13 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		b.Screenshot("demo-" + strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".png")
 	}
 	open("/board", "the board", `document.querySelectorAll('app-board a').length === 8
-		&& document.querySelector('app-board').textContent.includes('Merged items: 4')`)
+		&& document.querySelector('app-board').textContent.includes('Merged items: 5')`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2`)
+	open("/items/acme/shop/103", "an item a person merged",
+		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
 	open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
+
+	screenshots(t, env, image, id)
 
 	demo("down", "--volumes", "--timeout", "10")
 	removed = true
@@ -218,5 +229,91 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		if left := run("docker", append(slices.Clone(list), "--quiet", "--filter", filter)...); left != "" {
 			t.Errorf("docker %s left %s", strings.Join(list, " "), left)
 		}
+	}
+}
+
+// screenshots.sh takes its pictures from a demo of its own, removes that one
+// again, also when it fails, and does not touch the demo that runs.
+func screenshots(t *testing.T, env []string, image, running string) {
+	t.Helper()
+	ids := func(project string) string {
+		t.Helper()
+		filter := "label=com.docker.compose.project=" + project
+		out := runner(t, env)("docker", "ps", "--all", "--no-trunc", "--filter", filter, "--format", "{{.ID}} {{.State}}")
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		slices.Sort(lines)
+		return strings.Join(lines, "\n")
+	}
+	left := func(project string) {
+		t.Helper()
+		filter := "label=com.docker.compose.project=" + project
+		for _, list := range [][]string{{"ps", "--all"}, {"volume", "ls"}, {"network", "ls"}} {
+			if out := runner(t, env)("docker", append(slices.Clone(list), "--quiet", "--filter", filter)...); out != "" {
+				t.Errorf("screenshots.sh left %s of %s: %s", strings.Join(list, " "), project, out)
+			}
+		}
+	}
+	before := ids(running)
+	script := func(project, dir, chrome string) (string, error) {
+		cmd := exec.Command("bash", "../scripts/screenshots.sh")
+		cmd.Env = append(slices.Clone(env), "PARTITION_DEMO_IMAGE="+image,
+			"PARTITION_SCREENSHOTS_PROJECT="+project, "PARTITION_SCREENSHOTS_DIR="+dir)
+		if chrome != "" {
+			cmd.Env = append(cmd.Env, "PARTITION_CHROME="+chrome)
+		}
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	dir := t.TempDir()
+	if out, err := script(running+"-pictures", dir, ""); err != nil {
+		t.Fatalf("screenshots.sh: %v\n%s", err, out)
+	}
+	left(running + "-pictures")
+	var want []string
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "workers", "item-handed-over", "item-merged-by-person"} {
+		for _, theme := range []string{"dark", "light"} {
+			want = append(want, page+"-"+theme+".png")
+		}
+	}
+	for _, name := range want {
+		// The pictures of the repository are those the script takes.
+		for _, d := range []string{dir, "../docs/images"} {
+			data, err := os.ReadFile(filepath.Join(d, name))
+			if err != nil {
+				t.Error(err)
+				continue
+			}
+			config, err := png.DecodeConfig(bytes.NewReader(data))
+			width := pictureWidth
+			if strings.Contains(name, "narrow") {
+				width = narrowWidth
+			}
+			if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
+				t.Errorf("%s/%s: %d pixels wide, %d bytes, %v", d, name, config.Width, len(data), err)
+			}
+		}
+	}
+
+	// A browser that does not answer: the demo has started by then.
+	broken, err := exec.LookPath("false")
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := t.TempDir()
+	if out, err := script(running+"-broken", empty, broken); err == nil || !strings.Contains(out, "TestTakeScreenshots") {
+		t.Errorf("with a broken browser: %v\n%s", err, out)
+	}
+	left(running + "-broken")
+	if entries, err := os.ReadDir(empty); err != nil || len(entries) != 0 {
+		t.Errorf("pictures of a failed run: %v, %v", entries, err)
+	}
+
+	// A project that exists is not taken over, and so not removed.
+	if out, err := script(running, empty, ""); err == nil || !strings.Contains(out, "exists already") {
+		t.Errorf("the running project: %v\n%s", err, out)
+	}
+	if after := ids(running); after != before {
+		t.Errorf("the running demo changed:\n%s\nthen:\n%s", before, after)
 	}
 }
