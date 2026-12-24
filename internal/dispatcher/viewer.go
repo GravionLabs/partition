@@ -129,6 +129,7 @@ var (
 		EventDependencyReported:       named("repo pull head news issue"),
 		EventDependencyAlertsRead:     named("repo at"),
 		EventDependencyAlertsReported: named("repo issue alerts"),
+		EventSyncStopped:              named("repo pull reason budget task proposed"),
 	}
 
 	viewerGitHubFields = map[string]fields{

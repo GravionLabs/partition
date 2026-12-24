@@ -331,3 +331,12 @@ func TestTaskStartLearn(t *testing.T) {
 		time.Now().Add(-40*24*time.Hour).UTC().Format(time.RFC3339))
 	given(40, "ancient fault", "recent fault")
 }
+
+// A sync task comes from a conflict of a release pull request only.
+func TestTaskStartRefusesASync(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"task", "start", "sync", "o/r"}, &stdout, &stderr); code != 2 ||
+		!strings.Contains(stderr.String(), "started by a conflict") {
+		t.Errorf("code %d, stderr %q", code, stderr.String())
+	}
+}

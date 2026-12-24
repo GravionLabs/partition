@@ -1,0 +1,1216 @@
+[
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "the session of a conflict is done",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "done",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:02:00Z",
+        "from": "running",
+        "to": "done"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/2",
+     "payload": {
+      "job": 2,
+      "lease": 2,
+      "outcome": "succeeded",
+      "result": {
+       "head_commit": "cccccccccccccccccccccccccccccccccccccccc",
+       "number": 21
+      },
+      "summary": "A dispatcher."
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.result"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "lost leases run the session again until the budget is used",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ]
+    },
+    "event": {
+     "key": "job.lease_lost/2",
+     "payload": {
+      "job": 2
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.lease_lost"
+    }
+   },
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ]
+    },
+    "event": {
+     "key": "job.lease_lost/3",
+     "payload": {
+      "job": 3
+     },
+     "position": 3,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:03:00Z",
+     "type": "job.lease_lost"
+    }
+   },
+   {
+    "decision": {
+     "step": "failed",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:04:00Z",
+        "from": "running",
+        "reason": "the budget of 3 sessions is used; last: the lease of the session was lost",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.lease_lost/4",
+     "payload": {
+      "job": 4
+     },
+     "position": 4,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:04:00Z",
+     "type": "job.lease_lost"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a cancelled session runs again without counting, at most twice",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "cancelled": 1
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": false,
+       "priority": 4
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/2",
+     "payload": {
+      "job": 2,
+      "lease": 2,
+      "outcome": "cancelled",
+      "summary": ""
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.result"
+    }
+   },
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "cancelled": 2
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": false,
+       "priority": 4
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/3",
+     "payload": {
+      "job": 3,
+      "lease": 3,
+      "outcome": "cancelled",
+      "summary": ""
+     },
+     "position": 3,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:03:00Z",
+     "type": "job.result"
+    }
+   },
+   {
+    "decision": {
+     "step": "failed",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "cancelled": 3
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:04:00Z",
+        "from": "running",
+        "reason": "3 sessions in a row were cancelled; last: the session ended cancelled",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/4",
+     "payload": {
+      "job": 4,
+      "lease": 4,
+      "outcome": "cancelled",
+      "summary": ""
+     },
+     "position": 4,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:04:00Z",
+     "type": "job.result"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a failed session is not run again",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "failed",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:02:00Z",
+        "from": "running",
+        "reason": "the session ended failed: it broke",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/2",
+     "payload": {
+      "job": 2,
+      "lease": 2,
+      "outcome": "failed",
+      "summary": "it broke"
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.result"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a task no worker has taken is dropped",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "dropping": true
+     },
+     "actions": [
+      {
+       "kind": "drop_job"
+      }
+     ]
+    },
+    "event": {
+     "key": "task.dropped/2",
+     "payload": {},
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "task.dropped"
+    }
+   },
+   {
+    "decision": {
+     "step": "dropped",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "dropping": true
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:03:00Z",
+        "from": "running",
+        "to": "dropped"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.dropped/3",
+     "payload": {
+      "job": 1
+     },
+     "position": 3,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:03:00Z",
+     "type": "job.dropped"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a task of a kind without a prompt fails",
+  "policy": {
+   "base": "main",
+   "budget": 3,
+   "harness": "claude",
+   "prompts": {},
+   "strong_from": 4,
+   "strong_tier": "strong",
+   "tier": "standard",
+   "user": "unused"
+  },
+  "steps": [
+   {
+    "decision": {
+     "step": "failed",
+     "state": {},
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "reason": "the policy has no prompt for sync",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a verdict is no pull request",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "failed",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:02:00Z",
+        "from": "running",
+        "reason": "the session gave no pull request",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.result/2",
+     "payload": {
+      "job": 2,
+      "lease": 2,
+      "outcome": "succeeded",
+      "result": {
+       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "findings": [],
+       "verdict": "approve"
+      },
+      "summary": "A dispatcher."
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.result"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "the sessions left of the conflict budget bound the lost leases",
+  "steps": [
+   {
+    "decision": {
+     "step": "running",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "limit": 1
+     },
+     "jobs": [
+      {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      }
+     ],
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "to": "running"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "base": "release/next",
+      "cause": "3/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input": "In one line.",
+      "kind": "sync",
+      "limit": 1,
+      "needs": [
+       "gpu"
+      ],
+      "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   },
+   {
+    "decision": {
+     "step": "failed",
+     "state": {
+      "job": {
+       "role": "sync",
+       "prompt": "Sync GravionLabs/sandbox as task-7 into release/next on partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb. In one line.",
+       "ref": "partition/sync-3-aaaaaaaaaaaa-bbbbbbbbbbbb",
+       "base": "release/next",
+       "tier": "standard",
+       "harness": "claude",
+       "result_schema": "pull_request",
+       "required_tags": [
+        "gpu"
+       ],
+       "user": "owner",
+       "counted": true,
+       "priority": 4
+      },
+      "limit": 1
+     },
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:02:00Z",
+        "from": "running",
+        "reason": "the budget of 1 sessions is used; last: the lease of the session was lost",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "job.lease_lost/2",
+     "payload": {
+      "job": 2
+     },
+     "position": 2,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:02:00Z",
+     "type": "job.lease_lost"
+    }
+   }
+  ]
+ },
+ {
+  "item": {
+   "number": 7,
+   "repo": "GravionLabs/sandbox",
+   "sessions_used": 0,
+   "step": "new"
+  },
+  "name": "a request without a release branch fails",
+  "steps": [
+   {
+    "decision": {
+     "step": "failed",
+     "state": {},
+     "events": [
+      {
+       "type": "item.step_changed",
+       "key": "step_changed",
+       "payload": {
+        "at": "2030-01-02T08:01:00Z",
+        "from": "new",
+        "reason": "only a conflict of a release pull request starts this task",
+        "to": "failed"
+       }
+      }
+     ]
+    },
+    "event": {
+     "key": "task.requested/1",
+     "payload": {
+      "cause": "by hand",
+      "kind": "sync"
+     },
+     "position": 1,
+     "source": "dispatcher",
+     "time": "2030-01-02T08:01:00Z",
+     "type": "task.requested"
+    }
+   }
+  ]
+ }
+]

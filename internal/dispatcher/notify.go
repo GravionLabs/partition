@@ -106,6 +106,7 @@ func (n *Notifier) Once(ctx context.Context) error {
 	scan := store.NotifyScan{
 		Now: now, HandoverSince: now.Add(-notifyTries),
 		Handover: notify.ReasonHandover, Silent: notify.ReasonWorkerSilent, Back: notify.ReasonWorkerBack,
+		ReleaseConflict: notify.ReasonReleaseConflict, SyncStopped: EventSyncStopped,
 	}
 	if now.Sub(n.started) >= workerGone {
 		scan.SilentBefore = now.Add(-workerGone)

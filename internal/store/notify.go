@@ -31,6 +31,9 @@ type NotifyScan struct {
 	SilentBefore time.Time
 	// The reason codes of the cases.
 	Handover, Silent, Back string
+	// ReleaseConflict is that of a release pull request whose conflict a person
+	// has to look at, SyncStopped the type of the event that says so.
+	ReleaseConflict, SyncStopped string
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -60,6 +63,16 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			ORDER BY s.position
 			ON CONFLICT (key) DO NOTHING`,
 			scan.Handover, now, after, end, utc(scan.HandoverSince), SourceDispatcher); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'conflict/' || e.position, $1, e.payload->>'repo', (e.payload->>'pull')::integer, $2
+			FROM event_stream s JOIN events e ON e.position = s.event_position
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+			ORDER BY s.position
+			ON CONFLICT (key) DO NOTHING`,
+			scan.ReleaseConflict, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SyncStopped); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `

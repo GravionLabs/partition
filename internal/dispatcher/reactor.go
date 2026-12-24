@@ -185,6 +185,9 @@ type ReactorOptions struct {
 	// LearnRepos are the repositories whose proposals of learn tasks are
 	// written as issues with Proposals, whatever ProposalRepos says.
 	LearnRepos []string
+	// Sync is what the sessions that resolve a conflict of a release pull
+	// request ask of the code host; nil fails each call.
+	Sync SyncHost
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
@@ -240,10 +243,14 @@ type Reactor struct {
 	alertsMissing  map[string]bool
 	dependencyBase func(repo string) string
 	redBaseRepos   []string
-	plans          PlanTracker
-	proposalRepos  []string
-	learnRepos     []string
-	proposer       ProposalTracker
+	syncHost       SyncHost
+	// syncRetries holds the calls of the sync of releases that failed, by the
+	// key of what is owed.
+	syncRetries   map[string]retry
+	plans         PlanTracker
+	proposalRepos []string
+	learnRepos    []string
+	proposer      ProposalTracker
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -273,7 +280,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
 		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
-		redBaseRepos:    opts.RedBaseRepos,
+		redBaseRepos: opts.RedBaseRepos,
+		syncHost:     opts.Sync, syncRetries: map[string]retry{},
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
@@ -369,13 +377,14 @@ func (r *Reactor) Run(ctx context.Context) {
 
 // ProcessAll fires the timers that are due, reports the flaky checks, the
 // red dependency updates and the dependency alerts and
-// starts or drops the tasks of red bases, starts the planning tasks that are
+// starts or drops the tasks of red bases, starts the sessions of conflicting
+// release pull requests, starts the planning tasks that are
 // asked for and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.startPlans(ctx), r.propose(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.propose(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
