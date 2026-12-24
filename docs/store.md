@@ -155,7 +155,7 @@ A release ([ADR 0008](adr/0008-releases-through-tested-candidates.md), [flow.md]
 - **Identity.** It is written `owner/repo#release-3`. Releases take their numbers from the sequence `release_numbers`, one for all repositories, so a release, a task and an issue of one number never share state or events.
 - **Start.** `StartRelease` takes a number, appends `release.requested` (key `release/<repo>/<number>`) and writes the row, in one transaction. While a release of the repository is in none of the steps `released`, `failed`, `stopped` and `empty`, it returns that one. A lock on the repository holds it, and the unique index `items_open_release` guards it.
 - **Configured.** `dispatcher.started` names the repositories with a `release` section (`release_repos`); `partition release start` refuses any other.
-- **The last merged release** is the last `release.merged` of the repository; no step built so far writes it.
+- **The last merged release** is the last `release.merged` of the repository, which the [merge of an approved release](flow.md#the-release-pull-request-and-the-approval) writes.
 - **Apart from the items.** The read side, the stream, the report, the order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave releases out. A release has no jobs and no leases.
 - **Migration `0013`.** It allows the kind `release` in `items.kind`, `leases.item_kind` and `events.item_kind`, and creates `release_numbers` and `items_open_release`. No row is rewritten.
 
