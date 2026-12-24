@@ -87,8 +87,9 @@ const cost = (usd: number, revision: number, by = 'bob'): ReadSetting => ({
 
 const page = () => element.querySelector('app-settings-page')!;
 const text = (e: Element = page()) => e.textContent!.replace(/\s+/g, ' ').trim();
+// A form of a dialog is in the overlay, outside the page.
 const form = (label: string) =>
-  page().querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
+  document.querySelector<HTMLFormElement>(`form[aria-label="${label}"]`)!;
 const costForm = () => form('Cost limit of the day');
 const field = (name: string, of: Element = costForm()) =>
   of.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
@@ -103,7 +104,9 @@ const press = async (label: string, of?: ParentNode) => {
   button(label, of).click();
   await settle(1);
 };
-const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+/** The dialog on top. */
+const dialog = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
 const values = (which: 'old' | 'new') =>
   [...dialog()!.querySelectorAll(`dd.${which}`)].map((e) => text(e));
 const posts = () =>
@@ -553,12 +556,41 @@ describe('the repositories on the page', () => {
     by,
     at: '2026-12-21T10:00:00Z',
   });
-  const card = () => page().querySelector<HTMLElement>('app-repository-card')!;
-  const settings = () => form('Settings of acme/shop');
+  const sheet = () => document.querySelector<HTMLElement>('app-repository-settings')!;
+  const branchForm = () => form('Branch and user of acme/shop');
+  const labelsForm = () => form('Labels of acme/shop');
+  const releaseForm = () => form('Release of acme/shop');
   const addForm = () => form('Add a repository');
-  const box = (name: string) => field(name, settings());
+  const box = (name: string) => field(name, sheet());
+  const flip = () => sheet().querySelector<HTMLInputElement>('input[role="switch"]')!;
   const notes = () => [...dialog()!.querySelectorAll('p.follows')].map((p) => text(p));
-  const switchOn = () => press('Switch on', card());
+  const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
+  const names = () => [...page().querySelectorAll('tbody [data-repo]')].map((e) => text(e));
+  const row = (repo: string) =>
+    page().querySelector(`[data-repo="${repo}"]`)!.closest<HTMLElement>('tr')!;
+  const address = () => TestBed.inject(Router).url;
+  const shopAddress = '/settings/repositories/acme/shop/settings';
+  const openShop = () => render('repositories/acme/shop/settings');
+  const switchOn = async () => {
+    flip().click();
+    await settle(1);
+  };
+  const openAdd = () => press('Add a repository');
+  const escape = async () => {
+    dialog()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+    );
+    await settle(1);
+  };
+  const closeButton = async () => {
+    dialog()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click();
+    await settle(1);
+  };
+  const two = () =>
+    dispatcher.settings.push({
+      ...shop({ on: true, user: 'bob', accept_label: 'go', skip_labels: [] }, 2),
+      repo: 'acme/api',
+    });
 
   beforeEach(() => {
     fakeBrowser();
@@ -569,44 +601,310 @@ describe('the repositories on the page', () => {
 
   afterEach(tearDown);
 
-  it('lists each repository with user, base, on or off and what is switched on', async () => {
-    dispatcher.settings.push({ ...shop({ on: true, user: 'bob' }, 2), repo: 'acme/api' });
+  it('lists the repositories in one table on the wide page', async () => {
+    two();
     await render('repositories');
 
-    const cards = [...page().querySelectorAll('app-repository-card')].map((c) => text(c));
-    expect(cards).toHaveLength(2);
-    expect(cards[0]).toContain('acme/api');
-    expect(cards[0]).toContain('Switched on');
-    expect(cards[0]).toContain('User bob');
-    expect(cards[1]).toContain('Switched off');
-    expect(cards[1]).toContain('Base main');
-    expect(cards[1]).toContain('Switched on for it: Close the issue of a merged item');
+    expect(page().querySelectorAll('table')).toHaveLength(1);
+    expect(page().querySelector('.hx-settings-page-wide')).not.toBeNull();
+    expect([...page().querySelectorAll('thead tr:first-child th')].map((h) => text(h))).toEqual([
+      'Name',
+      'State',
+      'Base',
+      'User',
+      'Labels',
+      'Switched on for it',
+    ]);
+    const cells = (repo: string) => [...row(repo).querySelectorAll('td')].map((c) => text(c));
+    expect(cells('acme/api')).toEqual([
+      'acme/api',
+      'Switched on',
+      'Basemain',
+      'Userbob',
+      'LabelsAccept goSkip none',
+      'Switched on for itnothing',
+    ]);
+    // The labels of the instance are not named.
+    expect(cells('acme/shop')).toEqual([
+      'acme/shop',
+      'Switched off',
+      'Basemain',
+      'Useralice',
+      '',
+      'Switched on for itClose the issue of a merged item',
+    ]);
     expect(text()).toContain('docs/configuration.md');
     expect(page().querySelector('[name="faults"], [name="routes"]')).toBeNull();
+  });
+
+  it('sorts and filters the table by name', async () => {
+    two();
+    await render('repositories');
+    expect(names()).toEqual(['acme/api', 'acme/shop']);
+    const header = page().querySelector<HTMLElement>('thead th button')!;
+    header.click();
+    await settle();
+    expect(names()).toEqual(['acme/shop', 'acme/api']);
+
+    const filter = page().querySelector<HTMLInputElement>('[aria-label="Filter by name"]')!;
+    await type(filter, 'SHOP');
+    expect(names()).toEqual(['acme/shop']);
+    await type(filter, 'none');
+    expect(names()).toEqual([]);
+    expect(text()).toContain('No repository has such a name.');
+  });
+
+  it('says that there is no repository to see', async () => {
+    dispatcher.settings = [];
+    await render('repositories');
+
+    expect(text(main())).toContain('There is no repository you may see.');
+  });
+
+  it.each([
+    ['a click', (tr: HTMLElement) => tr.click()],
+    ['Enter', (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))],
+    ['Space', (tr: HTMLElement) => tr.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))],
+  ])('opens the dialog of a row by %s and puts the focus back on it', async (_, activate) => {
+    two();
+    await render('repositories');
+    const tr = row('acme/shop');
+    expect(tr.getAttribute('tabindex')).toBe('0');
+    tr.focus();
+    activate(tr);
+    await settle(1);
+    expect(address()).toBe(shopAddress);
+    expect(text(dialog()!)).toContain('acme/shop');
+    expect(sheet()).not.toBeNull();
+
+    await closeButton();
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+    expect(document.activeElement).toBe(row('acme/shop'));
+
+    // The same row opens it again.
+    activate(row('acme/shop'));
+    await settle(1);
+    expect(address()).toBe(shopAddress);
+    await escape();
+    expect(dialogs()).toBe(0);
+  });
+
+  it('opens the dialog by its address, and focuses the row when it is closed', async () => {
+    two();
+    await openShop();
+
+    expect(crumb()).toBe('General › Repositories');
+    expect(text(dialog()!)).toContain('acme/shop');
+    expect([...sheet().querySelectorAll('h3')].map((h) => text(h))).toEqual([
+      'State',
+      'Branch and user',
+      'Labels',
+      'Switched on for it',
+      'Release',
+    ]);
+    await closeButton();
+    expect(document.activeElement).toBe(row('acme/shop'));
+  });
+
+  it('says in the dialog that there is no such repository to see', async () => {
+    await render('repositories/acme/gone/settings');
+
+    expect(text(dialog()!)).toContain('There is no repository acme/gone that you may see.');
+    await closeButton();
+    expect(address()).toBe('/settings/repositories');
+  });
+
+  it('closes the dialog with the back button', async () => {
+    await render('repositories');
+    TestBed.inject(Router).setUpLocationChangeListener();
+    row('acme/shop').click();
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe('/settings/repositories');
+    expect(dialogs()).toBe(0);
+  });
+
+  it.each([
+    ['the close button', closeButton],
+    ['Escape', escape],
+  ])('asks before %s closes a dialog with a change that is not saved', async (_, close) => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    await close();
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(dialogs()).toBe(1);
+    expect(box('accept_label').value).toBe('go');
+    expect(address()).toBe(shopAddress);
+
+    await close();
+    await press('Discard', dialog()!);
+    console.log('LEFT', dialogs(), address(), dialog()?.textContent?.slice(0, 200));
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+    row('acme/shop').click();
+    await settle(1);
+    expect(box('accept_label').value).toBe('');
+    expect(posts()).toEqual([]);
+  });
+
+  it('asks nothing when what was typed is taken back', async () => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    await type(box('accept_label'), '');
+    await closeButton();
+
+    expect(dialogs()).toBe(0);
+  });
+
+  it('asks before the back button closes a dialog with a change', async () => {
+    await render('repositories');
+    TestBed.inject(Router).setUpLocationChangeListener();
+    row('acme/shop').click();
+    await settle(1);
+    await type(box('base'), 'next');
+    TestBed.inject(Location).back();
+    await settle(1);
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(address()).toBe(shopAddress);
+    expect(box('base').value).toBe('next');
+
+    TestBed.inject(Location).back();
+    await settle(1);
+    await press('Discard', dialog()!);
+    expect(dialogs()).toBe(0);
+    expect(address()).toBe('/settings/repositories');
+  });
+
+  it.each([
+    ['another page of the settings', '/settings/cost-limit'],
+    ['another page of the app', '/board'],
+  ])('goes back from an open dialog to %s', async (_, before) => {
+    await render('repositories');
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    void router.navigateByUrl(before);
+    await settle(1);
+    void router.navigateByUrl(shopAddress);
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe(before);
+    expect(dialogs()).toBe(0);
+  });
+
+  it('shows the other dialog on the way back from one to another', async () => {
+    two();
+    await render('repositories');
+    const router = TestBed.inject(Router);
+    router.setUpLocationChangeListener();
+    void router.navigateByUrl(shopAddress);
+    await settle(1);
+    void router.navigateByUrl('/settings/repositories/acme/api/settings');
+    await settle(1);
+    TestBed.inject(Location).back();
+    await settle(1);
+
+    expect(address()).toBe(shopAddress);
+    expect(dialogs()).toBe(1);
+    expect(text(dialog()!)).toContain('acme/shop');
+  });
+
+  it('asks before the settings are left with a change that is not saved', async () => {
+    await openShop();
+    await type(box('accept_label'), 'go');
+    const leave = () => void TestBed.inject(Router).navigateByUrl('/board');
+    leave();
+    await settle(1);
+    expect(text(dialog()!)).toContain('What you typed is not saved.');
+    await press('Keep editing', dialog()!);
+    expect(address()).toBe(shopAddress);
+    expect(box('accept_label').value).toBe('go');
+
+    leave();
+    await settle(1);
+    await press('Discard', dialog()!);
+    expect(address()).toBe('/board');
+    expect(dialogs()).toBe(0);
+  });
+
+  it('asks before it closes the dialog to add with something typed', async () => {
+    await render('repositories');
+    await openAdd();
+    await type(field('repo', addForm()), 'acme/new');
+    await closeButton();
+    await press('Keep editing', dialog()!);
+    expect(field('repo', addForm()).value).toBe('acme/new');
+
+    await closeButton();
+    await press('Discard', dialog()!);
+    expect(dialogs()).toBe(0);
+    await openAdd();
+    expect(field('repo', addForm()).value).toBe('');
+    await closeButton();
+    expect(dialogs()).toBe(0);
   });
 
   it('switches the issues of dependency updates, off for a setting without the key', async () => {
     const stored = shop();
     delete (stored.value as Partial<Repository>).dependency_issues;
     dispatcher.settings = [stored];
-    await render('repositories');
+    await openShop();
 
-    const toggle = box('dependency_issues') as HTMLInputElement;
+    const toggle = box('dependency_issues');
     expect(toggle.checked).toBe(false);
-    expect(text(settings())).toContain('Issues for red dependency updates and alerts');
+    expect(text(sheet())).toContain('Issues for red dependency updates and alerts');
     toggle.click();
-    await press('Change repository', card());
+    await press('Save switches', sheet());
     await press('Change', dialog()!);
 
     expect(posts()).toMatchObject([{ repo: 'acme/shop', value: { dependency_issues: true } }]);
-    expect(text(card())).toContain('Switched on for it: Issues for red dependency updates and alerts');
+    expect(text(row('acme/shop'))).toContain('Issues for red dependency updates and alerts');
   });
 
-  it('adds a repository and says that it starts off and what is missing', async () => {
+  it('saves the fields of one section together and keeps what is typed in another', async () => {
+    await openShop();
+    await type(box('base'), 'next');
+    await type(box('accept_label'), 'go');
+    await type(box('plan_label'), 'plan');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({
+      value: { base: 'main', accept_label: 'go', plan_label: 'plan' },
+    });
+    expect(box('base').value).toBe('next');
+    // The person's own save is no change of someone else.
+    expect(text(sheet())).not.toContain('changed while you were typing');
+    await press('Save branch and user', sheet());
+    await press('Change', dialog()!);
+    expect(posts()[1]).toMatchObject({
+      revision: 6,
+      value: { base: 'next', accept_label: 'go' },
+    });
+    await closeButton();
+    expect(dialogs()).toBe(0);
+  });
+
+  it('says that nothing is changed in a section', async () => {
+    await openShop();
+    await press('Save release', sheet());
+
+    expect(text(releaseForm())).toContain('Nothing is changed yet.');
+    expect(dialogs()).toBe(1);
+  });
+
+  it('adds a repository and shows its dialog, switched off, with what is missing', async () => {
     dispatcher.settings = [];
     await render('repositories');
-    expect(text()).toContain('A new repository starts switched off');
-    expect(text()).toContain('partition user grant <user> <owner/name>');
+    await openAdd();
+    expect(text(dialog()!)).toContain('A new repository starts switched off');
+    expect(text(dialog()!)).toContain('partition user grant <user> <owner/name>');
 
     await type(field('repo', addForm()), 'acme/new');
     await type(field('base', addForm()), 'release/next');
@@ -625,18 +923,27 @@ describe('the repositories on the page', () => {
         value: newRepository('release/next', 'alice'),
       },
     ]);
-    expect(text()).toContain('Added acme/new. It is switched off.');
-    expect(text(card())).toContain('Base release/next');
-    expect(field('repo', addForm()).value).toBe('');
+    expect(address()).toBe('/settings/repositories/acme/new/settings');
+    expect(dialogs()).toBe(1);
+    expect(text(dialog()!)).toContain('Added acme/new. It is switched off.');
+    expect(text(dialog()!)).toContain('partition user grant alice acme/new');
+    expect(text(row('acme/new'))).toContain('release/next');
+
+    await closeButton();
+    expect(document.activeElement).toBe(row('acme/new'));
+    row('acme/new').click();
+    await settle(1);
+    expect(text(dialog()!)).not.toContain('Added acme/new.');
   });
 
   it('checks a new repository before it asks', async () => {
     await render('repositories');
+    await openAdd();
     await type(field('repo', addForm()), 'ACME/Shop');
     await type(field('base', addForm()), 'main');
     await type(field('user', addForm()), 'alice');
     await press('Add repository', addForm());
-    expect(dialog()).toBeNull();
+    expect(dialogs()).toBe(1);
     expect(text(addForm())).toContain('added already');
     expect(document.activeElement).toBe(field('repo', addForm()));
 
@@ -651,6 +958,7 @@ describe('the repositories on the page', () => {
   it('puts a refusal of a new repository at its field and focuses it', async () => {
     dispatcher.settings = [];
     await render('repositories');
+    await openAdd();
     const message = 'repos[0].user: "nobody" is not a user';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await type(field('repo', addForm()), 'acme/new');
@@ -669,6 +977,7 @@ describe('the repositories on the page', () => {
   async function addUnanswered(): Promise<(response: Response) => void> {
     dispatcher.settings = [];
     await render('repositories');
+    await openAdd();
     let answer!: (response: Response) => void;
     dispatcher.changes.push(new Promise<Response>((resolve) => (answer = resolve)));
     await type(field('repo', addForm()), 'acme/new');
@@ -697,13 +1006,15 @@ describe('the repositories on the page', () => {
     ],
   ])('says on return that an addition left behind was %s', async (_, response, said) => {
     const answer = await addUnanswered();
-    await open('');
+    // What was sent is on its way, so nothing is asked.
+    await closeButton();
+    expect(dialogs()).toBe(0);
     answer(response());
     await settle(1);
-    await open('repositories');
+    await openAdd();
 
-    expect(text(main())).toContain(said);
-    expect(dialog()).toBeNull();
+    expect(text(dialog()!)).toContain(said);
+    expect(dialogs()).toBe(1);
   });
 
   it('asks no second addition while one is on its way, whatever is typed', async () => {
@@ -711,34 +1022,36 @@ describe('the repositories on the page', () => {
     await type(field('repo', addForm()), 'acme/other');
     addForm().requestSubmit();
     await settle(1);
-    expect(dialog()).toBeNull();
-    await open('');
-    await open('repositories');
+    expect(dialogs()).toBe(1);
+    await closeButton();
+    await openAdd();
     await type(field('repo', addForm()), 'acme/other');
     await type(field('base', addForm()), 'main');
     await type(field('user', addForm()), 'alice');
     await press('Add repository', addForm());
-    expect(dialog()).toBeNull();
+    expect(dialogs()).toBe(1);
     expect(posts()).toHaveLength(1);
     answer(answered({ error: 'no_right' }, 403));
     await settle(1);
 
-    expect(text(main())).toContain('Adding acme/new: You may not change this setting.');
+    expect(text(dialog()!)).toContain('Adding acme/new: You may not change this setting.');
   });
 
   it('reports an addition under the name that was sent', async () => {
     const answer = await addUnanswered();
     await type(field('repo', addForm()), 'acme/other');
     addForm().requestSubmit();
-    answer(answered({ setting: { ...shop({}, 1, 'alice'), repo: 'acme/new' } }, 200));
+    dispatcher.settings = [{ ...shop({}, 1, 'alice'), repo: 'acme/new' }];
+    answer(answered({ setting: dispatcher.settings[0] }, 200));
     await settle(1);
 
-    expect(text(main())).toContain('Added acme/new. It is switched off.');
+    expect(text(dialog()!)).toContain('Added acme/new. It is switched off.');
   });
 
   it('does not ask again when someone else added the repository meanwhile', async () => {
     dispatcher.settings = [];
     await render('repositories');
+    await openAdd();
     await type(field('repo', addForm()), 'acme/shop');
     await type(field('base', addForm()), 'main');
     await type(field('user', addForm()), 'alice');
@@ -749,17 +1062,17 @@ describe('the repositories on the page', () => {
     dispatcher.settings = [shop({}, 1, 'carol')];
     await press('Change', dialog()!);
 
-    expect(dialog()).toBeNull();
-    expect(text()).toContain('carol added it meanwhile. Nothing was changed.');
+    expect(dialogs()).toBe(1);
+    expect(text(dialog()!)).toContain('carol added it meanwhile. Nothing was changed.');
     expect(posts()).toHaveLength(1);
   });
 
   it('says what follows and asks before base or user change', async () => {
     dispatcher.settings = [shop({ on: true })];
-    await render('repositories');
+    await openShop();
     await type(box('base'), 'release/next');
     await type(box('user'), 'bob');
-    await press('Change repository', card());
+    await press('Save branch and user', sheet());
 
     expect(notes().join(' ')).toContain('merged into release/next');
     expect(notes().join(' ')).toContain('keep the base main');
@@ -769,7 +1082,7 @@ describe('the repositories on the page', () => {
     expect(posts()).toEqual([]);
     expect(box('base').value).toBe('release/next');
 
-    await press('Change repository', card());
+    await press('Save branch and user', sheet());
     await press('Change', dialog()!);
     expect(posts()[0]).toMatchObject({
       name: 'repository',
@@ -782,8 +1095,8 @@ describe('the repositories on the page', () => {
 
   it('says what follows and asks before it switches on', async () => {
     dispatcher.settings.push({ name: 'accept_label', revision: 1, value: 'agent:auto' });
-    await render('repositories');
-    expect(text(card())).toContain('partition user grant alice acme/shop');
+    await openShop();
+    expect(text(sheet())).toContain('partition user grant alice acme/shop');
     await switchOn();
 
     expect(notes()[0]).toContain('with the label agent:auto');
@@ -791,23 +1104,32 @@ describe('the repositories on the page', () => {
     expect(posts()).toEqual([]);
     await press('Change', dialog()!);
     expect(posts()[0]).toMatchObject({ value: { on: true, close_issues: true } });
-    expect(text(card())).toContain('Switched on');
+    expect(flip().checked).toBe(true);
+    expect(text(row('acme/shop'))).toContain('Switched on');
+
+    flip().click();
+    await settle(1);
+    expect(notes()[0]).toContain('accepts no new item');
+    await press('Cancel', dialog()!);
+    expect(flip().checked).toBe(true);
+    expect(posts()).toHaveLength(1);
   });
 
-  it('shows a refusal to switch on beside the button', async () => {
-    await render('repositories');
+  it('shows a refusal to switch on beside the switch', async () => {
+    await openShop();
     const message = 'repository acme/shop: it is not switched on before its user has the grant';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     await switchOn();
     await press('Change', dialog()!);
 
-    expect(text(card().querySelector('[role="alert"]')!)).toBe(message);
+    expect(text(sheet().querySelector('section [role="alert"]')!)).toBe(message);
+    expect(flip().checked).toBe(false);
   });
 
   it('keeps what someone else changed and asks again', async () => {
-    await render('repositories');
+    await openShop();
     await type(box('accept_label'), 'go');
-    await press('Change repository', card());
+    await press('Save labels', sheet());
     const theirs = shop({ close_issues: false, base: 'next' }, 6, 'carol');
     dispatcher.changes.push(answered({ error: 'changed_since', version: 1, setting: theirs }, 409));
     dispatcher.settings = [theirs];
@@ -822,25 +1144,26 @@ describe('the repositories on the page', () => {
   });
 
   it('sends only what the person changed over what holds now', async () => {
-    await render('repositories');
+    await openShop();
     await type(box('accept_label'), 'go');
     dispatcher.settings = [shop({ base: 'next' }, 6, 'carol')];
     await settle(15_000);
-    expect(text(card())).toContain('changed while you were typing');
-    await press('Change repository', card());
+    expect(text(labelsForm())).toContain('changed while you were typing');
+    expect(text(labelsForm())).toContain('Base next');
+    await press('Save labels', sheet());
     await press('Change', dialog()!);
 
     expect(posts()[0]).toMatchObject({ revision: 6, value: { base: 'next', accept_label: 'go' } });
   });
 
   it('puts a refusal at its field', async () => {
-    await render('repositories');
+    await openShop();
     const message = 'repos[0].release.release_workflow: "x" is not the name of a workflow file';
     dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
     box('releases').click();
     await settle();
     await type(box('release_workflow'), 'x');
-    await press('Change repository', card());
+    await press('Save release', sheet());
     await press('Change', dialog()!);
 
     expect(box('release_workflow').getAttribute('aria-invalid')).toBe('true');
@@ -849,26 +1172,33 @@ describe('the repositories on the page', () => {
 
   it('lets an operator change their own repository, not base and user', async () => {
     dispatcher.me = { user: 'alice', roles: ['operator'] };
-    await render('repositories');
+    await openShop();
 
-    expect(addForm()).toBeNull();
+    expect(button('Add a repository')).toBeUndefined();
     expect(box('base')).toBeNull();
     expect(box('user')).toBeNull();
     expect(box('accept_label')).not.toBeNull();
-    expect(text(card())).toContain('Only an admin changes the base and the user.');
+    expect(branchForm()).toBeNull();
+    expect(text(sheet())).toContain('Base main');
+    expect(text(sheet())).toContain('Only an admin changes the base and the user.');
   });
 
   it('is read-only without a role', async () => {
     dispatcher.me = { user: 'alice', roles: [] };
-    await render('repositories');
+    await openShop();
 
-    expect(controls()).toBeNull();
-    expect(text(card())).toContain('neither the operator nor the admin role');
+    expect(sheet().querySelector('form, input, button')).toBeNull();
+    expect(text(sheet())).toContain('Switched on for it: Close the issue of a merged item');
+    expect(text(sheet())).toContain('neither the operator nor the admin role');
   });
 
   it('gives every control a name and keeps them in the order of the Tab key', async () => {
-    await render('repositories');
-    const controls = [...main().querySelectorAll<HTMLElement>('input, button, summary')];
+    await openShop();
+    const controls = [
+      ...main().querySelectorAll<HTMLElement>('input, button'),
+      ...dialog()!.querySelectorAll<HTMLElement>('input, button'),
+    ];
+    expect(controls.length).toBeGreaterThan(15);
     for (const control of controls) {
       const name =
         control.getAttribute('aria-label') ||

@@ -1,12 +1,16 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
+  Injector,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -17,7 +21,7 @@ import {
   HxSettingsView,
   type HxSettingsPage,
 } from '@gravionlabs/helix-app';
-import { HxButton, HxField } from '@gravionlabs/helix-ui';
+import { HxButton, HxDialog, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Api } from '../data/api';
 import { DashboardStore } from '../data/dashboard.store';
@@ -26,7 +30,8 @@ import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
 import { CostLimitForm } from './cost-limit-form';
 import { RepositoryAddForm } from './repository-add-form';
-import { RepositoryCard } from './repository-card';
+import { RepositorySettings } from './repository-settings';
+import { RepositoryTable } from './repository-table';
 import type { Repository } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
@@ -39,6 +44,12 @@ export const narrowBelow = '(max-width: 640px)';
 const workersGroup = 'workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
+
+/** The address of the dialog of a repository below `/settings`. A name may have a dot, so one
+ * more segment follows it, as for a worker. */
+const repositoryDialog = (repo: string) => `${repositoriesPage}/${repo}/settings`;
+
+const repositoryAddress = /^repositories\/([^/]+\/[^/]+)\/settings$/;
 
 /** The id of the page of a worker, which is also its path below `/settings`. A worker name may
  * have a dot, and the dispatcher takes a last segment with a dot for a file, so one more follows. */
@@ -85,11 +96,13 @@ function page(
     Ago,
     CostLimitForm,
     HxButton,
+    HxDialog,
     HxField,
     HxSettingItemTemplate,
     HxSettingsView,
-    RepositoryCard,
     RepositoryAddForm,
+    RepositorySettings,
+    RepositoryTable,
     ScheduleForm,
   ],
   providers: [Sends],
@@ -103,6 +116,9 @@ function page(
         height: 100%;
         min-height: 0;
         overflow-wrap: anywhere;
+      }
+      .add {
+        margin: 0 0 var(--h-space-3);
       }
       .back {
         align-self: flex-start;
@@ -173,25 +189,16 @@ function page(
               faults, are not offered here: see
               <code>docs/configuration.md</code>.
             </p>
-            @for (card of cards.repositories; track card.id) {
-              <app-repository-card
-                [setting]="card.setting"
-                [admin]="cards.admin"
-                [mayChange]="card.mayChange"
-                [instanceAccept]="cards.instanceAccept"
-                [now]="now()"
-                (answered)="take($event)"
-              />
-            } @empty {
-              <p>There is no repository you may see.</p>
-            }
             @if (cards.admin) {
-              <app-repository-add-form
-                [repositories]="cards.repositories"
-                [instanceAccept]="cards.instanceAccept"
-                (answered)="take($event)"
-              />
+              <p class="add">
+                <button hx-button type="button" (click)="adding.set(true)">Add a repository</button>
+              </p>
             }
+            <app-repository-table
+              [settings]="cards.repositorySettings"
+              [open]="opened()"
+              (opened)="openRepository($event)"
+            />
           } @else {
             @for (card of cards.schedules; track card.id) {
               @if (card.id === item.id) {
@@ -224,6 +231,59 @@ function page(
           }
         </ng-template>
       </hx-settings-view>
+
+      <hx-dialog
+        [visible]="!!opened() && !reopening()"
+        (visibleChange)="$event || repositoryClosed()"
+        [canClose]="mayClose"
+        [header]="opened()"
+        (hidden)="focusRow()"
+      >
+        @for (repo of opened() ? [opened()] : []; track repo) {
+          @if (repository(); as card) {
+            <app-repository-settings
+              [setting]="card.setting"
+              [admin]="cards.admin"
+              [mayChange]="card.mayChange"
+              [instanceAccept]="cards.instanceAccept"
+              [now]="now()"
+              [notice]="added() === repo ? 'Added ' + repo + '. It is switched off.' : ''"
+              (answered)="take($event)"
+            />
+          } @else {
+            <p>There is no repository {{ repo }} that you may see.</p>
+          }
+        }
+      </hx-dialog>
+      <hx-dialog
+        header="Add a repository"
+        [visible]="adding() && !reopening()"
+        (visibleChange)="$event || addClosed()"
+        [canClose]="mayClose"
+      >
+        @if (adding() && cards.admin) {
+          <app-repository-add-form
+            [repositories]="cards.repositories"
+            [instanceAccept]="cards.instanceAccept"
+            (answered)="take($event)"
+            (added)="showAdded($event)"
+          />
+        }
+      </hx-dialog>
+      <hx-dialog
+        header="Discard the changes?"
+        size="sm"
+        [visible]="asking() && !reopening()"
+        (visibleChange)="$event || questionClosed()"
+        [canClose]="mayKeep"
+        [closable]="false"
+      >
+        <p>What you typed is not saved.</p>
+        <div hxDialogFooter>
+          <button hx-button type="button" variant="text" (click)="keep()">Keep editing</button>
+          <button hx-button type="button" (click)="discard()">Discard</button>
+        </div>
+      </hx-dialog>
     } @else if (!failed()) {
       <p role="status">Reading the settings …</p>
     }
@@ -242,8 +302,8 @@ export class SettingsPage {
 
   private readonly router = inject(Router);
   private readonly registry = inject(HxSettingsRegistry);
-  /** The page the address names, `''` for `/settings`. */
-  protected readonly shown = toSignal(
+  /** What the address names below `/settings`, `''` for nothing. */
+  private readonly address = toSignal(
     inject(ActivatedRoute).url.pipe(
       map((url) =>
         url
@@ -254,6 +314,28 @@ export class SettingsPage {
     ),
     { initialValue: '' },
   );
+  /** The page of the view; the dialog of a repository is over that of the repositories. */
+  protected readonly shown = computed(() =>
+    repositoryAddress.test(this.address()) ? repositoriesPage : this.address(),
+  );
+  /** The repository the address names, `''` for none. */
+  private readonly named = computed(() => repositoryAddress.exec(this.address())?.[1] ?? '');
+  /** The repository whose dialog is shown. It follows the address, unless something is typed. */
+  protected readonly opened = signal('');
+  protected readonly adding = signal(false);
+  protected readonly added = signal('');
+  /** Whether the person is asked to discard what they typed. */
+  protected readonly asking = signal(false);
+  /** For a moment, to open again a dialog that the back button closed. */
+  protected readonly reopening = signal(false);
+  private byPerson = false;
+  private readonly injector = inject(Injector);
+  /** Answers a navigation away from the settings that waits for that. */
+  private leaving: ((leave: boolean) => void) | null = null;
+  private readonly repositoryForm = viewChild(RepositorySettings);
+  private readonly addForm = viewChild(RepositoryAddForm);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private lastOpened = '';
   protected readonly collapsed = signal<string[]>([]);
   private readonly media = window.matchMedia(narrowBelow);
   protected readonly narrow = signal(this.media.matches);
@@ -306,19 +388,22 @@ export class SettingsPage {
     return {
       admin,
       instanceAccept: admin ? ((accept as string | null | undefined) ?? 'ready') : null,
-      repositories: settings
-        .filter((s) => s.name === 'repository' && s.repo && s.value)
-        .filter((s) => admin || (s.value as Repository).user === me.user)
-        .sort((a, b) => a.repo!.localeCompare(b.repo!))
-        .map((setting) => ({
-          id: keyOf(setting),
-          repo: setting.repo!,
-          setting,
-          mayChange: hasRole && (admin || (setting.value as Repository).user === me.user),
-        })),
+      ...repositoriesOf(
+        settings
+          .filter((s) => s.name === 'repository' && s.repo && s.value)
+          .filter((s) => admin || (s.value as Repository).user === me.user)
+          .sort((a, b) => a.repo!.localeCompare(b.repo!)),
+        (value) => hasRole && (admin || value.user === me.user),
+      ),
       cost: admin ? card('daily_cost_limit') : null,
       schedules: [...workers.keys()].sort().map((key) => card('schedule', ...workers.get(key)!)),
     };
+  });
+
+  /** The repository of the open dialog. */
+  protected readonly repository = computed(() => {
+    const name = this.opened().toLowerCase();
+    return this.cards()?.repositories.find((r) => r.repo.toLowerCase() === name);
   });
 
   /** The pages of the view; they change only with the workers that are listed. */
@@ -332,6 +417,20 @@ export class SettingsPage {
     this.media.addEventListener('change', resize);
     inject(DestroyRef).onDestroy(() => this.media.removeEventListener('change', resize));
     this.registerPages();
+
+    // The dialog follows the address, also with the back button; what is typed is not lost.
+    effect(() => {
+      const named = this.named();
+      untracked(() => {
+        if (named === this.opened()) {
+          this.asking.set(false);
+        } else if (this.repositoryForm()?.dirty()) {
+          this.asking.set(true);
+        } else {
+          this.show(named);
+        }
+      });
+    });
 
     // A change is an event, and the state is read anew for it.
     effect(() => {
@@ -361,7 +460,7 @@ export class SettingsPage {
           ),
           this.registry.registerPage(
             page(
-              { id: repositoriesPage, group: general, title: 'Repositories', order: 2 },
+              { id: repositoriesPage, group: general, title: 'Repositories', order: 2, wide: true },
               'Listed repositories',
               'repositories',
               'Repositories',
@@ -387,6 +486,135 @@ export class SettingsPage {
   /** Goes to a page of the view, so that the address names it. */
   protected open(id: string): void {
     void this.router.navigate(['/settings', ...id.split('/').filter(Boolean)]);
+  }
+
+  protected openRepository(repo: string): void {
+    this.open(repositoryDialog(repo));
+  }
+
+  protected closeRepository(): void {
+    if (this.opened()) {
+      this.show('');
+      this.open(repositoriesPage);
+    }
+  }
+
+  protected showAdded(repo: string): void {
+    this.adding.set(false);
+    this.added.set(repo);
+    this.openRepository(repo);
+  }
+
+  /** Asked before Escape or the close button close a dialog. */
+  protected readonly mayClose = (): boolean => {
+    const dirty = this.dirty();
+    this.asking.set(dirty);
+    this.byPerson = !dirty;
+    return !dirty;
+  };
+
+  /** Escape on the question keeps what is typed. */
+  protected readonly mayKeep = (): boolean => {
+    this.keep();
+    return false;
+  };
+
+  /*
+   * A dialog is closed by the person, who is asked first (`mayClose`), or by the back button,
+   * which the CDK answers by closing every dialog. Then the address says what is shown, and a
+   * dialog with something typed comes back.
+   */
+  protected repositoryClosed(): void {
+    if (this.byPerson) {
+      this.byPerson = false;
+      this.closeRepository();
+    } else if (this.dirty()) {
+      this.reopen();
+    }
+  }
+
+  protected addClosed(): void {
+    this.byPerson = false;
+    if (this.dirty()) {
+      this.reopen();
+    } else {
+      this.adding.set(false);
+    }
+  }
+
+  protected questionClosed(): void {
+    if (this.asking()) {
+      this.reopen();
+    }
+  }
+
+  private reopen(): void {
+    this.reopening.set(true);
+    afterNextRender(() => this.reopening.set(false), { injector: this.injector });
+  }
+
+  /** Asked before the settings are left, which closes a dialog too. */
+  mayLeave(): boolean | Promise<boolean> {
+    if (!this.dirty()) {
+      return true;
+    }
+    this.leaving?.(false);
+    this.asking.set(true);
+    return new Promise((resolve) => (this.leaving = resolve));
+  }
+
+  protected keep(): void {
+    if (!this.asking()) {
+      return;
+    }
+    this.asking.set(false);
+    if (this.leaving) {
+      this.leaving(false);
+      this.leaving = null;
+    } else if (this.opened() && this.named() !== this.opened()) {
+      this.openRepository(this.opened());
+    }
+  }
+
+  protected discard(): void {
+    this.asking.set(false);
+    const leaving = this.leaving;
+    this.leaving = null;
+    this.adding.set(false);
+    if (leaving) {
+      this.show('');
+      leaving(true);
+    } else if (this.named() !== this.opened()) {
+      this.show(this.named());
+    } else {
+      this.closeRepository();
+    }
+  }
+
+  /** Puts the focus on the row of the dialog that was closed, also one a link opened. */
+  protected focusRow(): void {
+    const rows = this.host.nativeElement.querySelectorAll<HTMLElement>('[data-repo]');
+    const name = [...rows].find((e) => e.dataset['repo'] === this.lastOpened);
+    name?.closest('tr')?.focus();
+  }
+
+  private dirty(): boolean {
+    return !!(this.repositoryForm()?.dirty() || this.addForm()?.dirty());
+  }
+
+  private show(repo: string): void {
+    this.asking.set(false);
+    if (repo) {
+      this.lastOpened = repo;
+      // The back button may have closed the dialog of the one before.
+      if (this.opened()) {
+        this.reopen();
+      }
+    }
+    if (repo !== this.added()) {
+      this.added.set('');
+    }
+    this.opened.set(repo);
   }
 
   /** A setting never goes back to an earlier revision, whatever answer comes last. */
@@ -431,6 +659,18 @@ export class SettingsPage {
       }
     }
   }
+}
+
+/** The listed repositories as their settings, and with what the person may do with each. */
+function repositoriesOf(settings: ReadSetting[], mayChange: (value: Repository) => boolean) {
+  return {
+    repositorySettings: settings,
+    repositories: settings.map((setting) => ({
+      repo: setting.repo!,
+      setting,
+      mayChange: mayChange(setting.value as Repository),
+    })),
+  };
 }
 
 function newest(had: ReadSetting[], read: ReadSetting[]): ReadSetting[] {

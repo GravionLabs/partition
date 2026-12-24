@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -478,8 +479,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		t.Errorf("the schedule is not stored: %+v", stored)
 	}
 
-	// The repositories, narrow: the user of one changes it and switches it on
-	// with the keyboard.
+	// The repositories, narrow: the user of one opens its dialog from the table,
+	// changes it and switches it on, all with the keyboard.
 	if _, _, err := ChangeRepository(e.ctx, e.store, repo, "owner", func(r *config.Repo, _ bool) error {
 		r.Base, r.User = "main", "owner"
 		return nil
@@ -492,56 +493,124 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "windowsVirtualKeyCode": code, "text": text})
 		}
 	}
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	size(400, 800)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
-	card := `document.querySelector('app-repository-card')`
-	b.Until("the repository", card+` !== null`, 30*time.Second)
-	b.Expect("an operator is offered no new repository, base or user", `document.querySelector('app-repository-add-form') === null
-		&& `+card+`.querySelector('input[name="base"], input[name="user"]') === null`)
-	b.Eval(card + `.querySelector('summary').focus()`)
+	rowOf := func(name string) string {
+		return `document.querySelector('app-repository-table [data-repo="` + name + `"]')?.closest('tr')`
+	}
+	row1 := rowOf(repo)
+	sheet := `document.querySelector('app-repository-settings')`
+	dialogs := func(n int) string {
+		return `document.querySelectorAll('[role="dialog"]').length === ` + strconv.Itoa(n)
+	}
+	// Nothing of the page or of a dialog is wider than the window.
+	fitsRepositories := `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-repository-table, app-repository-table .hx-table-scroll, [role="dialog"], [role="dialog"] *:not(.read)')]
+			.every((n) => n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).overflowX === 'visible') &&
+		[...document.querySelectorAll('app-repository-table input, app-repository-table button, [role="dialog"] input, [role="dialog"] button')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+	darkMode := `document.querySelector('[aria-label="Dark mode"]').click()`
+	// pictures takes what is shown light and dark, at 1440 and 400 px.
+	pictures := func(name string) {
+		for _, theme := range []string{"light", "dark"} {
+			if theme == "dark" {
+				b.Eval(darkMode)
+			}
+			for _, width := range []int{1440, 400} {
+				size(width, 900)
+				still()
+				if width == 400 {
+					b.Expect("no sideways scrolling of the "+name+" at 400 px", fitsRepositories)
+				}
+				b.Screenshot(name + "-" + theme + "-" + strconv.Itoa(width) + ".png")
+			}
+		}
+		b.Eval(darkMode)
+		size(400, 800)
+	}
+	b.Until("the repository", row1+` != null`, 30*time.Second)
+	b.Expect("an operator is offered no new repository", `![...document.querySelectorAll('app-settings-page button')]
+		.some((b) => b.textContent.trim() === 'Add a repository')`)
+	b.Eval(row1 + `.focus()`)
 	key("Enter", 13)
-	b.Until("the form opened by Enter", card+`.querySelector('details').open`, 5*time.Second)
-	b.Eval(card + `.querySelector('input[name="close_issues"]').focus()`)
+	b.Until("the dialog opened by Enter", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	b.Expect("the dialog has an address", `location.pathname === '/settings/repositories/`+repo+`/settings'`)
+	b.Expect("an operator is offered no base or user", sheet+`.querySelector('input[name="base"], input[name="user"]') === null`)
+	key("Escape", 27)
+	b.Until("closed by Escape", dialogs(0), 5*time.Second)
+	b.Expect("the focus is back on the row", `document.activeElement === `+row1)
 	key(" ", 32)
-	confirm := func(button string) {
-		b.Eval(button + `.focus()`)
+	b.Until("the dialog opened by Space", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	// The back button closes the dialog, unless something is typed.
+	b.Eval(sheet + `.querySelector('input[name="accept_label"]').select()`)
+	b.Call("Input.insertText", map[string]any{"text": "go"})
+	b.Eval(`history.back()`)
+	b.Until("the question to discard", dialogs(2)+` && document.body.textContent.includes('What you typed is not saved.')`, 5*time.Second)
+	dialogButton := func(name string) string {
+		return `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === '` + name + `')`
+	}
+	b.Eval(dialogButton("Keep editing") + `.click()`)
+	b.Until("kept", dialogs(1)+` && location.pathname.endsWith('/settings') && location.pathname.includes('/repositories/')`, 5*time.Second)
+	b.Expect("what was typed stays", sheet+`.querySelector('input[name="accept_label"]').value === 'go'`)
+	b.Eval(`history.back()`)
+	b.Until("the question again", dialogs(2), 5*time.Second)
+	b.Eval(dialogButton("Discard") + `.click()`)
+	b.Until("discarded", dialogs(0)+` && location.pathname === '/settings/repositories'`, 5*time.Second)
+	b.Eval(row1 + `.click()`)
+	b.Until("the dialog again", sheet+` !== null && `+dialogs(1), 5*time.Second)
+	b.Eval(sheet + `.querySelector('input[name="close_issues"]').focus()`)
+	key(" ", 32)
+	confirm := func(target string, open int) {
+		b.Eval(target + `.focus()`)
 		b.Eval(`document.activeElement.click()`)
-		b.Until("the question", `document.querySelector('[role="dialog"]') !== null`, 5*time.Second)
+		b.Until("the question", dialogs(open), 5*time.Second)
 		tab()
 		b.Expect("the keyboard reaches Change", `document.activeElement.textContent.trim() === 'Change'`)
 	}
-	confirm(card + `.querySelector('button[type="submit"]')`)
+	confirm(dialogButton("Save switches"), 2)
 	key("Enter", 13)
-	b.Until("the change", card+`.textContent.includes('Switched on for it: Close the issue of a merged item')`, 10*time.Second)
-	confirm(card + `.querySelector('button[aria-label="Switch on ` + repo + `"]')`)
+	b.Until("the change", row1+`.textContent.includes('Close the issue of a merged item') && `+dialogs(1), 10*time.Second)
+	flip := sheet + `.querySelector('input[role="switch"]')`
+	b.Eval(flip + `.focus()`)
+	key(" ", 32)
+	b.Until("the question before switching on", dialogs(2), 5*time.Second)
 	b.Expect("what follows is said", `document.querySelector('[role="dialog"] .follows').textContent.includes('merged into main')`)
 	b.Screenshot("repository-switch-on.png")
+	tab()
 	key("Enter", 13)
-	b.Until("switched on", card+`.querySelector('button[aria-label="Switch off `+repo+`"]') !== null`, 10*time.Second)
-	b.Expect("no sideways scrolling of the repositories at 400 px", `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-repository-card input, app-repository-card button')]
-			.every((n) => n.getBoundingClientRect().right <= 400.5)`)
-	b.Screenshot("repository-narrow.png")
+	b.Until("switched on", flip+`.checked && `+dialogs(1), 10*time.Second)
+	// A reload of the address opens the dialog.
+	b.Call("Page.reload", map[string]any{})
+	b.Until("the dialog after a reload", sheet+` !== null && `+dialogs(1), 30*time.Second)
+	pictures("repository-dialog")
+	key("Escape", 27)
+	b.Until("closed", dialogs(0), 5*time.Second)
+	b.Expect("the focus is on the row of the reloaded dialog", `document.activeElement === `+row1)
+	pictures("repository-table")
 
-	// An admin adds one, which starts switched off.
+	// An admin adds one, which starts switched off, and is shown its dialog.
 	role.Store("boss")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
+	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add a repository')`
+	b.Until("the button to add", add+` !== undefined`, 30*time.Second)
+	b.Eval(add + `.click()`)
 	form = `document.querySelector('form[aria-label="Add a repository"]')`
-	b.Until("the form to add", form+` !== null`, 30*time.Second)
+	b.Until("the dialog to add", form+` !== null`, 5*time.Second)
 	typeIn("repo", "acme/new")
 	typeIn("base", "release/next")
 	typeIn("user", "owner")
-	confirm(form + `.querySelector('button[type="submit"]')`)
+	pictures("repository-add-form")
+	confirm(form+`.querySelector('button[type="submit"]')`, 2)
 	b.Expect("it is said to start off", `document.querySelector('[role="dialog"] .follows').textContent.includes('starts switched off')`)
 	b.Screenshot("repository-add.png")
 	key("Enter", 13)
-	b.Until("added", `[...document.querySelectorAll('app-repository-card')]
-		.some((c) => c.textContent.includes('acme/new') && c.textContent.includes('Switched off'))`, 10*time.Second)
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	b.Until("added", dialogs(1)+` && `+sheet+`?.textContent.includes('Added acme/new. It is switched off.')`, 10*time.Second)
+	b.Expect("it is said what is missing", sheet+`.textContent.includes('partition user grant owner acme/new')`)
+	b.Expect("the address names the new one", `location.pathname === '/settings/repositories/acme/new/settings'`)
+	pictures("repository-added")
+	key("Escape", 27)
+	b.Until("closed again", dialogs(0), 5*time.Second)
+	size(1280, 800)
 	b.Screenshot("repositories.png")
 	policy("on the repositories")
 
