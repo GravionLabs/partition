@@ -374,10 +374,9 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	if data, err := prompts.ReadFile("prompts/" + kind + ".md"); err == nil {
 		p.Prompts[kind] = string(data)
 	}
-	// Solving conflicts takes the strong tier too.
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
-	// planning by hand, an observation judges the system it is part of, and
-	// learning generalizes from findings.
+	// planning by hand, an observation judges the system it is part of,
+	// learning generalizes from findings, and solving a conflict takes it too.
 	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn || kind == KindSync {
 		p.Tier = p.StrongTier
 	}
