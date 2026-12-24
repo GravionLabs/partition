@@ -3,14 +3,15 @@ import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
 import { Ago } from './ago';
 import { KeepFocus } from './keep-focus';
+import { PriorityMark } from './priority-mark';
 import { injectNow, injectRepoFilter } from './page';
 import { RepoFilter } from './repo-filter';
 import { board } from './view';
 
-/** The open items by step, the running ones above the waiting ones. */
+/** The open items by step, the running ones above the waiting ones, high before low there. */
 @Component({
   selector: 'app-board',
-  imports: [Ago, HelixPageHeader, KeepFocus, RepoFilter],
+  imports: [Ago, HelixPageHeader, KeepFocus, PriorityMark, RepoFilter],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* At least as high as the page, so the columns reach its end. */
@@ -171,6 +172,12 @@ import { board } from './view';
                               /></span>
                             }
                           </span>
+                          @if (card.priority) {
+                            <app-priority-mark
+                              [priority]="card.priority"
+                              [raisedBy]="card.raisedBy"
+                            />
+                          }
                         </a>
                       </li>
                     }

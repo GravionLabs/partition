@@ -3,11 +3,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HelixPageHeader } from '@gravionlabs/helix-shell';
 import { DashboardStore } from '../data/dashboard.store';
+import { Me } from '../data/me';
 import { plainReason, Prose } from '../room/reason';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
 import { HandOver } from './hand-over';
 import { ItemEvents } from './item-events';
+import { PriorityChoice } from './priority';
 import { mergedByPerson, steps, timeline, type Session } from './timeline';
 
 const outcomes: Record<Session['outcome'], string> = {
@@ -21,8 +23,8 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HandOver, HelixPageHeader, Prose, RouterLink],
-  providers: [ItemEvents],
+  imports: [HandOver, HelixPageHeader, PriorityChoice, Prose, RouterLink],
+  providers: [ItemEvents, Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -124,6 +126,9 @@ const outcomes: Record<Session['outcome'], string> = {
           <span>flow {{ item.flow.name }} v{{ item.flow.version }}</span>
         }
       </p>
+      @for (item of priority(); track item.repo + '#' + item.number) {
+        <app-priority [target]="item" />
+      }
       @if (item()?.step === 'handover') {
         <p class="needs">
           <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
@@ -238,6 +243,12 @@ export class ItemPage {
     return item && item.step !== 'handover' && this.taken() === `${item.repo}#${item.number}`
       ? { ...item, step: 'handover', handover_reason: 'You took it over.' }
       : item;
+  });
+  /** The item as its priority is shown, at most one; a merged or inactive one keeps its value. */
+  protected readonly priority = computed(() => {
+    const item = this.stored();
+    const fixed = !!item && (!!item.inactive || item.step === 'merged' || item.step === 'closed');
+    return item ? [{ ...item, fixed }] : [];
   });
   protected readonly poimen = computed(() => {
     const item = this.item();

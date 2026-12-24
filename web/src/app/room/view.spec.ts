@@ -177,6 +177,52 @@ describe('board', () => {
   });
 });
 
+describe('priority in the waiting lists', () => {
+  const waiting = () =>
+    state(10, {
+      items: [1, 2, 3, 4, 5].map((n) => ({
+        ...item(n),
+        ...(n === 1 ? { priority: 'low' as const } : {}),
+        ...(n === 3 ? { priority: 'high' as const, raised_by: 'acme/shop#9' } : {}),
+        ...(n === 5 ? { priority: 'high' as const } : {}),
+      })),
+      waiting_jobs: [1, 2, 3, 4, 5].map((n) => ({
+        job: `job-${n}`,
+        repo: 'acme/shop',
+        number: n,
+        user: 'alice',
+        role: 'implement',
+        since: `2026-12-22T0${n}:00:00Z`,
+      })),
+      blocked_issues: [
+        {
+          repo: 'acme/shop',
+          number: 6,
+          title: 'Blocked',
+          user: 'alice',
+          blockers: ['acme/shop#1'],
+          read_at: '2026-12-22T10:00:00Z',
+          priority: 'high',
+        },
+      ],
+    });
+
+  it('puts high first and low last in the control room, in the order of today within a level', () => {
+    const rows = room(waiting(), '').waiting;
+
+    expect(rows.map((r) => r.number)).toEqual([3, 5, 6, 2, 4, 1]);
+    expect(rows[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
+    expect(rows[5].priority).toBe('low');
+  });
+
+  it('does the same in the Waiting lane of the board', () => {
+    const cards = board(waiting(), '').columns[0].waiting;
+
+    expect(cards.map((c) => c.number)).toEqual([3, 5, 2, 4, 1]);
+    expect(cards[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
+  });
+});
+
 describe('poimenLink', () => {
   it.each([
     'group/project/repo',
