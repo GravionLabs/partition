@@ -136,6 +136,42 @@ func TestNoProposalWhenTheSecurityFlawCannotBeTold(t *testing.T) {
 	e.skipped("no finding says which")
 }
 
+func TestNoProposalForAFindingThatLostItsMarkInTheSecondReport(t *testing.T) {
+	e := newFindingEnv(t, ReactorOptions{})
+	e.tracker.Private(repo)
+	if err := e.tracker.AcceptTouching(e.ctx, ref(7), "internal/flow/"); err != nil {
+		t.Fatal(err)
+	}
+	a, b, c := finding("high", "Token", "a.go"), finding("medium", "Leak", "b.go"), finding("low", "Ghost", "c.go")
+	round := func(checks []protocol.ReportCheck, findings ...protocol.ReportFinding) {
+		t.Helper()
+		report, err := json.Marshal(protocol.InvestigationResult{Report: protocol.Report{
+			Summary: "The answer.", Sections: []protocol.ReportSection{}, Findings: findings, Sources: []string{}, Untried: []string{},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked, err := json.Marshal(protocol.ReportCheckResult{Checks: checks})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.react()
+		e.finish(e.take(), string(report))
+		e.react()
+		e.finish(e.take(), string(checked))
+		e.react()
+	}
+	round([]protocol.ReportCheck{{Finding: 1, Confirmed: true, Security: true}, {Finding: 2, Confirmed: false, Note: "not there"}}, a, c)
+	b.Security = true
+	round([]protocol.ReportCheck{{Finding: 1, Confirmed: true}, {Finding: 2, Confirmed: true}}, a, b)
+	e.react()
+	e.react()
+
+	e.created(0)
+	e.skipped("no finding says which")
+	e.skipped("marked as a security flaw")
+}
+
 func TestTheMostSevereFindingsComeFirstAtTheLimit(t *testing.T) {
 	e := newFindingEnv(t, ReactorOptions{})
 	var findings []protocol.ReportFinding

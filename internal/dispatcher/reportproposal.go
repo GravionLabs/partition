@@ -61,7 +61,7 @@ func (r *Reactor) pendingFindings(ctx context.Context, repo string, settled map[
 				found.refusal = "the check did not confirm the finding"
 			case p.Withheld:
 				found.refusal = "the report names a security flaw and was not published"
-			case p.Report.Security && !marked:
+			case p.Report.SecurityLost || p.Report.Security && !marked:
 				// The mark was on a finding the report no longer has as it was,
 				// or on none: any of these may be it.
 				found.refusal = "the report names a security flaw and no finding says which"

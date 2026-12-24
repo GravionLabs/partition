@@ -430,11 +430,15 @@ type defaultState struct {
 	PausedSeconds int64 `json:"paused_seconds,omitempty"`
 	// Investigator is the role of the session that writes the report, Report
 	// the latest one, Returned whether it went back to it, Security whether a
-	// session ever marked a security flaw. Only the report flow sets them.
+	// session ever marked a security flaw, Marked the findings that carried a
+	// mark when the report went back and MarkLost whether a mark of the check named no finding. Only the
+	// report flow sets them.
 	Investigator string           `json:"investigator,omitempty"`
 	Report       *protocol.Report `json:"report,omitempty"`
 	Returned     bool             `json:"returned,omitempty"`
 	Security     bool             `json:"security,omitempty"`
+	Marked       []string         `json:"marked,omitempty"`
+	MarkLost     bool             `json:"mark_lost,omitempty"`
 	// Unreproduced says what the last implement session left out of its
 	// reproduction, until one names it; Reproduction is what it then named.
 	// Only v10 sets them, for a policy that asks for it.

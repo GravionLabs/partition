@@ -234,6 +234,9 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	// A mark counts from every entry, also from one that confirms no finding
 	// below: a second one for a finding, or one with a number of none.
 	d.st.Security = d.st.Security || slices.ContainsFunc(checks, func(c protocol.ReportCheck) bool { return c.Security })
+	d.st.MarkLost = d.st.MarkLost || slices.ContainsFunc(checks, func(c protocol.ReportCheck) bool {
+		return c.Security && (c.Finding < 1 || c.Finding > len(report.Findings))
+	})
 	refuted := 0
 	for i := range report.Findings {
 		confirmed, note := false, "the check said nothing about it"
@@ -259,12 +262,28 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 		}
 	}
 	d.st.Report = &report
+	// The next report may have a finding without the mark it has here.
+	var marked []string
+	for _, f := range report.Findings {
+		if f.Security {
+			marked = append(marked, findingKey(f))
+		}
+	}
 	if refuted > 0 && !d.st.Returned {
+		d.st.Marked = marked
 		return d.sendBack(refuted)
 	}
-	report.Security = d.st.Security
+	lost := d.st.MarkLost || slices.ContainsFunc(d.st.Marked, func(k string) bool { return !slices.Contains(marked, k) })
+	report.Security, report.SecurityLost = d.st.Security, lost
 	d.st.Job = nil
 	return d.to(StepPublish, nil, Action{Kind: ActionPublishReport, Report: &report})
+}
+
+// findingKey tells a finding of one report from one of the next: its title and
+// place. A finding that was reworded counts as another one.
+func findingKey(f protocol.ReportFinding) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(f.Title) + "\x00" + strings.TrimSpace(f.Place)))
+	return hex.EncodeToString(sum[:8])
 }
 
 // sendBack starts the session that looks at the report again.
