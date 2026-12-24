@@ -11,7 +11,7 @@ const answer = Dispatcher.answer;
 describe('Follower', () => {
   let dispatcher: Dispatcher;
   let session: FakeSession;
-  let store: InstanceType<typeof DashboardStore>;
+  let store: DashboardStore;
   let follower: Follower;
   let visibility: DocumentVisibilityState;
 

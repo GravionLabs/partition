@@ -73,8 +73,8 @@ async function render(path = '/dashboard'): Promise<void> {
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-dashboard-page')!;
 const cards = () =>
-  [...page().querySelectorAll('helix-stat-card')].map((card) =>
-    [...card.querySelectorAll('.helix-stat-card__label, .helix-stat-card__value, .change')]
+  [...page().querySelectorAll('hx-stat-card')].map((card) =>
+    [...card.querySelectorAll('.hx-stat-card-label, .hx-stat-card-value, .change')]
       .map(clean)
       .join(' | '),
   );
@@ -180,7 +180,7 @@ describe('the dashboard', () => {
 
   it('is in the navigation', async () => {
     await render('/');
-    const link = [...element.querySelectorAll<HTMLAnchorElement>('helix-nav-rail a')].find((a) =>
+    const link = [...element.querySelectorAll<HTMLAnchorElement>('hx-nav-rail a')].find((a) =>
       (a.textContent + (a.getAttribute('title') ?? '')).includes('Dashboard'),
     )!;
     link.click();
@@ -442,7 +442,7 @@ describe('the dashboard', () => {
     await render();
     expect(clean(page())).toContain('The figures could not be read.');
     expect(clean(page())).not.toContain('Nothing happened');
-    expect(page().querySelector('helix-stat-card')).toBeNull();
+    expect(page().querySelector('hx-stat-card')).toBeNull();
 
     await settle(60_000);
     await settle(1);

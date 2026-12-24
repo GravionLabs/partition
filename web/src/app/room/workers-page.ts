@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HelixPageHeader } from '@gravionlabs/helix-shell';
+import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
@@ -9,7 +9,7 @@ import { Workers } from './workers';
 /** The workers side by side, with the sessions in their slots. */
 @Component({
   selector: 'app-workers-page',
-  imports: [HelixPageHeader, KeepFocus, RepoFilter, Workers],
+  imports: [HxPageHeader, KeepFocus, RepoFilter, Workers],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -18,7 +18,7 @@ import { Workers } from './workers';
     }
   `,
   template: `
-    <helix-page-header title="Workers" subtitle="Who does the work?" />
+    <hx-page-header title="Workers" subtitle="Who does the work?" />
     @if (store.state(); as state) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <div appKeepFocus>
