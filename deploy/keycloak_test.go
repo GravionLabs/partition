@@ -116,6 +116,11 @@ func TestKeycloakHasADatabaseAndAUserOfItsOwn(t *testing.T) {
 	}
 }
 
+type protocolMapper struct {
+	ProtocolMapper string            `json:"protocolMapper"`
+	Config         map[string]string `json:"config"`
+}
+
 func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 	raw := readFile(t, "keycloak/realm-partition.json")
 
@@ -153,10 +158,7 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 		RedirectURIs              []string          `json:"redirectUris"`
 		WebOrigins                []string          `json:"webOrigins"`
 		Attributes                map[string]string `json:"attributes"`
-		ProtocolMappers           []struct {
-			ProtocolMapper string            `json:"protocolMapper"`
-			Config         map[string]string `json:"config"`
-		} `json:"protocolMappers"`
+		ProtocolMappers           []protocolMapper  `json:"protocolMappers"`
 	}
 	var realm struct {
 		Realm                     string   `json:"realm"`
@@ -199,8 +201,20 @@ func TestTheRealmHasNoUserAndNoSecretAndASafeClient(t *testing.T) {
 			t.Errorf("%s allows a grant other than the code flow", c.ClientID)
 		}
 	}
-	if len(clients) != 2 {
-		t.Fatalf("clients %v, want partition-web and admin-cli", clients)
+	if len(clients) != 3 {
+		t.Fatalf("clients %v, want partition-web, partition-cli and admin-cli", clients)
+	}
+	// The command line signs in with the device flow only.
+	cli := clients["partition-cli"]
+	if !cli.Enabled || !cli.PublicClient || cli.StandardFlowEnabled || cli.DirectAccessGrantsEnabled ||
+		cli.Attributes["oauth2.device.authorization.grant.enabled"] != "true" {
+		t.Errorf("partition-cli is no public client with the device flow only: %+v", cli)
+	}
+	if !slices.ContainsFunc(cli.ProtocolMappers, func(m protocolMapper) bool {
+		return m.ProtocolMapper == "oidc-audience-mapper" &&
+			m.Config["included.custom.audience"] == "partition-dispatcher" && m.Config["access.token.claim"] == "true"
+	}) {
+		t.Error("partition-cli does not set the audience of the dispatcher")
 	}
 	// Keycloak makes admin-cli with the password grant unless the file has it.
 	if c, ok := clients["admin-cli"]; !ok || c.Enabled {

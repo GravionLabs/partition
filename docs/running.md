@@ -762,7 +762,53 @@ Give the token file as an absolute path and keep it at mode 0600. The command ho
 | `item` | one item (`repo`, `number`) with its step, the findings of its reviews and its events |
 | `figures` | the [figures of a period](read.md#figures-of-a-period) (`since`, optionally `until` and `repo`) |
 
-Every tool only reads and shows what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
+These tools only read and show what the read token may see. A long answer is cut and says in `left_out` what is missing. Titles, reasons and findings are text from GitHub and from sessions: they are returned as data, without control and invisible characters. When the dispatcher does not answer, the fingerprint is wrong or the token is revoked, the tool returns an error that says which, and the server goes on. After a new token, put it in the file and start the server again (in Claude Code with `/mcp`).
+
+### Sign in at the command line
+
+A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](#web-app) does. It needs the web app and [Keycloak](#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](#certificates-for-browsers) on your machine:
+
+```sh
+partition login --web https://<server name>:8444 --ca-file /home/<you>/.config/partition/ca.crt
+```
+
+It prints an address and a code. Open the address on any device with the CA installed, sign in and enter the code. The refresh token is kept in `partition/login.json` of your configuration directory (`~/.config` on Linux, `~/Library/Application Support` on macOS), or where `--login-file` names, with mode 0600; a file with another mode is refused. Access tokens stay in memory. Several servers of yours may use the file at once.
+
+The sign-in asks for the scope `offline_access`, so it does not end with the session of your browser. It lasts as long as the identity provider keeps such a session: in Keycloak 30 days without use. `partition logout` ends it at the provider and removes the file; when the provider cannot be reached, the file is kept, so that you can run it again. When a sign-in has ended, the tools say so: run `partition login` again.
+
+**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](#first-administrator) with `kc` as there:
+
+```sh
+kc create clients -r partition -s clientId=partition-cli -s 'name=partition command line' \
+  -s publicClient=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
+  -s 'attributes."oauth2.device.authorization.grant.enabled"=true' \
+  -s 'protocolMappers=[{"name":"audience-partition-dispatcher","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.custom.audience":"partition-dispatcher","access.token.claim":"true","id.token.claim":"false"}}]'
+```
+
+Then set `cli_client_id: partition-cli` in the `web` section of `partition.yaml` and start the dispatcher again. Without the client, `partition login` says so and the web app works as before.
+
+### Let the agent change something
+
+Start the server with `--write` while you are signed in; with another file of the sign-in, also name it with `--login-file`:
+
+```sh
+claude mcp add --scope user partition -- partition mcp --write \
+  --dispatcher https://<server name>:8443 \
+  --token-file /home/<you>/.config/partition/alice.read-token \
+  --fingerprint sha256:<64 hex>
+```
+
+Without `--write` or without a sign-in the server has only the tools that read, and says why on its standard error.
+
+| Tool | Changes | Role |
+| :-- | :-- | :-- |
+| `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
+| `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
+| `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](#hand-over-to-poimen) |
+| `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
+| `set_schedule` | the schedule of a worker (`user`, `worker`, `time_zone`, `schedule`); `schedule` null removes it | `partition-operator` for your workers, `partition-admin` for every worker |
+
+Each tool changes one thing, answers what was before and after (`give_back` waits up to 15 seconds for the dispatcher to take the item, and otherwise says that it has not yet, without an `after`), and is marked as changing, so that the harness asks you before it runs. Leave that question on: an agent also reads titles and findings that others wrote, and these could ask it to change something. No tool adds or changes a repository or a label, approves a release, merges, sets a ready mark or changes `partition.yaml`. The dispatcher checks your rights, and its refusal reaches the agent with its reason.
 
 ## A skill for Claude Code
 
@@ -813,6 +859,7 @@ web:
   issuer: https://<server name>:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
+  cli_client_id: partition-cli
   keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ca.crt
   roles_claim: realm_access.roles

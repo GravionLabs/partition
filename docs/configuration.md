@@ -177,6 +177,7 @@ A name there or in `routes` that the store does not hold is a warning of the dis
 | `web.issuer` | the `iss` of the access tokens, an `https` address; the app signs in there, and its content security policy lets it connect to that origin. Required |
 | `web.audience` | the `aud` an access token must contain. Required |
 | `web.client_id` | the public client the app signs in with. Required |
+| `web.cli_client_id` | the public client [`partition login`](running.md#sign-in-at-the-command-line) signs in with, with the device flow and the same audience; without it nobody signs in at the command line |
 | `web.keys_url` | the `https` address of the key set (JWKS) of the issuer. Required |
 | `web.ca_file` | certificates in PEM that verify `web.keys_url` instead of the roots of the system |
 | `web.roles_claim` | the claim of the access token that lists the roles: the name of a claim, else a path joined by dots, such as `realm_access.roles`. Required |
@@ -354,6 +355,7 @@ web:
   issuer: https://server:8445/realms/partition
   audience: partition-dispatcher
   client_id: partition-web
+  cli_client_id: partition-cli
   keys_url: https://server:8445/realms/partition/protocol/openid-connect/certs
   ca_file: ~/.config/partition/ca.pem
   roles_claim: realm_access.roles
@@ -367,7 +369,7 @@ The keys are cached for 10 minutes. An unknown key id reads them again, at most 
 
 | Path of the web listener | Answers |
 | :-- | :-- |
-| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}` |
+| `GET /config.json` | without a sign-in, `{"issuer": …, "client_id": …}`, and `"cli_client_id"` when one is set |
 | `GET /v1/me` | `{"user": …, "roles": […]}`, the roles being `admin` and `operator`, whatever the provider calls them. 401 without a good token; 403 `{"error": "account_not_linked", "sub": …}` for an account that is linked to no user |
 
 The listener also serves the [read side to a signed-in person](read.md#a-signed-in-person).
