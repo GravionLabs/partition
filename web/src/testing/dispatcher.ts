@@ -132,6 +132,8 @@ export class Dispatcher {
   settings: ReadSetting[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
   readonly changes: Answer[] = [];
+  /** Answers of POST /v1/priority, in order; without one the change is done. */
+  readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
   readonly streams: Stream[] = [];
@@ -174,6 +176,23 @@ export class Dispatcher {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/priority') {
+      const answer = this.priorities.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return (
+        answer ??
+        json({
+          version: 1,
+          ...JSON.parse(String(init.body)),
+          old: 'normal',
+          changed: true,
+          state: 'accepted',
+          unreleased_blockers: [],
+        })
+      );
     }
     if (url.pathname === '/v1/settings') {
       if (init.method !== 'POST') {
