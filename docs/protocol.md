@@ -550,7 +550,7 @@ data: {"version":1,"position":131,"time":"2026-12-19T10:01:06Z","type":"step.sta
 
 ## The dispatcher
 
-`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`; it is no service.
+`partition dispatch` serves the protocol in the home LAN, package [`internal/dispatcher`](../internal/dispatcher/). You start it by hand on `server`, or it [runs there as a service](running.md#run-as-services) of your account.
 
 ```sh
 partition cert init --host server.lan          # writes dispatcher.crt and dispatcher.key (mode 0600), prints the fingerprint

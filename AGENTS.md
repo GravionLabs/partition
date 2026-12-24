@@ -31,7 +31,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `web/`                 | the web app: Angular with Helix (ADR 0007)   |
 | `schema/`              | JSON Schemas: protocol, flow, agent-events   |
 | `testdata/flow/`       | JSON fixtures every flow is held to          |
-| `deploy/`              | compose files, Keycloak and example files    |
+| `deploy/`              | compose files, user units, Keycloak, examples |
 | `Dockerfile`           | image of the dispatcher from a finished binary |
 | `scripts/verify.sh`    | the gate                                     |
 | `scripts/check-previous.sh` | the last release against the new schema, by hand |
@@ -44,7 +44,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/store.md`        | the store and its guarantees                 |
 | `docs/github-app.md`   | GitHub App, events and their keys            |
 | `docs/worker.md`       | the headless worker                          |
-| `docs/running.md`      | running the dispatcher and workers by hand   |
+| `docs/running.md`      | running the dispatcher and workers           |
 | `docs/commands.md`     | every command; a test compares it with usage |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/configuration.md` | `partition.yaml`                            |
@@ -86,7 +86,7 @@ CI runs the gate `scripts/verify.sh` (also named in `.agents/config.json`) in Gi
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.
-- No service and no autostart: no systemd unit, launchd job, timer or restart policy. Dispatcher, workers and the database are started by hand.
+- A person may run dispatcher, workers, database and sign-in as services of their own account ([ADR 0011](docs/adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)): partition brings example files in `deploy/`, installs and enables nothing, and has no system unit and no timer. The default compose files keep `restart: "no"`.
 - Name machines by role, `server` and `mac`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - Every finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited. An issue or pull request that says a finding is in the research log means this folder.

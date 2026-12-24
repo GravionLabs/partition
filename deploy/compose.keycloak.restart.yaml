@@ -1,0 +1,8 @@
+# The same for Keycloak and its proxy, a project of its own (compose.restart.yaml).
+# Services that run once and end get no policy, which would run them for ever.
+#   docker compose -f deploy/compose.keycloak.yaml -f deploy/compose.keycloak.restart.yaml up -d
+services:
+  keycloak:
+    restart: unless-stopped
+  proxy:
+    restart: unless-stopped

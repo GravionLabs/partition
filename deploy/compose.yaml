@@ -2,7 +2,8 @@
 #   cp deploy/.env.example deploy/.env   # then set a password, chmod 600
 #   docker compose --file deploy/compose.yaml up --detach
 #   docker compose --file deploy/compose.yaml stop
-# No restart policy: it runs only while someone started it.
+# No restart policy in this file: it runs only while someone started it. Add
+# compose.restart.yaml to have it come back (ADR 0011).
 services:
   postgres:
     image: postgres:18

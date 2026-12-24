@@ -4,7 +4,7 @@ The state store of the dispatcher ([ADR 0004](adr/0004-events-dispatcher-workers
 
 ## Running it on `server`
 
-By hand, never as a service:
+By hand; to have the database come back by itself, [run it as a service](running.md#run-as-services) of your account:
 
 ```sh
 cp deploy/.env.example deploy/.env    # set POSTGRES_PASSWORD, chmod 600
