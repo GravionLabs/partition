@@ -22,7 +22,8 @@ import { describe, refusedField } from './values';
 /** A change without an answer after this long is taken as lost. */
 export const saveWithin = 30_000;
 
-const unknownOutcome = 'it is not known whether the change was made. The settings are read anew.';
+export const unknownOutcome =
+  'it is not known whether the change was made. The settings are read anew.';
 
 /** What each refusal of POST /v1/settings says to the person (docs/read.md). */
 export const refusals: Record<string, string> = {
@@ -109,7 +110,7 @@ export class Sends {
     <hx-dialog
       [visible]="!!question()"
       (visibleChange)="$event || cancel()"
-      [header]="'Change ' + subject()"
+      [header]="(removing() ? 'Remove ' : 'Change ') + subject()"
       [closable]="false"
       size="sm"
     >
@@ -123,20 +124,24 @@ export class Sends {
         @for (note of notes()(q.current.value, q.value); track $index) {
           <p class="follows">{{ note }}</p>
         }
-        <dl>
-          <dt>Current value</dt>
-          @for (line of lines(q.current.value); track $index) {
-            <dd class="old">{{ line }}</dd>
-          }
-          <dt>New value</dt>
-          @for (line of lines(q.value); track $index) {
-            <dd class="new">{{ line }}</dd>
-          }
-        </dl>
+        @if (!removing()) {
+          <dl>
+            <dt>Current value</dt>
+            @for (line of lines(q.current.value); track $index) {
+              <dd class="old">{{ line }}</dd>
+            }
+            <dt>New value</dt>
+            @for (line of lines(q.value); track $index) {
+              <dd class="new">{{ line }}</dd>
+            }
+          </dl>
+        }
       }
       <div hxDialogFooter>
         <button hx-button type="button" variant="text" (click)="cancel()">Cancel</button>
-        <button hx-button type="button" (click)="confirm()">Change</button>
+        <button hx-button type="button" (click)="confirm()">
+          {{ removing() ? 'Remove' : 'Change' }}
+        </button>
       </div>
     </hx-dialog>
   `,
@@ -151,8 +156,8 @@ export class SettingSave {
    * own template has bound it.
    */
   readonly subject = input('');
-  /** What the change is kept under in `Sends`, for a form whose subject changes as the person
-   * types. The subject, when there is none. */
+  /** What the change is kept under in `Sends`, for a form beside another of the same subject. The
+   * subject, when there is none. */
   readonly key = input('');
   /** The setting as it is now. */
   readonly setting = input.required<ReadSetting>();
@@ -160,8 +165,8 @@ export class SettingSave {
   readonly notes = input<(current: unknown, next: unknown) => string[]>(() => []);
   /** What is said after the change. */
   readonly done = input('Saved. It holds from the next claim on.');
-  /** The setting is new: when someone else made it meanwhile, nothing is asked again. */
-  readonly adding = input(false);
+  /** The setting is taken away: the notes alone are asked about, and the value is `null`. */
+  readonly removing = input(false);
   /** The field of the form a refusal is about. */
   readonly fieldOf = input<(message: string) => string>(refusedField);
   /** The setting as the dispatcher answered it, after a change or a conflict. */
@@ -211,12 +216,9 @@ export class SettingSave {
       return;
     }
     this.question.set(null);
-    const subject = this.subject();
     const key = this.keptAs();
     this.sends.start(key);
-    // The form of an addition is empty on return, so what is said there names what was added.
-    const say = (message: string) =>
-      this.say(key, message, this.adding() ? `Adding ${subject}: ${message}` : message);
+    const say = (message: string) => this.say(key, message);
     const { name, repo, user, worker, revision } = question.current;
     const request = new AbortController();
     const unanswered = setTimeout(() => request.abort(), saveWithin);
@@ -231,19 +233,22 @@ export class SettingSave {
         message?: string;
         setting?: ReadSetting;
       };
-      if (response.ok && body.setting) {
+      if (
+        this.removing() &&
+        body.setting?.value === null &&
+        (response.ok || response.status === 409)
+      ) {
+        // Gone, also when someone else was faster. The form goes with it, so nothing is said here.
+        if (!this.gone) {
+          this.answered.emit(body.setting);
+        }
+      } else if (response.ok && body.setting) {
         if (!this.gone) {
           this.answered.emit(body.setting);
           this.saved.emit();
         }
         // It names what was added by itself.
         this.say(key, this.done());
-      } else if (response.status === 409 && body.setting && this.adding()) {
-        if (!this.gone) {
-          this.answered.emit(body.setting);
-        }
-        const by = body.setting.by ?? 'Someone else';
-        say(`${by} added it meanwhile. Nothing was changed.`);
       } else if (response.status === 409 && body.setting && this.gone) {
         const by = body.setting.by ?? 'Someone else';
         say(`${by} changed this setting meanwhile. Nothing was changed.`);
@@ -259,7 +264,10 @@ export class SettingSave {
         if (this.gone) {
           say(`The change was refused: ${body.message}`);
         } else {
-          this.refused.emit({ field: this.fieldOf()(body.message), message: body.message });
+          this.refused.emit({
+            field: this.fieldOf()(body.message),
+            message: body.message,
+          });
         }
       } else if (body.error && Object.hasOwn(refusals, body.error)) {
         say(refusals[body.error]);
@@ -282,10 +290,9 @@ export class SettingSave {
     }
   }
 
-  /** `left` is what is said when the form that asked is gone. */
-  private say(key: string, message: string, left = message): void {
+  private say(key: string, message: string): void {
     if (this.gone) {
-      this.sends.keep(key, left);
+      this.sends.keep(key, message);
     } else {
       this.message.set(message);
       this.answer().nativeElement.focus();

@@ -15,6 +15,7 @@ import {
   consequences,
   describeRepository,
   missing,
+  removal,
   type Repository,
   repositoryDraft,
   repositoryField,
@@ -69,9 +70,6 @@ import { type Refusal, SettingSave } from './setting-save';
     `,
   ],
   template: `
-    @if (notice()) {
-      <p role="status">{{ notice() }}</p>
-    }
     <p class="changed">
       @if (setting().at; as at) {
         Changed by {{ setting().by }}, <app-ago [at]="at" [now]="now()" />
@@ -132,9 +130,7 @@ import { type Refusal, SettingSave } from './setting-save';
             @if (branch.errors()['']; as message) {
               <p class="error" role="alert">{{ message }}</p>
             }
-            <button hx-button type="submit" [loading]="sending()">
-              Save branch and user
-            </button>
+            <button hx-button type="submit" [loading]="sending()">Save branch and user</button>
           </form>
         } @else {
           <ul>
@@ -319,7 +315,38 @@ import { type Refusal, SettingSave } from './setting-save';
           <button hx-button type="submit" [loading]="sending()">Save release</button>
         </form>
       </section>
+      @if (admin()) {
+        <section>
+          <h3>Remove</h3>
+          @for (line of removalText(); track $index) {
+            <p class="why">{{ line }}</p>
+          }
+          @if (removalError(); as message) {
+            <p class="error" role="alert">{{ message }}</p>
+          }
+          <button
+            hx-button
+            type="button"
+            name="remove"
+            [loading]="removalSending()"
+            (click)="remove()"
+          >
+            Remove
+          </button>
+          <app-setting-save
+            #removal
+            [removing]="true"
+            [subject]="repo()"
+            [key]="'remove ' + repo()"
+            [setting]="setting()"
+            [notes]="removalText"
+            (answered)="answered.emit($event)"
+            (refused)="removalError.set($event.message)"
+          />
+        </section>
+      }
       <app-setting-save
+        #change
         [subject]="repo()"
         [setting]="setting()"
         [notes]="notes"
@@ -357,15 +384,16 @@ export class RepositorySettings {
   /** The accept label of the instance; null when the person is not shown it. */
   readonly instanceAccept = input.required<string | null>();
   readonly now = input.required<number>();
-  /** Said above the settings, such as that the repository was just added. */
-  readonly notice = input('');
   readonly answered = output<ReadSetting>();
 
   protected readonly switches = switches;
   protected readonly fieldOf = repositoryField;
   /** Not there for who may change nothing, and read before the view is made. */
-  protected readonly save = viewChild(SettingSave);
+  protected readonly save = viewChild<SettingSave>('change');
   protected readonly sending = computed(() => this.save()?.sending() ?? false);
+  private readonly removeSave = viewChild<SettingSave>('removal');
+  protected readonly removalSending = computed(() => this.removeSave()?.sending() ?? false);
+  protected readonly removalError = signal('');
   protected readonly repo = computed(() => this.setting().repo!);
   protected readonly value = computed(() => this.setting().value as Repository);
   protected readonly lines = computed(() => describeRepository(this.value()));
@@ -394,14 +422,21 @@ export class RepositorySettings {
       const form = this.forms[section];
       const from = form.from() as Repository;
       return (
-        section !== sending &&
-        Object.keys(sectionChanges(section, from, form.draft())).length > 0
+        section !== sending && Object.keys(sectionChanges(section, from, form.draft())).length > 0
       );
     });
   });
 
   protected readonly notes = (current: unknown, next: unknown) =>
     consequences(this.repo(), this.instanceAccept(), current as Repository, next as Repository);
+
+  /** What the dialog says, and what it says again before it asks. */
+  protected readonly removalText = () => removal(this.repo());
+
+  protected remove(): void {
+    this.removalError.set('');
+    this.removeSave()!.ask(null);
+  }
 
   protected toggle(key: (typeof switches)[number]['key'], on: boolean): void {
     this.switched.edit({ [key]: on });
@@ -458,7 +493,10 @@ export class RepositorySettings {
     if (sent === 'on') {
       this.switchError.set(refusal.message);
     } else {
-      this.forms[sent].refuse({ ...refusal, field: sectionField(sent, refusal.field) });
+      this.forms[sent].refuse({
+        ...refusal,
+        field: sectionField(sent, refusal.field),
+      });
     }
   }
 

@@ -623,28 +623,72 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the focus is on the row of the reloaded dialog", `document.activeElement === `+row1)
 	pictures("repository-table")
 
-	// An admin adds one, which starts switched off, and is shown its dialog.
+	// An admin chooses two of those the GitHub App can reach, which start
+	// switched off, and removes one of them again.
+	e.server.listReachable = func(context.Context) (protocol.ReachableRepositories, error) {
+		return protocol.ReachableRepositories{
+			Repositories: []protocol.ReachableRepository{
+				{Repo: repo, DefaultBranch: "main"},
+				{Repo: "acme/new", DefaultBranch: "trunk"},
+				{Repo: "acme/more", DefaultBranch: "main"},
+				{Repo: "acme/an-archived-repository-with-a-rather-long-name", DefaultBranch: "main", Archived: true},
+			},
+			Unread: []protocol.UnreadInstallation{},
+			Missing: protocol.MissingRepositories{
+				Note:       "A repository is missing when the app is not installed for it.",
+				InstallURL: "https://github.example/apps/partition/installations/new",
+				Selected:   []protocol.SelectedInstallation{{Account: "acme", URL: "https://github.example/acme"}},
+			},
+		}, nil
+	}
 	role.Store("boss")
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/settings/repositories"})
-	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add a repository')`
+	add := `[...document.querySelectorAll('app-settings-page button')].find((b) => b.textContent.trim() === 'Add repositories')`
 	b.Until("the button to add", add+` !== undefined`, 30*time.Second)
+	// The pictures are named by the theme they begin in.
+	if light, err := b.Evaluate(`!document.documentElement.classList.contains('app-dark')`); err != nil {
+		t.Fatal(err)
+	} else if light != true {
+		b.Eval(darkMode)
+	}
 	b.Eval(add + `.click()`)
-	form = `document.querySelector('form[aria-label="Add a repository"]')`
-	b.Until("the dialog to add", form+` !== null`, 5*time.Second)
-	typeIn("repo", "acme/new")
-	typeIn("base", "release/next")
+	form = `document.querySelector('form[aria-label="Add repositories"]')`
+	choice := func(name string) string {
+		return `[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent.trim().startsWith('` + name + `'))`
+	}
+	b.Until("the list", choice("acme/new")+` !== undefined`, 10*time.Second)
+	b.Expect("one partition has cannot be chosen", choice(repo)+`.getAttribute('aria-disabled') === 'true'`)
+	b.Expect("an archived one is marked", choice("acme/an-archived")+`.textContent.includes('(archived)')`)
+	b.Eval(choice("acme/new") + `.click()`)
+	b.Eval(choice("acme/more") + `.click()`)
+	b.Until("the bases", form+`.querySelector('input[name="base acme/new"]')?.value === 'trunk'`, 5*time.Second)
 	typeIn("user", "owner")
 	pictures("repository-add-form")
-	confirm(form+`.querySelector('button[type="submit"]')`, 2)
+	b.Eval(form + `.querySelector('button[type="submit"]').click()`)
+	b.Until("the question", dialogs(2), 5*time.Second)
 	b.Expect("it is said to start off", `document.querySelector('[role="dialog"] .follows').textContent.includes('starts switched off')`)
+	still()
 	b.Screenshot("repository-add.png")
-	key("Enter", 13)
-	b.Until("added", dialogs(1)+` && `+sheet+`?.textContent.includes('Added acme/new. It is switched off.')`, 10*time.Second)
-	b.Expect("it is said what is missing", sheet+`.textContent.includes('partition user grant owner acme/new')`)
-	b.Expect("the address names the new one", `location.pathname === '/settings/repositories/acme/new/settings'`)
+	b.Eval(dialogButton("Add") + `.click()`)
+	results := `[...document.querySelectorAll('ul[aria-label="Result"] li')].map((li) => li.textContent).join()`
+	b.Until("added", dialogs(1)+` && `+results+`.includes('partition user grant owner acme/more')`, 10*time.Second)
+	b.Expect("it is said that they are off", results+`.includes('Added. It is switched off.')`)
+	b.Eval(`document.querySelector('ul[aria-label="Result"]').scrollIntoView()`)
 	pictures("repository-added")
 	key("Escape", 27)
 	b.Until("closed again", dialogs(0), 5*time.Second)
+
+	b.Eval(rowOf("acme/new") + `.click()`)
+	remove := sheet + `?.querySelector('button[name="remove"]')`
+	b.Until("the dialog of the new one", remove+` != null`, 10*time.Second)
+	b.Eval(remove + `.scrollIntoView({ block: 'end' })`)
+	pictures("repository-remove")
+	b.Eval(remove + `.click()`)
+	b.Until("the question to remove", dialogs(2), 5*time.Second)
+	b.Expect("what stays is said", `document.querySelectorAll('[role="dialog"] .follows')[1].textContent.includes('What stays:')`)
+	pictures("repository-remove-question")
+	b.Eval(`[...document.querySelectorAll('[role="dialog"]')].at(-1).querySelector('[hxDialogFooter] button:last-child').click()`)
+	b.Until("removed", dialogs(0)+` && document.querySelector('app-settings-page').textContent.includes('Removed acme/new.') && `+rowOf("acme/new")+` === undefined`, 10*time.Second)
 	size(1280, 800)
 	b.Screenshot("repositories.png")
 	policy("on the repositories")

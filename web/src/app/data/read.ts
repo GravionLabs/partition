@@ -215,3 +215,24 @@ export interface ReadSetting {
   by?: string;
   at?: string;
 }
+
+/** The answer of GET /v1/github/repositories: what the GitHub App of the instance can reach. */
+export interface ReadReachable {
+  version: number;
+  repositories: {
+    repo: string;
+    default_branch: string;
+    archived: boolean;
+    /** partition has it already, switched on or off. */
+    stored: boolean;
+  }[];
+  /** Installations whose repositories are not in the list. */
+  unread: { account: string; url: string; error: string }[];
+  /** Why a repository can be missing, and where that is changed. */
+  missing: {
+    note: string;
+    install_url: string;
+    selected: { account: string; url: string }[];
+  };
+  read_at: string;
+}
