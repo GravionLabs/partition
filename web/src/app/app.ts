@@ -100,6 +100,7 @@ export class App {
         { label: 'Control room', icon: 'pi pi-home', routerLink: '/' },
         { label: 'Board', icon: 'pi pi-objects-column', routerLink: '/board' },
         { label: 'Workers', icon: 'pi pi-server', routerLink: '/workers' },
+        { label: 'Dashboard', icon: 'pi pi-chart-line', routerLink: '/dashboard' },
         { label: 'Settings', icon: 'pi pi-cog', routerLink: '/settings' },
       ],
     },
