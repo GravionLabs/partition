@@ -8,7 +8,7 @@ Documentation: [gravionlabs.github.io/partition](https://gravionlabs.github.io/p
 
 ## A software factory
 
-partition is the production line of a software factory: [what that is, and where partition stands](https://gravionlabs.github.io/partition/software-factory). A dashed box or line is planned and not built, six corners mean that a person decides.
+partition is the production line of a software factory: [what that is, and where partition stands](https://gravionlabs.github.io/partition/software-factory). A dashed box or line is [planned and not built](docs/running.md#not-built-yet), six corners mean that a person decides.
 
 ```mermaid
 flowchart TB
@@ -419,7 +419,7 @@ Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
 ## How partition develops itself
 
-partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is planned and not built, and a hexagon is where a person decides.
+partition delivers its own repository, and the aim is a loop: what goes wrong or costs too much becomes an issue again. Solid is what works today, dashed is [planned and not built](docs/running.md#not-built-yet), and a hexagon is where a person decides.
 
 ```mermaid
 flowchart TD
@@ -479,14 +479,14 @@ partition is young: started by a person, by hand or as services of their account
 | :-- | :-- |
 | Works | Dispatcher, event log and leases, headless worker for Claude Code, the default flow with review, fix, repair and merge, a second flow that only opens a pull request and the `report` flow, tasks, releases, the web app, sign-in, the MCP server, notifications, update and restart, services, the image of the dispatcher, pause, priority, slot limits, schedules, the cost limit, flows and policies from `partition.yaml`, `partition status`, `partition report`, `partition issue ready`, shares of the slots of a worker, new issues ordered by the files their `Touches:` line names, log lines to Seq, release binaries for Linux and macOS |
 | Shown so far | On 2026-12-22 two machines merged 79 items in one day without a double take ([research log](docs/research-log.md)) |
-| Still open | The GitHub quota per hour over a working day and a lease loss in operation ([#40](https://github.com/GravionLabs/partition/issues/40)), two real users |
+| Still open | [What is not built yet](docs/running.md#not-built-yet), also the measurements and the use by a second person |
 | Delivered with it | [GravionLabs/cartouche](https://github.com/GravionLabs/cartouche), a new UML editor, [GravionLabs/delivery-sandbox](https://github.com/GravionLabs/delivery-sandbox) and this repository itself |
 
 The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
 ### Plan
 
-What users miss is listed in one place, [not built yet](docs/running.md#not-built-yet). Beside that, the project itself has open measurements ([#40](https://github.com/GravionLabs/partition/issues/40)) and a parked caching proxy ([#51](https://github.com/GravionLabs/partition/issues/51)), only if a measurement asks for it.
+What users miss, and what the project itself has still open, is listed in one place, [not built yet](docs/running.md#not-built-yet).
 
 partition keeps its own workers: poimen-server does not become one.
 
