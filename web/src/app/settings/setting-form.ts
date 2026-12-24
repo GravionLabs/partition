@@ -94,3 +94,29 @@ export const formStyles = `
     overflow-wrap: anywhere;
   }
 `;
+
+/**
+ * The rows of a form in the settings view of Helix: label, description and control, spaced like the
+ * rows of the view.
+ */
+export const rowStyles = `
+  :host {
+    display: block;
+    min-width: 0;
+    font-size: var(--h-font-size-sm);
+  }
+  hx-field {
+    padding: var(--h-space-1) 0;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--h-space-2);
+    margin-top: var(--h-space-2);
+  }
+  .error {
+    margin: var(--h-space-1) 0;
+    color: var(--h-form-field-invalid-placeholder-color);
+    overflow-wrap: anywhere;
+  }
+`;
