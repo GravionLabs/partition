@@ -79,7 +79,7 @@ describe('ItemPage', () => {
 
     expect(element.querySelector('helix-page-header h1')!.textContent).toContain('Add a <basket>');
     expect(page()).toContain('step review');
-    expect(page()).toContain('2 of 5 sessions used');
+    expect(page()).toContain('2 of 5 sessions used, reviews not counted');
     expect(page()).toContain('flow default v1');
     expect(element.querySelector('[aria-current="step"]')!.textContent!.trim()).toBe('review');
     const links = [...element.querySelectorAll('app-item a')].map((a) => a.getAttribute('href'));
@@ -186,6 +186,75 @@ describe('ItemPage', () => {
 
     expect(TestBed.inject(Router).url).toBe('/items/acme/shop/42');
     expect(entries()).toContain('job-1');
+  });
+
+  const step = (position: number, from: string, to: string): ReadEvent => ({
+    ...recorded[1],
+    position,
+    data: { from, to },
+  });
+
+  it('says that a person merged it, and that no fix was needed', async () => {
+    const past = [
+      step(1, 'new', 'implement'),
+      step(2, 'implement', 'review'),
+      step(3, 'review', 'merge'),
+      step(4, 'merge', 'handover'),
+      { ...recorded[0], position: 5, type: 'pull_request.merged', data: { pull: 57 } },
+      step(6, 'handover', 'merged'),
+    ];
+    dispatcher.itemParts = { 0: part(past, 6) };
+    dispatcher.snapshot = state(6, { items: [{ ...merged(), step: 'merged' }] });
+    await render();
+
+    expect(page()).toContain('A person merged it after the handover.');
+    expect(page()).toContain('A person merged pull request #57.');
+    const items = [...element.querySelectorAll('.steps li')];
+    expect(items.map((li) => li.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'implement',
+      'review',
+      'fix : not needed',
+      'merge',
+    ]);
+    expect(items.map((li) => li.classList.contains('done'))).toEqual([true, true, false, true]);
+    expect(element.querySelector('.steps [aria-hidden]')).toBeNull();
+  });
+
+  it('claims no steps while the history is being read', async () => {
+    dispatcher.itemParts = { 0: new TypeError('offline') };
+    dispatcher.snapshot = state(16, { items: [{ ...merged(), step: 'merged' }] });
+    await render();
+
+    expect(page()).toContain('Reading what happened');
+    expect(element.querySelector('app-item .steps')).toBeNull();
+    expect(page()).not.toContain('not needed');
+  });
+
+  it('shows a reason and a summary with code between backticks, and HTML as text', async () => {
+    const past = recorded.map((e) =>
+      e.type === 'job.result' ? { ...e, data: { ...e.data, summary: 'Set `<b>x</b>`.' } } : e,
+    );
+    dispatcher.itemParts = { 0: part(past, 16) };
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason:
+            'the merge was refused: workflow_files: it changes `release.yml` <i>now</i>',
+        },
+      ],
+    });
+    await render();
+
+    expect(page()).toContain(
+      'Needs you. the merge was refused: only a person may merge a change to workflow files: ' +
+        'it changes release.yml <i>now</i>',
+    );
+    const code = [...element.querySelectorAll('app-item code')].map((c) => c.textContent);
+    expect(code).toContain('release.yml');
+    expect(code).toContain('<b>x</b>');
+    expect(element.querySelector('app-item b, app-item i')).toBeNull();
   });
 
   const poimen = () => element.querySelector<HTMLAnchorElement>('app-item a[href^="poimen:"]');
