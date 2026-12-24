@@ -473,7 +473,6 @@ func reachableRepositories(gh *githubSettings) func(context.Context) (protocol.R
 	return gh.client.ReachableRepositories
 }
 
-// loadWeb makes the sign-in of the web section.
 // workerListener is how a worker reaches the dispatcher: under the name of
 // its certificate, which a worker pins, at the port of --listen.
 func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListener {
@@ -495,6 +494,7 @@ func workerListener(pair tls.Certificate, listen string) dispatcher.WorkerListen
 	}
 }
 
+// loadWeb makes the sign-in of the web section.
 func loadWeb(c config.Web) (*dispatcher.WebOptions, error) {
 	verifier, err := webauth.New(webauth.Options{
 		Issuer: c.Issuer, Audience: c.Audience, KeysURL: c.KeysURL, Roots: c.Roots,

@@ -44,7 +44,11 @@ func TestAWorkerIsAddedOnceAndItsNameIsUsedAgainAfterARemoval(t *testing.T) {
 	if _, err := e.store.Authenticate(e.ctx, first); err != nil {
 		t.Fatalf("a refused addition replaced the token: %v", err)
 	}
-	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{Tags: []string{"gpu"}, Slots: 3, Version: "1.0.0"}); err != nil {
+	revision := int64(1)
+	if err := e.store.RegisterWorker(e.ctx, id.WorkerID, Registration{
+		Tags: []string{"gpu"}, Slots: 3, Version: "1.0.0",
+		Revision: &revision, MaxSlots: 4, Refused: []protocol.RefusedSetting{{Key: "slots", Reason: "too many"}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if changed, err := e.store.RemoveWorker(e.ctx, "alice", "box", "alice", ViaWeb); err != nil || !changed {
@@ -65,6 +69,9 @@ func TestAWorkerIsAddedOnceAndItsNameIsUsedAgainAfterARemoval(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM workers WHERE last_seen IS NULL AND tags = '{}' AND version = '' AND slots = 3`); n != 1 {
 		t.Error("what the removed worker announced is kept, or its slots are not")
+	}
+	if n := e.count(`SELECT count(*) FROM workers WHERE applied_settings IS NULL AND max_slots IS NULL AND refused_settings IS NULL`); n != 1 {
+		t.Error("what the removed worker said about its settings is kept")
 	}
 	if added, removed := e.eventsOf(EventWorkerAdded), e.eventsOf(EventWorkerRemoved); added != 2 || removed != 1 {
 		t.Errorf("%d added, %d removed", added, removed)
