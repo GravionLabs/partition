@@ -384,7 +384,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 		t.Errorf("worker %+v", w)
 	}
 	// The item has no owner yet: it is that of the repository's user.
-	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Version != 2 {
+	if i := state.Items[0]; i.User != "owner" || i.HandoverReason != "the checks failed" || i.Pull != 0 || i.SessionsUsed != 3 || i.Flow.Name != "default" || i.Flow.Version != 2 {
 		t.Errorf("item %+v", i)
 	}
 }
