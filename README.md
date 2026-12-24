@@ -31,7 +31,7 @@ The answer: **everything that happens is an event in one log**. GitHub, workers 
 - **Agents react to events.** A flow subscribes to event types (`item.accepted`, `job.result`, `checks.completed`). What it decides becomes a job (implement, review, fix, repair); no agent polls.
 - **Multi-user in the model.** Users, their workers, their harness accounts and their rights are part of the data model and the protocol from the start. A further user needs no change to the protocol.
 - **One authority.** The store holds the state of every item. Trackers and code hosts are adapters; GitHub is the first one.
-- **Started by hand.** No service, no autostart, no restart policy.
+- **Started by you.** By hand in terminals, or as services of your own account from example files; partition installs no service and no timer.
 
 ## The parts
 
@@ -264,7 +264,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -335,4 +335,4 @@ partition keeps its own workers: poimen-server does not become one.
 
 ### Out of scope
 
-Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), services or autostart, a declarative workflow language, changes to GravionLabs/skills.
+Access to the dispatcher from outside the home LAN (only the webhook ingress, ADR 0004), system services, automatic updates, a declarative workflow language, changes to GravionLabs/skills.

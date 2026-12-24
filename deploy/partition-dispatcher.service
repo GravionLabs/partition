@@ -1,0 +1,36 @@
+# The dispatcher on `server` as a service of your account, never a system unit
+# (ADR 0011). An example: copy it to ~/.config/systemd/user/, fill in the files
+# it names and switch it on yourself (docs/running.md, "Run as services").
+[Unit]
+Description=partition dispatcher
+# A unit of a user cannot be ordered after Docker or the network of the system,
+# so the restarts below do the waiting. 35 starts 10 seconds apart are at least
+# 5 minutes of tries; a start that fails after the 10 seconds it may wait for the
+# database ends the tries within 15 minutes. Then the unit stays down.
+StartLimitIntervalSec=15min
+StartLimitBurst=35
+
+[Service]
+Type=simple
+# Holds partition.yaml, the certificates and deploy/.
+WorkingDirectory=%h/partition
+# PATH, addresses and further flags.
+EnvironmentFile=%h/.config/partition/service.env
+# PARTITION_DATABASE_URL, mode 0600. No secret is in this file.
+EnvironmentFile=%h/.config/partition/database.env
+# partition update leaves the start of this process to systemd.
+Environment=PARTITION_SERVICE=systemd:%n
+# The pid file is for partition restart and update. It lives in a directory of
+# the unit, and one left over never blocks a start.
+RuntimeDirectory=partition-dispatcher
+ExecStartPre=-/bin/rm -f %t/partition-dispatcher/dispatcher.pid
+ExecStart=%h/.local/bin/partition dispatch --listen ${PARTITION_LISTEN} --config partition.yaml --cert dispatcher.crt --key dispatcher.key --pid-file %t/partition-dispatcher/dispatcher.pid $PARTITION_DISPATCH_FLAGS
+# After a failure only: a stop by you stays a stop.
+Restart=on-failure
+RestartSec=10s
+# SIGTERM to the dispatcher alone; what is left is killed after the time below.
+KillMode=mixed
+TimeoutStopSec=90s
+
+[Install]
+WantedBy=default.target

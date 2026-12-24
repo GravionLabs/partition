@@ -1,6 +1,6 @@
 # Running the dispatcher and the workers by hand
 
-This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. Nothing of partition starts by itself: no systemd unit, no launchd agent, no cron entry, no restart policy. After a reboot nothing of partition runs until you start it again. Machines are named by role; the host names stay out of the repository.
+This guide takes you from nothing to a running dispatcher on `server` with one worker on `server` and one on `laptop`, and back to nothing. It starts everything by hand, in terminals: nothing of partition starts by itself, and after a reboot nothing runs until you start it again. Once that works, you can have it [run as services](#run-as-services) of your account on `server`; partition installs none. Machines are named by role; the host names stay out of the repository.
 
 **Operation in this guide: reader only.** The dispatcher stays in a home LAN, and nothing [lets GitHub reach it](#not-built-yet). It reads GitHub on its own interval and turns changes into events. No webhook endpoint is served, no port is reachable from outside the LAN, and no webhook secret is needed.
 
@@ -150,7 +150,7 @@ chmod 600 deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 
-The compose file has no restart policy and binds Postgres to loopback (`127.0.0.1:5432`) only. Every command below that needs the database reads its URL from `PARTITION_DATABASE_URL`; set it in the terminal that runs the command, with the password you chose:
+The compose file has no restart policy ([services](#run-as-services) add one in a file of their own) and binds Postgres to loopback (`127.0.0.1:5432`) only. Every command below that needs the database reads its URL from `PARTITION_DATABASE_URL`; set it in the terminal that runs the command, with the password you chose:
 
 ```sh
 export PARTITION_DATABASE_URL='postgres://partition:<password>@127.0.0.1:5432/partition?sslmode=disable'
@@ -414,7 +414,7 @@ Commits a session had not pushed stay on the old machine, on [kept branches](wor
 
 - **A laptop slept** for more than two minutes: its leases ended, and the dispatcher queued those sessions again; a session that counts against a budget counts again. When the machine wakes, the worker learns that its lease is lost, stops the session, sends nothing and goes on pulling. It needs no restart. See [the lease](worker.md#lease).
 - **A worker machine was restarted:** nothing of partition runs. Start the worker again ([step 6](#6-start-the-workers)); it cleans up the worktrees left over.
-- **`server` was restarted:** start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart.
+- **`server` was restarted,** without [services](#run-as-services): start the database, the dispatcher and its worker again (steps [1](#1-database-on-server), [5](#5-start-the-dispatcher-on-server) and [6](#6-start-the-workers)), with `PARTITION_DATABASE_URL` set as before, and Keycloak and Seq if you use them. The event log lets the dispatcher resume where it stopped. Workers elsewhere keep trying and need no restart.
 
 ### A closed terminal
 
@@ -423,7 +423,7 @@ Commits a session had not pushed stay on the old machine, on [kept branches](wor
 
 ### tmux and poimen
 
-To keep a worker or the dispatcher running after its window closes, run it in [tmux](https://github.com/tmux/tmux/wiki), which you start by hand; it is no service and does not survive a reboot:
+To keep a worker or the dispatcher running after its window closes, run it in [tmux](https://github.com/tmux/tmux/wiki), which you start by hand; it is no service and does not survive a reboot (for that, [run as services](#run-as-services)):
 
 ```sh
 tmux new-session -s partition
@@ -1189,7 +1189,7 @@ docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition keycl
 docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition keycloak
 ```
 
-Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again.
+Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again, unless you added the [restart policies](#run-as-services).
 
 ## See the findings of an item
 
@@ -1264,6 +1264,96 @@ A release that moves a setting from `partition.yaml` into the [store](configurat
 Do not delete a key before its import: the file would be accepted and the dispatcher would run without the setting. An exchange with a file that still has the key is refused and changes nothing.
 
 The way back to the version before needs the kept copy of the file: put it back, then install the version before (`partition update --back`, then `partition restart --pid-file <file>`). The changes of these settings made in the store since the import are lost to that version; add them to the file by hand.
+
+## Run as services
+
+On `server` (Linux), database, sign-in, dispatcher and workers can run as services of your account: they come back after a crash and after a restart of the machine ([ADR 0011](adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)). partition installs nothing: you copy the example files of `deploy/` and switch them on. Never make them system units and never run them as root. macOS has no guide for this.
+
+**Work then goes on, and costs money, when nobody watches.** A closed terminal no longer stops it. To stop new sessions, [pause](#pause), and set a [daily cost limit](#daily-cost-limit) before you switch on; both hold over a restart.
+
+Do a first run [by hand](#1-database-on-server) before: the files, tokens and logins have to work.
+
+### The files
+
+The units expect:
+
+| Path | What |
+| :-- | :-- |
+| `~/.local/bin/partition` | the binary ([install](#by-hand)) |
+| `~/partition/` | the directory of this guide: `partition.yaml`, certificate, keys, `deploy/`, and per worker `<name>.yaml` and `<name>.token` |
+| `~/.config/partition/service.env` | **the one place of the `PATH`** of the services, with `gh` and the harness; the addresses of dispatcher and workers and their further flags |
+| `~/.config/partition/database.env` | `PARTITION_DATABASE_URL`, mode 0600 |
+
+Another place for one of them means editing the units. With the files of [a release](#the-files-of-deploy), in `~/partition`:
+
+```sh
+mkdir -p ~/.config/partition ~/.config/systemd/user
+cp deploy/service.env.example ~/.config/partition/service.env     # then fill in, with full paths
+(umask 077 && cp deploy/database.env.example ~/.config/partition/database.env)
+chmod 600 ~/.config/partition/database.env                        # then set the password of deploy/.env
+cp deploy/partition-dispatcher.service deploy/partition-worker@.service ~/.config/systemd/user/
+```
+
+`command -v gh claude git` in your terminal shows which directories the `PATH` needs. No unit holds a secret. The services use your logins of `gh` and the harness; a login that only a desktop session can unlock does not work after a restart without one. Web app and log viewer are further flags of the dispatcher, in `PARTITION_DISPATCH_FLAGS`, such as `--web-listen 192.168.1.10:8446 --web-cert web.crt --web-key web.key`.
+
+The name behind the `@` of a worker unit is the name of its files: `partition-worker@server` reads `server.yaml` and `server.token`. For a second worker on the machine, make a token and a configuration of its own, with its own `repositories` folder, and enable it under its name.
+
+### Switch on
+
+Stop the processes you started by hand first (Ctrl-C). Then the database and, if you use it, Keycloak, each with its file of restart policies:
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.restart.yaml up -d
+docker compose -f deploy/compose.keycloak.yaml -f deploy/compose.keycloak.restart.yaml up -d
+```
+
+Name both files in every later `up` too: one without the second file takes the policy away. `stop` stays a stop. Docker itself has to start with the machine (`systemctl is-enabled docker`). Then the units, and lingering, so that they start without a login:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now partition-dispatcher.service partition-worker@server.service
+loginctl enable-linger
+partition status --dispatcher https://<server name>:8443 …
+```
+
+`loginctl enable-linger` may ask for the password of an administrator.
+
+### How they behave
+
+- **A failure restarts**, 10 seconds later. The dispatcher does not wait for the database: it fails and is started again until the database is there, for at least 5 minutes. After 35 starts within 15 minutes a unit stays down; `systemctl --user status` shows the last lines with the reason. Once the reason is gone:
+
+  ```sh
+  systemctl --user reset-failed partition-dispatcher.service
+  systemctl --user start partition-dispatcher.service
+  ```
+
+  A worker whose token was revoked ends and is tried again up to that limit; it does not recover.
+- **A stop by you stays a stop** until you start the unit, or, when it is enabled, until the next restart of the machine.
+- **A stop waits for sessions.** `systemctl --user stop 'partition-worker@*'` sends SIGTERM to the worker alone, which lets its sessions end within `grace` (10 minutes), and the command waits as long. systemd kills after 12 minutes (`TimeoutStopSec`): when you raise `grace`, raise it too.
+- **A restart of the machine** does not wait that long for your user manager: systemd limits the stop of the whole user. Stop the workers yourself before you restart.
+- **Updates stay with you.** [`partition update --restart`](#update-with-one-command) takes the pid files of the units, `$XDG_RUNTIME_DIR/partition-dispatcher/dispatcher.pid` and `$XDG_RUNTIME_DIR/partition-worker-server/worker.pid`, and leaves the start of a process to systemd. When a release changes the units, copy them again and run `systemctl --user daemon-reload`.
+
+### Read the log
+
+```sh
+systemctl --user status partition-dispatcher.service 'partition-worker@*'
+journalctl --user -u partition-dispatcher.service -u 'partition-worker@*' --since today -f
+```
+
+If `journalctl --user` shows nothing, your account may need to be in the group `systemd-journal`.
+
+### Back to a terminal
+
+```sh
+systemctl --user disable --now partition-dispatcher.service partition-worker@server.service
+docker compose -f deploy/compose.yaml up -d                    # without the file of restart policies
+docker compose -f deploy/compose.keycloak.yaml up -d
+loginctl disable-linger                                        # only if nothing else of yours needs it
+rm ~/.config/systemd/user/partition-dispatcher.service ~/.config/systemd/user/partition-worker@.service
+systemctl --user daemon-reload
+```
+
+Then [start by hand](#5-start-the-dispatcher-on-server) as before. `up -d` without the file takes the restart policy away again.
 
 ## Daily cost limit
 
@@ -1503,6 +1593,8 @@ A figure without data in the period is shown as `missing` (`null` in JSON), neve
 The quota readings of a worker and the calls of a dispatcher are in the report only once both run a version that records them.
 
 ## Stop
+
+What [runs as services](#run-as-services) is stopped as described there. What you started by hand:
 
 1. Ctrl-C in each worker terminal. Running sessions get their `grace` time (10 minutes by default), then they are stopped and reported.
 2. Ctrl-C in the dispatcher terminal.
