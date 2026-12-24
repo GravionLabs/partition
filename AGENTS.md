@@ -49,6 +49,8 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/running.md`      | running the dispatcher and workers           |
 | `docs/commands.md`     | every command; a test compares it with usage |
 | `docs/flow.md`         | flows and the reaction loop                  |
+| `docs/handover.md`     | what a person does with a handed-over item   |
+| `docs/images/`         | pictures of the web app, shown on the site   |
 | `docs/configuration.md` | `partition.yaml`                            |
 | `docs/adr/`            | decisions                                    |
 | `docs/web-app/`        | mock-up of the web app, with pictures        |
