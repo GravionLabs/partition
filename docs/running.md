@@ -879,6 +879,18 @@ The start page shows, in this order: what needs you (items in `handover`, with t
 
 The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible. Items in `handover` show no time: the read side does not carry when they got there.
 
+### The dashboard
+
+**Dashboard** in the navigation shows how deliveries develop over the last 7 or 30 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=30&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
+
+At the top stand items merged by partition, handovers, the median time from accepted to merged and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7 or 30 days before. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
+
+The charts show per day of your time zone ([trends](read.md#trends-of-a-period)): items merged and handed over, the known cost in USD, working against waiting time in hours, and per worker the share of its slots in use in percent. Below each chart, **Values of …** opens the same numbers as a table. The table **Per repository** names the figures of each repository; a column heading sorts by it, and a row sets the repository filter. **All repositories** in the filter goes back.
+
+The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
+
+A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
+
 ### The page of an item
 
 `https://<server name>:8444/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.

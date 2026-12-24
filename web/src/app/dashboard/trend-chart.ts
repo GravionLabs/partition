@@ -1,0 +1,142 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+} from "@angular/core";
+import { HxChart } from "@gravionlabs/helix-ui/chart";
+
+export interface Series {
+  label: string;
+  values: (number | null)[];
+}
+
+/** Besides its color, each line of a chart has its own dashes and point shape. */
+const dashes = [[], [6, 4], [2, 3], [10, 3, 2, 3]];
+const points = ["circle", "triangle", "rect", "rectRot", "star", "cross"];
+
+/** One figure per day, as a chart and, for keyboard and screen reader, as a table. */
+@Component({
+  selector: "app-trend-chart",
+  imports: [HxChart],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+    }
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.125rem;
+    }
+    .read {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    summary {
+      margin-top: 0.5rem;
+      cursor: pointer;
+    }
+    .values {
+      max-height: 20rem;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th,
+    td {
+      padding: 0.25rem 0.5rem;
+      text-align: right;
+      border-bottom: 1px solid var(--h-content-border-color);
+      overflow-wrap: anywhere;
+    }
+    th:first-child {
+      text-align: left;
+    }
+  `,
+  template: `
+    <h2>{{ heading() }}</h2>
+    <hx-chart
+      [type]="type()"
+      [data]="data()"
+      [options]="options()"
+      height="16rem"
+      [ariaLabel]="heading()"
+    />
+    <details>
+      <summary>Values of {{ heading() }}</summary>
+      <div
+        class="values"
+        tabindex="0"
+        role="region"
+        [attr.aria-label]="'Table of ' + heading()"
+      >
+        <table>
+          <caption class="read">
+            {{
+              heading()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              @for (line of series(); track $index) {
+                <th scope="col">{{ line.label }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (day of days(); track day; let at = $index) {
+              <tr>
+                <th scope="row">{{ day }}</th>
+                @for (line of series(); track $index) {
+                  <td>{{ text(line.values[at]) }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </details>
+  `,
+})
+export class TrendChart {
+  /** What is shown and in which unit. */
+  readonly heading = input.required<string>();
+  readonly unit = input.required<string>();
+  readonly days = input.required<string[]>();
+  readonly series = input.required<Series[]>();
+  readonly type = input<"line" | "bar">("line");
+  /** What a table says where there is no value. */
+  readonly missing = input("missing");
+
+  protected readonly data = computed(() => ({
+    labels: this.days(),
+    // No colors: hx-chart takes them from the theme.
+    datasets: this.series().map((line, at) => ({
+      label: line.label,
+      data: line.values,
+      borderWidth: 2,
+      borderDash: dashes[at % dashes.length],
+      pointStyle: points[at % points.length],
+      pointRadius: 4,
+    })),
+  }));
+  protected readonly options = computed(() => ({
+    animation: false,
+    scales: {
+      y: { beginAtZero: true, title: { display: true, text: this.unit() } },
+    },
+    plugins: { legend: { labels: { usePointStyle: true } } },
+  }));
+
+  protected text(value: number | null): string {
+    return value === null ? this.missing() : String(value);
+  }
+}

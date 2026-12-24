@@ -1,6 +1,6 @@
-// The end-to-end run of the web app: a headless Chrome signs in at an issuer of
-// the test and reads the control room of a dispatcher with a store. It needs
-// Postgres, a binary with the app (npm run build in web/) and Chrome, and is
+// The end-to-end runs of the web app: a headless Chrome signs in at an issuer of
+// the test and reads the pages of a dispatcher with a store. They need
+// Postgres, a binary with the app (npm run build in web/) and Chrome, and are
 // skipped without one of them. PARTITION_CHROME names another Chrome;
 // PARTITION_SCREENSHOTS a directory for pictures of the page.
 
@@ -18,6 +18,8 @@ import (
 
 	"github.com/GravionLabs/partition/internal/browsertest"
 	"github.com/GravionLabs/partition/internal/config"
+	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 	"github.com/GravionLabs/partition/internal/web"
 	"github.com/GravionLabs/partition/internal/webauth"
@@ -31,33 +33,7 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	}
 	chrome := browsertest.Chrome(t)
 
-	// An issuer that signs in whoever asks: the authorization code flow without
-	// a form.
-	signer := webauthtest.New(t)
-	var clock *fakeClock
-	// The role the next sign-in gets.
-	var role atomic.Value
-	role.Store("hand")
-	idp := newBrowserIssuer(t, signer, "account-1", func() string { return role.Load().(string) },
-		func() time.Time { return clock.Now() })
-	verifier, err := webauth.New(webauth.Options{
-		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
-		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
-		Now: func() time.Time { return clock.Now() },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	e := newEnv(t, Options{
-		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
-		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
-	})
-	clock = e.clock
-	ctx, cancel := context.WithCancel(e.ctx)
-	t.Cleanup(cancel)
-	go e.server.RunStream(ctx)
-	app := httptest.NewTLSServer(e.server.WebHandler())
-	t.Cleanup(app.Close)
+	e, app, role := newBrowserApp(t)
 
 	worker := e.worker("owner", "mac", 2, repo, otherRepo)
 	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
@@ -420,6 +396,169 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Screenshot("repositories.png")
+}
+
+// newBrowserApp is a dispatcher with the web app and an issuer that signs in
+// whoever asks, the authorization code flow without a form, as the user of
+// account-1. role names the role the next sign-in gets.
+func newBrowserApp(t *testing.T) (*env, *httptest.Server, *atomic.Value) {
+	t.Helper()
+	signer := webauthtest.New(t)
+	var clock *fakeClock
+	// The role the next sign-in gets.
+	role := &atomic.Value{}
+	role.Store("hand")
+	idp := newBrowserIssuer(t, signer, "account-1", func() string { return role.Load().(string) },
+		func() time.Time { return clock.Now() })
+	verifier, err := webauth.New(webauth.Options{
+		Issuer: idp.URL, Audience: webauthtest.Audience, KeysURL: signer.KeysURL, Roots: signer.Roots(),
+		RolesClaim: "roles", AdminRole: "boss", OperatorRole: "hand",
+		Now: func() time.Time { return clock.Now() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t, Options{
+		RepoUsers: map[string]string{repo: "owner", otherRepo: "owner"},
+		Web:       &WebOptions{Verifier: verifier, Issuer: idp.URL, IssuerOrigin: idp.URL, ClientID: "app"},
+	})
+	clock = e.clock
+	ctx, cancel := context.WithCancel(e.ctx)
+	t.Cleanup(cancel)
+	go e.server.RunStream(ctx)
+	app := httptest.NewTLSServer(e.server.WebHandler())
+	t.Cleanup(app.Close)
+
+	return e, app, role
+}
+
+// The dashboard with figures of the last days: its charts, its table and its
+// filters, at 1440 and 400 px, light and dark, under the content security
+// policy of the web listener.
+func TestTheDashboardInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t)
+	// The browser asks for its own last days, so the events are of those.
+	at := func(when time.Time) {
+		e.clock.mu.Lock()
+		defer e.clock.mu.Unlock()
+		e.clock.now = when
+	}
+	now := time.Now()
+	at(now.Add(-6 * 24 * time.Hour))
+	worker := e.worker("owner", "mac", 2, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	item := func(ref store.ItemRef, step string) {
+		t.Helper()
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			return e.store.PutItem(ctx, tx, store.Item{
+				Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: step,
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each of the past days one item is merged and one session has a cost.
+	usd := 1.25
+	for day := 6; day >= 1; day-- {
+		at(now.Add(-time.Duration(day) * 24 * time.Hour))
+		ref := store.ItemRef{Repo: repo, Number: day}
+		if day%3 == 0 {
+			ref.Repo = otherRepo
+		}
+		item(ref, flow.StepMerged)
+		e.mergedItem(ref)
+		ref.Number += 100
+		item(ref, "implement")
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			_, err := e.store.EnqueueJob(ctx, tx, store.JobSpec{User: "owner", Item: ref, Session: protocol.Session{
+				Role: flow.RoleImplement, Prompt: "p", Ref: "main", Base: "main", Tier: "standard", Harness: "claude",
+				ResultSchema: protocol.ResultVerdict,
+			}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		job := e.pull(worker, 2)
+		if job == nil {
+			t.Fatal("no job")
+		}
+		e.clock.Advance(time.Minute)
+		if status, out := e.post(protocol.PathResult, worker, protocol.ResultRequest{
+			Header: header, Lease: protocol.Lease{LeaseID: job.LeaseID, FencingToken: job.FencingToken},
+			Outcome: protocol.OutcomeFailed, Summary: "stopped", Usage: &protocol.Usage{CostUSD: &usd},
+		}); status != http.StatusOK {
+			t.Fatalf("result: %d %s", status, out)
+		}
+	}
+	at(now)
+
+	b := browsertest.Start(t, chrome)
+	b.WatchPolicy()
+	width := func(px int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": 900, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	// The whole page in one picture: the page scrolls inside its frame.
+	picture := func(name string, px int) {
+		t.Helper()
+		height, err := b.Evaluate(`document.querySelector('app-dashboard-page').getBoundingClientRect().height + 200`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": px, "height": int(height.(float64)), "deviceScaleFactor": 1, "mobile": false,
+		})
+		b.Until("redrawn", `true`, time.Second)
+		time.Sleep(300 * time.Millisecond)
+		b.Screenshot(name)
+		width(px)
+	}
+	// Every canvas has something drawn on it.
+	drawn := `document.querySelectorAll('app-trend-chart canvas').length === 4
+		&& [...document.querySelectorAll('app-trend-chart canvas')].every((c) => c.width > 0
+			&& c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v !== 0))`
+	// Nothing reaches beyond the page, but what scrolls inside a table of values.
+	fits := `document.documentElement.scrollWidth <= 400
+		&& [...document.querySelectorAll('.layout-main, app-repo-table .scroll, app-trend-chart .values')]
+			.every((n) => n.scrollWidth <= n.clientWidth)
+		&& [...document.querySelectorAll('app-dashboard-page *:not(.read)')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`
+
+	width(1440)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard"})
+	b.Until("the charts", drawn, 30*time.Second)
+	b.Expect("the figures", `document.querySelectorAll('app-dashboard-page helix-stat-card').length === 4
+		&& document.querySelectorAll('app-repo-table tbody tr').length === 2`)
+	picture("dashboard.png", 1440)
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	picture("dashboard-other-theme.png", 1440)
+
+	width(400)
+	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = true))`)
+	b.Until("nothing sideways at 400 px", fits, 10*time.Second)
+	b.Eval(`document.querySelectorAll('app-trend-chart details').forEach((d) => (d.open = false))`)
+	picture("dashboard-narrow-other-theme.png", 400)
+	b.Eval(`document.querySelector('[aria-label="Dark mode"]').click()`)
+	picture("dashboard-narrow.png", 400)
+
+	b.NoPolicyViolation()
+
+	// Period and repository are in the address, and a reload shows the same.
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/dashboard?days=30&repo=" + otherRepo})
+	b.Until("the address", `document.querySelector('#days')?.value === '30'
+		&& document.querySelector('#repo').value === '`+otherRepo+`'
+		&& document.querySelectorAll('app-repo-table tbody tr').length === 1`, 30*time.Second)
+	b.Until("the charts of one repository", drawn, 10*time.Second)
+	b.Expect("nothing sideways of one repository", fits)
+
+	b.NoPolicyViolation()
 }
 
 // newBrowserIssuer serves what the app needs of an identity provider. Its

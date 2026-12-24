@@ -1,14 +1,20 @@
-import { signal } from '@angular/core';
-import { Renewal, Session, Start } from '../app/auth/session';
-import type { ReadEvent, ReadSetting, ReadState, ReadTotals } from '../app/data/read';
+import { signal } from "@angular/core";
+import { Renewal, Session, Start } from "../app/auth/session";
+import type {
+  ReadEvent,
+  ReadSetting,
+  ReadState,
+  ReadTotals,
+  ReadTrends,
+} from "../app/data/read";
 
-export const origin = 'https://server.example:8444';
+export const origin = "https://server.example:8444";
 
 export class FakeSession extends Session {
-  readonly name = signal('Alice Doe');
-  starts: Start = 'signedIn';
-  renewal: Renewal = 'renewed';
-  access = 'access-1';
+  readonly name = signal("Alice Doe");
+  starts: Start = "signedIn";
+  renewal: Renewal = "renewed";
+  access = "access-1";
   renewals = 0;
   signIns = 0;
   /** Whether the sign-in can leave for the provider. */
@@ -23,18 +29,21 @@ export class FakeSession extends Session {
   token = async () => this.access;
   renew = async () => {
     this.renewals++;
-    if (this.renewal === 'renewed') {
+    if (this.renewal === "renewed") {
       this.access = `access-${this.renewals + 1}`;
     }
     return this.renewal;
   };
 }
 
-export function state(position: number, more: Partial<ReadState> = {}): ReadState {
+export function state(
+  position: number,
+  more: Partial<ReadState> = {},
+): ReadState {
   return {
     version: 1,
     position,
-    read_at: '2026-12-22T10:00:00Z',
+    read_at: "2026-12-22T10:00:00Z",
     workers: [],
     items: [],
     waiting_jobs: [],
@@ -43,13 +52,13 @@ export function state(position: number, more: Partial<ReadState> = {}): ReadStat
   };
 }
 
-export const item = (number: number, step = 'implement') => ({
-  repo: 'acme/shop',
+export const item = (number: number, step = "implement") => ({
+  repo: "acme/shop",
   number,
-  user: 'alice',
+  user: "alice",
   step,
   sessions_used: 0,
-  flow: { name: 'default', version: 1 },
+  flow: { name: "default", version: 1 },
 });
 
 export function event(
@@ -61,23 +70,48 @@ export function event(
   return {
     version: 1,
     position,
-    time: '2026-12-22T10:00:01Z',
+    time: "2026-12-22T10:00:01Z",
     type,
-    item: { repo: 'acme/shop', number },
+    item: { repo: "acme/shop", number },
     data,
   };
 }
 
 export const totals = (more: Partial<ReadTotals> = {}): ReadTotals => ({
   version: 1,
-  since: '2026-12-22T00:00:00Z',
-  until: '2026-12-23T00:00:00Z',
-  read_at: '2026-12-22T10:00:00Z',
+  since: "2026-12-22T00:00:00Z",
+  until: "2026-12-23T00:00:00Z",
+  read_at: "2026-12-22T10:00:00Z",
   merged: 0,
   merged_by_hand: 0,
   handovers: 0,
   median_lead_seconds: null,
   cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
+  ...more,
+});
+
+export const trendFigures = (
+  more: Partial<ReadTrends["days"][number]> = {},
+) => ({
+  merged: 0,
+  merged_by_hand: 0,
+  handovers: 0,
+  median_lead_seconds: null,
+  cost: { usd: null, sessions: 0, sessions_with_cost: 0 },
+  working_seconds: null,
+  waiting_seconds: null,
+  ...more,
+});
+
+export const trends = (more: Partial<ReadTrends> = {}): ReadTrends => ({
+  version: 1,
+  since: "2026-12-16T00:00:00Z",
+  until: "2026-12-23T00:00:00Z",
+  time_zone: "UTC",
+  read_at: "2026-12-22T10:00:00Z",
+  days: [],
+  repos: [],
+  workers: [],
   ...more,
 });
 
@@ -98,7 +132,11 @@ export class Stream {
   }
 
   send(...events: ReadEvent[]): void {
-    this.write(events.map((e) => `id: ${e.position}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+    this.write(
+      events
+        .map((e) => `id: ${e.position}\ndata: ${JSON.stringify(e)}\n\n`)
+        .join(""),
+    );
   }
 
   end(): void {
@@ -106,13 +144,14 @@ export class Stream {
   }
 
   drop(): void {
-    this.controller.error(new Error('connection reset'));
+    this.controller.error(new Error("connection reset"));
   }
 }
 
 type Answer = Response | Error | Promise<Response>;
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
 
 /** The dispatcher as the app sees it through fetch. */
 export class Dispatcher {
@@ -120,6 +159,12 @@ export class Dispatcher {
   snapshot = state(10);
   /** What GET /v1/totals answers now. */
   figures = totals();
+  /** What GET /v1/trends answers now. */
+  trends = trends();
+  /** The figures of a period that ended before today, when they differ. */
+  earlier?: ReadTotals;
+  /** Answers of GET /v1/trends that come before the usual one, in order. */
+  readonly trendAnswers: Answer[] = [];
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
@@ -127,7 +172,7 @@ export class Dispatcher {
   itemParts: Record<string, Answer> = {};
   findings: unknown = { version: 1, reviews: [] };
   /** What GET /v1/me answers. */
-  me = { user: 'alice', roles: ['operator'] };
+  me = { user: "alice", roles: ["operator"] };
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
   /** Answers of POST /v1/settings, in order; without one the change is done. */
@@ -136,47 +181,54 @@ export class Dispatcher {
   readonly takeOvers: Answer[] = [];
   readonly streams: Stream[] = [];
   /** Every request with its token. */
-  readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
+  readonly requests: { url: URL; authorization: string; init: RequestInit }[] =
+    [];
 
   get stream(): Stream {
     return this.streams[this.streams.length - 1];
   }
 
   get stateReads(): number {
-    return this.requests.filter((r) => r.url.pathname === '/v1/state').length;
+    return this.requests.filter((r) => r.url.pathname === "/v1/state").length;
   }
 
   readonly fetch: typeof fetch = async (input, init = {}) => {
     const url = new URL(String(input));
-    const authorization = new Headers(init.headers).get('Authorization') ?? '';
+    const authorization = new Headers(init.headers).get("Authorization") ?? "";
     this.requests.push({ url, authorization, init });
     // As the read side does, a number that is none of an item is refused.
-    const number = url.searchParams.get('number');
+    const number = url.searchParams.get("number");
     if (number !== null && !/^[1-9]\d*$/.test(number)) {
-      return json({ error: 'repo=<owner/repo> and number=<n> are required' }, 400);
+      return json(
+        { error: "repo=<owner/repo> and number=<n> are required" },
+        400,
+      );
     }
-    if (url.pathname === '/v1/item-events') {
-      const part = this.itemParts[url.searchParams.get('after') ?? '0'];
+    if (url.pathname === "/v1/item-events") {
+      const part = this.itemParts[url.searchParams.get("after") ?? "0"];
       if (part instanceof Error) {
         throw part;
       }
-      return part ? (await part).clone() : json({ error: 'no such item' }, 404);
+      return part ? (await part).clone() : json({ error: "no such item" }, 404);
     }
-    if (url.pathname === '/v1/findings') {
+    if (url.pathname === "/v1/findings") {
       return json(this.findings);
     }
-    if (url.pathname === '/v1/me') {
+    if (url.pathname === "/v1/me") {
       return json(this.me);
     }
-    if (url.pathname === '/v1/take-over') {
+    if (url.pathname === "/v1/take-over") {
       const answer = this.takeOvers.shift();
       if (answer instanceof Error) {
         throw answer;
       }
-      return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+      return (
+        answer ??
+        json({ version: 1, ...JSON.parse(String(init.body)), step: "handover" })
+      );
     }
-    if (url.pathname === '/v1/settings') {
-      if (init.method !== 'POST') {
+    if (url.pathname === "/v1/settings") {
+      if (init.method !== "POST") {
         return json({ version: 1, settings: this.settings });
       }
       const answer = this.changes.shift();
@@ -191,20 +243,33 @@ export class Dispatcher {
         ...change,
         revision: change.revision + 1,
         by: this.me.user,
-        at: '2026-12-22T10:00:00Z',
+        at: "2026-12-22T10:00:00Z",
       };
       this.settings = [
         ...this.settings.filter(
-          (s) => s.name !== setting.name || s.worker !== setting.worker || s.repo !== setting.repo,
+          (s) =>
+            s.name !== setting.name ||
+            s.worker !== setting.worker ||
+            s.repo !== setting.repo,
         ),
         setting,
       ];
       return json({ version: 1, setting });
     }
-    if (url.pathname === '/v1/totals') {
-      return json(this.figures);
+    if (url.pathname === "/v1/totals") {
+      const until = Date.parse(url.searchParams.get("until") ?? "");
+      return json(
+        this.earlier && until <= Date.now() ? this.earlier : this.figures,
+      );
     }
-    const stream = url.pathname === '/v1/events';
+    if (url.pathname === "/v1/trends") {
+      const answer = this.trendAnswers.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.trends);
+    }
+    const stream = url.pathname === "/v1/events";
     const scripted = (stream ? this.events : this.states).shift();
     if (scripted instanceof Error) {
       throw scripted;
@@ -212,14 +277,19 @@ export class Dispatcher {
     if (scripted) {
       // As fetch does, an answer that is still out fails when the request is aborted.
       const aborted = new Promise<never>((_, reject) =>
-        init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        init.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        ),
       );
       return Promise.race([scripted, aborted]);
     }
     if (!stream) {
       return json(this.snapshot);
     }
-    const opened = new Stream(Number(url.searchParams.get('after')), authorization);
+    const opened = new Stream(
+      Number(url.searchParams.get("after")),
+      authorization,
+    );
     this.streams.push(opened);
     return new Response(opened.body, { status: 200 });
   };
