@@ -1,6 +1,6 @@
 # Read side
 
-A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, two writes for a signed-in person: to [take an item over](#take-an-item-over) and to [change a setting](#read-and-change-settings). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
+A display, for example [poimen](https://github.com/GravionLabs/poimen) (a desktop app that runs terminals and coding agents), reads the state of the dispatcher and follows the events that change it, without access to Postgres. It only reads: the read side changes no table and appends no event. The [web listener](#a-signed-in-person) has, beside it, writes for a signed-in person: to [take an item over](#take-an-item-over), to [change a setting](#read-and-change-settings), to [pause and unpause](#pause-and-unpause), to [limit the slots of a worker](#limit-the-slots-of-a-worker) and to [give an item back](#give-an-item-back). The decision is the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side); the shapes of the messages are in [protocol.md](protocol.md#read-side).
 
 ## Read token
 
@@ -84,7 +84,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. Beside a [change of a setting](#read-and-change-settings) it is the only write of a person, and the listener of the workers has neither.
+`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -117,6 +117,49 @@ A refusal changes nothing and is `{"error":"<code>"}`:
 An item the person may not see is answered like one that does not exist, with 404. No valid access token is 401, and a request of another shape is 400, 413 (too large) or 415 (another content type), each with a message instead of a code.
 
 The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for the item of another user, names that one in `owner`. No token is logged or stored.
+
+## Pause, slots and giving back
+
+These writes are `POST` requests on the [web listener](running.md#web-app) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
+
+A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (not JSON, unknown keys or another shape), 403 `no_right` (the role is missing, or it is not the person's), 403 `account_not_linked`, 413 `too_large` and 415 `invalid` (another content type). No valid access token is 401, also with a read token or a worker token. A `repo` is `owner/name` as in the [settings](#read-and-change-settings), at most 200 characters; `user` and `worker` are 1 to 200 characters without control characters; a `reason` has no NUL character. Anything else is another shape.
+
+### Pause and unpause
+
+`POST /v1/pause` with `{"repo":"owner/name","reason":"text"}` and `POST /v1/unpause` with `{"repo":"owner/name"}` are [`partition pause` and `unpause`](running.md#pause). Without `repo` they are those of the instance; `reason` is optional, at most 1000 characters.
+
+| Roles of the person | May pause and unpause |
+| :-- | :-- |
+| `partition-admin` | the instance and every repository |
+| `partition-operator` | their own repositories |
+| none | nothing |
+
+The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `reason`, `by` and `since` as in the [state](#pauses). A pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo`.
+
+### Limit the slots of a worker
+
+`POST /v1/slots` with `{"user":"alice","worker":"mac","slots":1,"until":"2026-12-24T06:00:00Z"}` is [`partition slots`](running.md#limit-the-slots-of-a-worker). `until` is optional, in RFC 3339. `"slots":null`, without `until`, removes the limit.
+
+| Roles of the person | May limit |
+| :-- | :-- |
+| `partition-operator` | their own workers |
+| `partition-operator` and `partition-admin` | every worker |
+| `partition-admin` alone, or none | nothing |
+
+The answer is `{"version":1,"user":"alice","worker":"mac","max":2,"used":0,"limit":{"slots":1,"until":"...","by":"alice"}}`; `limit` is that set by hand, `null` without one. Removing a limit that does not hold writes no event. More slots than the worker has and an end that is not in the future are 400 `invalid_value` with a `message`; an unknown worker is 404 `no_worker`.
+
+### Give an item back
+
+`POST /v1/give-back` with `{"repo":"owner/name","number":7}` is [`partition item resume`](running.md#give-a-handed-over-item-back). It has the rights of the [take-over](#take-an-item-over): `partition-operator` gives back their own items of repositories granted to their user, with `partition-admin` too every item. The answer is `{"version":1,"repo":"owner/name","number":7}`; the item goes on when the dispatcher has followed. The event `item.resumed` names, for the item of another user, that one in `owner`.
+
+| Status | `error` | Means |
+| :-- | :-- | :-- |
+| 404 | `no_item` | there is no such item, or the person may not see it |
+| 409 | `not_handed_over` | the item is not handed over |
+| 409 | `handover_final` | a handover is final on the flow version of the item |
+| 409 | `withdrawn` | the issue is closed or no longer ready |
+| 409 | `session_running` | a session of the item still runs |
+| 409 | `given_back_already` | it was given back, and the dispatcher has not taken that yet |
 
 ## Read and change settings
 

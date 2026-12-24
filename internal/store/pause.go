@@ -55,7 +55,24 @@ type pausePayload struct {
 	Repo   string `json:"repo,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	By     string `json:"by"`
+	Via    Via    `json:"via,omitempty"`
 }
+
+// Via says where a change by a person came from; empty is the command line.
+type Via string
+
+// ViaWeb is the Via of a change through the web listener.
+const ViaWeb Via = "web"
+
+func viaOf(via []Via) Via {
+	if len(via) == 0 {
+		return ""
+	}
+	return via[0]
+}
+
+// ErrNotGranted refuses the pause of a repository no user has.
+var ErrNotGranted = errors.New("not granted to any user")
 
 // Pauses returns the pauses that hold.
 func (s *Store) Pauses(ctx context.Context) (Pauses, error) {
@@ -153,18 +170,18 @@ func (s *Store) PausedTx(ctx context.Context, tx Tx, repo string, until time.Tim
 // instance. A scope that is paused already is left as it is, with its reason:
 // changed is false and held is the pause that holds. A repository must be
 // granted to a user, so a mistyped name is refused.
-func (s *Store) Pause(ctx context.Context, repo, reason, by string) (held Pause, changed bool, err error) {
-	return s.setPause(ctx, EventPaused, repo, reason, by)
+func (s *Store) Pause(ctx context.Context, repo, reason, by string, via ...Via) (held Pause, changed bool, err error) {
+	return s.setPause(ctx, EventPaused, repo, reason, by, viaOf(via))
 }
 
 // Unpause ends the pause of exactly this scope: that of the instance leaves
 // those of repositories, and the other way around. held is the pause that
 // ended; changed is false when there was none.
-func (s *Store) Unpause(ctx context.Context, repo, by string) (held Pause, changed bool, err error) {
-	return s.setPause(ctx, EventUnpaused, repo, "", by)
+func (s *Store) Unpause(ctx context.Context, repo, by string, via ...Via) (held Pause, changed bool, err error) {
+	return s.setPause(ctx, EventUnpaused, repo, "", by, viaOf(via))
 }
 
-func (s *Store) setPause(ctx context.Context, typ, repo, reason, by string) (held Pause, changed bool, err error) {
+func (s *Store) setPause(ctx context.Context, typ, repo, reason, by string, via Via) (held Pause, changed bool, err error) {
 	if repo != "" && !repoPattern.MatchString(repo) {
 		return Pause{}, false, fmt.Errorf("store: %q is not owner/name", repo)
 	}
@@ -193,10 +210,10 @@ func (s *Store) setPause(ctx context.Context, typ, repo, reason, by string) (hel
 				return err
 			}
 			if !granted {
-				return fmt.Errorf("store: %s is not granted to any user", repo)
+				return fmt.Errorf("store: %s is %w", repo, ErrNotGranted)
 			}
 		}
-		payload, err := json.Marshal(pausePayload{Repo: repo, Reason: reason, By: by})
+		payload, err := json.Marshal(pausePayload{Repo: repo, Reason: reason, By: by, Via: via})
 		if err != nil {
 			return err
 		}

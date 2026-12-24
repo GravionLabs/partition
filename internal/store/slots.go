@@ -158,6 +158,16 @@ type slotsPayload struct {
 	Limit    *int       `json:"limit,omitempty"`
 	Until    *time.Time `json:"until,omitempty"`
 	By       string     `json:"by"`
+	Via      Via        `json:"via,omitempty"`
+}
+
+// LimitError refuses a limit for its number or its end.
+type LimitError struct{ message string }
+
+func (e *LimitError) Error() string { return e.message }
+
+func limitError(format string, args ...any) error {
+	return &LimitError{fmt.Sprintf(format, args...)}
 }
 
 // slotLimitsTx returns the limits set by hand that hold at now, by worker id.
@@ -233,14 +243,14 @@ func (s *Store) WorkerSlots(ctx context.Context, user, worker string) (WorkerSlo
 // LimitSlots lets the worker run at most n sessions, until the given time or,
 // with a zero one, until it is changed. Running sessions go on. More than the
 // slots of the worker is refused. It returns the slots with the new limit.
-func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, until time.Time, by string) (WorkerSlots, error) {
+func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, until time.Time, by string, via ...Via) (WorkerSlots, error) {
 	if n < 0 {
-		return WorkerSlots{}, errors.New("store: a limit must not be negative")
+		return WorkerSlots{}, limitError("store: a limit must not be negative")
 	}
 	if !until.IsZero() && !until.After(s.now()) {
-		return WorkerSlots{}, fmt.Errorf("store: %s is not in the future", until.UTC().Format(time.RFC3339))
+		return WorkerSlots{}, limitError("store: %s is not in the future", until.UTC().Format(time.RFC3339))
 	}
-	p := slotsPayload{User: user, Worker: worker, Limit: &n, By: by}
+	p := slotsPayload{User: user, Worker: worker, Limit: &n, By: by, Via: viaOf(via)}
 	if !until.IsZero() {
 		t := utc(until)
 		p.Until = &t
@@ -251,8 +261,8 @@ func (s *Store) LimitSlots(ctx context.Context, user, worker string, n int, unti
 
 // UnlimitSlots removes the limit of a worker. changed is false when none
 // holds.
-func (s *Store) UnlimitSlots(ctx context.Context, user, worker, by string) (w WorkerSlots, changed bool, err error) {
-	return s.writeSlots(ctx, EventSlotsUnlimited, slotsPayload{User: user, Worker: worker, By: by})
+func (s *Store) UnlimitSlots(ctx context.Context, user, worker, by string, via ...Via) (w WorkerSlots, changed bool, err error) {
+	return s.writeSlots(ctx, EventSlotsUnlimited, slotsPayload{User: user, Worker: worker, By: by, Via: viaOf(via)})
 }
 
 func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w WorkerSlots, changed bool, err error) {
@@ -268,7 +278,7 @@ func (s *Store) writeSlots(ctx context.Context, typ string, p slotsPayload) (w W
 			return err
 		}
 		if p.Limit != nil && *p.Limit > w.Max {
-			return fmt.Errorf("store: %s/%s takes at most %d slots, not %d", p.User, p.Worker, w.Max, *p.Limit)
+			return limitError("store: %s/%s takes at most %d slots, not %d", p.User, p.Worker, w.Max, *p.Limit)
 		}
 		if typ == EventSlotsUnlimited && w.Limit == nil {
 			return nil

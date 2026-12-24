@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/slots.schema.json",
+  "title": "slot limit request",
+  "type": "object",
+  "required": [
+    "user",
+    "worker",
+    "slots"
+  ],
+  "properties": {
+    "user": {
+      "$ref": "setting-change.schema.json#/$defs/name"
+    },
+    "worker": {
+      "$ref": "setting-change.schema.json#/$defs/name"
+    },
+    "slots": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "until": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "slots": {
+        "type": "null"
+      }
+    },
+    "required": [
+      "slots"
+    ]
+  },
+  "then": {
+    "not": {
+      "required": [
+        "until"
+      ]
+    }
+  }
+}

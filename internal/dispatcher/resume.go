@@ -3,12 +3,12 @@ package dispatcher
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -19,6 +19,12 @@ import (
 // granted to the user, and while a session of the item still runs: its result
 // would be taken for that of the next session.
 func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
+	return resume(ctx, s, flows, ref, taker{by: user})
+}
+
+// resume is Resume, for who. The command line asks for the grant of the user
+// only; the web app also for the item to be theirs, unless who has every item.
+func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, who taker) error {
 	if ref.Kind != store.KindIssue {
 		return fmt.Errorf("%s is a %s; only the item of an issue is handed over and given back", ref, ref.Kind)
 	}
@@ -26,22 +32,27 @@ func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		if err := s.LockItem(ctx, tx, ref); err != nil {
 			return err
 		}
-		granted, err := s.GrantedTx(ctx, tx, user, ref.Repo)
-		if err != nil {
-			return err
-		}
-		if !granted {
-			return fmt.Errorf("%s is not granted to user %q", ref.Repo, user)
+		if !who.every {
+			granted, err := s.GrantedTx(ctx, tx, who.by, ref.Repo)
+			if err != nil {
+				return err
+			}
+			if !granted {
+				return refused(protocol.RefusedNoRight, "%s is not granted to user %q", ref.Repo, who.by)
+			}
 		}
 		item, err := s.GetItemTx(ctx, tx, ref)
 		if err != nil {
 			return err
 		}
+		if who.web && !who.every && item.Owner != "" && item.Owner != who.by {
+			return refused(protocol.RefusedNoRight, "%s is an item of user %q, not of %q", ref, item.Owner, who.by)
+		}
 		if item.Step != flow.StepHandover {
-			return fmt.Errorf("%s is not handed over; its step is %s", ref, item.Step)
+			return refused(protocol.RefusedNotHandedOver, "%s is not handed over; its step is %s", ref, item.Step)
 		}
 		if f, ok := flows.Get(item.FlowName, item.FlowVersion); !ok || !flow.Subscribed(f, flow.EventItemResumed) {
-			return fmt.Errorf("a handover is final on flow %s v%d, which %s is on", item.FlowName, item.FlowVersion, ref)
+			return refused(protocol.RefusedFinal, "a handover is final on flow %s v%d, which %s is on", item.FlowName, item.FlowVersion, ref)
 		}
 		all, err := s.EventsAfterTx(ctx, tx, ref, 0)
 		if err != nil {
@@ -52,7 +63,7 @@ func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 				continue
 			}
 			if ev.Type == events.ItemWithdrawn {
-				return fmt.Errorf("%s is withdrawn: its issue is closed or no longer ready", ref)
+				return refused(protocol.RefusedWithdrawn, "%s is withdrawn: its issue is closed or no longer ready", ref)
 			}
 			break
 		}
@@ -61,9 +72,20 @@ func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 			return err
 		}
 		if open {
-			return fmt.Errorf("a session of %s still runs; wait for its end", ref)
+			return refused(protocol.RefusedSessionRuns, "a session of %s still runs; wait for its end", ref)
 		}
-		payload, err := json.Marshal(flow.Resumed{By: user})
+		resumed := flow.Resumed{By: who.by}
+		if who.web {
+			resumed.Via = flow.ViaWeb
+			owner := item.Owner
+			if owner == "" {
+				owner = who.repoUser
+			}
+			if owner != who.by {
+				resumed.Owner = owner
+			}
+		}
+		payload, err := json.Marshal(resumed)
 		if err != nil {
 			return err
 		}
@@ -76,7 +98,7 @@ func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 			return err
 		}
 		if duplicate {
-			return errors.New("it was given back already; the dispatcher has not taken it yet")
+			return refused(protocol.RefusedGivenBack, "it was given back already; the dispatcher has not taken it yet")
 		}
 		return nil
 	})

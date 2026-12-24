@@ -204,6 +204,144 @@ func ValidateTakeOverResponse(data []byte) error {
 	return nil
 }
 
+// The writes of a signed-in person on pauses, the slots of workers and
+// handed-over items, each a POST on the web listener only (docs/read.md).
+const (
+	PathPause    = "/v1/pause"
+	PathUnpause  = "/v1/unpause"
+	PathSlots    = "/v1/slots"
+	PathGiveBack = "/v1/give-back"
+)
+
+// MaxWriteBytes is the largest body of these writes.
+const MaxWriteBytes = 4 << 10
+
+// Why they are refused, beside RefusedNoRight, RefusedInvalid,
+// RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
+const (
+	// RefusedNoRepo: the repository is granted to no user.
+	RefusedNoRepo = "no_repo"
+	// RefusedNotHandedOver: the item is not handed over.
+	RefusedNotHandedOver = "not_handed_over"
+	// RefusedFinal: a handover is final on the flow of the item.
+	RefusedFinal = "handover_final"
+	// RefusedWithdrawn: the issue is closed or no longer ready.
+	RefusedWithdrawn = "withdrawn"
+	// RefusedSessionRuns: a session of the item still runs.
+	RefusedSessionRuns = "session_running"
+	// RefusedGivenBack: it was given back and that is not taken yet.
+	RefusedGivenBack = "given_back_already"
+)
+
+// PauseRequest asks to pause or unpause a repository, or with an empty Repo
+// the instance. Reason is that of a pause.
+type PauseRequest struct {
+	Repo   string `json:"repo,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// PauseResponse is the answer of a pause or unpause: whether anything
+// changed, and the pauses that hold the scope now.
+type PauseResponse struct {
+	Version int         `json:"version"`
+	Repo    string      `json:"repo,omitempty"`
+	Changed bool        `json:"changed"`
+	Pauses  []ReadPause `json:"pauses"`
+}
+
+// SlotsRequest asks to limit the slots of a worker, until a time or without
+// end; Slots nil removes the limit.
+type SlotsRequest struct {
+	User   string     `json:"user"`
+	Worker string     `json:"worker"`
+	Slots  *int       `json:"slots"`
+	Until  *time.Time `json:"until,omitempty"`
+}
+
+// SlotsResponse is the slots of a worker after a SlotsRequest.
+type SlotsResponse struct {
+	Version int    `json:"version"`
+	User    string `json:"user"`
+	Worker  string `json:"worker"`
+	Max     int    `json:"max"`
+	Used    int    `json:"used"`
+	// Limit is that set by hand, nil without one.
+	Limit *SlotsLimit `json:"limit"`
+}
+
+// SlotsLimit is a limit set by hand.
+type SlotsLimit struct {
+	Slots int        `json:"slots"`
+	Until *time.Time `json:"until,omitempty"`
+	By    string     `json:"by"`
+}
+
+// GiveBackRequest asks to give a handed-over item back.
+type GiveBackRequest struct {
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+}
+
+// GiveBackResponse is the answer of a GiveBackRequest.
+type GiveBackResponse struct {
+	Version int    `json:"version"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+}
+
+func decodeWrite[T any](schema string, data []byte) (T, error) {
+	var request T
+	_, err := check(schema, data)
+	if err == nil {
+		err = json.Unmarshal(data, &request)
+	}
+	if err != nil {
+		var zero T
+		return zero, fmt.Errorf("%s: %w", schema, err)
+	}
+	return request, nil
+}
+
+// DecodePause reads the body of a pause; an unknown field is refused, as by
+// the other decoders of these writes.
+func DecodePause(data []byte) (PauseRequest, error) {
+	return decodeWrite[PauseRequest]("pause.schema.json", data)
+}
+
+// DecodeUnpause reads the body of an unpause, which has no reason.
+func DecodeUnpause(data []byte) (PauseRequest, error) {
+	return decodeWrite[PauseRequest]("unpause.schema.json", data)
+}
+
+// DecodeSlots reads the body of a limit of slots.
+func DecodeSlots(data []byte) (SlotsRequest, error) {
+	return decodeWrite[SlotsRequest]("slots.schema.json", data)
+}
+
+// DecodeGiveBack reads the body of a give-back.
+func DecodeGiveBack(data []byte) (GiveBackRequest, error) {
+	return decodeWrite[GiveBackRequest]("give-back.schema.json", data)
+}
+
+// ValidatePauseResponse, ValidateSlotsResponse and ValidateGiveBackResponse
+// check an answer against its schema.
+func ValidatePauseResponse(data []byte) error {
+	_, err := check("pause-response.schema.json", data)
+	return err
+}
+
+// ValidateSlotsResponse checks the answer of a limit of slots.
+func ValidateSlotsResponse(data []byte) error {
+	_, err := check("slots-response.schema.json", data)
+	return err
+}
+
+// ValidateGiveBackResponse checks the answer of a give-back.
+func ValidateGiveBackResponse(data []byte) error {
+	_, err := check("give-back-response.schema.json", data)
+	return err
+}
+
 // MaxTotalsPeriod is the longest period of a ReadTotals.
 const MaxTotalsPeriod = 31 * 24 * time.Hour
 
