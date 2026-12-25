@@ -59,7 +59,7 @@ func TestAReleaseCheckWithoutAReportFails(t *testing.T) {
 	task := flow.Task{Kind: flow.KindReleaseCheck}
 	for result, want := range map[string]string{
 		`{"points":[{"point":"p","holds":false,"saw":"s"}]}`: flow.StepDone,
-		`{"points":[]}`:       flow.StepFailed,
+		`{"points":[]}`:         flow.StepFailed,
 		`{"verdict":"approve"}`: flow.StepFailed,
 	} {
 		policy := flow.DefaultTaskPolicy("owner", "main", flow.KindReleaseCheck)
