@@ -84,7 +84,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | Key | Type | Default | Meaning |
 | :-- | :-- | :-- | :-- |
 | `name` | string | `worker` | sent with `register`, informational |
-| `tags` | list of strings | none | matched against the `needs:<tag>` labels |
+| `tags` | list of strings | none | matched against the `needs:<tag>` labels; `browser` also against the jobs of a policy with [pictures](flow.md#pictures-of-a-change) |
 | `slots` | integer | required | sessions at once |
 | `max_slots` | integer | none | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it |
 | `root` | string | none | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory; without it every such path is refused |

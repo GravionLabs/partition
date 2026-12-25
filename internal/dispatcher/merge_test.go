@@ -22,9 +22,13 @@ type stubHost struct {
 	person    string
 	personErr error
 	asked     int
-	// pictures and picturesErr answer MissingPictures.
+	// pictures and picturesErr answer MissingPictures, looked is what it was
+	// last given; carries and carriesErr answer CarriesPictures.
 	pictures    string
 	picturesErr error
+	looked      []string
+	carries     string
+	carriesErr  error
 	// files, filesCut and filesErr answer PullFiles.
 	files    []string
 	filesCut string
@@ -45,8 +49,16 @@ func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullStat
 	return flow.RefusedWorkflowFiles, h.person, h.personErr
 }
 
-func (h *stubHost) MissingPictures(context.Context, string, int, events.PullState, []string) (string, error) {
-	return h.pictures, h.picturesErr
+func (h *stubHost) MissingPictures(_ context.Context, _ string, _ int, _ events.PullState, _, looked []string) (string, string, error) {
+	h.looked = looked
+	if h.pictures == "" {
+		return "", "", h.picturesErr
+	}
+	return flow.RefusedNoPictures, h.pictures, h.picturesErr
+}
+
+func (h *stubHost) CarriesPictures(context.Context, string, int, events.PullState) (string, error) {
+	return h.carries, h.carriesErr
 }
 
 func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
@@ -235,5 +247,21 @@ func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
 	host = &stubHost{reads: read, pictures: "it lacks pictures"}
 	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA); typ != flow.EventMergeDone {
 		t.Errorf("without paths: %s %+v", typ, o)
+	}
+}
+
+// Nothing of the branch of the pictures is merged, also by a merge that asks for
+// no picture.
+func TestNothingOfTheBranchOfThePicturesIsMerged(t *testing.T) {
+	read := []events.PullState{open(headA, "success")}
+	host := &stubHost{reads: read, carries: "it carries the branch"}
+	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedPicturesBranch || o.Error != "it carries the branch" || len(host.merged) != 0 {
+		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
+	}
+	host = &stubHost{reads: read, carriesErr: errors.New("HTTP 502")}
+	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA)
+	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
+		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
 	}
 }

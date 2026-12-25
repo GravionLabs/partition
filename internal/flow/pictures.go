@@ -1,7 +1,10 @@
 package flow
 
 import (
+	_ "embed" // for the prompts of the pictures
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,6 +15,30 @@ import (
 // changes a path of Policy.Pictures and links no picture. From DefaultV12 on
 // it counts as a review that asks for changes.
 const RefusedNoPictures = "no_pictures"
+
+// RefusedPicturesUnseen is the reason of EventMergeRefused for a pull request
+// that needs pictures and links one the approval does not name. The approval
+// does not count.
+const RefusedPicturesUnseen = "pictures_unseen"
+
+// RefusedPicturesBranch is the reason of EventMergeRefused for a pull request
+// that would bring something of PicturesBranch into its base. Like
+// RefusedWorkflowFiles it hands the item over in every version.
+const RefusedPicturesBranch = "pictures_in_change"
+
+// BrowserTag is the tag a worker needs for a session that takes or looks at
+// pictures.
+const BrowserTag = "browser"
+
+// picturesPrompt is added to the prompt of every implement and fix session of
+// an item whose policy names paths that need pictures, picturesReview to that
+// of its reviews. Like checkPrompt they are no part of the policy.
+//
+//go:embed prompts/pictures.md
+var picturesPrompt string
+
+//go:embed prompts/pictures-review.md
+var picturesReview string
 
 // PicturesBranch is the branch pictures of a pull request are committed to. It
 // is never merged.
@@ -47,6 +74,20 @@ func (f DefaultV12) Decide(item Item, ev Event, policy Policy) Decision {
 // PolicyPictures implements PolicyPictures.
 func (DefaultV12) PolicyPictures() {}
 
+// DefaultV13 is the flow "default" v13. It decides like v12, unless the policy
+// names paths whose change needs pictures: then its implement, review and fix
+// jobs require a worker with BrowserTag and are told about the pictures, and an
+// approval counts only when it names every picture the pull request links.
+type DefaultV13 struct{ DefaultV12 }
+
+// Version implements Flow.
+func (DefaultV13) Version() int { return 13 }
+
+// Decide implements Flow.
+func (f DefaultV13) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
 // pictures are the paths the merge asks pictures for.
 func (d *decider) pictures() []string {
 	if d.version < 12 {
@@ -69,6 +110,105 @@ func (d *decider) withoutPictures(why string) Decision {
 	return dec
 }
 
+// needsPictures says whether the sessions and reviews of the item are about
+// pictures: from v13 on, for a policy that names paths whose change needs them.
+func (d *decider) needsPictures() bool { return d.version >= 13 && len(d.policy.Pictures) > 0 }
+
+// requiredTags are the tags a worker needs for a session of the role: those of
+// the item, and BrowserTag for a session that takes or looks at pictures.
+func (d *decider) requiredTags(role string) []string {
+	if !d.needsPictures() || (role != RoleImplement && role != RoleReview && role != RoleFix) ||
+		slices.Contains(d.st.RequiredTags, BrowserTag) {
+		return d.st.RequiredTags
+	}
+	return append(slices.Clone(d.st.RequiredTags), BrowserTag)
+}
+
+// reviewPictures tells a review to look at the pictures and name them, and the
+// second one why the first did not count.
+func (d *decider) reviewPictures(replace *strings.Replacer) string {
+	if !d.needsPictures() {
+		return ""
+	}
+	text := "\n" + replace.Replace(strings.TrimSpace(picturesReview)) + "\n"
+	if d.st.Unseen != "" {
+		text += "\nA review approved this pull request before, and that did not count: " + d.st.Unseen +
+			". If yours does not count either, a person has to look.\n"
+	}
+	return text
+}
+
+// looked are the pictures the merge holds the description of the pull request
+// against. Nil asks for no such comparison; an approval that names none gives an
+// empty list, which does.
+func (d *decider) looked() []string {
+	if !d.needsPictures() {
+		return nil
+	}
+	return append([]string{}, d.st.Looked...)
+}
+
+// unseenPictures follows a merge refused because the approval did not name
+// every picture: it approves nothing, the review runs once more, and the second
+// such approval without a verdict changes in between hands the item over.
+func (d *decider) unseenPictures(why string) Decision {
+	d.st.Approved, d.st.Settled = "", ""
+	if first := d.st.Unseen; first != "" {
+		return d.handover(CodeCriteriaUnproven, fmt.Sprintf("two reviews approved #%d without naming every picture; first: %s; then: %s",
+			d.st.Pull, first, why))
+	}
+	d.st.Unseen = why
+	return d.review()
+}
+
+// NamedPictures are the pictures the evidence of a verdict names in the fields
+// pictures of its entries, each by its path on PicturesBranch. Evidence of
+// another shape names none.
+func NamedPictures(evidence json.RawMessage) []string {
+	var entries []json.RawMessage
+	if json.Unmarshal(evidence, &entries) != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		var e struct {
+			Pictures []json.RawMessage `json:"pictures"`
+		}
+		if json.Unmarshal(entry, &e) != nil {
+			continue
+		}
+		for _, raw := range e.Pictures {
+			var link string
+			if json.Unmarshal(raw, &link) != nil {
+				continue
+			}
+			if name := picturePath(link); name != "" && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+// picturesPrefix is what stands before the path of a picture in a link. It is
+// searched in the link itself: lowercasing a name can change its length.
+var picturesPrefix = regexp.MustCompile(`(?i)` + regexp.QuoteMeta(PicturesBranch+"/"))
+
+// picturePath is the path on PicturesBranch a link, or a path, names.
+func picturePath(link string) string {
+	link = strings.TrimSpace(link)
+	link, _, _ = strings.Cut(link, "?")
+	link, _, _ = strings.Cut(link, "#")
+	if at := picturesPrefix.FindStringIndex(link); at != nil {
+		link = link[at[1]:]
+	}
+	link = strings.Trim(link, "/<>()`\"'")
+	if path, err := url.PathUnescape(link); err == nil {
+		return path
+	}
+	return link
+}
+
 // NeedsPictures reports whether a changed file is one of the paths of
 // Policy.Pictures: a path that ends in a slash holds every file below it, any
 // other one the file of that name and, as a folder, every file below it.
@@ -85,35 +225,65 @@ var htmlComment = regexp.MustCompile(`(?s)<!--.*?(-->|$)`)
 // LinksPicture reports whether the description of a pull request of repo links
 // a picture on PicturesBranch of that repository. A link in a comment of HTML
 // does not count.
-func LinksPicture(repo, body string) bool {
+func LinksPicture(repo, body string) bool { return len(linkedPictures(repo, body)) > 0 }
+
+// linkedPictures are the pictures LinksPicture looks for, each by its path on
+// PicturesBranch.
+func linkedPictures(repo, body string) []string {
 	name := regexp.QuoteMeta(repo)
-	link := regexp.MustCompile(`(?i)https://(github\.com/` + name + `/(blob|raw)|raw\.githubusercontent\.com/` + name + `)/(refs/heads/)?` +
-		PicturesBranch + `/[^\s"'<>()\[\]?#]+\.(png|jpe?g|gif|webp)([\s"'<>()\[\]?#]|[.,;:!](\s|$)|$)`)
-	return link.MatchString(htmlComment.ReplaceAllString(body, " "))
+	link := regexp.MustCompile(`(?i)https://(?:github\.com/` + name + `/(?:blob|raw)|raw\.githubusercontent\.com/` + name + `)/(?:refs/heads/)?` +
+		PicturesBranch + `/([^\s"'<>()\[\]?#]+\.(?:png|jpe?g|gif|webp))(?:[\s"'<>()\[\]?#]|[.,;:!](?:\s|$)|$)`)
+	var found []string
+	for _, m := range link.FindAllStringSubmatch(htmlComment.ReplaceAllString(body, " "), -1) {
+		if path := picturePath(m[1]); !slices.Contains(found, path) {
+			found = append(found, path)
+		}
+	}
+	return found
 }
 
-// MissingPictures says why a pull request of repo lacks pictures, or nothing
-// when it does not: changed are the files it changes, a renamed one with both
-// names, and body is its description.
-func MissingPictures(repo string, number int, paths, changed []string, body string) string {
+// MissingPictures says why a pull request of repo may not be merged for its
+// pictures, or nothing when it may: changed are the files it changes, a renamed
+// one with both names, body is its description and looked are the pictures the
+// approval names. The reason is RefusedNoPictures when it links none, else
+// RefusedPicturesUnseen when it links one that was not looked at; with looked
+// nil that is not asked.
+func MissingPictures(repo string, number int, paths, changed []string, body string, looked []string) (reason, why string) {
 	var need []string
 	for _, file := range changed {
 		if NeedsPictures(paths, file) && !slices.Contains(need, file) {
 			need = append(need, file)
 		}
 	}
-	if len(need) == 0 || LinksPicture(repo, body) {
-		return ""
+	if len(need) == 0 {
+		return "", ""
 	}
+	linked := linkedPictures(repo, body)
+	if len(linked) == 0 {
+		return RefusedNoPictures, fmt.Sprintf("pull request #%d changes %s, which needs pictures, and links none on the branch %s",
+			number, quotedFiles(need), PicturesBranch)
+	}
+	if looked == nil {
+		return "", ""
+	}
+	unseen := slices.DeleteFunc(linked, func(path string) bool { return slices.Contains(looked, path) })
+	if len(unseen) == 0 {
+		return "", ""
+	}
+	return RefusedPicturesUnseen, fmt.Sprintf("the approval of pull request #%d names not every picture it links, among them %s",
+		number, quotedFiles(unseen))
+}
+
+// quotedFiles names up to maxPictureFiles of the files. The text becomes a
+// comment and a part of a prompt: as code, and on one line, a name is only text.
+func quotedFiles(files []string) string {
 	more := ""
-	if n := len(need) - maxPictureFiles; n > 0 {
-		need, more = need[:maxPictureFiles], fmt.Sprintf(" and %d more", n)
+	if n := len(files) - maxPictureFiles; n > 0 {
+		files, more = files[:maxPictureFiles], fmt.Sprintf(" and %d more", n)
 	}
-	for i, file := range need {
-		// The reason becomes a comment and a part of a prompt: as code, and on
-		// one line, a name is only text.
-		need[i] = "`" + strings.ReplaceAll(strings.Trim(strconv.Quote(file), `"`), "`", "'") + "`"
+	quoted := make([]string, len(files))
+	for i, file := range files {
+		quoted[i] = "`" + strings.ReplaceAll(strings.Trim(strconv.Quote(file), `"`), "`", "'") + "`"
 	}
-	return fmt.Sprintf("pull request #%d changes %s%s, which needs pictures, and links none on the branch %s",
-		number, strings.Join(need, ", "), more, PicturesBranch)
+	return strings.Join(quoted, ", ") + more
 }

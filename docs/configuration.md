@@ -144,8 +144,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v12 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v12).
+New items of acme/shop: flow default v13 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v13).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -326,7 +326,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
 | `flows.<name>.repeat_review` | string | none | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)); left out it is a full review. `default` from v11 on; refused for another flow and version |
-| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
+| `flows.<name>.pictures` | list of strings | none | the folders and files, such as `web/`, whose change needs a picture linked in the pull request; without one the merge is refused and a session is told why; from v13 on the implement, review and fix jobs then require a worker with the tag `browser`, and an approval has to name the pictures ([pictures of a change](flow.md#pictures-of-a-change)); no patterns. `default` from v12 on; refused for another flow and version, and when empty |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |

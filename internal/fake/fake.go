@@ -390,6 +390,7 @@ type pull struct {
 	// base and defaultWorkflows are those of OpenSync.
 	base             string
 	defaultWorkflows bool
+	carries          string
 }
 
 // Merge is one merge call of the dispatcher.
@@ -541,18 +542,42 @@ func (h *CodeHost) SetPull(repo string, number int, body string, files ...string
 	return nil
 }
 
+// CarryPictures makes CarriesPictures answer why for a pull request; empty
+// takes it back.
+func (h *CodeHost) CarryPictures(repo string, number int, why string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pulls[pullKey(repo, number)]
+	if !ok {
+		return fmt.Errorf("fake: no pull request %s#%d", repo, number)
+	}
+	p.carries = why
+	return nil
+}
+
+// CarriesPictures returns what CarryPictures set.
+func (h *CodeHost) CarriesPictures(_ context.Context, repo string, number int, _ events.PullState) (string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if p, ok := h.pulls[pullKey(repo, number)]; ok {
+		return p.carries, nil
+	}
+	return "", nil
+}
+
 // MissingPictures judges what SetPull set; FailFiles fails it too.
-func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths []string) (string, error) {
+func (h *CodeHost) MissingPictures(_ context.Context, repo string, number int, _ events.PullState, paths, looked []string) (string, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.failFiles != nil {
-		return "", h.failFiles
+		return "", "", h.failFiles
 	}
 	p, ok := h.pulls[pullKey(repo, number)]
 	if !ok {
-		return "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
+		return "", "", fmt.Errorf("fake: no pull request %s#%d", repo, number)
 	}
-	return flow.MissingPictures(repo, number, paths, p.files, p.body), nil
+	reason, why := flow.MissingPictures(repo, number, paths, p.files, p.body, looked)
+	return reason, why, nil
 }
 
 // NeedPerson leaves the merge of a pull request to a person for the reason;

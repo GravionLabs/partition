@@ -503,6 +503,7 @@ The field is additive, and the protocol version stays 1: a dispatcher and a work
 | `test` | the name of the test that shows it; `test` or `path` is required |
 | `path`, `symbol` | the file and the function, type or section in it that meets it |
 | `note` | what was run, whether a new test failed without the change, what could not be run |
+| `pictures` | the pictures the review looked at, as links or paths on `partition/pictures`; asked for when the policy needs [pictures](flow.md#pictures-of-a-change) |
 
 The field is additive: a result without it stays valid, and the protocol version stays 1. The shape is in `$defs/evidence` of [`result-verdict.schema.json`](../schema/protocol/result-verdict.schema.json) and is **not enforced**: a dispatcher takes a result whose evidence has another shape and stores it as it is, and a worker sends it unchanged. A worker drops a refused result, so a check here would lose the verdict; what the evidence is worth is for the flow to say.
 

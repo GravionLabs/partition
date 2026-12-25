@@ -106,9 +106,14 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
-	// MissingPictures says why the pull request with these facts lacks the
-	// pictures the change of one of the paths needs, empty when it lacks none.
-	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error)
+	// MissingPictures says why the pull request with these facts may not be
+	// merged for the pictures the change of one of the paths needs, with the
+	// reason of the refusal: it links none, or one looked does not name. Both
+	// are empty when it may.
+	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (reason, why string, err error)
+	// CarriesPictures says why the merge of the pull request would bring
+	// something of flow.PicturesBranch into its base, empty when it would not.
+	CarriesPictures(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -1787,14 +1792,23 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
 	}
+	// Nothing of the branch of the pictures is merged, for any flow or policy.
+	switch why, err := r.host.CarriesPictures(ctx, ref.Repo, m.Pull, state); {
+	case err != nil:
+		o.Error = err.Error()
+		return flow.EventMergeFailed, o
+	case why != "":
+		o.Reason, o.Error = flow.RefusedPicturesBranch, why
+		return flow.EventMergeRefused, o
+	}
 	// Before the question whether a person merges: a person sees the pictures too.
 	if len(m.Pictures) > 0 {
-		switch why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures); {
+		switch reason, why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures, m.Looked); {
 		case err != nil:
 			o.Error = err.Error()
 			return flow.EventMergeFailed, o
 		case why != "":
-			o.Reason, o.Error = flow.RefusedNoPictures, why
+			o.Reason, o.Error = reason, why
 			return flow.EventMergeRefused, o
 		}
 	}

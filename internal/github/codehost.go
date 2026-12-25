@@ -299,11 +299,11 @@ func (c *Client) workflowChanges(ctx context.Context, repo string, number int, f
 	return found, left, "", nil
 }
 
-// MissingPictures says why the pull request lacks pictures, or nothing: it
-// changes a file of the paths and its description links none on
-// flow.PicturesBranch. More files than GitHub lists count as such a change
+// MissingPictures says why the pull request may not be merged for its
+// pictures, or nothing: it changes a file of the paths and its description
+// links none on flow.PicturesBranch, or one looked does not name. More files than GitHub lists count as such a change
 // too. The list of files is held to facts like that of NeedsPerson.
-func (c *Client) MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error) {
+func (c *Client) MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths, looked []string) (string, string, error) {
 	var changed []string
 	if facts.ChangedFiles > maxFiles {
 		// What is not listed cannot be ruled out: take the first path as changed.
@@ -316,19 +316,20 @@ func (c *Client) MissingPictures(ctx context.Context, repo string, number int, f
 			}
 		})
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	if !slices.ContainsFunc(changed, func(file string) bool { return flow.NeedsPictures(paths, file) }) {
-		return "", nil
+		return "", "", nil
 	}
 	var pr struct {
 		Body string `json:"body"`
 	}
 	if err := c.get(ctx, repo, "/pulls/{number}", "/pulls/"+strconv.Itoa(number), &pr); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return flow.MissingPictures(repo, number, paths, changed, pr.Body), nil
+	reason, why := flow.MissingPictures(repo, number, paths, changed, pr.Body, looked)
+	return reason, why, nil
 }
 
 // changedName is one file of the list of a pull request.
@@ -337,6 +338,7 @@ type changedName struct {
 	Previous string `json:"previous_filename"`
 	Status   string `json:"status"`
 	Contents string `json:"contents_url"`
+	SHA      string `json:"sha"`
 }
 
 // changedFiles reads the files the pull request changes, one request per 100,
