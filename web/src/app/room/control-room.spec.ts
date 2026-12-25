@@ -537,10 +537,12 @@ describe('ControlRoom', () => {
 
   it('says from when the shown state is once the connection is lost', async () => {
     await render(full());
-    // The stream is heard after the state was read: the state is current until then.
-    await vi.advanceTimersByTimeAsync(20_000);
-    dispatcher.stream.write(': alive\n\n');
-    await settle();
+    // The stream is heard long after the state was read: the state is current until then.
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      dispatcher.stream.write(': alive\n\n');
+      await settle();
+    }
     dispatcher.states.push(...Array.from({ length: 20 }, () => new TypeError('offline')));
 
     await lose();
@@ -550,6 +552,19 @@ describe('ControlRoom', () => {
     expect(element.querySelector('[role="status"].announce')!.textContent).toContain(
       'Connection lost',
     );
+  });
+
+  it('says that it reconnects while the next stream is being opened', async () => {
+    await render(full());
+    await settle(10_000);
+    // The next stream is asked for and not answered yet.
+    dispatcher.events.push(new Promise<Response>(() => undefined));
+
+    dispatcher.stream.end();
+    await settle();
+
+    expect(statusBar()).toContain('Reconnecting');
+    expect(oldMarked()).toBe(false);
   });
 
   it('keeps the age on a page that is opened after the connection was lost', async () => {
