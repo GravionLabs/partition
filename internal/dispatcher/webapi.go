@@ -18,6 +18,9 @@ const (
 // codeNotLinked is the fixed code of an account without a link to a user.
 const codeNotLinked = "account_not_linked"
 
+// codeUserDisabled is the error of an account whose user is switched off.
+const codeUserDisabled = "user_disabled"
+
 // WebOptions configure who signs in to the web app.
 type WebOptions struct {
 	// Verifier checks the access tokens. Required.

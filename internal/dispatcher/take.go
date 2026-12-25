@@ -59,6 +59,9 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 		if err := s.LockItem(ctx, tx, ref); err != nil {
 			return err
 		}
+		if err := userOn(ctx, s, tx, who.by); err != nil {
+			return err
+		}
 		if !who.every {
 			granted, err := s.GrantedTx(ctx, tx, who.by, ref.Repo)
 			if err != nil {
@@ -114,6 +117,18 @@ func take(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.I
 		}
 		return nil
 	})
+}
+
+// userOn refuses a user who is switched off.
+func userOn(ctx context.Context, s *store.Store, tx store.Tx, user string) error {
+	disabled, err := s.UserDisabledTx(ctx, tx, user)
+	if err != nil {
+		return err
+	}
+	if disabled {
+		return refused(protocol.RefusedNoRight, "user %q is switched off", user)
+	}
+	return nil
 }
 
 // mayTake says why the item with these events cannot be taken over, nil when

@@ -32,6 +32,9 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 		if err := s.LockItem(ctx, tx, ref); err != nil {
 			return err
 		}
+		if err := userOn(ctx, s, tx, who.by); err != nil {
+			return err
+		}
 		if !who.every {
 			granted, err := s.GrantedTx(ctx, tx, who.by, ref.Repo)
 			if err != nil {

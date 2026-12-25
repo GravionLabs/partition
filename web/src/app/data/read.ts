@@ -5,6 +5,9 @@
 export interface ReadWorker {
   user: string;
   name: string;
+  /** Set when the user of the worker is switched off. A dispatcher of an older release does not
+   * send it. */
+  user_disabled?: boolean;
   /** Absent when the worker named none: it is unknown. */
   version?: string;
   /** Set when the versions of worker and dispatcher are both known and are not the same. */

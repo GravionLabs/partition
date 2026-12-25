@@ -43,6 +43,7 @@ Workers, readers and people reach the dispatcher over the network.
 - HTTPS with TLS 1.3 only. The listener needs a named address: one for every interface is refused ([the dispatcher](protocol.md#the-dispatcher)).
 - One token per worker. User and worker come from the token, never from a message, and only the hash of a token is stored ([the dispatcher](protocol.md#the-dispatcher), [transport](protocol.md#transport)).
 - A worker gets a job only of its own user and of a repository granted to that user ([guarantees of the store](store.md#guarantees)).
+- A person can take a grant away and switch a user off ([take a right away](running.md#take-a-right-away)). From then on no job of that right is handed out, and a switched-off user's read token and linked accounts read and change nothing.
 - Every lease has a **fencing token**. A heartbeat, event or result with an old token, of another worker or after the lease ended is refused ([guarantees of the store](store.md#guarantees)).
 - Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
 - A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
@@ -54,7 +55,8 @@ Workers, readers and people reach the dispatcher over the network.
 - The result of a worker is trusted. The dispatcher checks its shape, not its truth: not that the pull request it names belongs to the item, and not that the evidence of a review is what the session did.
 - A review need not run on another worker or for another user than the implementation.
 - Whoever reaches a listener learns from `GET /healthz`, without a token, whether the database, the reaction loop and the reader work, and whether GitHub is configured.
-- Worker and read tokens do not expire. They end when they are revoked or replaced.
+- Worker and read tokens do not expire. They end when they are revoked or replaced, and they hold nothing new while their user is switched off.
+- Taking a right away stops no running session: it goes on until its lease ends, and `partition token revoke` stops it at once. An approved head of an item of that user is still merged. A version of partition from before this does not know that a user is switched off.
 - Whoever can write the database counts as an admin ([settings in the store](configuration.md#settings-in-the-store)).
 - A named address may be a public one. Keeping the dispatcher in the home LAN is the task of the network.
 

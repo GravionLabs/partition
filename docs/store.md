@@ -25,6 +25,9 @@ partition db migrate
 | `partition user grant <name> <owner/repo>` | lets the workers of the user take the user's jobs of the repository |
 | `partition user link <user> <account>` | links an account of the identity provider, by its `sub`, to the user for the web app; an account linked to another user is refused |
 | `partition user unlink <user> <account>` | ends that link |
+| `partition user revoke <user> <owner/repo> --by <user>` | takes the grant away ([running.md](running.md#take-a-right-away)) |
+| `partition user disable <user> --by <user>` | switches the user off ([running.md](running.md#take-a-right-away)) |
+| `partition user enable <user> --by <user>` | switches the user on again |
 | `partition token create <user> <worker>` | prints a new token of the worker once; only its SHA-256 hash is stored, an older token stops working |
 | `partition token revoke <user> <worker>` | revokes the worker's token |
 | `partition token create-read <user> [--all]` | prints a new read token of the user once ([read.md](read.md)); only its SHA-256 hash is stored, an older one stops working |
@@ -36,7 +39,7 @@ partition db migrate
 | `partition slots <user> <worker> [<n>]` | limits the slots a worker uses ([running.md](running.md#limit-the-slots-of-a-worker)) |
 | `partition report --since <time>` | prints the figures of a period, reads only ([report.md](report.md#report)) |
 
-An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. The commands above write no event.
+An admin also adds a worker, replaces its token and removes it on the [web listener](read.md#add-and-remove-workers). There the change and its event (`worker.added`, `worker.token_replaced`, `worker.removed`) are one transaction, under the lock of the settings and of the row of the worker, which the claim locks too: no job is leased between the check for running sessions and the revocation. `user revoke`, `disable` and `enable` write one event each, in the transaction of the change; they take the lock of the settings and that of the pauses alone, which a claim shares, so no claim leases a job of the user after they returned. The other commands above write no event.
 
 All of them read the database URL from `PARTITION_DATABASE_URL`.
 
@@ -95,7 +98,7 @@ Two branches built side by side can take the same number, and git sees no confli
 | Table | Holds |
 | :-- | :-- |
 | `partition_migrations` | the applied migrations of the store: version, time and the release it is [compatible](#compatible-migrations) from |
-| `users` | name, creation time |
+| `users` | name, creation time, and since when the user is switched off (`disabled_at`, migration `0018`, compatible from release 0.7.0: a version before does not know it) |
 | `user_repos` | the repositories a user's workers may take jobs of |
 | `workers` | user, name, token hash, revocation, tags, harnesses, slots, last seen, the accounts at their limit as of the last pull, the version of the last registration and the number of its changes (migration `0009`), and the settings it applies: `applied_settings`, `max_slots` and `refused_settings` (migration `0016`) |
 | `events` | the append-only log: position, source, key, type, item with its [kind](#issues-and-tasks) or none, payload, time; unique on `(source, key)` |

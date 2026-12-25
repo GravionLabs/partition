@@ -85,7 +85,7 @@ func (s *Store) RevokeReadToken(ctx context.Context, user string) error {
 
 // AuthenticateReader returns what a read token allows: ErrUnknownToken for a
 // token that is no read token or was replaced, ErrRevokedToken for a revoked
-// one.
+// one and for one of a user who is switched off.
 func (s *Store) AuthenticateReader(ctx context.Context, token string) (Reader, error) {
 	hash := hashToken(token)
 	ctx, cancel := s.bound(ctx)
@@ -93,7 +93,7 @@ func (s *Store) AuthenticateReader(ctx context.Context, token string) (Reader, e
 	var r Reader
 	var revoked bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.name, t.read_all, t.revoked_at IS NOT NULL
+		SELECT u.id, u.name, t.read_all, t.revoked_at IS NOT NULL OR u.disabled_at IS NOT NULL
 		FROM read_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1`, hash[:]).Scan(&r.UserID, &r.User, &r.All, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -175,6 +175,8 @@ type TaskState struct {
 // WorkerState is a worker that is not revoked.
 type WorkerState struct {
 	User, Name string
+	// UserDisabled says that the user of the worker is switched off.
+	UserDisabled bool
 	// Version is empty when the worker named none.
 	Version string
 	Tags    []string
@@ -355,7 +357,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
-				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`
+				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
+				u.disabled_at IS NOT NULL
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -367,7 +370,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var raw, refused []byte
 			var id int64
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id,
-				&w.Applied, &w.MaxSlots, &refused, &w.Revision); err != nil {
+				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled); err != nil {
 				return w, err
 			}
 			if refused != nil {
