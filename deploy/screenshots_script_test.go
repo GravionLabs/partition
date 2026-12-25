@@ -35,15 +35,14 @@ func files(t *testing.T, names ...string) []string {
 }
 
 func TestPicturesOfNamedPages(t *testing.T) {
-	// A page with a narrow width has four pictures, the others two, also when
-	// it is named twice.
+	// A page has four pictures, also when it is named twice.
 	want := []string{"board-dark.png", "board-light.png", "board-narrow-dark.png", "board-narrow-light.png",
-		"settings-dark.png", "settings-light.png"}
+		"settings-dark.png", "settings-light.png", "settings-narrow-dark.png", "settings-narrow-light.png"}
 	if got := files(t, "settings", "board", "board"); !slices.Equal(got, want) {
 		t.Errorf("settings and board: %v", got)
 	}
 	// Without a name all of them.
-	if got := files(t); len(got) != 54 || !slices.Equal(got, files(t, pageNames()...)) {
+	if got := files(t); len(got) != 4*len(picturePages) || !slices.Equal(got, files(t, pageNames()...)) {
 		t.Errorf("%d pictures of all pages: %v", len(got), got)
 	}
 	if _, err := picturesOf([]string{"board", "board-narrow"}); err == nil {
@@ -71,6 +70,7 @@ func newScreenshotsScript(t *testing.T) *screenshotsScript {
 	s.write("bin/go", `#!/bin/sh
 touch "$STUB/called"
 printf '%s' "$PARTITION_PICTURES_PAGES" >"$STUB/pages"
+printf '%s|%s' "$PARTITION_DEMO_CLOCK" "$PARTITION_PICTURES_CLOCK" >"$STUB/clock"
 for page in ${PARTITION_PICTURES_PAGES:-all}; do echo new >"$PARTITION_PICTURES_DIR/$page-light.png"; done
 exit "${STUB_EXIT:-0}"
 `)
@@ -141,6 +141,10 @@ func TestScreenshotsWritesOnlyTheNamedPages(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(s.root, "pages")); got != "board settings" {
 		t.Errorf("pages taken: %q", got)
+	}
+	// The demo and the pages get the same fixed clock.
+	if got := readFile(t, filepath.Join(s.root, "clock")); got != "2026-01-15T14:00:00Z|2026-01-15T14:00:00Z" {
+		t.Errorf("clock: %q", got)
 	}
 	want := maps.Clone(old)
 	want["board-light.png"], want["settings-light.png"] = "new\n", "new\n"
