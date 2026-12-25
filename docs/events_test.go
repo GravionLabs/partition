@@ -2,147 +2,236 @@ package docs_test
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-var (
-	// eventForm is the form of an event type: two or more dotted words.
-	eventForm = regexp.MustCompile(`^[a-z_]+(\.[a-z_]+)+$`)
-	// notEvents only look like event types: names of files and hosts, keys of
-	// the configuration and columns of the database.
-	notEvents = regexp.MustCompile(`\.(yaml|yml|json|html|md|txt|crt|key|pem|pid|log|invalid|service|go|com)$|^(github\.app_\w+|[uw]\.\w+)$`)
-	// readers take event types to look events up: naming one there writes
-	// nothing.
-	readers = []string{
-		"OpenRequests", "OpenWrites", "OpenProposalRepos", "OpenProposals", "OpenProposalsTx", "RepoEventsSince",
-		"LatestPerSubject", "CauseTasks", "TaskRuns", "TaskRunsTx", "IssueEvents", "LastNamedTx", "LastReleaseMerge",
-		"Subscribed", "Contains", "ContainsFunc", "named",
-	}
-)
+// module is the import path of the repository.
+const module = "github.com/GravionLabs/partition/"
 
-// writtenEvents returns the event types a set of Go files writes. A type is
-// written where it, or a constant that holds it, is used as a value: in a
-// field of an event, an argument, an assignment or a result. A comparison, a
-// case, an element of a list, a key of a map, an argument of a reader and the
-// declaration of the constant write nothing. The events of a session have the
-// first argument of emit as their type.
-func writtenEvents(files []*ast.File) []string {
-	constants := map[string]string{}
-	name := func(file *ast.File, e ast.Expr) (string, bool) {
-		switch e := e.(type) {
+// sources is a set of type-checked packages. Packages outside the repository
+// are empty: what comes from them has no type, which the check tolerates.
+type sources struct {
+	files *token.FileSet
+	info  *types.Info
+	// packages by import path, syntax by the path of the package.
+	packages map[string]*types.Package
+	syntax   map[string][]*ast.File
+	parse    func(files *token.FileSet, path string) ([]*ast.File, error)
+}
+
+func newSources(parse func(*token.FileSet, string) ([]*ast.File, error)) *sources {
+	return &sources{
+		files: token.NewFileSet(),
+		info: &types.Info{
+			Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
+		},
+		packages: map[string]*types.Package{}, syntax: map[string][]*ast.File{}, parse: parse,
+	}
+}
+
+// Import implements types.Importer.
+func (s *sources) Import(path string) (*types.Package, error) {
+	if pkg := s.packages[path]; pkg != nil {
+		return pkg, nil
+	}
+	if !strings.HasPrefix(path, module) {
+		pkg := types.NewPackage(path, filepath.Base(path))
+		pkg.MarkComplete()
+		s.packages[path] = pkg
+		return pkg, nil
+	}
+	files, err := s.parse(s.files, path)
+	if err != nil {
+		return nil, err
+	}
+	config := types.Config{Importer: s, Error: func(error) {}}
+	pkg, _ := config.Check(path, s.files, files, s.info)
+	s.packages[path], s.syntax[path] = pkg, files
+	return pkg, nil
+}
+
+// result is one result of a function.
+type result struct {
+	function types.Object
+	index    int
+}
+
+// writtenEvents returns the event types the packages write, without those
+// skip names. It starts at what is stored, the field Type of a NewEvent and
+// the first argument of emit of the worker's event log, and goes back over the
+// variables, parameters, fields and results that feed it. Any other use, such
+// as a comparison, a query or a lookup, writes nothing. The second list names
+// expressions that feed a write in a form this does not follow.
+func writtenEvents(s *sources, skip ...string) (written, unknown []string) {
+	// feeds holds what is assigned to a variable, a parameter or a field, or
+	// returned as a result.
+	feeds := map[any][]ast.Expr{}
+	// results holds the variables that take one of several results.
+	results := map[any][]result{}
+	object := func(e ast.Expr) types.Object {
+		switch e := ast.Unparen(e).(type) {
 		case *ast.Ident:
-			return file.Name.Name + "." + e.Name, true
+			if o := s.info.Defs[e]; o != nil {
+				return o
+			}
+			return s.info.Uses[e]
 		case *ast.SelectorExpr:
-			if x, ok := e.X.(*ast.Ident); ok {
-				return x.Name + "." + e.Sel.Name, true
+			return s.info.Uses[e.Sel]
+		}
+		return nil
+	}
+	feed := func(to any, from ast.Expr) { feeds[to] = append(feeds[to], from) }
+	assign := func(to, from []ast.Expr) {
+		for i, e := range to {
+			o := object(e)
+			if o == nil {
+				continue
 			}
-		}
-		return "", false
-	}
-	text := func(e ast.Expr) (string, bool) {
-		lit, ok := e.(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			return "", false
-		}
-		s, err := strconv.Unquote(lit.Value)
-		return s, err == nil
-	}
-	// Constants may name others, of any package: until nothing is new.
-	for more := true; more; {
-		more = false
-		for _, file := range files {
-			for _, decl := range file.Decls {
-				group, ok := decl.(*ast.GenDecl)
-				if !ok || group.Tok != token.CONST {
-					continue
-				}
-				for _, spec := range group.Specs {
-					spec := spec.(*ast.ValueSpec)
-					for i, id := range spec.Names {
-						key := file.Name.Name + "." + id.Name
-						if _, known := constants[key]; known || i >= len(spec.Values) {
-							continue
-						}
-						value, ok := text(spec.Values[i])
-						if !ok {
-							if other, named := name(file, spec.Values[i]); named {
-								value, ok = constants[other]
-							}
-						}
-						if ok {
-							constants[key], more = value, true
-						}
+			if len(from) == len(to) {
+				feed(o, from[i])
+			} else if len(from) == 1 {
+				if call, ok := ast.Unparen(from[0]).(*ast.CallExpr); ok {
+					if f := object(call.Fun); f != nil {
+						results[o] = append(results[o], result{f, i})
 					}
 				}
 			}
 		}
 	}
-
-	written := map[string]bool{}
-	for _, file := range files {
-		use := func(e ast.Expr) {
-			value, ok := text(e)
-			if !ok {
-				if key, named := name(file, e); named {
-					value, ok = constants[key]
-				}
-			}
-			if ok && eventForm.MatchString(value) && !notEvents.MatchString(value) {
-				written[value] = true
-			}
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
+	var open []any
+	// returns collects the results of a function; those of a function inside
+	// it are its own.
+	returns := func(function types.Object, body *ast.BlockStmt) {
+		ast.Inspect(body, func(n ast.Node) bool {
 			switch n := n.(type) {
-			case *ast.GenDecl:
-				return n.Tok != token.CONST
-			case *ast.KeyValueExpr:
-				// A literal is a type only in a field named Type.
-				if _, literal := n.Value.(*ast.BasicLit); !literal {
-					use(n.Value)
-				} else if key, ok := n.Key.(*ast.Ident); ok && key.Name == "Type" {
-					use(n.Value)
-				}
-			case *ast.CallExpr:
-				called := ""
-				switch f := n.Fun.(type) {
-				case *ast.Ident:
-					called = f.Name
-				case *ast.SelectorExpr:
-					called = f.Sel.Name
-				}
-				if called == "emit" && len(n.Args) > 0 {
-					// The type of a session event need not be dotted.
-					if value, ok := text(n.Args[0]); ok {
-						written[value] = true
-					}
-				}
-				if slices.Contains(readers, called) {
-					return true
-				}
-				for _, arg := range n.Args {
-					use(arg)
-				}
-			case *ast.AssignStmt:
-				for _, e := range n.Rhs {
-					use(e)
-				}
+			case *ast.FuncLit:
+				return false
 			case *ast.ReturnStmt:
-				for _, e := range n.Results {
-					use(e)
+				for i, e := range n.Results {
+					feed(result{function, i}, e)
 				}
 			}
 			return true
 		})
 	}
-	return slices.Sorted(maps.Keys(written))
+	for path, files := range s.syntax {
+		if slices.Contains(skip, strings.TrimPrefix(path, module)) {
+			continue
+		}
+		for _, file := range files {
+			ast.Inspect(file, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.TypeSpec:
+					if fields, ok := n.Type.(*ast.StructType); ok && n.Name.Name == "NewEvent" {
+						for _, field := range fields.Fields.List {
+							for _, name := range field.Names {
+								if name.Name == "Type" {
+									open = append(open, s.info.Defs[name])
+								}
+							}
+						}
+					}
+				case *ast.FuncDecl:
+					function := s.info.Defs[n.Name]
+					if n.Body != nil {
+						returns(function, n.Body)
+					}
+					if signature, ok := function.Type().(*types.Signature); ok && n.Name.Name == "emit" && signature.Recv() != nil &&
+						strings.HasSuffix(signature.Recv().Type().String(), ".eventLog") {
+						open = append(open, signature.Params().At(0))
+					}
+				case *ast.AssignStmt:
+					assign(n.Lhs, n.Rhs)
+					for i, e := range n.Rhs {
+						// A function in a variable is called by its name.
+						if f, ok := e.(*ast.FuncLit); ok && len(n.Rhs) == len(n.Lhs) {
+							if o := object(n.Lhs[i]); o != nil {
+								returns(o, f.Body)
+							}
+						}
+					}
+				case *ast.ValueSpec:
+					names := make([]ast.Expr, len(n.Names))
+					for i, name := range n.Names {
+						names[i] = name
+					}
+					assign(names, n.Values)
+				case *ast.CompositeLit:
+					structure, _ := types.Unalias(s.info.TypeOf(n)).(interface{ Underlying() types.Type })
+					for i, e := range n.Elts {
+						if pair, ok := e.(*ast.KeyValueExpr); ok {
+							if key, ok := pair.Key.(*ast.Ident); ok {
+								if field, ok := s.info.Uses[key].(*types.Var); ok && field.IsField() {
+									feed(field, pair.Value)
+								}
+							}
+						} else if structure != nil {
+							if fields, ok := structure.Underlying().(*types.Struct); ok && i < fields.NumFields() {
+								feed(fields.Field(i), e)
+							}
+						}
+					}
+				case *ast.CallExpr:
+					signature, ok := s.info.TypeOf(n.Fun).(*types.Signature)
+					if !ok {
+						break
+					}
+					// A function in a variable: its parameters are those of the
+					// literal, which the type of the variable shares.
+					for i, arg := range n.Args {
+						if last := signature.Params().Len() - 1; last >= 0 {
+							feed(signature.Params().At(min(i, last)), arg)
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+
+	found, seen := map[string]bool{}, map[any]bool{}
+	for len(open) > 0 {
+		at := open[len(open)-1]
+		open = open[:len(open)-1]
+		if seen[at] {
+			continue
+		}
+		seen[at] = true
+		for _, r := range results[at] {
+			open = append(open, r)
+		}
+		for _, e := range feeds[at] {
+			e = ast.Unparen(e)
+			if value := s.info.Types[e].Value; value != nil {
+				// An empty type is refused by the store.
+				if value.Kind() == constant.String && constant.StringVal(value) != "" {
+					found[constant.StringVal(value)] = true
+				}
+				continue
+			}
+			if call, ok := e.(*ast.CallExpr); ok {
+				if f := object(call.Fun); f != nil {
+					open = append(open, result{f, 0})
+					continue
+				}
+			}
+			if o, ok := object(e).(*types.Var); ok {
+				open = append(open, o)
+				continue
+			}
+			unknown = append(unknown, s.files.Position(e.Pos()).String())
+		}
+	}
+	return slices.Sorted(maps.Keys(found)), unknown
 }
 
 // referencedEvents returns the types of the tables of docs/events.md, and the
@@ -164,27 +253,40 @@ func referencedEvents(text string) (types, incomplete []string) {
 	return types, incomplete
 }
 
-// goSources parses the Go files of the patterns, without the tests.
-func goSources(t *testing.T, patterns ...string) []*ast.File {
+// repositorySources checks every package of the binary, without the tests.
+func repositorySources(t *testing.T) *sources {
 	t.Helper()
-	var files []*ast.File
-	for _, pattern := range patterns {
-		paths, err := filepath.Glob(pattern)
-		if err != nil || len(paths) == 0 {
-			t.Fatalf("%s matches no file: %v", pattern, err)
+	s := newSources(func(files *token.FileSet, path string) ([]*ast.File, error) {
+		names, err := filepath.Glob(filepath.Join("..", strings.TrimPrefix(path, module), "*.go"))
+		if err != nil {
+			return nil, err
 		}
-		for _, path := range paths {
-			if strings.HasSuffix(path, "_test.go") {
+		var parsed []*ast.File
+		for _, name := range names {
+			if strings.HasSuffix(name, "_test.go") {
 				continue
 			}
-			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			file, err := parser.ParseFile(files, name, nil, 0)
 			if err != nil {
+				return nil, err
+			}
+			parsed = append(parsed, file)
+		}
+		return parsed, nil
+	})
+	for _, pattern := range []string{"../internal/*/*.go", "../internal/*/*/*.go", "../cmd/*/*.go"} {
+		names, err := filepath.Glob(pattern)
+		if err != nil || len(names) == 0 {
+			t.Fatalf("%s matches no file: %v", pattern, err)
+		}
+		for _, name := range names {
+			dir := strings.TrimPrefix(filepath.ToSlash(filepath.Dir(name)), "../")
+			if _, err := s.Import(module + dir); err != nil {
 				t.Fatal(err)
 			}
-			files = append(files, file)
 		}
 	}
-	return files
+	return s
 }
 
 // TestReferenceListsTheEvents compares docs/events.md with the event types the
@@ -195,14 +297,21 @@ func TestReferenceListsTheEvents(t *testing.T) {
 	for _, typ := range incomplete {
 		t.Errorf("docs/events.md: %s needs a source, key, payload, writer and reader", typ)
 	}
-	written := writtenEvents(goSources(t, "../internal/*/*.go", "../internal/*/*/*.go", "../cmd/*/*.go"))
+	code := repositorySources(t)
+	written, unknown := writtenEvents(code)
+	for _, at := range unknown {
+		t.Errorf("%s feeds the type of an event in a form writtenEvents does not follow", at)
+	}
 	for _, typ := range written {
 		if !slices.Contains(documented, typ) {
 			t.Errorf("docs/events.md does not list %s", typ)
 		}
 	}
+	// The fakes and the demo also write types of the operation: they do not
+	// stand for its writers. The types of the demo are its own.
+	operation, _ := writtenEvents(code, "internal/fake", "internal/demo")
 	for _, typ := range documented {
-		if !slices.Contains(written, typ) {
+		if !slices.Contains(operation, typ) && !(strings.HasPrefix(typ, "demo.") && slices.Contains(written, typ)) {
 			t.Errorf("docs/events.md lists %s, which nothing writes", typ)
 		}
 	}
@@ -211,37 +320,86 @@ func TestReferenceListsTheEvents(t *testing.T) {
 	}
 }
 
-// TestWrittenEvents: only a use as a value writes a type.
+// TestWrittenEvents: only what reaches the type of a stored event is written.
 func TestWrittenEvents(t *testing.T) {
 	t.Parallel()
-	source := `package p
+	const source = `package p
 const (
 	compared = "a.compared"
 	listed   = "a.listed"
 	looked   = "a.looked"
+	queried  = "a.queried"
+	wanted   = "a.wanted"
+	appended = "a.appended"
+	read     = "a.read"
 	field    = "a.field"
 	passed   = "a.passed"
+	through  = "a.through"
+	started  = "a.started"
+	assigned = "a.assigned"
+	returned = "a.returned"
+	second   = "a.second"
+	closure  = "a.closure"
 	alias    = field
 )
-var list = []string{listed}
-func f(typ string) string {
+type NewEvent struct{ Key, Type string }
+type Event struct{ Type string }
+type NewTask struct{ Requested string }
+type Query struct{ Requested, SyncStopped string }
+type eventLog struct{}
+func (e *eventLog) emit(typ, tone string) {}
+type store struct{}
+func (s store) AppendEvent(ev NewEvent) {}
+func (s store) IssueEventsSince(types ...string) []Event { return nil }
+func (s store) start(task NewTask) { s.AppendEvent(NewEvent{Key: wanted, Type: task.Requested}) }
+func planKeys(typ string) {}
+func write(key, typ string) { record(key, typ) }
+func record(key, typ string) { store{}.AppendEvent(NewEvent{key, typ}) }
+func outcome() (string, error) { return returned, nil }
+func one() string { return second }
+func Subscribes() []string { return append([]string{listed}, appended) }
+func f(s store, tx interface{ Query(sql string, args ...any) }, events *eventLog, typ string) string {
 	switch typ {
 	case compared:
 	}
 	_ = typ == compared
-	s.RepoEventsSince(looked)
-	_ = Event{Type: alias}
-	_ = Event{Type: "a.literal"}
-	write(passed)
-	events.emit("progress")
-	return "a.name"
+	tx.Query("SELECT", queried)
+	s.IssueEventsSince(looked)
+	planKeys(looked)
+	_ = Query{Requested: read, SyncStopped: read}
+	_ = Event{Type: read}
+	s.AppendEvent(NewEvent{Type: alias})
+	s.AppendEvent(NewEvent{Type: "a.literal"})
+	write(looked, passed)
+	s.start(NewTask{Requested: started})
+	kind := assigned
+	if typ == "" {
+		kind = through
+	}
+	write("key", kind)
+	got, _ := outcome()
+	write("key", got)
+	write("key", one())
+	inner := func(typ string) { write("key", typ) }
+	inner(closure)
+	events.emit("progress", "info")
+	return read
 }`
-	file, err := parser.ParseFile(token.NewFileSet(), "p.go", source, 0)
-	if err != nil {
+	s := newSources(func(files *token.FileSet, path string) ([]*ast.File, error) {
+		file, err := parser.ParseFile(files, "p.go", source, 0)
+		return []*ast.File{file}, err
+	})
+	if _, err := s.Import(module + "p"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"a.field", "a.literal", "a.name", "a.passed", "progress"}
-	if got := writtenEvents([]*ast.File{file}); !slices.Equal(got, want) {
-		t.Errorf("written %v, want %v", got, want)
+	want := []string{
+		"a.assigned", "a.closure", "a.field", "a.literal", "a.passed", "a.returned", "a.second", "a.started", "a.through", "progress",
+	}
+	got, unknown := writtenEvents(s)
+	if !slices.Equal(got, want) || len(unknown) > 0 {
+		t.Errorf("written %v, want %v; not followed: %v", got, want, unknown)
+	}
+	if got, _ := writtenEvents(s, "p"); len(got) > 0 {
+		t.Errorf("a skipped package writes %v", got)
 	}
 }
