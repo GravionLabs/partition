@@ -136,7 +136,7 @@ const outcomes: Record<Session['outcome'], string> = {
         <p class="needs">
           <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
           @if (item()?.handover_since; as since) {
-            &ngsp;<app-ago [at]="since" [now]="now()" />
+            &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
           }
         </p>
         @if (byPerson()) {
