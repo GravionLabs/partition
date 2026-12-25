@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [together-1, together-2, together-3, apart-1, apart-2, apart-3]
+        variant: [together-1, together-2, together-3, together-4, together-5, together-6]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
