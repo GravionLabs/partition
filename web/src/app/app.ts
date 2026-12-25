@@ -11,11 +11,12 @@ import { Session } from './auth/session';
 import { DashboardStore } from './data/dashboard.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
+import { PageLoad } from './page-load';
 
 /** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Gate, HxWebLayout],
+  imports: [Gate, HxWebLayout, PageLoad],
   styles: `
     .person {
       max-width: 8rem;
@@ -68,6 +69,8 @@ import { Gate } from './gate';
     } @else {
       <app-gate />
     }
+    <!-- Always there: the code of the first page may fail before there is a state. -->
+    <app-page-load />
   `,
 })
 export class App {

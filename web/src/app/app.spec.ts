@@ -1,8 +1,13 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { Component, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
+import ts from 'typescript';
 import { Dispatcher, FakeSession, item, origin, state } from '../testing/dispatcher';
 import { App } from './app';
 import { appConfig } from './app.config';
+import { routes } from './app.routes';
 import { BROWSER } from './auth/browser';
 import { Session } from './auth/session';
 import { FETCH } from './data/api';
@@ -21,6 +26,7 @@ function stubMatchMedia(): void {
 
 let session: FakeSession;
 let dispatcher: Dispatcher;
+let assigned: string[];
 
 async function render(path: string): Promise<HTMLElement> {
   TestBed.configureTestingModule({
@@ -28,7 +34,7 @@ async function render(path: string): Promise<HTMLElement> {
       appConfig.providers,
       { provide: Session, useValue: session },
       { provide: FETCH, useValue: dispatcher.fetch },
-      { provide: BROWSER, useValue: { href: () => origin + path, assign: () => undefined } },
+      { provide: BROWSER, useValue: { href: () => origin + path, assign: (url: string) => assigned.push(url) } },
     ],
   });
   const fixture = TestBed.createComponent(App);
@@ -37,6 +43,38 @@ async function render(path: string): Promise<HTMLElement> {
   await new Promise((resolve) => setTimeout(resolve));
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
+}
+
+/**
+ * What the first load takes: every file and package that `src/main.ts` reaches
+ * with static imports. `import()` and `import type` load nothing at the start.
+ */
+function firstLoad(): { files: string[]; packages: string[] } {
+  // `ng test` runs in web/.
+  const files = new Set([resolve(process.cwd(), 'src/main.ts')]);
+  const packages = new Set<string>();
+  for (const file of files) {
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
+    for (const statement of source.statements) {
+      if (
+        !(ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) ||
+        !statement.moduleSpecifier ||
+        (ts.isImportDeclaration(statement)
+          ? statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+          : statement.isTypeOnly)
+      ) {
+        continue;
+      }
+      const from = (statement.moduleSpecifier as ts.StringLiteral).text;
+      if (!from.startsWith('.')) {
+        packages.add(from);
+        continue;
+      }
+      const path = resolve(dirname(file), from);
+      files.add(existsSync(`${path}.ts`) ? `${path}.ts` : resolve(path, 'index.ts'));
+    }
+  }
+  return { files: [...files], packages: [...packages] };
 }
 
 const press = (element: HTMLElement, name: string) =>
@@ -48,6 +86,7 @@ describe('App', () => {
     session = new FakeSession();
     dispatcher = new Dispatcher();
     dispatcher.snapshot = state(1, { items: [item(42)] });
+    assigned = [];
   });
 
   it('shows the frame: navigation, page header and status bar', async () => {
@@ -214,5 +253,169 @@ describe('App', () => {
     const element = await render('/');
 
     expect(element.querySelector('app-control-room h2')?.textContent).toBe('Nothing here yet');
+  });
+
+  it('loads no chart code, no dashboard, settings or item with the first load', () => {
+    const { files, packages } = firstLoad();
+
+    // The walk is one that finds what is there.
+    expect(files.some((file) => file.endsWith('/app/room/control-room.ts'))).toBe(true);
+    expect(packages).toContain('@gravionlabs/helix-app/web');
+    expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
+    expect(
+      files.filter((file) => /\/(dashboard-page|trend-chart|settings-page|item\/item)\.ts$/.test(file)),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['/dashboard', 'app-dashboard-page'],
+    ['/settings', 'app-settings-page'],
+    ['/items/GravionLabs/partition/42', 'app-item'],
+  ])('loads the page of %s when it is opened', async (path, page) => {
+    const element = await render(path);
+
+    expect(element.querySelector(page)).not.toBeNull();
+    expect(element.querySelector('app-page-load')?.textContent?.trim()).toBe('');
+  });
+
+  describe('a page whose code is loaded', () => {
+    let loaded: (component: Type<unknown>) => void;
+    let failed: (error: Error) => void;
+
+    @Component({ template: 'The slow page' })
+    class SlowPage {}
+
+    /** The app at the control room, with a page whose code arrives when the test says so. */
+    async function open(mayOpen: () => boolean | Promise<boolean> = () => true) {
+      const element = await render('/');
+      const router = TestBed.inject(Router);
+      router.resetConfig([
+        { path: 'slow', loadComponent: load, canActivate: [mayOpen] },
+        ...routes,
+      ]);
+      const settle = async () => {
+        await new Promise((resolve) => setTimeout(resolve));
+        TestBed.tick();
+      };
+      const go = async (path: string) => {
+        void router.navigateByUrl(path).catch(() => undefined);
+        await settle();
+      };
+      const shown = () => element.querySelector('app-page-load')!.textContent!.trim();
+      return { element, go, settle, shown };
+    }
+
+    const load = () =>
+      new Promise<Type<unknown>>((resolve, reject) => {
+        loaded = resolve;
+        failed = reject;
+      });
+
+    it('shows that it is loading, until the page is there', async () => {
+      const { element, go, settle, shown } = await open();
+
+      await go('/slow');
+
+      expect(shown()).toBe('Loading the page …');
+      expect(element.querySelector('app-page-load [role="status"]')).not.toBeNull();
+      expect(element.querySelector('hx-progress-spinner')).not.toBeNull();
+
+      loaded(SlowPage);
+      await settle();
+
+      expect(shown()).toBe('');
+      expect(element.textContent).toContain('The slow page');
+    });
+
+    it('stops showing it when the user goes elsewhere', async () => {
+      const { go, settle, shown } = await open();
+      await go('/slow');
+
+      await go('/board');
+
+      expect(shown()).toBe('');
+
+      // What arrives or fails late is not the matter of the page the user is on.
+      failed(new TypeError('offline'));
+      await settle();
+      expect(shown()).toBe('');
+    });
+
+    it('shows that it is loading again when the address changes meanwhile', async () => {
+      const { go, shown } = await open();
+      await go('/slow');
+
+      await go('/slow?repo=GravionLabs/partition');
+
+      expect(shown()).toBe('Loading the page …');
+    });
+
+    it('does not say it is loading while a guard waits for an answer', async () => {
+      const { go, shown } = await open(() => new Promise<boolean>(() => undefined));
+
+      await go('/slow');
+
+      expect(shown()).toBe('');
+    });
+
+    it('says what to do when it cannot be loaded, and loads the app anew there', async () => {
+      const { element, go, settle, shown } = await open();
+      await go('/slow?repo=a');
+
+      failed(new TypeError('Failed to fetch dynamically imported module'));
+      await settle();
+
+      expect(element.querySelector('app-page-load [role="alert"]')?.textContent).toContain(
+        'The page could not be loaded. Check the connection, then reload the page.',
+      );
+      expect(shown()).not.toContain('Loading the page');
+      press(element, 'Reload the page');
+      expect(assigned).toEqual(['/slow?repo=a']);
+    });
+
+    it('takes the failure away when another page is opened, also the one before', async () => {
+      const { go, settle, shown } = await open();
+
+      for (const next of ['/board', '/?repo=a', '/']) {
+        await go('/slow');
+        failed(new TypeError('offline'));
+        await settle();
+        expect(shown()).toContain('could not be loaded');
+
+        await go(next);
+
+        expect(shown()).toBe('');
+      }
+    });
+
+    it('keeps a failure that comes before there is a state', async () => {
+      let answer: (response: Response) => void;
+      dispatcher.states.push(new Promise<Response>((resolve) => (answer = resolve)));
+      const { element, go, settle, shown } = await open();
+      expect(element.querySelector('hx-nav-rail')).toBeNull();
+      await go('/slow');
+      failed(new TypeError('offline'));
+      await settle();
+
+      answer!(Dispatcher.answer(dispatcher.snapshot));
+      await settle();
+
+      expect(element.querySelector('hx-nav-rail')).not.toBeNull();
+      expect(shown()).toContain('could not be loaded');
+    });
+
+    it('tries again when the page is opened again', async () => {
+      const { go, settle, shown } = await open();
+      await go('/slow');
+      failed(new TypeError('offline'));
+      await settle();
+
+      await go('/slow');
+
+      expect(shown()).toBe('Loading the page …');
+      loaded(SlowPage);
+      await settle();
+      expect(shown()).toBe('');
+    });
   });
 });
