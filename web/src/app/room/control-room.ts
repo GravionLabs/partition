@@ -1,10 +1,15 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
 } from "@angular/core";
 import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { Notifications } from "../notify/notifications";
+import { NotifyProblemMessage } from "../notify/notify-problem";
+import { NotifySwitch } from "../notify/notify-switch";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { GiveBack } from "../item/give-back";
@@ -28,6 +33,8 @@ import { Workers } from "./workers";
     GiveBack,
     HxPageHeader,
     KeepFocus,
+    NotifyProblemMessage,
+    NotifySwitch,
     RepoFilter,
     Rows,
     Today,
@@ -120,7 +127,10 @@ import { Workers } from "./workers";
     }
   `,
   template: `
-    <hx-page-header title="Control room" subtitle="What needs a person?" />
+    <hx-page-header title="Control room" subtitle="What needs a person?">
+      <app-notify-switch hxPageActions />
+    </hx-page-header>
+    <app-notify-problem />
     @if (nothing()) {
       <h2>Nothing here yet</h2>
       <p>
@@ -256,6 +266,21 @@ export class ControlRoom {
   );
 
   constructor() {
+    // A click on a notification: the focus goes to its row, which scrolls to it. A row
+    // that is gone is not there to take it, and the page stays as it is.
+    const notifications = inject(Notifications);
+    const host: HTMLElement = inject(ElementRef).nativeElement;
+    afterRenderEffect(() => {
+      const key = notifications.target();
+      if (key === null || !this.store.state()) {
+        return;
+      }
+      this.needs();
+      [...host.querySelectorAll<HTMLElement>('.needs [data-key]')]
+        .find((row) => row.getAttribute('data-key') === key)
+        ?.focus();
+      notifications.target.set(null);
+    });
     // Roles may have changed since another page read them.
     inject(Me).outdate();
   }
