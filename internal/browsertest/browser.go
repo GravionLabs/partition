@@ -66,6 +66,7 @@ type request struct {
 // networkEvent is what the events of the domain Network have in common.
 type networkEvent struct {
 	RequestID string `json:"requestId"`
+	Type      string `json:"type"`
 	Request   struct {
 		Method string `json:"method"`
 		URL    string `json:"url"`
@@ -87,6 +88,10 @@ func (b *Browser) follow(method string, params json.RawMessage) {
 	}
 	switch method {
 	case "Network.requestWillBeSent":
+		// Chrome does not end the requests of a page that is left.
+		if event.Type == "Document" {
+			clear(b.open)
+		}
 		// Without the query: that of a sign-in has its code.
 		where, _, _ := strings.Cut(event.Request.URL, "?")
 		b.open[event.RequestID] = request{what: event.Request.Method + " " + where, at: time.Now()}
@@ -96,7 +101,7 @@ func (b *Browser) follow(method string, params json.RawMessage) {
 			b.open[event.RequestID] = r
 		}
 	case "Network.loadingFailed":
-		b.failed = append(b.failed, b.open[event.RequestID].what+": "+event.ErrorText)
+		b.failed = append(b.failed, time.Now().UTC().Format("15:04:05.000 ")+b.open[event.RequestID].what+": "+event.ErrorText)
 		b.failed = b.failed[max(0, len(b.failed)-20):]
 		delete(b.open, event.RequestID)
 	case "Network.loadingFinished":
