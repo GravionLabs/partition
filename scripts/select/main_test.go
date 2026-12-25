@@ -100,6 +100,69 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 	}
 }
 
+func TestADocumentationChangeReachesTheSite(t *testing.T) {
+	t.Parallel()
+	r, packages := real(t)
+	// The published pages are those of site/pages.mjs.
+	list, err := os.ReadFile(filepath.Join(root, "site/pages.mjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ = bytes.Cut(list, []byte("export const pages = {"))
+	list, _, _ = bytes.Cut(list, []byte("\n};"))
+	reached := []string{"GLOSSARY.md", "README.md", "docs/images/control-room-light.png", "docs/gone.md",
+		"site/pages.mjs", "site/src/components/Loop.astro"}
+	for _, m := range regexp.MustCompile(`(?m)^  '?([a-z-]+)'?:`).FindAllSubmatch(list, -1) {
+		if name := string(m[1]); name != "glossary" {
+			reached = append(reached, "docs/"+name+".md")
+		}
+	}
+	if len(reached) < 20 {
+		t.Fatalf("only %d files found", len(reached))
+	}
+	for _, file := range reached {
+		if p := decide(r, packages, []string{file}); p.siteWhy == "" {
+			t.Errorf("%s: the site is left out: %q", file, p.all)
+		}
+	}
+	for _, file := range []string{"AGENTS.md", "web/src/app/app.ts", "internal/flow/default.go", "deploy/compose.yaml"} {
+		if p := decide(r, packages, []string{file}); p.all != "" || p.siteWhy != "" {
+			t.Errorf("%s: the site runs: %q %q", file, p.all, p.siteWhy)
+		}
+	}
+}
+
+// What the site and its tests read outside site/ selects the site.
+func TestTheRulesKnowWhatTheSiteReads(t *testing.T) {
+	t.Parallel()
+	r, packages := real(t)
+	files := tracked(t)
+	literal := regexp.MustCompile(`'((?:\.\./)+[^'$]*)'`)
+	read := 0
+	for _, source := range files {
+		if !strings.HasPrefix(source, "site/tests/") && !strings.HasPrefix(source, "site/src/") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(root, source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range literal.FindAllStringSubmatch(string(data), -1) {
+			target := path.Join(path.Dir(source), m[1])
+			if strings.HasPrefix(target, "site/") || !slices.Contains(files, target) {
+				continue
+			}
+			read++
+			if p := decide(r, packages, []string{target}); p.siteWhy == "" {
+				t.Errorf("%s reads %s, but a change of it leaves out the site: %q", source, target, p.all)
+			}
+		}
+	}
+	if read < 5 {
+		t.Fatalf("only %d reads found", read)
+	}
+}
+
 func TestInDoubtEverythingRuns(t *testing.T) {
 	t.Parallel()
 	r, packages := real(t)
@@ -120,7 +183,7 @@ func TestInDoubtEverythingRuns(t *testing.T) {
 		"the database of the gate": "deploy/compose.test.yaml",
 	} {
 		p := decide(r, packages, []string{"docs/running.md", file})
-		if p.all == "" || p.web != "all" || len(p.tests) != len(packages) {
+		if p.all == "" || p.web != "all" || p.siteWhy == "" || len(p.tests) != len(packages) {
 			t.Errorf("%s (%s): all %q, web %q, %d of %d packages", name, file, p.all, p.web, len(p.tests), len(packages))
 		}
 	}
@@ -234,12 +297,24 @@ func TestWithoutABaseOrRulesEverythingRuns(t *testing.T) {
 		}
 	}
 	var stdout, stderr bytes.Buffer
+	sites := filepath.Join(t.TempDir(), "site.json")
+	write(t, filepath.Dir(sites), map[string]string{"site.json": `{"rules": [{"paths": ["docs/"], "site": true, "why": "published"}]}`})
+	write(t, dir, map[string]string{"docs/x.md": ""})
+	run(dir, sites, "HEAD", &stdout, &stderr)
+	if stdout.String() != "all=0\nweb=none\nsite=1\n" || !strings.Contains(stderr.String(), "runs tests and build of site/: docs/x.md changed: published") {
+		t.Errorf("a document: %q, %q", stdout.String(), stderr.String())
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
 	write(t, dir, map[string]string{"a/a.go": "package a // changed\n"})
 	run(dir, good, "HEAD", &stdout, &stderr)
-	if stdout.String() != "all=0\nweb=none\npackage=./a\n" {
+	if stdout.String() != "all=0\nweb=none\nsite=0\npackage=./a\n" {
 		t.Errorf("a change: %q, %q", stdout.String(), stderr.String())
 	}
-	for _, want := range []string{"gofmt and go vet", "leaves out web/", "tests ./a: a/a.go changed"} {
+	for _, want := range []string{"gofmt and go vet", "leaves out web/", "leaves out site/", "tests ./a: a/a.go changed"} {
 		if !strings.Contains(stderr.String(), want) {
 			t.Errorf("not said: %q in %q", want, stderr.String())
 		}
@@ -254,9 +329,6 @@ func tracked(t *testing.T) []string {
 	}
 	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
 }
-
-// What the rules leave to the workflow of the site.
-var siteTests = "site/tests/"
 
 func TestEveryFolderWithTestsIsReached(t *testing.T) {
 	t.Parallel()
@@ -279,10 +351,9 @@ func TestEveryFolderWithTestsIsReached(t *testing.T) {
 			if p.all != "" || p.web != "all" {
 				t.Errorf("%s: no rule runs the tests of the web app: %q", file, p.all)
 			}
-		case strings.HasPrefix(file, siteTests):
-			pages, err := os.ReadFile(filepath.Join(root, ".github/workflows/pages.yml"))
-			if err != nil || !strings.Contains(string(pages), "pull_request:") {
-				t.Errorf("%s: pages.yml does not test the site on a pull request", file)
+		case strings.HasPrefix(file, "site/"):
+			if p.all != "" || p.siteWhy == "" {
+				t.Errorf("%s: no rule runs the tests of the site: %q", file, p.all)
 			}
 		default:
 			t.Errorf("%s: a folder with tests that no rule reaches", file)
@@ -364,7 +435,7 @@ func fake(t *testing.T) (dir string, env []string) {
 	t.Helper()
 	dir = t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	script := "#!/bin/sh\necho \"$(basename \"$0\") $* full=$PARTITION_TEST_FULL\" >>\"$LOG\"\n"
+	script := "#!/bin/sh\nin=; [ \"$(basename \"$PWD\")\" = site ] && in=' in site'\necho \"$(basename \"$0\") $* full=$PARTITION_TEST_FULL$in\" >>\"$LOG\"\n"
 	files := map[string]string{}
 	for _, name := range []string{"npm", "node", "gofmt"} {
 		files["bin/"+name] = script
@@ -383,8 +454,11 @@ func TestVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	everything := []string{"npm ci full=1", "npm run lint full=1", "npm test full=1", "npm run build full=1",
-		"go vet ./... full=1", "go test ./... full=1"}
+	app := []string{"npm ci full=1", "npm run lint full=1", "npm test full=1", "npm run build full=1"}
+	site := func(full string) []string {
+		return []string{"npm ci full=" + full + " in site", "npm test full=" + full + " in site", "npm run build full=" + full + " in site"}
+	}
+	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", "go test ./... full=1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -392,18 +466,23 @@ func TestVerify(t *testing.T) {
 	}{
 		{name: "no argument", want: everything},
 		{name: "everything selected", args: []string{"--changed"}, plan: "all=1\n", want: everything},
-		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\n", status: "1", want: everything},
+		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", status: "1", want: everything},
 		{name: "a selection that says nothing", args: []string{"--changed"}, want: everything},
-		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\npackage=./a\npackage=./b\n",
+		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
 			want: []string{"go vet ./... full=", "go test ./a ./b full="}},
-		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\npackage=./a\n",
+		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
+			want: slices.Concat(site(""), []string{"go vet ./... full=", "go test ./a full="})},
+		// The selection of a base commit that does not know the site.
+		{name: "a selection without a word on the site", args: []string{"--changed"}, plan: "all=0\nweb=none\n",
+			want: slices.Concat(site(""), []string{"go vet ./... full="})},
+		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\nsite=0\npackage=./a\n",
 			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", "go test ./a full="}},
-		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\npackage=./a\n",
+		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
 			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", "go test ./a full="}},
-		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\n", want: []string{"go vet ./... full="}},
+		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
 	} {
 		dir, env := fake(t)
-		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "main.go": ""})
+		write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": "", "main.go": ""})
 		git(t, dir, "init", "--quiet")
 		cmd := exec.Command("bash", append([]string{filepath.Join(dir, "scripts/verify.sh")}, c.args...)...)
 		cmd.Env = append(env, "PLAN="+c.plan, "PLAN_STATUS="+c.status)
@@ -429,7 +508,35 @@ func TestVerify(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
+	// Without Node.js the site and the web app are left out, and it says so.
 	dir, env := fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": ""})
+	git(t, dir, "init", "--quiet")
+	bin := filepath.Join(dir, "bin")
+	for _, name := range []string{"node", "npm"} {
+		if err := os.Remove(filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"bash", "basename", "dirname", "git", "xargs"} {
+		at, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(at, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	without := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"))
+	without.Env = append(env, "PATH="+bin)
+	out, err := without.CombinedOutput()
+	for _, want := range []string{"the web app in web/ is not built", "the site in site/ is not built or tested"} {
+		if err != nil || !strings.Contains(string(out), want) {
+			t.Errorf("without Node.js: %v, not said: %q in %s", err, want, out)
+		}
+	}
+
+	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
 	cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--change")
 	cmd.Env = env
