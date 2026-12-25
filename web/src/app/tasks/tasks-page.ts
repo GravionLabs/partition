@@ -47,11 +47,6 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
       display: block;
       min-width: 0;
     }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 var(--h-space-6);
-    }
     h2 {
       margin: var(--h-space-6) 0 var(--h-space-3);
       font-size: var(--h-font-size-lg);
@@ -100,18 +95,21 @@ import { kindSentences, pageTasks, sameTask, showCommand } from "./tasks";
     }
   `,
   template: `
-    <hx-page-header title="Tasks" subtitle="What runs beside the deliveries?" />
-    @if (store.state()) {
-      <div class="filters">
-        <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
-        <app-filter-select
-          name="days"
-          label="Period of ended tasks"
-          [options]="periods"
-          [value]="'' + days()"
-          (picked)="period($event)"
-        />
+    <hx-page-header title="Tasks" subtitle="What runs beside the deliveries?">
+      <div hxPageActions class="page-actions">
+        @if (store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="repos()" />
+          <app-filter-select
+            name="days"
+            label="Period of ended tasks"
+            [options]="periods"
+            [value]="'' + days()"
+            (picked)="period($event)"
+          />
+        }
       </div>
+    </hx-page-header>
+    @if (store.state()) {
       @if (missing()) {
         <p role="status">The state names no such task.</p>
       }

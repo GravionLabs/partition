@@ -183,8 +183,11 @@ const own = '\0mine';
     }
   `,
   template: `
-    <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?" />
-    <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
+    <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?">
+      <div hxPageActions class="page-actions">
+        <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
+      </div>
+    </hx-page-header>
     <p class="count" role="status">
       @if (rows().length === entries().length) {
         {{ number(rows().length) }} {{ rows().length === 1 ? 'item' : 'items' }}

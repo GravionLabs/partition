@@ -118,6 +118,9 @@ type Options struct {
 	// Issues carries out the writes of a person on an issue, see
 	// Reactor.ReadyIssue; without it they are refused as without a GitHub App.
 	Issues IssueWrites
+	// OpenIssues reads the open issues on GitHub for GET /v1/open-issues and
+	// /v1/open-issue, see github.Client.OpenIssues; nil without a GitHub App.
+	OpenIssues OpenIssueReader
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -168,8 +171,12 @@ type Server struct {
 	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
 		time.Time, time.Time, string) (report.Report, error)
 	costLogged costLogged
-	// listReachable reads GitHub for reachable; nil without a GitHub App.
-	issueWrites    IssueWrites
+	// issueWrites carries out the writes of a person on an issue.
+	issueWrites IssueWrites
+	// openReader reads GitHub for openLists, listReachable for reachable; nil
+	// without a GitHub App.
+	openReader     OpenIssueReader
+	openLists      openLists
 	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
@@ -218,6 +225,7 @@ func New(opts Options) (*Server, error) {
 		flows:        flow.Builtin(),
 
 		issueWrites:    opts.Issues,
+		openReader:     opts.OpenIssues,
 		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
@@ -271,6 +279,8 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
 	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssues, s.openIssues)
+	s.mux.HandleFunc("GET "+protocol.PathOpenIssue, s.openIssue)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)

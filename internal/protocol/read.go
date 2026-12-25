@@ -229,7 +229,8 @@ const MaxWriteBytes = 4 << 10
 // Why they are refused, beside RefusedNoRight, RefusedInvalid,
 // RefusedTooLarge, RefusedInvalidValue and RefusedNoWorker.
 const (
-	// RefusedNoRepo: the repository is granted to no user.
+	// RefusedNoRepo: the repository is granted to no user; for the open issues,
+	// there is none, the reader may not see it or it is switched off.
 	RefusedNoRepo = "no_repo"
 	// RefusedNotHandedOver: the item is not handed over.
 	RefusedNotHandedOver = "not_handed_over"
@@ -304,7 +305,6 @@ const (
 // Why a write on an issue is refused, beside RefusedNoRight, RefusedInvalid,
 // RefusedNoRepo, RefusedNoGitHub and RefusedGitHubRead.
 const (
-	RefusedNoIssue       = "no_issue"
 	RefusedPullRequest   = "pull_request"
 	RefusedIssueClosed   = "issue_closed"
 	RefusedCollecting    = "collecting_issue"
