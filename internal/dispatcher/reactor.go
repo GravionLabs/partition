@@ -197,6 +197,9 @@ type ReactorOptions struct {
 	// Plans takes the plan label off an issue whose planning task is done; nil
 	// leaves it.
 	Plans PlanTracker
+	// Marks writes the ready mark of a recorded release (ReleaseIssue); nil
+	// writes none.
+	Marks MarkTracker
 	// Now is the clock of the timers; nil is time.Now.
 	Now func() time.Time
 	// Sweep is the interval of the sweep that covers lost notifications.
@@ -265,6 +268,12 @@ type Reactor struct {
 	// of their request.
 	planRetries map[string]retry
 
+	marks MarkTracker
+	// releaseMu lets one write of a release run at a time; markRetries holds
+	// those that failed, by the key of their record.
+	releaseMu   sync.Mutex
+	markRetries map[string]retry
+
 	// fault, when set, runs in the transaction of a decision before the
 	// commit. Tests use it to fail a decision after its writes.
 	fault func(ctx context.Context, tx store.Tx) error
@@ -295,6 +304,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
+		marks: opts.Marks, markRetries: map[string]retry{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {
@@ -390,7 +400,7 @@ func (r *Reactor) Run(ctx context.Context) {
 // without an outcome or a close that is not done and whose wait is over. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.propose(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
