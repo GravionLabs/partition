@@ -300,3 +300,25 @@ func (s *Store) MarkProcessed(ctx context.Context, tx Tx, item ItemRef, position
 		item.Repo, item.Number, position, item.Kind)
 	return err
 }
+
+// ItemIssues returns the numbers of the issues of a repository that are items,
+// also those with an acceptance no flow has seen yet. The repository is
+// compared without case.
+func (s *Store) ItemIssues(ctx context.Context, repo string) ([]int, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT number FROM items WHERE lower(repo) = lower($1) AND kind = 'issue'
+		UNION
+		SELECT item_number FROM events
+		WHERE lower(item_repo) = lower($1) AND item_kind = 'issue' AND source = $2 AND type = $3
+		ORDER BY 1`, repo, SourceGitHub, EventItemAccepted)
+	if err != nil {
+		return nil, fmt.Errorf("store: items of a repository: %w", err)
+	}
+	numbers, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, fmt.Errorf("store: items of a repository: %w", err)
+	}
+	return numbers, nil
+}

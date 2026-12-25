@@ -96,6 +96,30 @@ const CONTROL_ROOM = 'control-room';
         align-content: center;
       }
     }
+    /* A page names itself once, in its header: the top bar does not repeat it. A page without a
+       header of its own, such as the settings, keeps the name there. */
+    :host:has(hx-page-header:not(.layout-topbar-title)) ::ng-deep .layout-topbar-title {
+      display: none;
+    }
+    /* The filters and actions of a page, at the right of its header. */
+    :host ::ng-deep .hx-page-header-actions:has(.page-actions) {
+      min-width: 0;
+      max-width: 100%;
+    }
+    :host ::ng-deep .page-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2) var(--h-space-6);
+      min-width: 0;
+      max-width: 100%;
+    }
+    @media (width < 640px) {
+      :host ::ng-deep .hx-page-header-actions:has(.page-actions),
+      :host ::ng-deep .page-actions {
+        width: 100%;
+      }
+    }
     .announce {
       position: absolute;
       width: 1px;

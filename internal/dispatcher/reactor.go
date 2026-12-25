@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,6 +96,9 @@ type CodeHost interface {
 	// NeedsPerson says why only a person may merge the pull request with these
 	// facts, empty when the dispatcher may.
 	NeedsPerson(ctx context.Context, repo string, number int, facts events.PullState) (string, error)
+	// PullFiles returns the paths the pull request touches, a renamed file with
+	// both of its own, or why no whole list of them can be had.
+	PullFiles(ctx context.Context, repo string, number int, facts events.PullState) ([]string, string, error)
 	// SyncNeedsPerson is NeedsPerson for the solution of a conflict of a
 	// release pull request: it also refuses a pull request that is not the one
 	// asked for, and passes workflow files that are those of the default
@@ -1062,7 +1066,7 @@ func (r *Reactor) closeForPerson(ctx context.Context, tx store.Tx, ref store.Ite
 			if err := json.Unmarshal(e.Payload, &o); err != nil {
 				return fmt.Errorf("event %d: %w", e.Position, err)
 			}
-			if o.Reason == flow.RefusedWorkflowFiles && o.Pull == merged.Pull && o.Request > since {
+			if (o.Reason == flow.RefusedWorkflowFiles || o.Reason == flow.RefusedProtectedPath) && o.Pull == merged.Pull && o.Request > since {
 				refused = e.Key
 			}
 		}
@@ -1739,6 +1743,20 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	case why != "":
 		o.Reason, o.Error = reason, why
 		return flow.EventMergeRefused, o
+	}
+	if m.Protected != nil && strings.EqualFold(ref.Repo, ownRepo) {
+		files, why, err := r.host.PullFiles(ctx, ref.Repo, m.Pull, state)
+		if err != nil {
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		}
+		if why == "" {
+			why = protectedChanges(m.Pull, files, m.Protected.Touches)
+		}
+		if why != "" {
+			o.Reason, o.Error = flow.RefusedProtectedPath, why
+			return flow.EventMergeRefused, o
+		}
 	}
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.

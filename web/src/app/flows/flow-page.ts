@@ -238,7 +238,6 @@ export class FlowPage {
       routerLink: '/flows',
       queryParamsHandling: 'preserve' as const,
     },
-    { label: this.name() },
   ]);
   protected readonly entry = computed(() =>
     this.flows.value()?.flows.find((f) => f.name === this.name()),

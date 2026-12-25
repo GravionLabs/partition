@@ -6,6 +6,9 @@ package flow
 const (
 	// CodeWorkflowFiles: the merge was refused, as the pull request changes a workflow file.
 	CodeWorkflowFiles = RefusedWorkflowFiles
+	// CodeProtectedPath: the merge was refused, as the pull request changes a
+	// protected path the accepted text does not cover.
+	CodeProtectedPath = RefusedProtectedPath
 	// CodeMergeRefused: the merge was refused for another cause.
 	CodeMergeRefused = "merge_refused"
 	// CodeMergeFailed: the merge call failed too often.
@@ -64,6 +67,7 @@ const (
 // another one.
 var HandoverCodes = []string{
 	CodeWorkflowFiles,
+	CodeProtectedPath,
 	CodeMergeRefused,
 	CodeMergeFailed,
 	CodeBudgetUsed,

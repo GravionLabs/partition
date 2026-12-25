@@ -60,7 +60,7 @@ func TestTheGuideHasASectionPerCode(t *testing.T) {
 func TestTheReasonsOfTheGuideAreThoseOfTheCode(t *testing.T) {
 	t.Parallel()
 	var code strings.Builder
-	for _, pattern := range []string{"../internal/flow/*.go", "../internal/github/codehost.go"} {
+	for _, pattern := range []string{"../internal/flow/*.go", "../internal/github/codehost.go", "../internal/dispatcher/protected.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
