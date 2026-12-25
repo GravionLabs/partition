@@ -363,7 +363,7 @@ describe('ItemPage', () => {
     expect(page()).toContain('<img src=x>');
     expect(page()).toContain('<b>discount</b>');
     expect(page()).toContain('Needs you. <i>red</i>');
-    expect(element.querySelector('app-item img, app-item b, app-item i')).toBeNull();
+    expect(element.querySelector('app-item img, app-item b, app-item i:not([aria-hidden])')).toBeNull();
     expect(element.querySelector('app-item .steps')).toBeNull();
   });
 
@@ -400,6 +400,10 @@ describe('ItemPage', () => {
     await render();
 
     const needs = element.querySelector('app-item .needs')!;
+    // The banner of the guide, which carries the colors and the icon, and is no live region.
+    expect(needs.matches('hx-message.hx-message-warn')).toBe(true);
+    expect(needs.querySelector('.hx-message-icon-custom')!.className).toContain('pi-user');
+    expect(needs.getAttribute('aria-live')).toBe('off');
     expect(needs.querySelector('p')!.textContent).toContain(
       'Needs you. The budget of worker sessions is used up.',
     );
@@ -792,7 +796,7 @@ describe('ItemPage', () => {
     const code = [...element.querySelectorAll('app-item code')].map((c) => c.textContent);
     expect(code).toContain('release.yml');
     expect(code).toContain('<b>x</b>');
-    expect(element.querySelector('app-item b, app-item i')).toBeNull();
+    expect(element.querySelector('app-item b, app-item i:not([aria-hidden])')).toBeNull();
   });
 
   const poimen = () => element.querySelector<HTMLAnchorElement>('app-item a[href^="poimen:"]');
