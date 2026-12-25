@@ -23,6 +23,6 @@ jobs:
     with:
       site-path: site
       package-manager: npm
-      # The token of the run reads the list of releases; the runner masks it.
-      pre-build: GH_TOKEN='${{ github.token }}' node site/pictures.mjs
+      # It needs no token: it downloads from github.com, not from its API.
+      pre-build: node site/pictures.mjs
       deploy: ${{ github.event_name != 'pull_request' }}
