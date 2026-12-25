@@ -27,7 +27,8 @@ const roleLines: Record<string, string> = {
       margin: 0 0 var(--h-space-2);
     }
     ul {
-      padding-left: var(--h-space-4);
+      padding: 0;
+      list-style: none;
     }
   `,
   template: `
