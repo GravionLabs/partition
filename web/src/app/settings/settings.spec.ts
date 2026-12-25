@@ -1546,6 +1546,8 @@ describe('SettingsPage, the slots of a worker', () => {
   };
 
   beforeEach(() => {
+    // The browser is in the zone of the schedule, so no time names a zone.
+    vi.stubEnv('TZ', schedule.time_zone);
     fakeBrowser();
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['operator'] };
@@ -1553,7 +1555,10 @@ describe('SettingsPage, the slots of a worker', () => {
     workers(worker('alice', 'mac'));
   });
 
-  afterEach(tearDown);
+  afterEach(() => {
+    tearDown();
+    vi.unstubAllEnvs();
+  });
 
   it.each([
     ['the maximum', {}, ['May use now: 2 slots', 'Decided by: the maximum']],
