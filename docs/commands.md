@@ -255,6 +255,12 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
 | `--review-time-zone <zone>` | the time zone of `--review-at`, such as `Europe/Berlin`; required with a new one |
+| `--observe-every <number><d or w>` | the [rhythm of observations](configuration.md#rhythms-of-observe-and-learn): every 1 to 6 days (`1d`) or 1 to 26 weeks (`2w`); `0` ends it; default none |
+| `--observe-at <HH:MM>` | the time of day of an observation by that rhythm; required with a new one |
+| `--observe-time-zone <zone>` | the time zone of `--observe-at`; required with a new one |
+| `--learn-every <number><d or w>` | the [rhythm of learn tasks](configuration.md#rhythms-of-observe-and-learn), written as `--observe-every`; default none |
+| `--learn-at <HH:MM>` | the time of day of a learn task by that rhythm; required with a new one |
+| `--learn-time-zone <zone>` | the time zone of `--learn-at`; required with a new one |
 | `--by <user>` | the user who makes the change; required |
 
 ### `partition settings repo on`, `partition settings repo off`, `partition settings repo remove`
@@ -351,8 +357,8 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--cause <text>` | what the task is for; the same cause starts one task |
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
-| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period |
-| `--allow-cost` | `observe` and `project-review`: start although a cost limit was passed |
+| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
+| `--allow-cost` | `observe`, `learn` and `project-review`: start although a cost limit was passed |
 
 ### `partition refine start`
 

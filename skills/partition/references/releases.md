@@ -31,8 +31,8 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | `answer` | to get one line about the repository |
 | `red-base` | the base is red and its cause is wanted |
 | `acceptance` | the merged result is to be tried as a user would; `--since` takes a commit or a time |
-| `observe` | a report of what went wrong or cost too much is wanted; it needs `--since` with a time, and `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
-| `learn` | review findings come back and rules against them are wanted; `--since` takes a time |
+| `observe` | a report of what went wrong or cost too much is wanted; `--since` takes a time, else it starts where the last one did, and it needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
+| `learn` | review findings come back and rules against them are wanted; `--since` takes a time, and `--allow-cost` as `observe` |
 | `refine` | one issue is to be checked against the code; it needs `--issue <n>`, writes nothing, and `task show` prints the new text and questions |
 | `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its sessions write nothing (with proposals on, each confirmed finding becomes a proposed issue), and `task show` prints the report, which may name a security flaw. It takes several `<owner/repo>`, one task for each, and needs `--allow-cost` once a [cost limit of it](https://github.com/GravionLabs/partition/blob/main/docs/configuration.md#tasks) was passed |
 

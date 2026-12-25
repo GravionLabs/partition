@@ -195,6 +195,12 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at` | the time of day of that rhythm, `HH:MM` |
 | `--review-time-zone` | the time zone of `--review-at`, an IANA name |
+| `--observe-every` | the [rhythm of observations](#rhythms-of-observe-and-learn): a number of days or weeks, such as `1d` or `2w`; `0` ends it; default none |
+| `--observe-at` | the time of day of that rhythm, `HH:MM` |
+| `--observe-time-zone` | the time zone of `--observe-at`, an IANA name |
+| `--learn-every` | the [rhythm of learn tasks](#rhythms-of-observe-and-learn), written as `--observe-every`; `0` ends it; default none |
+| `--learn-at` | the time of day of that rhythm, `HH:MM` |
+| `--learn-time-zone` | the time zone of `--learn-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
@@ -221,6 +227,18 @@ partition settings repo set acme/website --review-every 0 --by alice   # ends it
 ```
 
 In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](tasks.md#review-on-a-rhythm) are described there.
+
+### Rhythms of `observe` and `learn`
+
+A repository can have an [observation](flow.md#observing-a-period) and a [`learn` task](flow.md#learning-from-findings) start by itself, every 1 to 6 days or every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets each on the command line; the web app sets the rhythm of project reviews only and leaves these as they are.
+
+```sh
+partition settings repo set acme/website --observe-every 1d --observe-at 02:00 --observe-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --learn-every 2w --learn-at 03:00 --learn-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --observe-every 0 --by alice   # ends it
+```
+
+In the store they are `"rhythms":{"observe":{"every_days":1,"at":"02:00","time_zone":"Europe/Berlin"},"learn":{"every_weeks":2,"at":"03:00","time_zone":"Europe/Berlin"}}`. A rhythm has `every_days` or `every_weeks`, not both; a project review has `every_weeks` only. The limits are those of [`tasks.observe` and `tasks.learn`](#tasks); [when they start](flow.md#observe-and-learn-on-a-rhythm) is described there.
 
 ### The old names of the labels
 
@@ -312,8 +330,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
-| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe` and `project-review` only: the same for the runs of 7 days |
+| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe`, `learn` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe`, `learn` and `project-review` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
@@ -430,11 +448,14 @@ The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine`, `r
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kinds [`observe`](flow.md#observing-a-period) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period), [`learn`](flow.md#learning-from-findings) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
 
 ```yaml
 tasks:
   observe:
+    run_cost_usd: 5     # one run, the default
+    week_cost_usd: 20   # the runs of 7 days, the default
+  learn:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
   project-review:

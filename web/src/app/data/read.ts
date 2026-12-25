@@ -161,7 +161,9 @@ export interface ReadCostLimit {
 export interface ReadRhythm {
   repo: string;
   kind: string;
-  every_weeks: number;
+  /** One of the two is set; a project review has weeks. */
+  every_days?: number;
+  every_weeks?: number;
   at: string;
   time_zone: string;
   /** In the past while a due start is held back. */

@@ -6,11 +6,17 @@ import {
   output,
   signal,
   viewChild,
-} from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { HxButton, HxCheckbox, HxField, HxInput, HxSwitch } from '@gravionlabs/helix-ui';
-import type { ReadRhythm, ReadSetting } from '../data/read';
-import { Ago } from '../room/ago';
+} from "@angular/core";
+import { NgTemplateOutlet } from "@angular/common";
+import {
+  HxButton,
+  HxCheckbox,
+  HxField,
+  HxInput,
+  HxSwitch,
+} from "@gravionlabs/helix-ui";
+import type { ReadRhythm, ReadSetting } from "../data/read";
+import { Ago } from "../room/ago";
 import {
   consequences,
   describeRepository,
@@ -24,18 +30,28 @@ import {
   sectionChanges,
   sectionField,
   switches,
-} from './repository';
-import { inForce } from './labels';
-import { formStyles, injectForm } from './setting-form';
-import { type Refusal, SettingSave } from './setting-save';
+  withChanges,
+} from "./repository";
+import { inForce } from "./labels";
+import { formStyles, injectForm } from "./setting-form";
+import { type Refusal, SettingSave } from "./setting-save";
 
 /**
  * The content of the dialog of one repository: switching it on or off, and its settings in one
  * form per section, whose fields are saved together.
  */
 @Component({
-  selector: 'app-repository-settings',
-  imports: [Ago, HxButton, HxCheckbox, HxField, HxInput, HxSwitch, NgTemplateOutlet, SettingSave],
+  selector: "app-repository-settings",
+  imports: [
+    Ago,
+    HxButton,
+    HxCheckbox,
+    HxField,
+    HxInput,
+    HxSwitch,
+    NgTemplateOutlet,
+    SettingSave,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     formStyles,
@@ -61,7 +77,7 @@ import { type Refusal, SettingSave } from './setting-save';
         color: var(--h-text-muted-color);
       }
       hx-field,
-      input:not([type='checkbox']) {
+      input:not([type="checkbox"]) {
         width: 100%;
       }
       label {
@@ -90,7 +106,7 @@ import { type Refusal, SettingSave } from './setting-save';
             [checked]="value().on"
             (click)="$event.preventDefault(); turn(!value().on)"
           />
-          {{ value().on ? 'Switched on' : 'Switched off' }}
+          {{ value().on ? "Switched on" : "Switched off" }}
         </label>
         @if (!value().on) {
           <p class="why">{{ missingText() }}</p>
@@ -129,10 +145,12 @@ import { type Refusal, SettingSave } from './setting-save';
                 (input)="branch.edit({ user: $any($event.target).value })"
               />
             </hx-field>
-            @if (branch.errors()['']; as message) {
+            @if (branch.errors()[""]; as message) {
               <p class="error" role="alert">{{ message }}</p>
             }
-            <button hx-button type="submit" [loading]="sending()">Save branch and user</button>
+            <button hx-button type="submit" [loading]="sending()">
+              Save branch and user
+            </button>
           </form>
         } @else {
           <ul>
@@ -172,7 +190,9 @@ import { type Refusal, SettingSave } from './setting-save';
               type="checkbox"
               name="instance_skip"
               [checked]="labels.draft().instanceSkip"
-              (change)="labels.edit({ instanceSkip: $any($event.target).checked })"
+              (change)="
+                labels.edit({ instanceSkip: $any($event.target).checked })
+              "
             />
             Skip labels of the instance
           </label>
@@ -244,7 +264,9 @@ import { type Refusal, SettingSave } from './setting-save';
               max="50"
               name="review_proposals_limit"
               [value]="labels.draft().reviewProposalsLimit"
-              (input)="labels.edit({ reviewProposalsLimit: $any($event.target).value })"
+              (input)="
+                labels.edit({ reviewProposalsLimit: $any($event.target).value })
+              "
             />
           </hx-field>
           <hx-field
@@ -263,10 +285,12 @@ import { type Refusal, SettingSave } from './setting-save';
           @if (labelsInForce(); as names) {
             <p class="why">{{ names }}</p>
           }
-          @if (labels.errors()['']; as message) {
+          @if (labels.errors()[""]; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save labels</button>
+          <button hx-button type="submit" [loading]="sending()">
+            Save labels
+          </button>
         </form>
       </section>
 
@@ -292,10 +316,12 @@ import { type Refusal, SettingSave } from './setting-save';
               {{ s.label }}
             </label>
           }
-          @if (switched.errors()['']; as message) {
+          @if (switched.errors()[""]; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save switches</button>
+          <button hx-button type="submit" [loading]="sending()">
+            Save switches
+          </button>
         </form>
       </section>
 
@@ -330,7 +356,9 @@ import { type Refusal, SettingSave } from './setting-save';
                 name="candidate_workflow"
                 autocomplete="off"
                 [value]="release.draft().candidateWorkflow"
-                (input)="release.edit({ candidateWorkflow: $any($event.target).value })"
+                (input)="
+                  release.edit({ candidateWorkflow: $any($event.target).value })
+                "
               />
             </hx-field>
             <hx-field
@@ -343,7 +371,9 @@ import { type Refusal, SettingSave } from './setting-save';
                 name="release_workflow"
                 autocomplete="off"
                 [value]="release.draft().releaseWorkflow"
-                (input)="release.edit({ releaseWorkflow: $any($event.target).value })"
+                (input)="
+                  release.edit({ releaseWorkflow: $any($event.target).value })
+                "
               />
             </hx-field>
             <label>
@@ -370,10 +400,12 @@ import { type Refusal, SettingSave } from './setting-save';
               />
             </hx-field>
           }
-          @if (release.errors()['']; as message) {
+          @if (release.errors()[""]; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save release</button>
+          <button hx-button type="submit" [loading]="sending()">
+            Save release
+          </button>
         </form>
       </section>
       <section>
@@ -398,10 +430,16 @@ import { type Refusal, SettingSave } from './setting-save';
               max="26"
               name="every_weeks"
               [value]="rhythmForm.draft().reviewEvery"
-              (input)="rhythmForm.edit({ reviewEvery: $any($event.target).value })"
+              (input)="
+                rhythmForm.edit({ reviewEvery: $any($event.target).value })
+              "
             />
           </hx-field>
-          <hx-field label="Time of day" hint="Such as 02:00" [error]="rhythmForm.errors()['at']">
+          <hx-field
+            label="Time of day"
+            hint="Such as 02:00"
+            [error]="rhythmForm.errors()['at']"
+          >
             <input
               hx-input
               name="at"
@@ -420,16 +458,20 @@ import { type Refusal, SettingSave } from './setting-save';
               name="time_zone"
               autocomplete="off"
               [value]="rhythmForm.draft().reviewZone"
-              (input)="rhythmForm.edit({ reviewZone: $any($event.target).value })"
+              (input)="
+                rhythmForm.edit({ reviewZone: $any($event.target).value })
+              "
             />
           </hx-field>
-          @if (rhythmForm.errors()['']; as message) {
+          @if (rhythmForm.errors()[""]; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
           @for (line of rhythmLines(); track $index) {
             <p class="why">{{ line }}</p>
           }
-          <button hx-button type="submit" [loading]="sending()">Save rhythm</button>
+          <button hx-button type="submit" [loading]="sending()">
+            Save rhythm
+          </button>
         </form>
       </section>
       @if (admin()) {
@@ -482,7 +524,9 @@ import { type Refusal, SettingSave } from './setting-save';
       @for (line of rhythmLines(); track $index) {
         <p class="why">{{ line }}</p>
       }
-      <p class="why">Read-only: your account has neither the operator nor the admin role.</p>
+      <p class="why">
+        Read-only: your account has neither the operator nor the admin role.
+      </p>
     }
 
     <ng-template #stale>
@@ -511,11 +555,13 @@ export class RepositorySettings {
   protected readonly switches = switches;
   protected readonly fieldOf = repositoryField;
   /** Not there for who may change nothing, and read before the view is made. */
-  protected readonly save = viewChild<SettingSave>('change');
+  protected readonly save = viewChild<SettingSave>("change");
   protected readonly sending = computed(() => this.save()?.sending() ?? false);
-  private readonly removeSave = viewChild<SettingSave>('removal');
-  protected readonly removalSending = computed(() => this.removeSave()?.sending() ?? false);
-  protected readonly removalError = signal('');
+  private readonly removeSave = viewChild<SettingSave>("removal");
+  protected readonly removalSending = computed(
+    () => this.removeSave()?.sending() ?? false,
+  );
+  protected readonly removalError = signal("");
   protected readonly repo = computed(() => this.setting().repo!);
   protected readonly value = computed(() => this.setting().value as Repository);
   protected readonly lines = computed(() => describeRepository(this.value()));
@@ -525,25 +571,35 @@ export class RepositorySettings {
    * shown to an admin only.
    */
   protected readonly labelsInForce = computed(() => {
-    const { accept_label, plan_issues, plan_label, refine_issues, refine_label, old_labels_ended } =
-      this.value();
+    const {
+      accept_label,
+      plan_issues,
+      plan_label,
+      refine_issues,
+      refine_label,
+      old_labels_ended,
+    } = this.value();
     const accept = accept_label ?? this.instanceAccept();
     const lines: string[] = [];
     if (accept !== null) {
       lines.push(`Accept label: ${inForce(accept, old_labels_ended)}.`);
     }
     if (plan_issues) {
-      lines.push(`Plan label: ${inForce(plan_label ?? 'partition:plan', old_labels_ended)}.`);
+      lines.push(
+        `Plan label: ${inForce(plan_label ?? "partition:plan", old_labels_ended)}.`,
+      );
     }
     if (refine_issues) {
-      lines.push(`Refine label: ${refine_label ?? 'partition:refine'}.`);
+      lines.push(`Refine label: ${refine_label ?? "partition:refine"}.`);
     }
-    return lines.length ? `In force: ${lines.join(' ')}` : '';
+    return lines.length ? `In force: ${lines.join(" ")}` : "";
   });
-  protected readonly missingText = computed(() => missing(this.repo(), this.value().user));
-  protected readonly switchError = signal('');
+  protected readonly missingText = computed(() =>
+    missing(this.repo(), this.value().user),
+  );
+  protected readonly switchError = signal("");
   /** What is being sent: a section, or the switch. */
-  private readonly sent = signal<Section | 'on'>('on');
+  private readonly sent = signal<Section | "on">("on");
   /** The revision the last change of this dialog made. */
   private made = 0;
 
@@ -567,53 +623,61 @@ export class RepositorySettings {
       const form = this.forms[section];
       const from = form.from() as Repository;
       return (
-        section !== sending && Object.keys(sectionChanges(section, from, form.draft())).length > 0
+        section !== sending &&
+        Object.keys(sectionChanges(section, from, form.draft())).length > 0
       );
     });
   });
 
   protected readonly notes = (current: unknown, next: unknown) =>
-    consequences(this.repo(), this.instanceAccept(), current as Repository, next as Repository);
+    consequences(
+      this.repo(),
+      this.instanceAccept(),
+      current as Repository,
+      next as Repository,
+    );
 
   /** What the dialog says, and what it says again before it asks. */
   protected readonly removalText = () => removal(this.repo());
 
   protected remove(): void {
-    this.removalError.set('');
+    this.removalError.set("");
     this.removeSave()!.ask(null);
   }
 
-  protected toggle(key: (typeof switches)[number]['key'], on: boolean): void {
+  protected toggle(key: (typeof switches)[number]["key"], on: boolean): void {
     this.switched.edit({ [key]: on });
   }
 
   protected turn(on: boolean): void {
-    this.switchError.set('');
-    this.ask('on', { on });
+    this.switchError.set("");
+    this.ask("on", { on });
   }
 
   protected submit(section: Section): void {
-    this.switchError.set('');
+    this.switchError.set("");
     const form = this.forms[section];
-    const changes = sectionChanges(section, form.from() as Repository, form.draft());
+    const changes = sectionChanges(
+      section,
+      form.from() as Repository,
+      form.draft(),
+    );
     if (Object.keys(changes).length) {
       this.ask(section, changes);
     } else {
-      form.show({ '': 'Nothing is changed yet.' });
+      form.show({ "": "Nothing is changed yet." });
     }
   }
 
-  private ask(what: Section | 'on', changes: Partial<Repository>): void {
+  private ask(what: Section | "on", changes: Partial<Repository>): void {
     const save = this.save()!;
     if (save.sending()) {
       return;
     }
     // Only what is refused now is marked, so that the focus goes there.
     Object.values(this.forms).forEach((form) => form.clear());
-    const over = (current: unknown) => ({
-      ...(current as Repository),
-      ...changes,
-    });
+    const over = (current: unknown) =>
+      withChanges(current as Repository, changes);
     this.sent.set(what);
     save.ask(over(this.value()), over);
   }
@@ -625,7 +689,7 @@ export class RepositorySettings {
 
   protected saved(): void {
     const sent = this.sent();
-    if (sent !== 'on') {
+    if (sent !== "on") {
       this.forms[sent].reset();
     }
     for (const form of Object.values(this.forms)) {
@@ -635,7 +699,7 @@ export class RepositorySettings {
 
   protected refused(refusal: Refusal): void {
     const sent = this.sent();
-    if (sent === 'on') {
+    if (sent === "on") {
       this.switchError.set(refusal.message);
     } else {
       this.forms[sent].refuse({
