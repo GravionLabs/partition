@@ -53,6 +53,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
+	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
+	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
 	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
@@ -64,7 +66,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, review-proposals-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -105,7 +107,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	if given["inherit"] {
 		inherited = labelList(*inherit)
 		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit"}, key) || given[key] {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "review-proposals-limit"}, key) || given[key] {
 				return usageError()
 			}
 		}
@@ -147,6 +149,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		if given["review-proposals-limit"] {
+			r.ReviewProposalsLimit = reviewLimit
+		}
+		boolean("refine-proposals", &r.RefineProposals, *refineProposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
 		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
 		if given["plan-label"] {
@@ -171,6 +177,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.RefineLabel = nil
 			case "refine-limit":
 				r.RefineLimit = nil
+			case "review-proposals-limit":
+				r.ReviewProposalsLimit = nil
 			}
 		}
 		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]

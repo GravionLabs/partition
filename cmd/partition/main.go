@@ -154,6 +154,7 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
+                                 --review-proposals-limit, --refine-proposals,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --release,

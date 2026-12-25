@@ -21,6 +21,10 @@ export interface Repository {
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
   proposals: boolean;
+  /** The most open proposals of project reviews; absent or null is the default. */
+  review_proposals_limit?: number | null;
+  /** Absent unless on, which needs refine runs. */
+  refine_proposals?: boolean;
   plan_issues: boolean;
   plan_label: string | null;
   /** Absent unless refine runs are on, which the label and the limit need. */
@@ -43,6 +47,7 @@ export const switches = [
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
   { key: 'refine_issues', label: 'Refine runs' },
+  { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -56,6 +61,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   planLabel: string;
   refineLabel: string;
   refineLimit: string;
+  reviewProposalsLimit: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
@@ -96,6 +102,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refine_issues: r.refine_issues ?? false,
   refineLabel: r.refine_label ?? '',
   refineLimit: r.refine_limit?.toString() ?? '',
+  refine_proposals: r.refine_proposals ?? false,
+  reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
@@ -121,6 +129,8 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
+    review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
+    refine_proposals: d.refine_proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
     refine_issues: d.refine_issues,
@@ -175,6 +185,9 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.refine_limit != null) {
     lines.push(`At most ${r.refine_limit} issues in a refine run`);
   }
+  if (r.review_proposals_limit != null) {
+    lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
+  }
   if (r.old_labels_ended) {
     lines.push('The old label names agent:<action> no longer count');
   }
@@ -197,7 +210,14 @@ export function describeRepository(r: Repository | null): string[] {
 /** The keys of a repository that each form of its dialog saves together. */
 export const sections = {
   branch: ['base', 'user'],
-  labels: ['accept_label', 'skip_labels', 'plan_label', 'refine_label', 'refine_limit'],
+  labels: [
+    'accept_label',
+    'skip_labels',
+    'plan_label',
+    'refine_label',
+    'refine_limit',
+    'review_proposals_limit',
+  ],
   switched: switches.map((s) => s.key),
   release: ['release'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;
@@ -300,7 +320,7 @@ export function repositoryField(message: string): string {
     return 'user';
   }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

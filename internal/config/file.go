@@ -167,6 +167,12 @@ type Repo struct {
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
+	// ReviewProposalsLimit is the most open proposals of project reviews,
+	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
+	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
+	// RefineProposals gives the proposals of project reviews the refine label
+	// and pbi, so that the next refine run takes them.
+	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`
 
@@ -255,6 +261,9 @@ const (
 	DefaultRefineLabel = "partition:refine"
 	DefaultRefineLimit = 10
 	MaxRefineLimit     = 50
+
+	DefaultReviewProposalsLimit = 10
+	MaxReviewProposalsLimit     = 50
 )
 
 // FlowSpec is one named policy of flows.
@@ -514,6 +523,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := r.checkRefine(key, labels); err != nil {
 			return nil, err
 		}
+		if err := r.checkReviewProposals(key, labels); err != nil {
+			return nil, err
+		}
 		if r.Release != nil {
 			if err := r.Release.check(key + ".release"); err != nil {
 				return nil, err
@@ -559,6 +571,59 @@ func (r Repo) refineLabel() string {
 		return *r.RefineLabel
 	}
 	return DefaultRefineLabel
+}
+
+// refinedProposalLabel is the label beside the refine label with which a
+// refine run takes a proposal.
+const refinedProposalLabel = "pbi"
+
+// checkReviewProposals checks the settings of the proposals of project reviews;
+// labels are the accept and skip labels of the repository.
+func (r Repo) checkReviewProposals(key string, labels Labels) error {
+	if l := r.ReviewProposalsLimit; l != nil && (*l < 1 || *l > MaxReviewProposalsLimit) {
+		return fmt.Errorf("%s.review_proposals_limit: %d is not between 1 and %d", key, *l, MaxReviewProposalsLimit)
+	}
+	if !r.RefineProposals {
+		return nil
+	}
+	is := func(other string) bool { return strings.EqualFold(other, refinedProposalLabel) }
+	switch {
+	case !r.RefineIssues:
+		return fmt.Errorf("%s.refine_proposals: has no effect without refine_issues: true", key)
+	// A proposal releases nothing and starts nothing.
+	case slices.ContainsFunc(labels.Accepts(), is):
+		return fmt.Errorf("%s.refine_proposals: the accept label is %q, which would release the proposals", key, refinedProposalLabel)
+	case r.PlanIssues && slices.ContainsFunc(r.planLabels(), is):
+		return fmt.Errorf("%s.refine_proposals: the plan label is %q, which would plan the proposals", key, refinedProposalLabel)
+	}
+	return nil
+}
+
+// ReviewProposals is what a repository sets about the proposals of project
+// reviews.
+type ReviewProposals struct {
+	// Limit is the most that are open.
+	Limit int
+	// Labels are those they get beside the label of a proposal.
+	Labels []string
+}
+
+// ReviewProposals returns the settings of the proposals of project reviews of a
+// repository, the defaults when it is not listed.
+func (f *File) ReviewProposals(repo string) ReviewProposals {
+	out := ReviewProposals{Limit: DefaultReviewProposalsLimit}
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return out
+	}
+	r := f.Repos[i]
+	if r.ReviewProposalsLimit != nil {
+		out.Limit = *r.ReviewProposalsLimit
+	}
+	if r.RefineProposals {
+		out.Labels = []string{r.refineLabel(), refinedProposalLabel}
+	}
+	return out
 }
 
 // Refinement is what a repository sets about refine runs.

@@ -91,7 +91,7 @@ func RecordObserveLimits(ctx context.Context, s *store.Store, limits ObserveLimi
 // a person allows it. A task no worker ever took, a dropped one, is no run.
 func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.Context, store.Tx, string) error {
 	return func(ctx context.Context, tx store.Tx, repo string) error {
-		open, err := s.OpenProposalsTx(ctx, tx, repo, EventProposalWritten, EventProposalState)
+		open, err := s.OpenProposalsTx(ctx, tx, repo, EventProposalWritten, EventProposalState, reviewEntry)
 		if err != nil {
 			return err
 		}

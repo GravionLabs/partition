@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -184,10 +185,13 @@ type ReactorOptions struct {
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
 	// ProposalRepos are the repositories for which the report of a watching
-	// session and the findings of published reports are written as issues,
-	// which Proposals does; nil writes none.
+	// session and the findings of published reports and of project reviews are
+	// written as issues, which Proposals does; nil writes none.
 	ProposalRepos []string
 	Proposals     ProposalTracker
+	// ReviewProposals are the limit and labels of the proposals of project
+	// reviews; nil uses the defaults.
+	ReviewProposals func(repo string) config.ReviewProposals
 	// LearnRepos are the repositories whose proposals of learn tasks are
 	// written as issues with Proposals, whatever ProposalRepos says.
 	LearnRepos []string
@@ -255,11 +259,12 @@ type Reactor struct {
 	syncHost       SyncHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
 	// key of what is owed.
-	syncRetries   map[string]retry
-	plans         PlanTracker
-	proposalRepos []string
-	learnRepos    []string
-	proposer      ProposalTracker
+	syncRetries     map[string]retry
+	plans           PlanTracker
+	proposalRepos   []string
+	reviewProposals func(repo string) config.ReviewProposals
+	learnRepos      []string
+	proposer        ProposalTracker
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -304,7 +309,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
-		marks: opts.Marks, markRetries: map[string]retry{},
+		reviewProposals: opts.ReviewProposals,
+		marks:           opts.Marks, markRetries: map[string]retry{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {

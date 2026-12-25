@@ -70,7 +70,7 @@ What a [flow](flow.md) records with its decision, source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.step_changed` | `dispatcher` | `flow/<item>/<position of the cause>/step_changed`; for a closed issue `closed/<item>/<position>` | `from`, `to`, `at`, and for tasks and releases `reason` | flows `default`, `draft`, `report`, `task`, `release`; the reactor on [a close](github-app.md#the-close) | the reactor, `partition task show`, read side, report, web app |
+| `item.step_changed` | `dispatcher` | `flow/<item>/<position of the cause>/step_changed`; for a closed issue `closed/<item>/<position>` | `from`, `to`, `at`, and for tasks and releases `reason` | flows `default`, `draft`, `report`, `task`, `release`; the reactor on [a close](github-app.md#the-close) | the reactor, `partition task show`, read side, report, web app, proposals |
 | `item.conflict_session` | `dispatcher` | `flow/<item>/<position of the cause>/conflict_session` | `pull`, `head`, `conflicts`, `budget` | flow `default` | the reactor, which leaves it out for an item that is taken over |
 | `item.repair_session` | `dispatcher` | `flow/<item>/<position of the cause>/repair_session` | `cause`, `reason`, `pull`, `head`, `repairs`, `budget` | flow `default` | the reactor, which leaves it out for an item that is taken over; proposals |
 | `release.merged` | `dispatcher` | `flow/<item>/<position of the cause>/merged` | `commit` | flow `release` | the reactor, for the merges since the last release |

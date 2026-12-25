@@ -71,6 +71,7 @@ func (l *Live) Apply(stored Stored) error {
 func (r Repo) clone() Repo {
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
+	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	if r.Release != nil {
 		release := *r.Release

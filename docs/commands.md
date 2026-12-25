@@ -208,6 +208,8 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
 | `--proposals` | write proposals as issues; default `false` |
+| `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
+| `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
 | `--plan-issues` | the plan label starts a planning session; default `false` |
 | `--plan-label <label>` | the plan label, default `partition:plan` |
 | `--refine-issues` | issues with the refine label are refined together in a run; default `false` |
@@ -218,7 +220,7 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label` or `refine-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit` or `review-proposals-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--by <user>` | the user who makes the change; required |
 

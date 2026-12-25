@@ -231,6 +231,21 @@ import { type Refusal, SettingSave } from './setting-save';
               (input)="labels.edit({ refineLimit: $any($event.target).value })"
             />
           </hx-field>
+          <hx-field
+            label="Open proposals of project reviews"
+            hint="1 to 50; empty is 10"
+            [error]="labels.errors()['review_proposals_limit']"
+          >
+            <input
+              hx-input
+              type="number"
+              min="1"
+              max="50"
+              name="review_proposals_limit"
+              [value]="labels.draft().reviewProposalsLimit"
+              (input)="labels.edit({ reviewProposalsLimit: $any($event.target).value })"
+            />
+          </hx-field>
           @if (labelsInForce(); as names) {
             <p class="why">{{ names }}</p>
           }
