@@ -1,4 +1,5 @@
 import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
+import { dropItemsChoice } from './items/choice';
 import { PauseFrame } from './pause/pause-frame';
 import { Board } from './room/board';
 import { ControlRoom } from './room/control-room';
@@ -16,11 +17,17 @@ export const routes: Routes = [
   {
     path: '',
     component: PauseFrame,
+    canActivateChild: [dropItemsChoice],
     children: [
       { path: '', component: ControlRoom, title: 'Control room' },
       { path: 'board', component: Board, title: 'Board' },
       { path: 'workers', component: WorkersPage, title: 'Workers' },
-      // Dashboard, settings and item load their code when they are opened; PageLoad says so.
+      // Items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      {
+        path: 'items',
+        loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
+        title: 'Items',
+      },
       {
         path: 'dashboard',
         loadComponent: () => import('./dashboard/dashboard-page').then((m) => m.DashboardPage),
