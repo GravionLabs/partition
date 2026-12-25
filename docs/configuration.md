@@ -284,11 +284,12 @@ partition settings repo set acme/shop --old-labels-ended --by alice
 
 An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](running.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
-In the file, `repositories` is a section per repository for what stays there. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
+In the file, `repositories` is a section per repository for what stays there: the [protected paths](#protected-paths) and who marks the issues of faults as ready. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
 ```yaml
 repositories:
   acme/shop:
+    protected_paths: [secret/, Makefile]
     release: {faults: propose}
 ```
 
@@ -327,6 +328,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `web.docs_url` | string | `https://gravionlabs.github.io/partition` | the address of the documentation the web app [links into](running.md#help-in-the-web-app), an `http` or `https` address without user, query and fragment; a slash at its end makes no difference, and an empty value switches the links off. An instance without internet access points it elsewhere |
 | `repositories` | map | none | what stays in the file of a repository the store holds, by `owner/repo` |
 | `repositories.<owner/repo>` | section | none | one repository |
+| `repositories.<owner/repo>.protected_paths` | list of strings | none | the folders and files of the repository, such as `secret/` or `Makefile`, that the dispatcher merges a change of only when the accepted text names them ([protected paths](#protected-paths)); no patterns; refused when empty |
 | `repositories.<owner/repo>.release` | section | none | what stays in the file of its [releases](#releases) |
 | `repositories.<owner/repo>.release.faults` | string | `propose` | who marks the issues of faults as ready; only `propose` |
 | `flows` | map | required | the policies, by name |
@@ -501,6 +503,22 @@ The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that s
 ```sh
 partition settings repo set acme/shop --plan-issues --by alice
 ```
+
+## Protected paths
+
+`protected_paths` names the folders and files of a repository that a person has to look at before they change:
+
+```yaml
+repositories:
+  acme/shop:
+    protected_paths: [secret/, Makefile]
+```
+
+- A pull request that changes one of them is merged by the dispatcher only when the `Touches:` line of the accepted text of its issue names the file or a folder above it; else the item is [handed over](handover.md#protected_path) for a person to merge. The details are those of the [rule of the merge](flow.md#protected-paths).
+- `secret/` and `secret` both stand for the folder and every file below it. Patterns are not read.
+- The setting protects more, never less. Without it a repository has the rule it had before: none, and for the repository of partition the list of the binary, to which the setting adds.
+- It holds for items on `default` v12 or later, also for those already in work, and the proposals of partition that name such a path say so.
+- It is read from the file only, never from the head or the base of a pull request. A change applies at the next start or [exchange](running.md#exchange-the-running-dispatcher) of the dispatcher.
 
 ## Releases
 
