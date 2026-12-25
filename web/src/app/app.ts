@@ -233,6 +233,12 @@ export class App {
           routerLink: '/items',
         },
         {
+          label: 'Releases',
+          icon: 'pi pi-tag',
+          path: 'releases',
+          routerLink: '/releases',
+        },
+        {
           label: 'Workers',
           icon: 'pi pi-server',
           path: 'workers',

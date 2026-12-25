@@ -323,7 +323,7 @@ func ContinueRelease(ctx context.Context, s *store.Store, repo string) (store.It
 			return store.ItemRef{}, fmt.Errorf("the state of %s: %w", item.Ref, err)
 		}
 	}
-	if st.Asks == flow.AsksRun {
+	if !flow.ReleaseContinues(item.Step, st) {
 		return store.ItemRef{}, fmt.Errorf("%s asks about its release run: run it again on GitHub, or release stop %s", item.Ref, repo)
 	}
 	_, _, err = s.AppendEvent(ctx, store.NewEvent{
