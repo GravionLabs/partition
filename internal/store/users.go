@@ -27,6 +27,9 @@ type Identity struct {
 	User     string
 	WorkerID int64
 	Worker   string
+	// Disabled says that the user is switched off: the worker gets no job and
+	// is not registered, and only its live leases go on.
+	Disabled bool
 }
 
 // CreateUser adds a user. A second user with the same name is ErrExists.
@@ -199,9 +202,9 @@ func (s *Store) Authenticate(ctx context.Context, token string) (Identity, error
 	var id Identity
 	var revoked bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.name, w.id, w.name, w.revoked_at IS NOT NULL
+		SELECT u.id, u.name, w.id, w.name, w.revoked_at IS NOT NULL, u.disabled_at IS NOT NULL
 		FROM workers w JOIN users u ON u.id = w.user_id
-		WHERE w.token_hash = $1`, hash[:]).Scan(&id.UserID, &id.User, &id.WorkerID, &id.Worker, &revoked)
+		WHERE w.token_hash = $1`, hash[:]).Scan(&id.UserID, &id.User, &id.WorkerID, &id.Worker, &revoked, &id.Disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Identity{}, ErrUnknownToken
 	}

@@ -99,6 +99,13 @@ type Options struct {
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
 	WorkerListener WorkerListener
+	// Held gives the issues of the repositories that have the accept label and
+	// are not accepted, and those of them not read yet, see
+	// github.Source.HeldOf; nil says that none was read.
+	Held func(repos []string) ([]store.HeldIssue, []string)
+	// SeenProposal gives what was read of a proposal since the start, see
+	// Reactor.SeenProposal; nil knows of none.
+	SeenProposal func(repo string, number int) (SeenProposal, bool)
 	// Web is who signs in to the web app; without it WebHandler serves the
 	// app only.
 	Web *WebOptions
@@ -131,6 +138,8 @@ type Server struct {
 	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	held         func(repos []string) ([]store.HeldIssue, []string)
+	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
 	recorded    releaseRecord
 	keepAlive   time.Duration
@@ -180,6 +189,8 @@ func New(opts Options) (*Server, error) {
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
+		held:         opts.Held,
+		seenProposal: opts.SeenProposal,
 		keepAlive:    opts.KeepAlive,
 		streamWrite:  opts.StreamWriteTimeout,
 		viewerEvery:  opts.ViewerEvery,
@@ -235,6 +246,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
+	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
 	// around it.
 	bounded := http.TimeoutHandler(s.mux, s.timeout, `{"error":"request timeout"}`)
@@ -735,6 +747,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
+	// Refused as a revoked token; its live leases go on.
+	if id.Disabled {
+		refuse(protocol.ReasonRevokedToken)
+		return
+	}
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,

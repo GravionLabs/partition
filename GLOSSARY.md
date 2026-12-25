@@ -80,6 +80,14 @@ Names: command line `item resume`; protocol `/v1/give-back`, the event `item.res
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
+### Grant
+
+A grant is the right of a user's workers to take that user's jobs of one repository, which a switched-off user keeps and cannot use.
+
+Names: command line `user grant` and `user revoke`; protocol the reason `not_granted`; labels none; web app "The repository is not granted to its user."
+
+_Avoid_: permission, access
+
 ### Handover
 
 A handover is the passing of an item to a person, who has to decide or act.
@@ -111,6 +119,14 @@ The health of the dispatcher says of each of its parts, the store, the reaction 
 Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
 
 _Avoid_: liveness, status (that is `partition status`, the state of the items)
+
+### Intake
+
+The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
+
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked` and `requires`; labels none; web app none.
+
+_Avoid_: backlog, inbox
 
 ### Item
 

@@ -23,6 +23,7 @@ const (
 	// PathTrends takes since, until, time_zone and repo.
 	PathTrends = "/v1/trends"
 	PathFlows  = "/v1/flows"
+	PathIntake = "/v1/intake"
 )
 
 // PathSettings is where a signed-in person reads the settings, with GET, and
@@ -470,6 +471,8 @@ const WorkerSilentAfter = 2 * time.Minute
 const (
 	WaitPaused           = "paused"
 	WaitCostLimit        = "daily_cost_limit"
+	WaitUserDisabled     = "user_disabled"
+	WaitNotGranted       = "not_granted"
 	WaitNoWorker         = "no_worker"
 	WaitNoWorkerSeen     = "no_worker_seen"
 	WaitNoWorkerWithTags = "no_worker_with_tags"
@@ -683,6 +686,9 @@ const (
 type ReadWorker struct {
 	User string `json:"user"`
 	Name string `json:"name"`
+	// UserDisabled marks a worker of a user who is switched off; a dispatcher
+	// of an older release does not send it.
+	UserDisabled bool `json:"user_disabled,omitempty"`
 	// Version is empty when the worker named none: it is unknown.
 	Version string `json:"version,omitempty"`
 	// VersionDiffers is set when the versions of the worker and of the
@@ -942,6 +948,31 @@ type ReadTrendWorkerDay struct {
 	BusySeconds *int64 `json:"busy_seconds"`
 }
 
+// ReadIntake is the answer of GET /v1/intake: the open proposals and the
+// issues with the accept label that are not accepted, by repository and number.
+type ReadIntake struct {
+	Version int       `json:"version"`
+	ReadAt  time.Time `json:"read_at"`
+	// UnreadRepos were not read completely yet, so their issues with the
+	// accept label may be missing.
+	Issues      []ReadIntakeIssue `json:"issues"`
+	UnreadRepos []string          `json:"unread_repos"`
+}
+
+// ReadIntakeIssue is an issue of the intake. Code is proposal, skip_label,
+// no_mark, mark_outdated, blocked or requires. A proposal that was not read
+// since the start has no Title and CreatedAt, and ReadAt is when the log last
+// saw it open.
+type ReadIntakeIssue struct {
+	Repo      string     `json:"repo"`
+	Number    int        `json:"number"`
+	User      string     `json:"user"`
+	Title     string     `json:"title,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	ReadAt    time.Time  `json:"read_at"`
+	Code      string     `json:"code"`
+}
+
 // ReadFlows is the answer of GET /v1/flows: the registered flows and the
 // routes of partition.yaml that lead to them.
 type ReadFlows struct {
@@ -1072,6 +1103,14 @@ func ValidateReadTrends(data []byte) error {
 func ValidateReadFlows(data []byte) error {
 	if _, err := check("read-flows.schema.json", data); err != nil {
 		return fmt.Errorf("read flows: %w", err)
+	}
+	return nil
+}
+
+// ValidateReadIntake checks the intake against its schema.
+func ValidateReadIntake(data []byte) error {
+	if _, err := check("read-intake.schema.json", data); err != nil {
+		return fmt.Errorf("read intake: %w", err)
 	}
 	return nil
 }

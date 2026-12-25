@@ -29,6 +29,8 @@ describe('room', () => {
     const codes = [
       'paused',
       'daily_cost_limit',
+      'user_disabled',
+      'not_granted',
       'no_worker',
       'no_worker_seen',
       'no_worker_with_tags',

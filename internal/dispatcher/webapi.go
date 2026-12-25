@@ -18,6 +18,9 @@ const (
 // codeNotLinked is the fixed code of an account without a link to a user.
 const codeNotLinked = "account_not_linked"
 
+// codeUserDisabled is the error of an account whose user is switched off.
+const codeUserDisabled = "user_disabled"
+
 // WebOptions configure who signs in to the web app.
 type WebOptions struct {
 	// Verifier checks the access tokens. Required.
@@ -77,6 +80,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 		mux.HandleFunc("GET "+protocol.PathFlows, func(w http.ResponseWriter, r *http.Request) {
 			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
 				s.writeFlows(w, r, reader)
+			}
+		})
+		mux.HandleFunc("GET "+protocol.PathIntake, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeIntake(w, r, reader)
 			}
 		})
 		mux.HandleFunc("GET "+protocol.PathSettings, s.settingsHandler(opts.Verifier))

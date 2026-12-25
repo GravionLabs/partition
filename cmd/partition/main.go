@@ -115,6 +115,12 @@ Commands:
   user link <user> <account>     link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
+  user revoke <user> <owner/repo> --by <user>
+                                 take the grant of a repository away
+  user disable <user> --by <user>
+                                 switch a user off: no new job, nothing read
+                                 or changed as them; running sessions go on
+  user enable <user> --by <user> switch a user on again
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]

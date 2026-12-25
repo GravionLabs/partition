@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -46,6 +47,9 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 	name := args[0] + " " + args[1]
 	if name == "db backup" {
 		return backupCommand(args[2:], stdout, stderr)
+	}
+	if _, ok := rightsUsage[name]; ok {
+		return rightsCommand(name, args[2:], stdout, stderr)
 	}
 	n, known := wantArgs[name]
 	if !known {
@@ -192,4 +196,60 @@ func storeCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// rightsUsage is how the commands that take a right away, or give a user back,
+// are used.
+var rightsUsage = map[string]string{
+	"user revoke":  "user revoke <user> <owner/repo> --by <user>",
+	"user disable": "user disable <user> --by <user>",
+	"user enable":  "user enable <user> --by <user>",
+}
+
+// rightsCommand runs user revoke, disable and enable. Doing one a second time
+// changes nothing and says so.
+func rightsCommand(name string, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	by := flags.String("by", "", "the user who makes the change (required)")
+	words, err := parseAnywhere(flags, args)
+	if err != nil {
+		return 2
+	}
+	want := 1
+	if name == "user revoke" {
+		want = 2
+	}
+	if len(words) != want || *by == "" {
+		fmt.Fprintln(stderr, "partition: usage: partition "+rightsUsage[name])
+		return 2
+	}
+	user := words[0]
+	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
+		var changed bool
+		var err error
+		var done, already string
+		switch name {
+		case "user revoke":
+			changed, err = s.RevokeGrant(ctx, user, words[1], *by)
+			done = fmt.Sprintf("Revoked the grant of %s from user %s.", words[1], user)
+			already = fmt.Sprintf("The grant of %s of user %s was revoked already; nothing changed.", words[1], user)
+		case "user disable":
+			changed, err = s.DisableUser(ctx, user, *by)
+			done = fmt.Sprintf("Switched user %s off. Sessions that run go on; partition token revoke stops a worker at once.", user)
+			already = fmt.Sprintf("User %s is switched off already; nothing changed.", user)
+		case "user enable":
+			changed, err = s.EnableUser(ctx, user, *by)
+			done = fmt.Sprintf("Switched user %s on.", user)
+			already = fmt.Sprintf("User %s is switched on already; nothing changed.", user)
+		}
+		if err != nil {
+			return err
+		}
+		if !changed {
+			done = already
+		}
+		fmt.Fprintln(stdout, done)
+		return nil
+	})
 }

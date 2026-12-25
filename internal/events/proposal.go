@@ -55,6 +55,11 @@ type ProposalIssue struct {
 	StateReason string
 	ClosedAt    time.Time
 	Mark        ProposalMark
+	// IssueTitle and CreatedAt are those of the issue; Refining says that a
+	// refine run collects it.
+	IssueTitle string
+	CreatedAt  time.Time
+	Refining   bool
 }
 
 // Declined reports whether the issue was closed without being done.
