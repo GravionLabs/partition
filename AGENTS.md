@@ -103,6 +103,16 @@ In `web/`: `npm ci`, `npm run lint`, `npm test`, `npm run build`, and `npm start
 
 `npm test` and `npm run build` in `site/` check the site, also in the gate; the build fails on a dead link. `site/pages.mjs` lists the files of `docs/` that are published: edit them in `docs/`, never the written page. The workflow diagram is `site/src/components/Workflow.astro`: it changes with the steps of the default flow.
 
+The jobs `lint-workflows` and `secrets` of `ci.yml` lint the workflow files and scan the history for committed secrets; the gate does not run them. Run them at the root with actionlint 1.7.12, shellcheck, zizmor 1.32.0 and gitleaks 8.30.1 (versions as in `ci.yml`), after a change of a workflow and before a push:
+
+```bash
+actionlint
+zizmor --offline --config .github/zizmor.yml .github/workflows
+gitleaks git --config .gitleaks.toml --redact --verbose --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent HEAD" .
+```
+
+An exception has its reason in `.github/zizmor.yml` or `.gitleaks.toml`; a `gitleaks:allow` comment and a `.gitleaksignore` count for nothing in CI.
+
 CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull request; the deliver loop merges only after the check `verify` passed. A pull request into `release/next` and a push to it run what they reach, with the selection and rules of the base commit; a pull request into `main`, `release.yml` and `candidate.yml` run everything. `.agents/config.json` names `scripts/verify.sh --changed` as the gate of a session.
 
 ## Rules

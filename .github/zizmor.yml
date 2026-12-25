@@ -1,0 +1,19 @@
+# Configuration of zizmor, the job lint-workflows of .github/workflows/ci.yml. Every exception has its reason.
+rules:
+  # Every action is pinned to a commit, but those of GravionLabs stay on a tag (owner, 2026-12-25): they are
+  # our own, and GravionLabs/ci moves its major tag @v1 to hand a fix to every repository at once.
+  unpinned-uses:
+    config:
+      policies:
+        "GravionLabs/*": ref-pin
+        "*": hash-pin
+  # zizmor asks for "$/.github/workflows/ci.yml", which actionlint 1.7.12 refuses as a call of a workflow.
+  self-repository:
+    ignore:
+      - candidate.yml
+      - release.yml
+  # The job verify of ci.yml uploads and publishes nothing, also when release.yml and candidate.yml call it:
+  # they build their archives in jobs of their own.
+  cache-poisoning:
+    ignore:
+      - ci.yml

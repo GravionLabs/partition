@@ -1,0 +1,31 @@
+# Configuration of gitleaks, the job secrets of .github/workflows/ci.yml.
+#
+# An entry allows one invented value of one file, never a whole file or folder, and says why in its
+# description. A real secret is revoked first; only what stays of it in the history may be allowed.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Invented key block around the word MIIsecret: the test checks that a broken key file is refused"
+condition = "AND"
+paths = ['''^cmd/partition/dispatch_test\.go$''']
+regexes = ['''^-----BEGIN RSA PRIVATE KEY-----\\nMIIsecret\\n-----END''']
+
+[[allowlists]]
+description = "Invented GitHub token, the digits and letters in order: the test checks that the viewer gets no token"
+condition = "AND"
+paths = ['''^internal/dispatcher/viewer_test\.go$''']
+regexes = ['''^ghp_0123456789abcdefghij$''']
+
+[[allowlists]]
+description = "Base64 of the words user and password: the test checks that log lines are sent without it"
+condition = "AND"
+paths = ['''^internal/logs/logs_test\.go$''']
+regexes = ['''^dXNlcjpwYXNzd29yZA==$''']
+
+[[allowlists]]
+description = "Invented key block of the 16 characters every RSA key starts with: the test checks that the log filter removes it"
+condition = "AND"
+paths = ['''^internal/logs/filter_test\.go$''']
+regexes = ['''^-----BEGIN RSA PRIVATE KEY-----\\nMIIEowIBAAKCAQEA\\n-----END''']

@@ -43,7 +43,8 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 	}{
 		{name: "nothing", web: "none", exactlyTests: true},
 		{name: "a file for agents", files: []string{".agents/skills/web-page/SKILL.md"}, web: "none", exactlyTests: true},
-		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
+		{name: "the configuration of the secret scan", files: []string{".gitleaks.toml"}, web: "none", tests: []string{"scripts/select"}, exactlyTests: true},
+		{name: "the rules for agents", files: []string{"AGENTS.md"}, web: "none", tests: []string{"docs", "scripts/select"}, exactlyTests: true},
 		{name: "the glossary", files: []string{"GLOSSARY.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "a document", files: []string{"docs/handover.md"}, web: "none", tests: []string{"docs"}, exactlyTests: true},
 		{name: "the guide", files: []string{"docs/running.md"}, web: "build", tests: []string{"cmd/partition", "docs"}},
