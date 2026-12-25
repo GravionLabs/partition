@@ -107,8 +107,40 @@ func (r *repositories) isActive(path string) bool {
 	return r.active[path]
 }
 
+// in runs git in dir so that it executes no program the clone names: see
+// guard.go.
 func (r *repositories) in(ctx context.Context, dir string, args ...string) (string, error) {
-	return tool(ctx, r.timeout, dir, r.git, args...)
+	g, err := r.guard(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	return r.guarded(ctx, dir, g, args...)
+}
+
+// addWorktree runs the worktree add of args without a checkout and checks the
+// files out inside the new worktree. A conditional include of the config can
+// name a filter there that does not show in the clone.
+func (r *repositories) addWorktree(ctx context.Context, clone string, w *worktree, args []string) error {
+	if _, err := r.in(ctx, clone, append([]string{"worktree", "add", "--no-checkout"}, args...)...); err != nil {
+		return err
+	}
+	g, err := r.guard(ctx, w.Path)
+	if err != nil {
+		return err
+	}
+	if _, err := r.guarded(ctx, w.Path, g, "reset", "--hard", "--quiet", "--no-recurse-submodules"); err != nil {
+		return err
+	}
+	// Without a checkout git runs no post-checkout hook of the person.
+	if !g.hooks["post-checkout"] {
+		return nil
+	}
+	head, err := r.in(ctx, w.Path, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return err
+	}
+	_, err = r.guarded(ctx, w.Path, g, "hook", "run", "--ignore-missing", "post-checkout", "--", strings.Repeat("0", len(head)), head, "1")
+	return err
 }
 
 func (r *repositories) has(ctx context.Context, clone, ref string) bool {
@@ -181,7 +213,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 				return nil, because("The commit of the job could not be fetched from origin.", err)
 			}
 		}
-		add = []string{"worktree", "add", "--detach", w.Path, start}
+		add = []string{"--detach", w.Path, start}
 	} else {
 		w.Branch = s.Ref
 		start = "refs/remotes/origin/" + s.Ref
@@ -196,7 +228,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 		if r.has(ctx, clone, "refs/heads/"+s.Ref) {
 			flag = "-B"
 		}
-		add = []string{"worktree", "add", "--no-track", flag, s.Ref, w.Path, start}
+		add = []string{"--no-track", flag, s.Ref, w.Path, start}
 	}
 	resolved, err := r.in(ctx, clone, "rev-parse", "--verify", start+"^{commit}")
 	if err != nil {
@@ -212,7 +244,7 @@ func (r *repositories) prepare(ctx context.Context, job protocol.Job, at places)
 		return nil, because(notWritten, err)
 	}
 	r.setActive(w.Path, true)
-	if _, err := r.in(ctx, clone, add...); err != nil {
+	if err := r.addWorktree(ctx, clone, w, add); err != nil {
 		r.setActive(w.Path, false)
 		r.removeLocked(context.WithoutCancel(ctx), w)
 		return nil, because("Git could not add the worktree.", err)

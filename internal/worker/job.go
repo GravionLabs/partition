@@ -145,6 +145,9 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 		return failed("The worker could not prepare the worktree. " + causeOf(err)), nil
 	}
 
+	// What the session changes in the clone it shares is named, however it ends.
+	defer w.repos.watch(ctx, tree.Clone, log.With("lease", job.LeaseID))()
+
 	temp, err := os.MkdirTemp("", "partition-session-")
 	if err != nil {
 		log.Error("no temporary directory", "error", err)

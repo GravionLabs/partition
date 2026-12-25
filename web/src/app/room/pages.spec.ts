@@ -13,6 +13,11 @@ import { narrowBelow } from './board';
 let dispatcher: Dispatcher;
 let element: HTMLElement;
 
+// The route loads the page of the workers when it is opened, which no fake time waits for.
+beforeAll(async () => {
+  await import('./workers-page');
+});
+
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
