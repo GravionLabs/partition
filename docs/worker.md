@@ -13,7 +13,7 @@ cp deploy/worker.example.yaml worker.yaml       # set the fingerprint, tags and 
 partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
-An admin can also add the worker in the [web app](running.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
+An admin can also add the worker in the [web app](web-app.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
 
 The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. The session pushes and opens the pull request with the machine's own `gh` login, which stays on the machine.
 
@@ -223,7 +223,7 @@ The worker writes a run in the [agent-events](https://github.com/GravionLabs/age
 
 While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
 
-A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
+A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [report.md](report.md#counted-figures).
 
 ## Command time
 
