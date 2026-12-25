@@ -33,7 +33,7 @@
     {"paths": ["docs/github-app.md"], "tests": ["cmd/partition"], "why": "it names the requests of repo check, which its test counts"},
     {"paths": ["docs/issues.md"], "tests": ["internal/github", "internal/dispatcher"], "why": "their tests read its example and its table of lines"},
     {"paths": ["internal/flow/*.go", "internal/github/codehost.go"], "tests": ["docs"], "why": "the reasons of the handover guide are compared with these sources"},
-    {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of the README is compared with these sources"},
+    {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of docs/architecture.md is compared with these sources"},
     {"paths": ["skills/"], "tests": ["docs", "cmd/partition"], "why": "links, names and commands of the skill are checked"},
     {"paths": ["site/"], "tests": ["docs"], "why": "tests of docs/ read pages of the site"},
     {"paths": ["site/public/favicon.svg"], "tests": ["internal/web"], "why": "compared with the icon of the web app"},

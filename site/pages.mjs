@@ -8,6 +8,7 @@ const repository = 'https://github.com/GravionLabs/partition';
 
 /** The published pages and their descriptions, in the order of the sidebar. */
 export const pages = {
+  architecture: 'How partition is designed: why, the parts, events and reactions, jobs, leases, the default flow and its seams.',
   glossary: 'The words of partition: what each term means, the names it has and the words to avoid.',
   running: 'Start the database, the dispatcher and the workers, by hand, as services or in a container.',
   handover: 'What a person does with an item that is handed to them.',

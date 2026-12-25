@@ -1,14 +1,15 @@
 ---
 // The hero of the theme with a picture beside it, and below it the stations of the factory
-// and the control room.
+// and the control room. TaglineLink makes "software factory" in the tagline a link.
 import HelixHero from '@gravionlabs/helix-starlight/components/Hero.astro';
 import ControlRoom from './ControlRoom.astro';
 import Picture from './Picture.astro';
 import Stations from './Stations.astro';
+import TaglineLink from './TaglineLink.astro';
 ---
 
 <div class="hero">
-  <div><HelixHero /></div>
+  <div><TaglineLink><HelixHero /></TaglineLink></div>
   <Picture />
 </div>
 
@@ -22,6 +23,11 @@ import Stations from './Stations.astro';
     align-items: center;
     max-width: 1152px;
     margin: 0 auto;
+  }
+  /* The link is underlined, so it is one without its color too. */
+  .hero :global(.tagline a) {
+    color: var(--vp-c-brand-1);
+    text-decoration: underline;
   }
   @media (min-width: 960px) {
     .hero {
