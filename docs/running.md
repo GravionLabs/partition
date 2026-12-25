@@ -288,7 +288,7 @@ It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`;
 
 | Advice | |
 | :-- | :-- |
-| the accept label and the labels partition writes exist | those of the switched-on features; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
 | the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
 | `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
 

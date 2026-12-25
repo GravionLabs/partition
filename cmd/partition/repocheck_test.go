@@ -63,7 +63,7 @@ func (h *checkHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/repos/o/r/git/ref/heads/main":
 		answer = map[string]any{"object": map[string]any{"sha": strings.Repeat("a", 40)}}
 	case "/repos/o/r/labels":
-		answer = []any{map[string]any{"name": "ready"}, map[string]any{"name": "agent:handover"}, map[string]any{"name": "bug"}}
+		answer = []any{map[string]any{"name": "ready"}, map[string]any{"name": "agent:handover"}, map[string]any{"name": "bug"}, map[string]any{"name": "partition:proposal"}}
 	case "/repos/o/r/commits/" + strings.Repeat("a", 40) + "/check-runs":
 		answer = map[string]any{"total_count": 1}
 	case "/repos/o/r/commits/" + strings.Repeat("a", 40) + "/status":

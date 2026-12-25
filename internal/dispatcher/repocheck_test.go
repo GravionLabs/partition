@@ -31,7 +31,7 @@ func newRepoFake() *repoFake {
 			"metadata": "read", "contents": "write", "issues": "write", "pull_requests": "write",
 			"checks": "read", "statuses": "read", "actions": "write", "vulnerability_alerts": "read",
 		}},
-		labels: []string{"ready", "agent:handover"}, checks: 1,
+		labels: []string{"ready", "agent:handover", "partition:proposal"}, checks: 1,
 		files:  map[string]string{"AGENTS.md": "The gate is `make verify`.\n"},
 		exists: true, granted: true, fail: map[string]error{},
 	}
@@ -224,6 +224,13 @@ func TestTheWorkflowsOfAReleaseSection(t *testing.T) {
 			t.Errorf("%+v, want %s", l, want)
 		}
 	}
+	// A file that is read and breaks the contract.
+	f = fake()
+	f.files[".github/workflows/c.yml"] = strings.Replace(goodCandidate, "      commit: {required: true, type: string}\n", "", 1)
+	l := state(t, f.list(releasing()), takes)
+	if l.State != CheckNo || !l.Required || !strings.Contains(l.Reason, "no input commit") {
+		t.Errorf("%+v, want no and the missing input", l)
+	}
 }
 
 func TestWhatTheCandidateWorkflowTakes(t *testing.T) {
@@ -235,6 +242,9 @@ func TestWhatTheCandidateWorkflowTakes(t *testing.T) {
 	}{
 		"good":                  {goodCandidate, ""},
 		"index form":            {replace("inputs.request || 'check'", "github.event.inputs['request']"), ""},
+		"format placeholder":    {replace("inputs.request || 'check'", "format('candidate {0}', inputs.request)"), ""},
+		"other case":            {replace("inputs.request", "INPUTS.request"), ""},
+		"after the expression":  {replace("inputs.request || 'check' }}", "github.sha }} inputs.request"), "run-name"},
 		"optional extra input":  {goodCandidate + "      more: {type: string}\n", ""},
 		"extra with default":    {goodCandidate + "      more: {required: true, default: x}\n", ""},
 		"required extra input":  {goodCandidate + "      more: {required: true}\n", "requires the input more"},
@@ -310,14 +320,16 @@ func TestTheLabelsPartitionWritesFollowTheFeatures(t *testing.T) {
 	repo := checkedRepo
 	repo.Proposals, repo.RefineIssues, repo.FlakyIssues, repo.DependencyIssues, repo.RefineProposals = true, true, true, true, true
 	f := newRepoFake()
+	f.labels = []string{"ready", "agent:handover"}
 	l := state(t, f.list(repo), lineWritten)
 	want := "missing: partition:proposal, partition:refinement, bug, dependencies, partition:refine, pbi"
 	if l.Reason != want {
 		t.Errorf("%q, want %q", l.Reason, want)
 	}
+	// Learn tasks write proposals with Proposals off too.
 	off := repo
 	off.Proposals = false
-	if l := state(t, f.list(off), lineWritten); strings.Contains(l.Reason, "pbi") {
+	if l := state(t, f.list(off), lineWritten); !strings.Contains(l.Reason, "partition:proposal") || strings.Contains(l.Reason, "pbi") {
 		t.Errorf("%+v", l)
 	}
 	// The old name of a label counts while the changeover has not ended.

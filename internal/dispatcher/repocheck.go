@@ -304,8 +304,10 @@ func (l *repositoryList) workflows() {
 }
 
 // requestInRunName matches an expression that puts the input request into the
-// name of a run; partition finds the run by its value.
-var requestInRunName = regexp.MustCompile(`\$\{\{[^}]*inputs(\.request\b|\[\s*'request'\s*\])`)
+// name of a run; partition finds the run by its value. A brace ends the
+// expression unless it stands in a string, as the placeholder of format does.
+// Expressions do not tell the case of names apart.
+var requestInRunName = regexp.MustCompile(`(?i)\$\{\{(?:'[^']*'|[^'}])*?inputs(\.request\b|\[\s*'request'\s*\])`)
 
 // candidateProblems says what of the contract of the candidate workflow that
 // its file shows it does not keep: the trigger, the inputs and run-name.
@@ -369,11 +371,8 @@ func (l *repositoryList) labels() {
 	labels := l.Settings.Labels(l.Repo.Repo)
 	// Each entry is the names under which one label counts.
 	accept := labels.Accepts()
-	written := [][]string{{github.HandoverLabel}}
-	ended := l.Repo.OldLabelsEnded
-	if l.Repo.Proposals {
-		written = append(written, config.LabelNames(config.ProposalLabel, ended))
-	}
+	// A learn task writes proposals whether Proposals is on or not.
+	written := [][]string{{github.HandoverLabel}, config.LabelNames(config.ProposalLabel, l.Repo.OldLabelsEnded)}
 	if l.Repo.RefineIssues {
 		written = append(written, []string{config.RefinementLabel})
 	}
