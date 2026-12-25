@@ -132,6 +132,9 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := d.keep(ctx, atlas, store.ItemRef{Repo: Shop, Number: 101}, store.ItemRef{Repo: Shop, Number: 110}); err != nil {
+		return err
+	}
 	d.ago(0)
 	if err := d.store.TouchWorkers(ctx); err != nil {
 		return err
@@ -152,10 +155,30 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 		return err
 	}
 	w.id = identity.WorkerID
-	return d.store.RegisterWorker(ctx, w.id, store.Registration{
+	return d.store.RegisterWorker(ctx, w.id, w.registration())
+}
+
+func (w *worker) registration() store.Registration {
+	return store.Registration{
 		Tags: w.tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"team"}}}, Slots: w.slots,
 		KeptWorktrees: &w.kept, KeptBytes: &w.keptBytes,
-	})
+	}
+}
+
+// keep registers the worker again with a kept worktree of the first session it
+// had of each item.
+func (d *loader) keep(ctx context.Context, w worker, items ...store.ItemRef) error {
+	reg := w.registration()
+	for _, item := range items {
+		var kept store.KeptLease
+		if err := d.pool.QueryRow(ctx, `SELECT job_id, id FROM leases
+			WHERE worker_id = $1 AND item_repo = $2 AND item_number = $3 AND item_kind = 'issue' ORDER BY id LIMIT 1`,
+			w.id, item.Repo, item.Number).Scan(&kept.JobID, &kept.LeaseID); err != nil {
+			return fmt.Errorf("demo: a lease of %s: %w", item, err)
+		}
+		reg.Kept = append(reg.Kept, kept)
+	}
+	return d.store.RegisterWorker(ctx, w.id, reg)
 }
 
 // accept accepts an invented issue and lets the flow start its first session.
@@ -243,16 +266,12 @@ func (d *loader) implement(ctx context.Context, w worker, item store.ItemRef, su
 
 // review ends a review of the push: with findings it asks for changes, without
 // it approves.
-func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull, push int, findings ...string) error {
+func (d *loader) review(ctx context.Context, w worker, item store.ItemRef, pull, push int, findings ...protocol.Finding) error {
 	result := map[string]any{"verdict": "approve", "commit": head(pull, push), "findings": []any{},
 		"evidence": []any{map[string]any{"criterion": "1", "met": true, "test": "TestAcceptance"}}}
 	summary := "Approved: every acceptance criterion is met."
 	if len(findings) > 0 {
-		list := []any{}
-		for _, f := range findings {
-			list = append(list, map[string]any{"text": f})
-		}
-		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": list}
+		result = map[string]any{"verdict": "changes", "commit": head(pull, push), "findings": findings}
 		summary = "Changes requested."
 	}
 	if err := d.finish(ctx, w, item, reviewTook, protocol.OutcomeSucceeded, result, summary, 0.64); err != nil {
@@ -279,18 +298,19 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 		title   string
 		w       worker
 		before  time.Duration
-		finding string
+		finding protocol.Finding
 	}{
-		{store.ItemRef{Repo: Shop, Number: 101}, "Show the delivery date in the cart", atlas, 3*time.Hour + 30*time.Minute, ""},
+		{store.ItemRef{Repo: Shop, Number: 101}, "Show the delivery date in the cart", atlas, 3*time.Hour + 30*time.Minute, protocol.Finding{}},
 		{store.ItemRef{Repo: Mobile, Number: 41}, "Remember the chosen language", comet, 2 * time.Hour,
-			"The language is lost after an update of the app; add a test for that."},
-		{store.ItemRef{Repo: Shop, Number: 102}, "Round prices to the minor unit of the currency", atlas, 55 * time.Minute, ""},
-		{store.ItemRef{Repo: Shop, Number: 104}, "Link the invoice from the order page", atlas, 12 * time.Minute, ""},
+			protocol.Finding{Kind: protocol.KindTestMissing,
+				Text: "The language is lost after an update of the app; add a test for that."}},
+		{store.ItemRef{Repo: Shop, Number: 102}, "Round prices to the minor unit of the currency", atlas, 55 * time.Minute, protocol.Finding{}},
+		{store.ItemRef{Repo: Shop, Number: 104}, "Link the invoice from the order page", atlas, 12 * time.Minute, protocol.Finding{}},
 	} {
 		// The sessions before the merge: implement and review, and with a finding
 		// a fix and a second review.
 		took := implementTook + reviewTook
-		if m.finding != "" {
+		if m.finding.Text != "" {
 			took += fixTook + reviewTook
 		}
 		d.ago(d.today(m.before) + took)
@@ -302,7 +322,7 @@ func (d *loader) merged(ctx context.Context, atlas, comet worker) error {
 			return err
 		}
 		push := 1
-		if m.finding != "" {
+		if m.finding.Text != "" {
 			if err := d.review(ctx, m.w, m.item, pull, push, m.finding); err != nil {
 				return err
 			}
@@ -468,7 +488,8 @@ func (d *loader) running(ctx context.Context, atlas, comet worker) error {
 	if err != nil {
 		return err
 	}
-	if err := d.review(ctx, comet, fix, pull, 1, "The settings screen still shows no offline state."); err != nil {
+	if err := d.review(ctx, comet, fix, pull, 1,
+		protocol.Finding{Kind: protocol.KindCriterionMissed, Text: "The settings screen still shows no offline state."}); err != nil {
 		return err
 	}
 	d.ago(4 * time.Minute)

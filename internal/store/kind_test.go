@@ -584,7 +584,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE workers ADD COLUMN version text NOT NULL DEFAULT '',
 		ADD COLUMN version_changes integer NOT NULL DEFAULT 0,
 		ADD COLUMN applied_settings bigint, ADD COLUMN max_slots integer, ADD COLUMN refused_settings jsonb,
-		ADD COLUMN kept_worktrees integer, ADD COLUMN kept_bytes bigint`); err != nil {
+		ADD COLUMN kept_worktrees integer, ADD COLUMN kept_bytes bigint, ADD COLUMN kept_leases jsonb`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER TABLE users ADD COLUMN disabled_at timestamptz`); err != nil {
@@ -593,7 +593,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	w := e.worker("owner", "mac", []string{repo}, claude(4))
 	if _, err := pool.Exec(ctx, `ALTER TABLE workers DROP COLUMN version, DROP COLUMN version_changes,
 		DROP COLUMN applied_settings, DROP COLUMN max_slots, DROP COLUMN refused_settings,
-		DROP COLUMN kept_worktrees, DROP COLUMN kept_bytes`); err != nil {
+		DROP COLUMN kept_worktrees, DROP COLUMN kept_bytes, DROP COLUMN kept_leases`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `ALTER TABLE users DROP COLUMN disabled_at`); err != nil {
@@ -623,7 +623,7 @@ func TestTheMigrationOfTheKindKeepsWorkInProgress(t *testing.T) {
 	}
 
 	applied, err := Migrate(ctx, pool)
-	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}) {
+	if err != nil || !slices.Equal(applied, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}) {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
 	issue := ItemRef{Repo: repo, Number: 43}

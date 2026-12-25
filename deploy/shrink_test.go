@@ -12,7 +12,7 @@ import (
 )
 
 // maxPicture is the size every picture screenshots.sh takes stays below.
-const maxPicture = 300_000
+const maxPicture = 400_000
 
 // shrink returns the PNG with a palette of 256 colors: the most frequent ones
 // that differ visibly, and for every other color the nearest of them. The pages

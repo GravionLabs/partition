@@ -128,6 +128,18 @@ type RegisterRequest struct {
 	// them and after a count that failed.
 	KeptWorktrees *int   `json:"kept_worktrees,omitempty"`
 	KeptBytes     *int64 `json:"kept_bytes,omitempty"`
+	// Kept names the kept worktrees by the job and lease of their session, at
+	// most MaxKeptReported of them; KeptWorktrees counts all of them.
+	Kept []KeptLease `json:"kept,omitempty"`
+}
+
+// MaxKeptReported is how many kept worktrees a registration names at most.
+const MaxKeptReported = 1000
+
+// KeptLease is the job and lease of the session that left a kept worktree.
+type KeptLease struct {
+	Job   string `json:"job"`
+	Lease string `json:"lease"`
 }
 
 // RegisterResponse accepts a worker (User, Worker) or refuses it (Reason).
