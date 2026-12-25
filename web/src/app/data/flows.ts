@@ -1,6 +1,6 @@
 import { computed, inject, type Signal } from '@angular/core';
 import { Api } from './api';
-import { injectPolled } from './poll';
+import { injectPolled, type Polled } from './poll';
 import type { ReadFlows } from './read';
 import { StateStore } from './state.store';
 
@@ -13,6 +13,11 @@ export const flowsEvery = 60_000;
  * stream starts anew. Call it in an injection context.
  */
 export function injectFlows(): Signal<ReadFlows | null> {
+  return injectFlowsPolled().value;
+}
+
+/** As injectFlows, and whether the last read failed. */
+export function injectFlowsPolled(): Polled<ReadFlows> {
   const api = inject(Api);
   const store = inject(StateStore);
   const used = computed(() =>
@@ -34,5 +39,5 @@ export function injectFlows(): Signal<ReadFlows | null> {
         return (await response.json()) as ReadFlows;
       },
     };
-  }).value;
+  });
 }

@@ -27,6 +27,9 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
 | `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
+| `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
+| `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
 | `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](running.md#move-a-worker) |
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
@@ -185,6 +188,12 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--account-file <file>` | a file with the `sub` of the account to link to the user of the demo |
 | `--since-midnight <duration>` | how long ago the day of the demo began; what is finished lies within it; default `24h` |
 | `--once` | leave a database that holds the demo already as it is |
+
+### `partition user revoke`, `partition user disable`, `partition user enable`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who makes the change; required |
 
 ### `partition config import`
 

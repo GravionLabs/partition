@@ -119,6 +119,8 @@ const (
 	flowData = `(document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
 	// The commands come with the state, the repository without an open release with the settings.
 	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
+	// The diagram is drawn and a route is named once the flows are read.
+	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 )
@@ -133,6 +135,7 @@ var picturePages = []struct {
 	{"board", "/board", boardData, true},
 	{"items", "/items", itemsData, true},
 	{"releases", "/releases", releasesData, true},
+	{"flows", "/flows/default", flowsData, true},
 	{"workers", "/workers", workersData, true},
 	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
 	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},

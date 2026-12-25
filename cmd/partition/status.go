@@ -204,7 +204,7 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	queued := func(j protocol.ReadWaitingJob) string {
 		text := fmt.Sprintf("%s session waits for a worker since %s", clean(j.Role), since(j.Since))
 		if j.Reason != "" {
-			text += ": " + clean(j.Reason)
+			text += ": " + waitText(clean(j.Reason))
 		}
 		return text
 	}
@@ -393,6 +393,18 @@ func printStatus(w io.Writer, state protocol.ReadState) error {
 	}
 	_, err := w.Write(out.Bytes())
 	return err
+}
+
+// waitText words the reasons of a waiting job that a code alone does not say;
+// another one is shown as it is.
+func waitText(reason string) string {
+	switch reason {
+	case protocol.WaitUserDisabled:
+		return "its user is switched off (" + reason + ")"
+	case protocol.WaitNotGranted:
+		return "the repository is not granted to its user (" + reason + ")"
+	}
+	return reason
 }
 
 // slotsText is the slots of a worker: what holds now, why and until when.

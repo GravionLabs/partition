@@ -51,6 +51,10 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return 'New work is paused.';
     case 'daily_cost_limit':
       return 'The cost of the day has reached its limit.';
+    case 'user_disabled':
+      return 'Its user is switched off.';
+    case 'not_granted':
+      return 'The repository is not granted to its user.';
     case 'no_worker':
       return 'No worker may work in this repository.';
     case 'no_worker_seen':
