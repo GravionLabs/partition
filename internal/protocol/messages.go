@@ -67,6 +67,8 @@ const (
 	// ResultProjectReview is the report of a session of the flow
 	// project-review; its check has the shape ResultReportCheck.
 	ResultProjectReview = "project_review"
+	// ResultRefinement is the result of a refine task (see Refinement).
+	ResultRefinement = "refinement"
 )
 
 // Message is a request or response of the protocol.

@@ -248,6 +248,14 @@ Names: command line `task start project-review`; protocol `project_review`; labe
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
 
+### Refinement
+
+A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
+
+Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+
+_Avoid_: plan (which is the comment of a planning task), review
+
 ### Tier
 
 A tier is the model strength a session runs with, `standard` or `strong`.

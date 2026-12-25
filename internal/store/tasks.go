@@ -21,6 +21,9 @@ type NewTask struct {
 	// Without one the task of the kind and repository that has not ended is
 	// meant, else a new one with its number as the cause.
 	Cause string
+	// PerInput says that without a cause only a task with the same input is
+	// that task: the input names what the task is about.
+	PerInput bool
 	// Input is what the prompt of the task says, Needs the tags its worker
 	// must have.
 	Input string
@@ -102,8 +105,10 @@ func (s *Store) startTask(ctx context.Context, task NewTask) (ref ItemRef, start
 				ended = []string{}
 			}
 			err = tx.QueryRow(ctx, `
-				SELECT number FROM items WHERE repo = $1 AND kind = $2 AND flow_name = $3 AND step <> ALL($4)
-				ORDER BY number LIMIT 1`, ref.Repo, KindTask, task.Flow, ended).Scan(&ref.Number)
+				SELECT i.number FROM items i WHERE i.repo = $1 AND i.kind = $2 AND i.flow_name = $3 AND i.step <> ALL($4)
+					AND (NOT $5 OR EXISTS (SELECT 1 FROM events e WHERE e.item_repo = i.repo AND e.item_kind = i.kind
+						AND e.item_number = i.number AND e.type = $6 AND e.payload->>'input' = $7))
+				ORDER BY i.number LIMIT 1`, ref.Repo, KindTask, task.Flow, ended, task.PerInput, task.Requested, task.Input).Scan(&ref.Number)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err

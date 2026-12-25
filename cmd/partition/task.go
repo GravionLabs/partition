@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
+const taskUsage = "partition task start <kind> <owner/repo> [--cause <text>] [--needs <tag>] [--issue <n>] [--since <commit or time>] [--allow-cost]; partition task show <owner/repo#task-n>"
 
 // commitForm is what --since takes for a commit; no time has this form.
 var commitForm = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
@@ -50,6 +51,7 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return nil
 	})
 	sinceText := flags.String("since", "", "acceptance: try the items merged since this commit or time; observe, learn: the start of the period")
+	issue := flags.Int("issue", 0, "refine only: the number of the issue")
 	allowCost := flags.Bool("allow-cost", false, "observe only: start although a cost limit was passed")
 	// Flags may stand before and after the arguments.
 	var names []string
@@ -81,6 +83,14 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if *allowCost && !observe {
 		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindObserve+" takes --allow-cost")
+		return 2
+	}
+	if kind == flow.KindRefine && *issue <= 0 {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindRefine+" needs --issue <n>, the number of an issue")
+		return 2
+	}
+	if kind != flow.KindRefine && *issue != 0 {
+		fmt.Fprintln(stderr, "partition: only a task of kind "+flow.KindRefine+" takes --issue")
 		return 2
 	}
 	if observe && *sinceText == "" {
@@ -120,6 +130,9 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	request := dispatcher.TaskRequest{Kind: kind, Repo: repo, Cause: *cause, Needs: needs}
+	if kind == flow.KindRefine {
+		request.Input = "#" + strconv.Itoa(*issue)
+	}
 	if kind == flow.KindAcceptance {
 		var commit string
 		switch {
