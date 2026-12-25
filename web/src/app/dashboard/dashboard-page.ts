@@ -16,12 +16,13 @@ import { map } from 'rxjs';
 import { Api } from '../data/api';
 import type { ReadTotals, ReadTrends } from '../data/read';
 import { Ago } from '../room/ago';
+import { browserZone, dollars, number, shortDay } from '../room/format';
 import { injectNow, injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { span } from '../room/time';
 import { splits, timeNames, TimesExplained } from '../room/times';
 import { readEvery } from '../room/today';
-import { type Days, dollars, noData, periods, quiet, ranges, shares } from './figures';
+import { type Days, noData, periods, quiet, ranges, shares } from './figures';
 import { RepoTable } from './repo-table';
 import { TrendChart } from './trend-chart';
 
@@ -36,12 +37,6 @@ interface Card {
   value: string;
   change: string;
 }
-
-const shortDay = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
 
 const hours = (seconds: number | null) =>
   seconds === null ? null : Math.round(seconds / 360) / 10;
@@ -111,7 +106,9 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
         <label for="days">Period</label>
         <select id="days" (change)="period($any($event.target).value)">
           @for (length of periods; track length) {
-            <option [value]="length" [selected]="length === days()">Last {{ length }} days</option>
+            <option [value]="length" [selected]="length === days()">
+              Last {{ number(length) }} days
+            </option>
           }
         </select>
       </div>
@@ -124,20 +121,21 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
       @if (nothing() === 'empty') {
         <p role="status">
           @if (filter.repo(); as repo) {
-            Nothing happened for {{ repo }} in these {{ days() }} days: none of its items was open
-            and no session ran for it.
+            Nothing happened for {{ repo }} in these {{ number(days()) }} days: none of its items
+            was open and no session ran for it.
           } @else {
-            Nothing happened in these {{ days() }} days: no item was open and no session ran.
+            Nothing happened in these {{ number(days()) }} days: no item was open and no session
+            ran.
           }
         </p>
       } @else if (nothing() === 'idle') {
         <p role="status">
           @if (filter.repo(); as repo) {
-            No session ran for {{ repo }} in these {{ days() }} days. What is shown happened without
-            one.
+            No session ran for {{ repo }} in these {{ number(days()) }} days. What is shown happened
+            without one.
           } @else {
-            partition did not run in these {{ days() }} days: no session ran. What is shown happened
-            without it.
+            partition did not run in these {{ number(days()) }} days: no session ran. What is shown
+            happened without it.
           }
         </p>
       }
@@ -199,7 +197,8 @@ const cents = (usd: number | null) => (usd === null ? null : Math.round(usd * 10
 })
 export class DashboardPage {
   protected readonly periods = periods;
-  protected readonly dollars = dollars.format;
+  protected readonly dollars = dollars;
+  protected readonly number = number;
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   private readonly api = inject(Api);
@@ -234,8 +233,8 @@ export class DashboardPage {
     }
     const only = this.filter.repo() ? ', and counts the sessions of this repository only' : '';
     return (
-      `The cost is a lower bound: it is known for ${cost.sessions_with_cost} ` +
-      `of ${cost.sessions} sessions. The share of slots in use is an estimate: ` +
+      `The cost is a lower bound: it is known for ${number(cost.sessions_with_cost)} ` +
+      `of ${number(cost.sessions)} sessions. The share of slots in use is an estimate: ` +
       `it is worked out with the slots of the last registration of each ` +
       `worker${only}. Today counts up to now.`
     );
@@ -247,7 +246,7 @@ export class DashboardPage {
     }
     const { totals, before } = figures;
     const length = this.days();
-    const past = `the ${length} days before`;
+    const past = `the ${number(length)} days before`;
     const compare = (
       now: number | null,
       then: number | null,
@@ -285,8 +284,8 @@ export class DashboardPage {
         (seconds) => span(0, seconds * 1000),
       );
     return [
-      card('Merged', (t) => t.merged, String),
-      card('Handed over', (t) => t.handovers, String),
+      card('Merged', (t) => t.merged, number),
+      card('Handed over', (t) => t.handovers, number),
       time(timeNames.lead, (t) => t.median_lead_seconds),
       ...(splits(totals)
         ? [
@@ -294,15 +293,11 @@ export class DashboardPage {
             time(timeNames.delivery, (t) => t.median_start_to_merged_seconds),
           ]
         : []),
-      card(
-        'Known cost',
-        (t) => t.cost.usd,
-        (usd) => dollars.format(usd),
-      ),
+      card('Known cost', (t) => t.cost.usd, dollars),
     ];
   });
   protected readonly labels = computed(
-    () => this.figures()?.trends.days.map((d) => shortDay.format(Date.parse(d.day))) ?? [],
+    () => this.figures()?.trends.days.map((d) => shortDay(d.day)) ?? [],
   );
   protected readonly deliveries = computed(() => {
     const days = this.figures()?.trends.days ?? [];
@@ -386,7 +381,7 @@ export class DashboardPage {
       this.figures.set(null);
       this.failed.set(false);
     }
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const zone = browserZone();
     try {
       const [trends, totals, earlier] = await Promise.all([
         get<ReadTrends>('/v1/trends', { ...current, time_zone: zone }),

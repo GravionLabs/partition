@@ -8,6 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { HxStatusItem } from '@gravionlabs/helix-app';
+import { Title } from '@angular/platform-browser';
 import {
   HxNavigationState,
   HxWebLayout,
@@ -20,7 +21,9 @@ import { DashboardStore } from './data/dashboard.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
-import { injectNow } from './room/page';
+import { PageTitle } from './page-title';
+import { needsYou } from './room/needs';
+import { injectNow, injectRepoFilter } from './room/page';
 import { relative } from './room/time';
 
 /**
@@ -227,8 +230,19 @@ export class App {
     { action: 'darkMode' },
     { action: { id: 'person', template: this.person() } },
   ]);
+  private readonly filter = injectRepoFilter();
+  /** The number of entries of "Needs you", as the control room shows it. */
+  private readonly waiting = computed(() => {
+    const state = this.dashboard.state();
+    return state && this.dashboard.view() === 'ready'
+      ? needsYou(state, this.filter.repo(), this.now()).length
+      : 0;
+  });
 
   constructor() {
+    const title = inject(Title);
+    const page = inject(PageTitle).page;
+    effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
     // below an entry. The start page and an item, which belongs to the control room, have no such
     // start: they are stored as the control room. An effect runs after the frame stored the URL.

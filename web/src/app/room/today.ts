@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
@@ -12,6 +13,7 @@ import {
 import { Api } from '../data/api';
 import type { ReadTotals } from '../data/read';
 import { Ago } from './ago';
+import { browserZone, dollars, number, sameZone } from './format';
 import { span } from './time';
 import { splits, timeNames, TimesExplained } from './times';
 
@@ -25,11 +27,6 @@ export function day(now: number): { since: string; until: string } {
     new Date(at.getFullYear(), at.getMonth(), at.getDate() + add).toISOString();
   return { since: midnight(0), until: midnight(1) };
 }
-
-export const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-});
 
 /** The figures of today, as plain lines of name and value. */
 @Component({
@@ -65,16 +62,21 @@ export const dollars = new Intl.NumberFormat('en-US', {
   `,
   template: `
     <h2 id="today">Today</h2>
+    @if (otherZone(); as zones) {
+      <p class="zones">
+        Today is the day in {{ zones.day }}; the cost limit counts its day in {{ zones.limit }}.
+      </p>
+    }
     @if (totals(); as t) {
       <dl>
         <dt>Merged</dt>
-        <dd>{{ t.merged }}</dd>
+        <dd>{{ number(t.merged) }}</dd>
         @if (t.merged_by_hand) {
           <dt>Merged by hand</dt>
-          <dd>{{ t.merged_by_hand }}</dd>
+          <dd>{{ number(t.merged_by_hand) }}</dd>
         }
         <dt>Handed over</dt>
-        <dd>{{ t.handovers }}</dd>
+        <dd>{{ number(t.handovers) }}</dd>
         <dt>{{ names.lead }}</dt>
         <dd>{{ time(t.median_lead_seconds) }}</dd>
         @if (splits(t)) {
@@ -83,7 +85,10 @@ export const dollars = new Intl.NumberFormat('en-US', {
           <dt>{{ names.delivery }}</dt>
           <dd>{{ time(t.median_start_to_merged_seconds) }}</dd>
         }
-        <dt>Cost, known for {{ t.cost.sessions_with_cost }} of {{ t.cost.sessions }} sessions</dt>
+        <dt>
+          Cost, known for {{ number(t.cost.sessions_with_cost) }} of
+          {{ number(t.cost.sessions) }} sessions
+        </dt>
         <dd>{{ cost(t) }}</dd>
       </dl>
       <p>Figures from <app-ago [at]="t.read_at" [now]="now()" /></p>
@@ -100,6 +105,14 @@ export class Today {
   readonly repo = input.required<string>();
   /** The time of the dispatcher, for the age of the figures. */
   readonly now = input.required<number>();
+  /** The time zone the cost limit counts its day in, without one if there is none. */
+  readonly limitZone = input<string>();
+  /** Both zones where the day shown here is not the day of the cost limit. */
+  protected readonly otherZone = computed(() => {
+    const limit = this.limitZone();
+    const day = browserZone();
+    return limit && !sameZone(limit, day) ? { day, limit } : null;
+  });
 
   private readonly api = inject(Api);
   private readonly document = inject(DOCUMENT);
@@ -130,6 +143,7 @@ export class Today {
   }
 
   protected readonly names = timeNames;
+  protected readonly number = number;
   protected readonly splits = splits;
 
   protected time(seconds: number | null | undefined): string {
@@ -138,7 +152,7 @@ export class Today {
 
   protected cost(totals: ReadTotals): string {
     const usd = totals.cost.usd;
-    return usd === null ? 'missing' : dollars.format(usd);
+    return usd === null ? 'missing' : dollars(usd);
   }
 
   private async read(repo: string): Promise<void> {

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
+import { number } from './format';
 import { Ago } from './ago';
 import { GitHubLink } from './github-link';
 import { KeepFocus } from './keep-focus';
@@ -143,9 +144,9 @@ import { board } from './view';
     @if (view(); as view) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <p>
-        Merged items: {{ view.merged }}
+        Merged items: {{ number(view.merged) }}
         @if (view.inactive) {
-          · Closed or taken back: {{ view.inactive }}
+          · Closed or taken back: {{ number(view.inactive) }}
         }
       </p>
       @if (view.columns.length) {
@@ -153,7 +154,10 @@ import { board } from './view';
           @for (column of view.columns; track column.step) {
             <h2 class="step">
               {{ column.step }}:
-              <span>{{ column.running.length }} running, {{ column.waiting.length }} waiting</span>
+              <span
+                >{{ number(column.running.length) }} running,
+                {{ number(column.waiting.length) }} waiting</span
+              >
             </h2>
           }
           @for (lane of lanes(); track lane.name) {
@@ -161,7 +165,7 @@ import { board } from './view';
               <div class="lane-name">
                 <div>
                   <h2>
-                    {{ lane.name }} <span>{{ lane.count }}</span>
+                    {{ lane.name }} <span>{{ number(lane.count) }}</span>
                   </h2>
                   @if (!lane.count) {
                     <p class="empty">{{ lane.empty }}</p>
@@ -215,6 +219,7 @@ import { board } from './view';
   `,
 })
 export class Board {
+  protected readonly number = number;
   private readonly store = inject(DashboardStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();

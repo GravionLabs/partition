@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Takes the pictures of the web app in docs/images/ from a demo with invented
 # data. Take them again after every change of the web app (web/) or of the data
-# of the demo (internal/demo/), and commit them; CI does not compare them.
+# of the demo (internal/demo/), and commit them; CI does not compare them. They
+# are taken with the locale en-US and the time zone UTC, not those of the machine.
 # Usage: screenshots.sh
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it

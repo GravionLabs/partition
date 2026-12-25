@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { HxProgressBar } from '@gravionlabs/helix-ui';
 import type { ReadCostLimit } from '../data/read';
-import { dollars } from './today';
+import { dollars } from './format';
 
 const states: Record<ReadCostLimit['state'], string> = {
   below: 'Below the limit',
@@ -47,8 +47,8 @@ const states: Record<ReadCostLimit['state'], string> = {
 export class DayCost {
   readonly limit = input.required<ReadCostLimit>();
 
-  protected readonly spent = computed(() => dollars.format(this.limit().spent_usd));
-  protected readonly allowed = computed(() => dollars.format(this.limit().limit_usd));
+  protected readonly spent = computed(() => dollars(this.limit().spent_usd));
+  protected readonly allowed = computed(() => dollars(this.limit().limit_usd));
   protected readonly words = computed(() => states[this.limit().state]);
   protected readonly share = computed(() => {
     const { spent_usd, limit_usd } = this.limit();

@@ -84,7 +84,7 @@ _Avoid_: resume (only as the name of the command), retry, unpause
 
 A handover is the passing of an item to a person, who has to decide or act.
 
-Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
+Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Handover" under "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
