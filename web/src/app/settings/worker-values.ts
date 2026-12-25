@@ -1,0 +1,198 @@
+/**
+ * The settings of workers (docs/configuration.md, "Settings of the workers"): what the dispatcher
+ * sends, what a person types, and both as text.
+ */
+export interface Share {
+  repo: string;
+  slots: number;
+}
+
+export interface WorkerValues {
+  slots?: number;
+  shares?: Share[];
+  lend?: boolean;
+  time_limit?: string;
+  grace?: string;
+  repositories?: string;
+  worktree_dir?: string;
+}
+
+export type WorkerKey = keyof WorkerValues;
+
+export const workerKeys: { key: WorkerKey; label: string; help: string }[] = [
+  {
+    key: 'repositories',
+    label: 'Path of the clones',
+    help: 'Below root of worker.yaml, with {owner} and {repo}',
+  },
+  { key: 'worktree_dir', label: 'Worktree directory', help: 'Inside a clone' },
+  {
+    key: 'slots',
+    label: 'Maximum of the slots',
+    help: 'Sessions at once, at least 1',
+  },
+  {
+    key: 'shares',
+    label: 'Shares',
+    help: 'One per line: owner/repo and its slots',
+  },
+  {
+    key: 'lend',
+    label: 'Lending',
+    help: 'An idle share goes to another repository',
+  },
+  { key: 'time_limit', label: 'Time limit', help: 'Of a session, such as 2h' },
+  {
+    key: 'grace',
+    label: 'Grace time',
+    help: 'For sessions when the worker stops, such as 5m',
+  },
+];
+
+/** The keys that are only in worker.yaml (ADR 0010). */
+export const fileKeys = [
+  'name',
+  'tags',
+  'max_slots',
+  'root',
+  'harnesses',
+  'session_logs',
+  'session_logs_except',
+  'dispatcher_fingerprint',
+];
+
+export const workerDocs = 'https://gravionlabs.github.io/partition/worker#configuration';
+
+/** What the fields hold; `''` is not set. */
+export type WorkerDraft = Record<WorkerKey, string>;
+
+export function valueText(key: WorkerKey, values: WorkerValues): string {
+  const value = values[key];
+  if (value === undefined) {
+    return '';
+  }
+  return key === 'shares'
+    ? (value as Share[]).map((s) => `${s.repo} ${s.slots}`).join('\n')
+    : String(value);
+}
+
+export const workerDraft = (values: WorkerValues | null | undefined): WorkerDraft =>
+  Object.fromEntries(
+    workerKeys.map(({ key }) => [key, valueText(key, values ?? {})]),
+  ) as WorkerDraft;
+
+/** A value as a person reads it. */
+export function readable(key: WorkerKey, values: WorkerValues): string {
+  if (key === 'lend') {
+    return values.lend ? 'on' : 'off';
+  }
+  if (key === 'shares') {
+    return values.shares?.length
+      ? values.shares.map((s) => `${s.repo} ${s.slots}`).join(', ')
+      : 'none';
+  }
+  return valueText(key, values);
+}
+
+/** The keys to set, and with `undefined` those to put back to the default. */
+export type Changes = { [K in WorkerKey]?: WorkerValues[K] | undefined };
+
+/** What was typed as values, or what is wrong with it, by key. */
+export function changesOf(
+  typed: Partial<WorkerDraft>,
+): { changes: Changes } | { errors: Record<string, string> } {
+  const changes: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(typed)) {
+    const text = raw.trim();
+    if (!text) {
+      changes[key] = undefined;
+    } else if (key === 'slots') {
+      if (/^\d{1,9}$/.test(text) && Number(text) >= 1) {
+        changes[key] = Number(text);
+      } else {
+        errors[key] = 'Write a whole number of at least 1.';
+      }
+    } else if (key === 'shares') {
+      const lines = text.split('\n').filter((line) => line.trim());
+      const shares = lines.map((line) => /^\s*(\S+)\s+(\d{1,9})\s*$/.exec(line));
+      if (shares.every((m) => m)) {
+        changes[key] = shares.map((m) => ({
+          repo: m![1],
+          slots: Number(m![2]),
+        }));
+      } else {
+        errors[key] = 'Write one share per line, such as acme/shop 2.';
+      }
+    } else {
+      changes[key] = key === 'lend' ? text === 'true' : text;
+    }
+  }
+  return Object.keys(errors).length ? { errors } : { changes: changes as Changes };
+}
+
+/** `current` with the changes; `null` when nothing is left. */
+export function changed(current: unknown, changes: Changes): WorkerValues | null {
+  const next: Record<string, unknown> = { ...(current as WorkerValues | null) };
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) {
+      delete next[key];
+    } else {
+      next[key] = value;
+    }
+  }
+  return Object.keys(next).length ? (next as WorkerValues) : null;
+}
+
+export function describeWorkerValues(value: WorkerValues | null): string[] {
+  const set = workerKeys.filter(({ key }) => value?.[key] !== undefined);
+  return set.length
+    ? set.map(({ key, label }) => `${label}: ${readable(key, value!)}`)
+    : ['Nothing set'];
+}
+
+export function refusedKey(message: string): string {
+  return (
+    /^(slots|shares|lend|time_limit|grace|repositories|worktree_dir)\b/.exec(message)?.[1] ?? ''
+  );
+}
+
+/** A worker and the values of its own. */
+export interface OwnValues {
+  title: string;
+  values: WorkerValues | null;
+}
+
+const paths: WorkerKey[] = ['repositories', 'worktree_dir'];
+
+/** What follows from a change, said before the person confirms. */
+export function workerNotes(
+  current: unknown,
+  next: unknown,
+  /** Given for a change of the defaults: every worker. */
+  workers?: OwnValues[],
+): string[] {
+  const before = (current ?? {}) as WorkerValues;
+  const after = (next ?? {}) as WorkerValues;
+  const differing = workerKeys.filter(
+    ({ key }) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+  );
+  const notes: string[] = [];
+  if (differing.some(({ key }) => paths.includes(key))) {
+    notes.push(
+      'New sessions use the new path. Nothing at the old one is moved or deleted: clones, ' +
+        'worktrees and kept branches stay there, and the log of the worker names those left.',
+    );
+  }
+  if (workers) {
+    for (const { key, label } of differing) {
+      const names = workers.filter((w) => w.values?.[key] === undefined).map((w) => w.title);
+      notes.push(
+        names.length
+          ? `${label}: the change holds for ${names.join(', ')}.`
+          : `${label}: no worker takes the default now; each has a value of its own.`,
+      );
+    }
+  }
+  return notes;
+}
