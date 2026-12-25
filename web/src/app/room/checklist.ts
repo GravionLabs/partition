@@ -162,10 +162,10 @@ type Reach = ReadReachable | 'no_github' | 'failed' | null;
               <p>
                 The repository on GitHub needs the accept label
                 @if (labels().names) {
-                  <code>{{ labels().names }}</code>
-                }
-                @if (labels().hidden) {
-                  {{ labels().names ? 'or that of the instance' : 'of the instance' }}
+                  <code>{{ labels().names }}</code
+                  >{{ labels().hidden ? ' or that of the instance.' : '.' }}
+                } @else {
+                  of the instance.
                 }
               </p>
               <p>A person with write access to the repository creates it there.</p>

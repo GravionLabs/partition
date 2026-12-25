@@ -293,7 +293,7 @@ describe('the checklist of the first steps', () => {
     ];
     await render(state(1));
 
-    expect(clean(step('label'))).toContain('needs the accept label go, ready');
+    expect(clean(step('label'))).toContain('needs the accept label go, ready.');
   });
 
   it('names only the labels the person is shown', async () => {
@@ -303,7 +303,7 @@ describe('the checklist of the first steps', () => {
     ];
     await render(state(1));
 
-    expect(clean(step('label'))).toContain('accept label go or that of the instance');
+    expect(clean(step('label'))).toContain('accept label go or that of the instance.');
     expect(step('label').textContent).not.toContain('ready');
   });
 
