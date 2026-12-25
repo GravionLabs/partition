@@ -13,9 +13,9 @@ import {
   HxCheckbox,
   type HxColumn,
   HxDataTable,
+  HxEmptyState,
   HxInput,
   HxPageHeader,
-  HxTableEmpty,
 } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
@@ -41,9 +41,9 @@ export const pageSize = 50;
     HxCell,
     HxCheckbox,
     HxDataTable,
+    HxEmptyState,
     HxInput,
     HxPageHeader,
-    HxTableEmpty,
     PriorityMark,
     RepoFilter,
     RouterLink,
@@ -52,6 +52,7 @@ export const pageSize = 50;
   styles: `
     :host {
       display: block;
+      container-type: inline-size;
       min-width: 0;
       overflow-wrap: anywhere;
     }
@@ -112,7 +113,7 @@ export const pageSize = 50;
       display: none;
       color: var(--h-text-muted-color);
     }
-    @media (max-width: 900px) {
+    @container (width < 56rem) {
       :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
         display: block;
         box-sizing: border-box;
@@ -190,6 +191,9 @@ export const pageSize = 50;
         {{ number(rows().length) }} of {{ number(entries().length) }} items
       }
     </p>
+    @if (!rows().length) {
+      <hx-empty-state icon="pi pi-list" [title]="empty()" />
+    } @else {
     <hx-data-table
       ariaLabel="Items"
       size="small"
@@ -238,8 +242,8 @@ export const pageSize = 50;
         <span class="label">Sessions</span>{{ number(row.sessions) }}
       </ng-template>
       <ng-template hxCell="pull" let-row>
+        <span class="label">Pull request</span>
         @if (row.pull) {
-          <span class="label">Pull request</span>
           <a
             target="_blank"
             rel="noopener noreferrer"
@@ -249,10 +253,12 @@ export const pageSize = 50;
             "
             >#{{ row.pull }}</a
           >
+        } @else {
+          None
         }
       </ng-template>
-      <ng-template hxTableEmpty>{{ empty() }}</ng-template>
     </hx-data-table>
+    }
   `,
 })
 export class ItemsPage {

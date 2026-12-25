@@ -67,7 +67,7 @@ const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const page = () => element.querySelector('app-items-page')!;
 const table = () => page().querySelector('hx-data-table')!;
 /** The items the table shows, in its order. */
-const shown = () => [...table().querySelectorAll<HTMLElement>('[data-item]')].map(clean);
+const shown = () => [...page().querySelectorAll<HTMLElement>('[data-item]')].map(clean);
 const rowOf = (key: string) => table().querySelector(`[data-item="${key}"]`)!.closest('tr')!;
 const address = () => TestBed.inject(Router).url;
 const params = () => new URL(address(), origin).searchParams;
@@ -146,6 +146,8 @@ describe('the list of items', () => {
       'https://github.com/acme/shop/pull/120',
     );
     expect(clean(rowOf('acme/shop#3'))).toContain('Closed or taken back');
+    // What is not there is said in words.
+    expect(clean(rowOf('acme/shop#3'))).toContain('Pull request None');
     expect(clean(rowOf('acme/shop#7'))).toContain('High priority');
   });
 
@@ -324,13 +326,16 @@ describe('the list of items', () => {
   it('says so when there is no item', async () => {
     await render('/items', []);
 
-    expect(clean(table())).toContain('There is no item you may see.');
+    expect(clean(page().querySelector('hx-empty-state')!)).toContain('There is no item you may see.');
+    expect(table()).toBeNull();
   });
 
   it('says so when no item fits', async () => {
     await render('/items?q=nothing');
 
-    expect(clean(table())).toContain('No item fits the search and the filters.');
+    expect(clean(page().querySelector('hx-empty-state')!)).toContain(
+      'No item fits the search and the filters.',
+    );
     expect(count()).toBe('0 of 4 items');
   });
 
@@ -354,7 +359,7 @@ describe('the list of items', () => {
     await render('/items?mine=1');
 
     expect(shown()).toEqual([]);
-    expect(clean(table())).toContain('Which items are yours is not read yet.');
+    expect(clean(page())).toContain('Which items are yours is not read yet.');
   });
 });
 
