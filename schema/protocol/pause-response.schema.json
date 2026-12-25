@@ -30,6 +30,9 @@
           "repo": {
             "$ref": "common.schema.json#/$defs/name"
           },
+          "kind": {
+            "enum": ["new_items"]
+          },
           "reason": {
             "type": "string"
           },

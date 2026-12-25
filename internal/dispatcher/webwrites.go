@@ -118,7 +118,11 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 		var changed bool
 		var err error
 		if pause {
-			_, changed, err = s.store.Pause(r.Context(), request.Repo, strings.TrimSpace(request.Reason), q.reader.User, store.ViaWeb)
+			set := s.store.Pause
+			if request.Kind == protocol.PauseNewItems {
+				set = s.store.PauseNewItems
+			}
+			_, changed, err = set(r.Context(), request.Repo, strings.TrimSpace(request.Reason), q.reader.User, store.ViaWeb)
 		} else {
 			_, changed, err = s.store.Unpause(r.Context(), request.Repo, q.reader.User, store.ViaWeb)
 		}
@@ -140,7 +144,7 @@ func (s *Server) pauseHandler(verifier *webauth.Verifier, pause bool) http.Handl
 		}
 		for _, p := range held {
 			if p.Repo == "" || strings.EqualFold(p.Repo, request.Repo) {
-				out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
+				out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Kind: p.Kind, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 			}
 		}
 		q.done("", out)

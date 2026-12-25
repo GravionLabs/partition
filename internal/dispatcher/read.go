@@ -256,7 +256,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		})
 	}
 	for _, p := range st.Pauses {
-		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
+		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Kind: p.Kind, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
 	}
 	if d := st.CostDay; d != nil {
 		limit := &protocol.ReadCostLimit{

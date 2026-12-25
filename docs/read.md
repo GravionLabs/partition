@@ -316,7 +316,7 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 
 ### Pause and unpause
 
-`POST /v1/pause` with `{"repo":"owner/name","reason":"text"}` and `POST /v1/unpause` with `{"repo":"owner/name"}` are [`partition pause` and `unpause`](running.md#pause). Without `repo` they are those of the instance; `reason` is optional, at most 1000 characters.
+`POST /v1/pause` with `{"repo":"owner/name","kind":"new_items","reason":"text"}` and `POST /v1/unpause` with `{"repo":"owner/name"}` are [`partition pause` and `unpause`](running.md#pause). Without `repo` they are those of the instance; `kind` is `all`, also when it is absent, or [`new_items`](running.md#pause-new-items-only); `reason` is optional, at most 1000 characters.
 
 | Roles of the person | May pause and unpause |
 | :-- | :-- |
@@ -324,7 +324,7 @@ A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (n
 | `partition-operator` | their own repositories |
 | none | nothing |
 
-The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `reason`, `by` and `since` as in the [state](#pauses). A pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
+The answer is `{"version":1,"repo":"owner/name","changed":true,"pauses":[...]}`: whether anything changed, and the pauses that hold what was named, those of the instance and of the repository, each with `repo`, `kind`, `reason`, `by` and `since` as in the [state](#pauses). A pause of `all` replaces one of `new_items`. Any other pause of what is paused already and an unpause of what is not have `changed` `false` and write no event. An unpause of a repository leaves a pause of the instance. Pausing a repository that is granted to no user is 404 `no_repo` for an admin; an operator gets 403 `no_right` first, unless the repository is their own.
 
 ### Priority of an issue
 
@@ -655,7 +655,7 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 
 | `reason` | Means |
 | :-- | :-- |
-| `paused` | the instance or its repository is [paused](#pauses) |
+| `paused` | the instance or its repository is [paused](#pauses), for an issue without a session also by a pause of `new_items` |
 | `daily_cost_limit` | the known [cost of the day](#cost-of-the-day) has reached its limit |
 | `user_disabled` | its user is [switched off](running.md#take-a-right-away) |
 | `not_granted` | its repository is not granted to its user |
@@ -686,7 +686,7 @@ With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost
 
 `rhythms` of the state lists the rhythms of [project reviews](configuration.md#rhythm-of-project-reviews) and of [`observe` and `learn`](configuration.md#rhythms-of-observe-and-learn) of the reader's repositories that are switched on; a token made with `--all` sees every one. It is left out when there is none, and by a dispatcher of an older version of partition. Each has `repo`, `kind` (`project-review`, `observe` or `learn`), `every_days` or `every_weeks`, `at`, `time_zone` and `next_due`, which is in the past while a due start is held back. Where none starts it has a `code` (`paused`, `task_open`, `daily_cost_limit`, `cost_limit`, `waiting`, `github_unread`, `refused` or `open_proposals`) and a `reason` in words; `skipped` says why the last due start was left out.
 
-`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
+`pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `kind`, `reason`, `by` and `since`. `kind` is `new_items` for a pause that only starts no new item, and absent for one of everything; a display that does not know it takes every pause for one of everything. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
 
 ## Slot limits
 
@@ -725,7 +725,7 @@ A dot names a field of an object, or of each object of a list. Events of the sou
 | `timer.set`, `timer.fired` | `name`, `at` |
 | `tracker.write` | `kind`, `step`, `reason`, `code`, `pull`; those of its action, `code` only of a handover |
 | `tracker.write_done`, `tracker.write_failed` | `kind`, `step`, `reason`, `pull` |
-| `dispatch.paused` | `repo`, `reason`, `by` |
+| `dispatch.paused` | `repo`, `kind`, `reason`, `by` |
 | `dispatch.unpaused` | `repo`, `by` |
 | `worker.slots_limited` | `user`, `worker`, `limit`, `until`, `by` |
 | `worker.slots_unlimited`, `worker.added`, `worker.token_replaced`, `worker.removed` | `user`, `worker`, `by` |

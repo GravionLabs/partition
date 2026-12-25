@@ -15,7 +15,7 @@ func TestPauseChecksItsArguments(t *testing.T) {
 	t.Setenv(envDatabaseURL, "")
 	for _, args := range [][]string{
 		{"pause", "extra"}, {"pause", "--repo", ""}, {"pause", "--repo", "r"}, {"unpause", "--repo="},
-		{"unpause", "--reason", "x"},
+		{"unpause", "--reason", "x"}, {"unpause", "--new-items"},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := run(args, &stdout, &stderr); code != 2 {
@@ -43,20 +43,25 @@ func TestPauseAndUnpause(t *testing.T) {
 	inOrder(t, cmd("pause", "--repo", "o/r"), "Paused o/r.")
 	inOrder(t, cmd("unpause"), "Ended the pause of the instance.", "o/r is still paused.")
 	inOrder(t, cmd("unpause", "--repo", "o/r"), "Ended the pause of o/r.")
+
+	inOrder(t, cmd("pause", "--new-items", "--repo", "o/r"), "Paused new items of o/r. Started items go on")
+	inOrder(t, cmd("pause", "--new-items", "--repo", "o/r"), "Nothing changed: o/r is paused for new items only since")
+	inOrder(t, cmd("unpause"), "o/r is still paused for new items only.")
+	inOrder(t, cmd("pause", "--repo", "o/r"), "Paused o/r.", "replaces the pause of new items")
 }
 
 func TestPrintStatusNamesThePauses(t *testing.T) {
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	state := protocol.ReadState{ReadAt: now, Pauses: []protocol.ReadPause{
 		{By: "alice", Reason: "up\x1b[2Jdate", Since: now.Add(-time.Hour)},
-		{Repo: "o/other", By: "bob", Since: now},
+		{Repo: "o/other", Kind: protocol.PauseNewItems, By: "bob", Since: now},
 	}}
 	var out bytes.Buffer
 	if err := printStatus(&out, state); err != nil {
 		t.Fatal(err)
 	}
 	inOrder(t, out.String(), "Paused (2)", "the instance", "since 2026-12-22 11:00Z (1h0m0s ago)", "by alice", "up[2Jdate",
-		"o/other", "no reason given")
+		"o/other", "no reason given (new items only)")
 	if one := onlyRepo(state, "o/r"); len(one.Pauses) != 1 || one.Pauses[0].Repo != "" {
 		t.Errorf("only o/r: %+v", one.Pauses)
 	}

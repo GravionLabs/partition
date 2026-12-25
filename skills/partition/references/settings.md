@@ -50,6 +50,7 @@ Nothing new starts and nothing is merged; running sessions end ([pause](https://
 ```sh
 partition pause --reason <text>
 partition pause --repo <owner/repo> --reason <text>
+partition pause --new-items --reason <text>   # started items go on until they are merged
 partition unpause
 partition unpause --repo <owner/repo>
 ```
