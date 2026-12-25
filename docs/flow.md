@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v11, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -62,7 +62,7 @@ Only a `job.result` of the source `dispatcher`, the result of a session the flow
 
 ## The default flow
 
-`default` is at v10; v1 to v9 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
+`default` is at v11; v1 to v10 stay for the items that started on them, and what differs is marked: (v2) means from v2 on. It reacts to `item.accepted`, `job.result`, `job.lease_lost`, `pull_request.head_changed`, `checks.completed`, `pull_request.closed`, `pull_request.merged`, `timer.fired`, `item.pull_read` (v2), `pull_request.opened` and `item.resumed` (v3), `item.withdrawn` and `job.dropped` (v4), `item.claimed` and `item.claim_refused` (v5), `item.taken_over` (v7) and the outcomes of a merge, `item.merge_done`, `item.merge_refused` and `item.merge_failed`. Its rules in short: a session implements, another reviews the exact commit, findings are fixed and reviewed again, and the approved commit is merged; the sessions of an item are limited by a budget, and what cannot go on is handed over to a person.
 
 <!-- flow-diagram: default -->
 ```mermaid
@@ -129,7 +129,7 @@ stateDiagram-v2
 | `review` | `item.pull_read` with a conflict (v2) | `fix`: a session that merges the base into the branch and solves the conflict; it counts against the conflict budget |
 | `review` | `item.pull_read` without a conflict or without an answer (v2) | the review session |
 | `review` | verdict `changes` | `fix`: a session on the branch of the pull request with the findings, result `commits` |
-| `fix` | result with a head commit | `review` of that commit |
+| `fix` | result with a head commit | `review` of that commit; a policy can narrow it to the findings and what changed since (v11), see [The review after a fix](#the-review-after-a-fix) |
 | `review` | verdict `approve` of the head, its checks not yet completed | `merge`; v2 asks for the merge at once and learns from its read that they still run or that there is a conflict, v1 waits for them: a `timer` named `checks` at the time of the event plus `checks_timeout_minutes` |
 | `review` | verdict `approve` of the head, its checks completed | `merge`, with the action `merge` of the approved head, the gates `checks-green`, `approved-commit` and the method of the policy |
 | `review` | verdict `approve` of an older commit | `review` of the head |
@@ -235,6 +235,18 @@ A session that fixes a bug may write a test that passes with and without the fix
 - **The merge** has the gates it had. Nothing of the dispatcher runs the test or checks what a session says: the review does, and what it says is in the log.
 
 **Updating.** Dispatcher and workers go on working with each other in any order. A worker from before v10 does not name the field to its session, but the prompt of the job does, and the worker passes the result on unchanged. A dispatcher from before v10 ignores a field a session sends.
+
+### The review after a fix
+
+A review after a fix goes through the whole pull request again and is not told what the one before it found. From v11 on a policy can narrow it with `repeat_review: changes` ([configuration.md](configuration.md#example)); without the key v11 decides like v10, with the same prompts.
+
+- **What the review is told.** The commit the latest review with the verdict `changes` looked at, and its findings, quoted as data of a session. v11 adds [`repeat-review.md`](../internal/flow/prompts/repeat-review.md) to the end of the review prompt, also to one of the policy's own.
+- **What it looks at.** Whether each finding is fixed, what the branch changed since that commit and does not come from the base, and the code these changes reach. A fault it sees anywhere else is still a finding.
+- **The evidence** is asked for every criterion, and an approval without it does not count, as [ever](#evidence-of-a-review). The review takes back only what changed since that commit; for the rest it is enough that the test or place is still there. The tier, the budgets and the gates of the merge stay as they are.
+- **When it is a full one.** The first review; the one after an approval, but for a [solved conflict](#the-default-flow) of an approved head; the one after an item was given back or accepted again; and the one after a review that named no finding. When the commit is not an ancestor of the head, for example after a force-push, the session is told to review in full. A solved conflict, a cancelled, failed or lost session and an approval without evidence in between change nothing: the next review is told the same.
+- **What it can miss.** Faults the first review overlooked. From 2026-12-22 to 2026-12-25, 206 full reviews followed a verdict `changes`, and 61 of them asked for changes again. 22 of these, 11 % of the 206, had a finding outside the files changed since and the places of earlier findings: 28 of 110 findings. Some of them followed from the fix. Compare cost and findings on one repository before it is used on all.
+
+**Updating.** The prompt of the job holds everything, so workers of any version run such a review. A dispatcher from before v11 refuses a configuration with the key and does not advance items that are on v11.
 
 ### Repair sessions
 

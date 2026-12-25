@@ -125,6 +125,13 @@ flows:
   # bug:
   #   flow: default
   #   reproduction: required
+  # The review after a fix looks at the findings of the one before and at what
+  # changed since, not at everything again. It costs less and can miss a fault
+  # the first review overlooked: of 206 full reviews after a fix, 22 found one
+  # elsewhere. Try it on one repository. Only for default from v11 on.
+  # narrow:
+  #   flow: default
+  #   repeat_review: changes
   # A second flow: it opens a pull request and hands it over to a person.
   # sketch:
   #   flow: draft
