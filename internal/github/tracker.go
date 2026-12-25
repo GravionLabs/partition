@@ -36,6 +36,8 @@ type label struct {
 }
 
 type issue struct {
+	// ID is the database id, by which a blocker is named in a write.
+	ID            int64      `json:"id"`
 	Number        int        `json:"number"`
 	Title         string     `json:"title"`
 	Body          string     `json:"body"`
@@ -116,6 +118,7 @@ type comment struct {
 	Body        string    `json:"body"`
 	Association string    `json:"author_association"`
 	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 	User        *struct {
 		Login string `json:"login"`
 		Type  string `json:"type"`

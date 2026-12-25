@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -172,6 +173,9 @@ type Repo struct {
 	// RefineOnLabel starts a refine run shortly after the refine label was set.
 	// It has no effect while RefineIssues is off.
 	RefineOnLabel bool `yaml:"refine_on_label" json:"refine_on_label,omitempty"`
+	// RefineClears are labels of others, such as needs-refinement, that are
+	// taken off an issue when a refine run releases it.
+	RefineClears []string `yaml:"refine_clears" json:"refine_clears,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -545,7 +549,7 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
-		if err := r.checkRefine(key, labels); err != nil {
+		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {
@@ -582,6 +586,8 @@ func (r Repo) checkRefine(key string, labels Labels) error {
 		return fmt.Errorf("%s.refine_limit: has no effect without refine_issues: true", key)
 	case r.RefineLimit != nil && (*r.RefineLimit < 1 || *r.RefineLimit > MaxRefineLimit):
 		return fmt.Errorf("%s.refine_limit: %d is not between 1 and %d", key, *r.RefineLimit, MaxRefineLimit)
+	case len(r.RefineClears) > 0 && !r.RefineIssues:
+		return fmt.Errorf("%s.refine_clears: has no effect without refine_issues: true", key)
 	case !r.RefineIssues:
 		return nil
 	}
@@ -607,6 +613,31 @@ func (r Repo) refineLabel() string {
 		return *r.RefineLabel
 	}
 	return DefaultRefineLabel
+}
+
+// checkRefineClears checks the labels that a release of a refine run takes off.
+func (r Repo) checkRefineClears(key string, labels Labels) error {
+	for _, name := range r.RefineClears {
+		switch {
+		case strings.TrimSpace(name) == "":
+			return fmt.Errorf("%s.refine_clears: holds an empty label", key)
+		case slices.ContainsFunc(labels.Accepts(), func(l string) bool { return strings.EqualFold(l, name) }):
+			return fmt.Errorf("%s.refine_clears: %q is the accept label", key, name)
+		case strings.EqualFold(name, RefinementLabel):
+			return fmt.Errorf("%s.refine_clears: %q is the label of a collecting issue", key, name)
+		}
+	}
+	return nil
+}
+
+// RefineLabels returns the refine label of a repository and the other labels a
+// release takes off, also while refine runs are switched off.
+func (f *File) RefineLabels(repo string) (label string, clears []string) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return DefaultRefineLabel, nil
+	}
+	return f.Repos[i].refineLabel(), slices.Clone(f.Repos[i].RefineClears)
 }
 
 // refinedProposalLabel is the label beside the refine label with which a

@@ -191,6 +191,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
+| `--refine-clears` | labels of others, separated by commas, that are taken off an issue when a [refine run releases it](flow.md#releasing-the-issues-of-a-run), such as `needs-refinement,needs-decision`; default none, and `--refine-clears ""` takes them away. An empty name, the accept label, `partition:refinement`, and labels without `--refine-issues` are refused |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at` | the time of day of that rhythm, `HH:MM` |

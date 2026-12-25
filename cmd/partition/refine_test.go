@@ -63,6 +63,11 @@ func TestRefineStartShowAndDiscard(t *testing.T) {
 	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none while run 2 is open.", "07:00 UTC; it is skipped")
 	ran(t, 0, []string{"refine", "discard", "o/r"}, "Discarded run 2 of o/r")
 	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: ", " 07:00 UTC, by refine_at")
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-clears", "needs-refinement, needs-decision", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_clears":["needs-refinement","needs-decision"]`)
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-clears", "", "--by", "alice"})
+	// A line of the settings without the key is the repository without it.
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_on_label":true,"proposals"`)
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "refine-at", "--refine-on-label=false", "--by", "alice"})
 	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none by itself")
 }

@@ -75,6 +75,7 @@ func (r Repo) clone() Repo {
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.RefineAt = clonePointer(r.RefineAt)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
+	r.RefineClears = slices.Clone(r.RefineClears)
 	r.Rhythms = maps.Clone(r.Rhythms)
 	if r.Release != nil {
 		release := *r.Release
