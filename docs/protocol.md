@@ -537,6 +537,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
+- `requested_at`, `ended_at` and `wrote` of a task, see [read.md](read.md#tasks); all three are optional.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
@@ -587,6 +588,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "tasks": [{
     "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
     "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "requested_at": "2026-12-19T10:00:00Z",
     "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }],
   "releases": [{

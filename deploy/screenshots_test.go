@@ -115,12 +115,15 @@ const (
 	boardData = `document.querySelectorAll('app-board a').length > 0`
 	itemsData = `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	itemData  = `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The diagram is behind a tab, which is opened as soon as it is there.
+	flowData = `(document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
 	// The commands come with the state, the repository without an open release with the settings.
 	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
 	// The diagram is drawn and a route is named once the flows are read.
 	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
+	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
 )
 
 // picturePages are the pages scripts/screenshots.sh takes; it names them too. A
@@ -135,8 +138,10 @@ var picturePages = []struct {
 	{"releases", "/releases", releasesData, true},
 	{"flows", "/flows/default", flowsData, true},
 	{"workers", "/workers", workersData, true},
+	{"tasks", "/tasks", tasksData, true},
 	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
 	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},
+	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData, false},
 	{"item-merged-by-person", "/items/acme/shop/103",
 		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, false},
 }
