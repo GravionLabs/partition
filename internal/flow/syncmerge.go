@@ -153,7 +153,7 @@ func (s Sync) opened(item Item, ev Event, st taskState, policy Policy) Decision 
 		return v1.end(item, ev, st, StepDropped, "")
 	}
 	st.Pull, st.Head, st.Cancelled = r.Number, r.HeadCommit, 0
-	prompt := policy.Prompts[RoleSyncReview]
+	prompt := policy.Prompt(RoleSyncReview)
 	if prompt == "" {
 		return s.leave(item, ev, st, "the policy has no prompt for "+RoleSyncReview)
 	}

@@ -74,7 +74,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if name != "default" || p.User != "owner" || p.Base != "release/next" || p.Budget != 5 || p.MergeMethod != "squash" ||
-		p.ChecksTimeoutMinutes != 60 || p.BaseTimeoutMinutes != 120 || p.Roles != nil || p.Prompts["implement"] != flow.DefaultPrompts()["implement"] {
+		p.ChecksTimeoutMinutes != 60 || p.BaseTimeoutMinutes != 120 || p.Roles != nil || p.Prompt("implement") != flow.DefaultPrompts()["implement"] {
 		t.Errorf("default route %s %+v", name, p)
 	}
 	_, _, p, err = f.Route("GravionLabs/other", nil)
@@ -82,7 +82,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.User != "second" || p.Base != "main" || p.Budget != 3 || p.MergeMethod != "rebase" || p.ChecksTimeoutMinutes != 15 || p.BaseTimeoutMinutes != 45 ||
-		p.Prompts["implement"] != "Do {repo}#{item}." || p.Prompts["review"] != flow.DefaultPrompts()["review"] ||
+		p.Prompt("implement") != "Do {repo}#{item}." || p.Prompt("review") != flow.DefaultPrompts()["review"] ||
 		!slices.Equal(p.Gates, []string{"checks-green"}) || len(p.Roles) != 2 ||
 		p.Roles["implement"] != (flow.RoleOverride{Tier: "strong"}) || p.Roles["review"] != (flow.RoleOverride{Harness: "codex"}) {
 		t.Errorf("first matching route %+v", p)
@@ -135,7 +135,7 @@ func TestTheRepairIsConfigured(t *testing.T) {
 	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || !slices.Equal(p.StepsOff, []string{"repair"}) {
 		t.Errorf("steps off %v, %v", p.StepsOff, err)
 	}
-	if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompts["repair"], "gh run rerun") {
+	if _, _, p, err := f.Route("GravionLabs/delivery-sandbox", nil); err != nil || p.StepsOff != nil || !strings.Contains(p.Prompt("repair"), "gh run rerun") {
 		t.Errorf("policy %+v, %v, want the repair with its prompt", p, err)
 	}
 
@@ -147,7 +147,7 @@ func TestTheRepairIsConfigured(t *testing.T) {
 	if f, err = LoadMoved(file, flow.Builtin()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompts["repair"] != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
+	if _, _, p, err := f.Route("GravionLabs/other", nil); err != nil || p.Prompt("repair") != "Look at {findings}" || p.Roles["repair"].Tier != "standard" {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 }
@@ -360,8 +360,8 @@ func TestRouteToReport(t *testing.T) {
 	}
 	for _, label := range []string{"flow:research", "flow:review"} {
 		name, _, p, err := f.Route("GravionLabs/delivery-sandbox", []string{label})
-		if err != nil || name != "report" || p.Prompts["research"] == "" || p.Prompts["review-app"] == "" ||
-			p.Prompts["check-report"] == "" || p.Roles["check-report"].Tier != "standard" {
+		if err != nil || name != "report" || p.Prompt("research") == "" || p.Prompt("review-app") == "" ||
+			p.Prompt("check-report") == "" || p.Roles["check-report"].Tier != "standard" {
 			t.Errorf("%s: %s %+v, %v", label, name, p.Roles, err)
 		}
 	}
