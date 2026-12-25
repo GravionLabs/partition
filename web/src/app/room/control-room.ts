@@ -118,6 +118,8 @@ import { Workers } from "./workers";
       background: var(--h-message-warn-background);
       color: var(--h-text-color);
       --h-content-border-color: var(--h-message-warn-border-color);
+      /* Text on a tint is the text color: the muted one is below 4.5:1 here in dark. */
+      --h-text-muted-color: var(--h-text-color);
     }
   `,
   template: `

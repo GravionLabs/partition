@@ -268,6 +268,18 @@ describe('ControlRoom', () => {
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
+  // On the tint of the area the muted color is below 4.5:1 in dark.
+  it('writes secondary text in needs you in the text color', async () => {
+    await render(full());
+
+    // jsdom resolves no custom property, so the rule itself is read.
+    const rule = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('')
+      .match(/\.needs\[[^\]]*\]\s*\{[^}]*\}/)?.[0];
+    expect(rule).toContain('--h-text-muted-color: var(--h-text-color)');
+  });
+
   it('shows the place of a waiting job that has one', async () => {
     const s = full();
     s.waiting_jobs[0].place = 2;
