@@ -128,6 +128,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Place
+
+A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
+
+Names: command line none; protocol `place`; labels none; web app "Place" in **Waiting** of the control room.
+
+_Avoid_: position (that of an event in the stream), rank, queue number
+
 ### Policy
 
 A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.
@@ -274,9 +282,9 @@ _Avoid_: summary issue, refinement issue
 
 ### Refine run
 
-A refine run is the refinement of several issues of one repository together, with one `refine` task for each.
+A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
 
-Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switch "Refine runs" and the fields "Refine label" and "Issues of a refine run".
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
 
 _Avoid_: batch, refinement (which is the result for one issue)
 

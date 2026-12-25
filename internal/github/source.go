@@ -276,6 +276,9 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		if err := s.observePlan(ctx, via, repo, number, i); err != nil {
 			return err
 		}
+		if err := s.observeRefine(ctx, via, repo, number, i); err != nil {
+			return err
+		}
 	}
 	// A closed issue has no priority any more, accepted or not.
 	if !gone && i.State == "closed" {

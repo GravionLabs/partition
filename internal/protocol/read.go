@@ -745,6 +745,12 @@ type ReadWaitingJob struct {
 	// A dispatcher of an older release sends neither.
 	Needs  []string `json:"needs"`
 	Reason string   `json:"reason,omitempty"`
+	// Place is the turn of the job among those of its user a worker can take
+	// once a slot is free, from 1; a job that waits for another reason has none.
+	Place int `json:"place,omitempty"`
+	// Overlaps names the item in work, or at an earlier place, whose overlap
+	// put a later job before this one, owner/repo#n.
+	Overlaps string `json:"overlaps,omitempty"`
 }
 
 // ReadLease is a running lease.

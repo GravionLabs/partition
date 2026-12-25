@@ -119,7 +119,7 @@ func TestTheStateSaysSinceWhenAnItemIsHandedOver(t *testing.T) {
 	e := newReactEnv(t, repairOff())
 	read := func() protocol.ReadItem {
 		t.Helper()
-		state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil)
+		state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, InWork())
 		if err != nil {
 			t.Fatal(err)
 		}

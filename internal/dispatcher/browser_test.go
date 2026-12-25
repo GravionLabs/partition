@@ -280,7 +280,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
-	// narrow and with the keyboard: the row moves to the top and keeps the focus.
+	// narrow and with the keyboard: the row moves to the top of the rows without a
+	// place, after the jobs that have one, and keeps the focus.
 	blocked.Store(true)
 	enter := func() {
 		for _, kind := range []string{"keyDown", "keyUp"} {
@@ -295,10 +296,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the choice of the blocked issue", option(300, 0)+` !== undefined`, 30*time.Second)
 	b.Eval(option(300, 0) + `.focus()`)
 	enter()
-	first := `document.querySelector('#waiting-list li .number').textContent`
-	b.Until("the row on top", first+` === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	unplaced := `[...document.querySelectorAll('#waiting-list li')]
+		.find((li) => !li.querySelector('.line').textContent.trim().startsWith('Place '))`
+	b.Until("the row on top of those without a place", unplaced+`?.querySelector('.number').textContent === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
 	b.Expect("the focus stays on the control", `document.activeElement === `+option(300, 0))
-	b.Expect("high is said in words", `document.querySelector('#waiting-list li').textContent.includes('High priority')`)
+	b.Expect("the jobs with a place come first", `document.querySelector('#waiting-list li .line').textContent.trim().startsWith('Place 1 ')`)
+	b.Expect("high is said in words", unplaced+`.textContent.includes('High priority')`)
 	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
 	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
