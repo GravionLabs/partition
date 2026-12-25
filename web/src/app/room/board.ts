@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { number } from './format';
 import { Ago } from './ago';
+import { GitHubLink } from './github-link';
 import { KeepFocus } from './keep-focus';
 import { PriorityMark } from './priority-mark';
 import { injectNow, injectRepoFilter } from './page';
@@ -12,7 +14,15 @@ import { board } from './view';
 /** The open items by step, the running ones above the waiting ones, high before low there. */
 @Component({
   selector: 'app-board',
-  imports: [Ago, HxPageHeader, KeepFocus, PriorityMark, RepoFilter],
+  imports: [
+    Ago,
+    GitHubLink,
+    HxPageHeader,
+    KeepFocus,
+    PriorityMark,
+    RepoFilter,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* At least as high as the page, so the columns reach its end. */
@@ -89,6 +99,17 @@ import { board } from './view';
     li + li {
       border-top: 1px solid var(--h-content-border-color);
     }
+    li {
+      display: flex;
+      align-items: flex-start;
+    }
+    li > a {
+      flex: 1;
+      min-width: 0;
+    }
+    app-github-link {
+      padding-top: 0.375rem;
+    }
     a {
       display: block;
       padding: 0.625rem 0.25rem;
@@ -157,9 +178,8 @@ import { board } from './view';
                     @for (card of column.cards; track card.id) {
                       <li>
                         <a
-                          [href]="card.href"
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          [routerLink]="card.route"
+                          queryParamsHandling="preserve"
                           [attr.data-key]="card.key"
                         >
                           <span class="number">#{{ card.number }}</span
@@ -183,6 +203,7 @@ import { board } from './view';
                             />
                           }
                         </a>
+                        <app-github-link [repo]="card.repo" [number]="card.number" />
                       </li>
                     }
                   </ul>

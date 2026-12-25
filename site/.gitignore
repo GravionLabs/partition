@@ -17,3 +17,6 @@ dist/
 /src/content/docs/store.md
 /src/content/docs/read.md
 /src/content/docs/security.md
+/src/content/docs/events.md
+/src/content/docs/endpoints.md
+/src/content/docs/mcp-tools.md

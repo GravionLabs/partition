@@ -1,13 +1,15 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { ReadLease, ReadWorker } from '../data/read';
 import { number } from './format';
 import { Ago } from './ago';
-import { issue, silent } from './view';
+import { GitHubLink } from './github-link';
+import { itemPage, silent } from './view';
 
 /** The workers with their slots, tags, last heartbeat and accounts at a limit. */
 @Component({
   selector: 'app-workers',
-  imports: [Ago],
+  imports: [Ago, GitHubLink, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     ul {
@@ -30,6 +32,11 @@ import { issue, silent } from './view';
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
       column-gap: 2rem;
+    }
+    .session {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
     }
     a {
       color: var(--h-primary-color);
@@ -83,13 +90,15 @@ import { issue, silent } from './view';
               @let held = heldBy(w);
               @for (s of held.shown; track s.lease) {
                 <p class="session">
-                  <a
-                    [href]="href(s)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    [attr.data-key]="s.repo + '#' + s.number"
-                    >{{ repos() ? s.repo : '' }}#{{ s.number }} {{ s.role }}</a
-                  >, since <app-ago [at]="s.since" [now]="now()" />
+                  <span>
+                    <a
+                      [routerLink]="page(s)"
+                      queryParamsHandling="preserve"
+                      [attr.data-key]="s.repo + '#' + s.number"
+                      >{{ repos() ? s.repo : '' }}#{{ s.number }} {{ s.role }}</a
+                    >, since <app-ago [at]="s.since" [now]="now()" />
+                  </span>
+                  <app-github-link [repo]="s.repo" [number]="s.number" />
                 </p>
               }
               @if (held.outside) {
@@ -143,8 +152,8 @@ export class Workers {
     return { shown, outside: held.length - shown.length };
   }
 
-  protected href(session: ReadLease): string {
-    return issue(session.repo, session.number);
+  protected page(session: ReadLease): string[] {
+    return itemPage(session.repo, session.number);
   }
 
   protected isSilent(worker: ReadWorker): boolean {
