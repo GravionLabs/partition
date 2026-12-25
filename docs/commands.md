@@ -2,9 +2,9 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
-The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
+The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
 ## The programs that run
 
@@ -55,6 +55,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | Command | Purpose | Details |
 | :-- | :-- | :-- |
 | `partition issue ready` | show an issue and set its ready mark and accept label with your own `gh` login, or with `--check` say whether it would be accepted | [mark an issue as ready](running.md#mark-an-issue-as-ready) |
+| `partition labels rename` | change the labels of a repository over to `partition:<action>` with your own `gh` login, go back with `--back`, or end the changeover with `--end`. Documents outside partition that name `agent:auto`, such as a decision record of another repository, are corrected by a person first | [the old names of the labels](running.md#the-old-names-of-the-labels) |
 | `partition item take` | stop the delivery of an item in work and hand it over to you | [take an item over](running.md#take-an-item-over) |
 | `partition item resume` | give a handed-over item back to its flow | [give an item back](running.md#give-a-handed-over-item-back) |
 | `partition item revert` | open the pull request that takes the merge of an item back and put its issue back to a person | [take a merge back](running.md#take-a-merge-back) |
@@ -280,6 +281,16 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--check` | say whether the issue would be accepted and write nothing |
 | `--yes` | do not ask |
 | `--label <label>` | the accept label; needed without `PARTITION_DATABASE_URL`, default that of the store |
+
+### `partition labels rename`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who makes the change; required |
+| `--yes` | do not ask |
+| `--back` | go back to the old names while the changeover has not ended |
+| `--end` | end the changeover: the old names no longer count; open issues with an old label are named and stop it |
+| `--force` | with `--end`, end it although open issues have an old label |
 
 ### `partition item revert`
 

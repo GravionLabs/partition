@@ -85,7 +85,10 @@ func TestOnlyAValidMarkAccepts(t *testing.T) {
 	tests := map[string]func(f *fake){
 		"no label": func(f *fake) { f.set("/issues/7", issueJSON(7, "open", body7)) },
 		"closed":   func(f *fake) { f.set("/issues/7", issueJSON(7, "closed", body7, "ready")) },
-		"no mark":  func(f *fake) { f.set("/issues/7/comments?per_page=100", []m{}) },
+		"collecting issue of a refine run": func(f *fake) {
+			f.set("/issues/7", issueJSON(7, "open", body7, "ready", "Partition:Refinement"))
+		},
+		"no mark": func(f *fake) { f.set("/issues/7/comments?per_page=100", []m{}) },
 		"edited body": func(f *fake) {
 			f.set("/issues/7", issueJSON(7, "open", body7+"more", "ready"))
 		},
@@ -151,7 +154,10 @@ func TestAnAcceptanceIsWithdrawn(t *testing.T) {
 		"label removed": func(f *fake) { f.set("/issues/7", issueJSON(7, "open", body7)) },
 		"closed":        func(f *fake) { f.set("/issues/7", issueJSON(7, "closed", body7, "ready")) },
 		"edited":        func(f *fake) { f.set("/issues/7", issueJSON(7, "open", "new text", "ready")) },
-		"deleted":       func(f *fake) { delete(f.bodies, "/repos/"+repo+"/issues/7") },
+		"labeled as a collecting issue": func(f *fake) {
+			f.set("/issues/7", issueJSON(7, "open", body7, "ready", "partition:refinement"))
+		},
+		"deleted": func(f *fake) { delete(f.bodies, "/repos/"+repo+"/issues/7") },
 	}
 	for name, change := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -292,7 +292,8 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 	last := all[number]
 	current := bodyHash(i.Body)
 	labels := set.Labels(repo)
-	ready := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !slices.ContainsFunc(labels.Skip, i.hasLabel)
+	ready := !gone && i.State == "open" && slices.ContainsFunc(labels.Accepts(), i.hasLabel) && !slices.ContainsFunc(labels.Skip, i.hasLabel) &&
+		!i.hasLabel(config.RefinementLabel)
 	if ready {
 		if ready, err = s.client.markHolds(ctx, repo, number, current, s.released(ctx, repo, number)); err != nil {
 			return err

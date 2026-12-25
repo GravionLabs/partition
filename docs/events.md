@@ -174,7 +174,10 @@ Source `dispatcher`, events of no item unless the key names one.
 | `refine.ended` | `dispatcher` | `refine-ended/<repo>/<run>/<issue>` | `repo`, `run`, `issue`, `task`, `step`, `reason`, `verdict` | the reactor | the reactor; `partition refine show` |
 | `refine.ready` | `dispatcher` | `refine-ready/<repo>/<run>` | `repo`, `run` | the reactor | `partition refine show` |
 | `refine.discarded` | `dispatcher` | `refine-discarded/<repo>/<run>` | `repo`, `run` | `partition refine discard` | the reactor |
-| `refine.closed` | `dispatcher` | `refine-closed/<repo>/<run>` | `repo`, `run`, `outcome` (`nothing_left` or `discarded`) | the reactor | the reactor; `partition refine start` |
+| `refine.closed` | `dispatcher` | `refine-closed/<repo>/<run>` | `repo`, `run`, `outcome` (`nothing_left` or `discarded`), `reasons` (per issue, with `nothing_left`) | the reactor | the reactor; `partition refine start` |
+| `refine.version` | `dispatcher` | `refine-version/<repo>/<run>/<issue>/<version>` | `repo`, `run`, `issue`, `version`, `sha256` (of title, body and blockers), `comments` | the reactor | the reactor, which writes the [collecting issue](github-app.md#the-collecting-issue) |
+| `refine.listed` | `dispatcher` | `refine-listed/<repo>/<run>` | `repo`, `run`, `collecting` | the reactor, after it wrote or found the collecting issue | the reactor |
+| `refine.shown` | `dispatcher` | `refine-shown/<repo>/<run>`, later ones with `/<time>` | `repo`, `run`, `collecting`, `questions`, `body_sha256`, `first`, `discarded` | the reactor, after it wrote the body | the reactor; the notifier; `partition refine show` |
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
