@@ -129,10 +129,11 @@ import { Workers } from "./workers";
   template: `
     <hx-page-header title="Control room" subtitle="What needs a person?">
       <div hxPageActions class="page-actions">
+        <!-- Before the filter: Tab goes on from the filter into the lists. -->
+        <app-notify-switch />
         @if (!nothing() && store.state()) {
           <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
         }
-        <app-notify-switch />
       </div>
     </hx-page-header>
     <app-notify-problem />
