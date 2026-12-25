@@ -118,7 +118,11 @@
             { "type": "null" },
             {
               "type": "object",
-              "properties": { "project-review": { "$ref": "#/$defs/rhythm" } },
+              "properties": {
+                "project-review": { "$ref": "#/$defs/rhythm" },
+                "observe": { "$ref": "#/$defs/rhythm" },
+                "learn": { "$ref": "#/$defs/rhythm" }
+              },
               "additionalProperties": false
             }
           ]
@@ -128,8 +132,9 @@
     },
     "rhythm": {
       "type": "object",
-      "required": ["every_weeks", "at", "time_zone"],
+      "required": ["at", "time_zone"],
       "properties": {
+        "every_days": { "type": "integer", "maximum": 2147483647 },
         "every_weeks": { "type": "integer", "maximum": 2147483647 },
         "at": { "$ref": "#/$defs/text" },
         "time_zone": { "$ref": "#/$defs/text" }

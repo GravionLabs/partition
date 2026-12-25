@@ -27,6 +27,9 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
 | `partition user unlink` | end that link | [web app](configuration.md#web-app) |
+| `partition user revoke` | take the grant of a repository away from a user | [take a right away](running.md#take-a-right-away) |
+| `partition user disable` | switch a user off: no new job, nothing read or changed as them | [take a right away](running.md#take-a-right-away) |
+| `partition user enable` | switch a user on again | [take a right away](running.md#take-a-right-away) |
 | `partition token create` | print a new token of a worker once; it replaces the token of a worker of that name | [move a worker](running.md#move-a-worker) |
 | `partition token revoke` | stop the token of a worker | [remove](running.md#remove) |
 | `partition token create-read` | print a new read token of a user once | [read token](read.md#read-token) |
@@ -186,6 +189,12 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--since-midnight <duration>` | how long ago the day of the demo began; what is finished lies within it; default `24h` |
 | `--once` | leave a database that holds the demo already as it is |
 
+### `partition user revoke`, `partition user disable`, `partition user enable`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--by <user>` | the user who makes the change; required |
+
 ### `partition config import`
 
 | Flag | Meaning |
@@ -255,6 +264,12 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
 | `--review-time-zone <zone>` | the time zone of `--review-at`, such as `Europe/Berlin`; required with a new one |
+| `--observe-every <number><d or w>` | the [rhythm of observations](configuration.md#rhythms-of-observe-and-learn): every 1 to 6 days (`1d`) or 1 to 26 weeks (`2w`); `0` ends it; default none |
+| `--observe-at <HH:MM>` | the time of day of an observation by that rhythm; required with a new one |
+| `--observe-time-zone <zone>` | the time zone of `--observe-at`; required with a new one |
+| `--learn-every <number><d or w>` | the [rhythm of learn tasks](configuration.md#rhythms-of-observe-and-learn), written as `--observe-every`; default none |
+| `--learn-at <HH:MM>` | the time of day of a learn task by that rhythm; required with a new one |
+| `--learn-time-zone <zone>` | the time zone of `--learn-at`; required with a new one |
 | `--by <user>` | the user who makes the change; required |
 
 ### `partition settings repo on`, `partition settings repo off`, `partition settings repo remove`
@@ -353,8 +368,8 @@ With and without `--check` the command also warns of what the text of the issue 
 | `--cause <text>` | what the task is for; the same cause starts one task |
 | `--needs <tag>` | a tag the worker must have; may be given more than once |
 | `--issue <n>` | `refine` only, and needed there: the number of the issue |
-| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period |
-| `--allow-cost` | `observe` and `project-review`: start although a cost limit was passed |
+| `--since <commit or time>` | for `acceptance` try what was merged since; for `observe` and `learn` the start of the period, without it [since the last one](tasks.md#observe-a-period) |
+| `--allow-cost` | `observe`, `learn` and `project-review`: start although a cost limit was passed |
 
 ### `partition refine start`
 

@@ -747,6 +747,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
+	// Refused as a revoked token; its live leases go on.
+	if id.Disabled {
+		refuse(protocol.ReasonRevokedToken)
+		return
+	}
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
