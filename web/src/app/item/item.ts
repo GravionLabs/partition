@@ -721,7 +721,7 @@ export class ItemPage {
     if (from && path !== here) {
       const [, first = "", , , number] = path.split("/");
       if (Object.hasOwn(pages, first)) {
-        label = number ? `#${number}` : pages[first];
+        label = first === "items" && number ? `#${number}` : pages[first];
         link = from;
       }
     }
