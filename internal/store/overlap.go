@@ -26,7 +26,7 @@ type candidate struct {
 	job      int64
 	user     string
 	priority int
-	// old marks a job in the queue for waitingLongest or longer.
+	// old marks a job in the queue for overlapLongest or longer.
 	old   bool
 	item  ItemRef
 	paths []string
@@ -53,12 +53,13 @@ func scanCandidate(row pgx.CollectableRow) (*candidate, error) {
 // places of the read side both order the jobs with it.
 func queuedTx(ctx context.Context, tx pgx.Tx, where string, args pgx.NamedArgs) ([]*candidate, error) {
 	args["kind"], args["longest"], args["task"], args["aged"] = JobKind, waitingLongest, taskPriority, agedTaskPriority
+	args["overlap_longest"] = overlapLongest
 	rows, err := tx.Query(ctx, `
 		SELECT j.id, j.args->>'user',
 			CASE WHEN j.priority = @task AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - @longest::interval
 				THEN @aged::smallint ELSE j.priority END AS priority,
 			-- The queue time is that of the database, which River sets too.
-			j.scheduled_at <= now() - @longest::interval,
+			j.scheduled_at <= now() - @overlap_longest::interval,
 			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
 			coalesce(j.args->'paths', '[]')
 		FROM river_job j
@@ -121,7 +122,7 @@ func orderByPriority(ctx context.Context, tx pgx.Tx, candidates []*candidate) er
 const claimLock = "claim"
 
 // orderByOverlap puts, among the jobs of one priority that have not waited for
-// waitingLongest, those that overlap least with the items in work first. The
+// overlapLongest, those that overlap least with the items in work first. The
 // order is otherwise kept. It is computed at the claim because the items in
 // work change while a job waits. When a job names paths, claims run one at a
 // time until the transaction ends, so two that happen together see each other.
@@ -208,7 +209,7 @@ func (c *candidate) weigh(w workItem) {
 }
 
 // compareWithOverlap orders two candidates of which the overlap is weighed: by
-// rank, then those that waited for waitingLongest, then the lesser overlap,
+// rank, then those that waited for overlapLongest, then the lesser overlap,
 // which does not count for those.
 func compareWithOverlap(a, b *candidate) int {
 	weight := func(c *candidate) int {
