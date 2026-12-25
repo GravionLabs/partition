@@ -32,6 +32,9 @@ const (
 	// ReasonMany stands for the cases there were too many of to send one by one.
 	ReasonMany = "many"
 	ReasonTest = "test"
+	// ReasonRefinement is the collecting issue of a refine run; the number is
+	// its own.
+	ReasonRefinement = "refinement"
 )
 
 // Timeout bounds one delivery.
@@ -48,6 +51,8 @@ type Message struct {
 	URL    string `json:"url,omitempty"`
 	// Count is the number of cases of a ReasonMany message.
 	Count int `json:"count,omitempty"`
+	// Questions is the number of open questions of a ReasonRefinement message.
+	Questions *int `json:"questions,omitempty"`
 }
 
 // Item is the message about an item of a repository (owner/name).
@@ -57,6 +62,14 @@ func Item(reason, repo string, number int) Message {
 		Text:   fmt.Sprintf("partition: %s %s#%d %s", reason, repo, number, link),
 		Reason: reason, Repo: repo, Number: number, URL: link,
 	}
+}
+
+// Refinement is the message about the collecting issue of a refine run.
+func Refinement(repo string, number, questions int) Message {
+	m := Item(ReasonRefinement, repo, number)
+	m.Text += fmt.Sprintf(" questions %d", questions)
+	m.Questions = &questions
+	return m
 }
 
 // Many is the message that stands for count cases.

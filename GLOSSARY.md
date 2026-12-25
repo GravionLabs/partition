@@ -28,7 +28,7 @@ _Avoid_: ready label, approval label
 
 The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
 
-Names: command line `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
+Names: command line `labels rename`, `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
 
 _Avoid_: migration, transition
 
@@ -263,6 +263,14 @@ A refinement is what a `refine` task returns for one issue: a verdict, the title
 Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
 
 _Avoid_: plan (which is the comment of a planning task), review
+
+### Collecting issue
+
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+
+Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+
+_Avoid_: summary issue, refinement issue
 
 ### Refine run
 
