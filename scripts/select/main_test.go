@@ -63,7 +63,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
 			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
-			tests: []string{"internal/web", "internal/dispatcher", "cmd/partition", "deploy", "scripts"},
+			tests: []string{"internal/web", "internal/browsertest", "internal/dispatcher", "cmd/partition", "deploy", "scripts"},
 			not:   []string{"internal/store", "internal/flow"}},
 		{name: "a schema of the protocol", files: []string{"schema/protocol/read-state.schema.json"}, web: "all",
 			tests: []string{"schema", "internal/protocol"}},
@@ -458,7 +458,7 @@ func TestVerify(t *testing.T) {
 	site := func(full string) []string {
 		return []string{"npm ci full=" + full + " in site", "npm test full=" + full + " in site", "npm run build full=" + full + " in site"}
 	}
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", "go test -timeout 20m ./... full=1"})
+	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", "go test -race -timeout 30m ./... full=1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -469,16 +469,16 @@ func TestVerify(t *testing.T) {
 		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", status: "1", want: everything},
 		{name: "a selection that says nothing", args: []string{"--changed"}, want: everything},
 		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
-			want: []string{"go vet ./... full=", "go test -timeout 20m ./a ./b full="}},
+			want: []string{"go vet ./... full=", "go test -race -timeout 30m ./a ./b full="}},
 		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full=", "go test -timeout 20m ./a full="})},
+			want: slices.Concat(site(""), []string{"go vet ./... full=", "go test -race -timeout 30m ./a full="})},
 		// The selection of a base commit that does not know the site.
 		{name: "a selection without a word on the site", args: []string{"--changed"}, plan: "all=0\nweb=none\n",
 			want: slices.Concat(site(""), []string{"go vet ./... full="})},
 		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", "go test -timeout 20m ./a full="}},
+			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", "go test -race -timeout 30m ./a full="}},
 		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", "go test -timeout 20m ./a full="}},
+			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", "go test -race -timeout 30m ./a full="}},
 		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
 	} {
 		dir, env := fake(t)

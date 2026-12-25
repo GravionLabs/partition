@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1170,7 +1171,7 @@ func newBrowserIssuer(t *testing.T, signer *webauthtest.Issuer, sub string, role
 			id := signer.Claims(sub, time.Now())
 			id["iss"], id["aud"], id["nonce"], id["name"] = ts.URL, "app", nonce, "Alice Doe"
 			writeJSON(w, http.StatusOK, map[string]any{
-				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL, "roles": []string{role()}}),
+				"access_token":  signer.Token(sub, now(), map[string]any{"iss": ts.URL, "roles": strings.Fields(role())}),
 				"id_token":      signer.Sign(jose.RS256, signer.Key, signer.KeyID, id),
 				"refresh_token": "refresh", "token_type": "Bearer", "expires_in": 300,
 			})

@@ -28,7 +28,7 @@ web:
   prompt_editor_role: partition-prompt-editor
 ```
 
-A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
+A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). The listener also takes the writes that [hand an issue over](read.md#hand-an-issue-over), which the app does not offer yet. A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
 
 ### Open the app
 
@@ -43,6 +43,51 @@ Every page has the status bar of the app at its foot. It says whether what you s
 - **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
 
 Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. While a base is [red](read.md#red-bases), the bar says **The base of owner/repo is red**, or for more than one their number, as **2 bases are red**; pointing at it names each repository and branch. It goes when the base is green again. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
+
+### Search and keyboard shortcuts
+
+**Ctrl K** (**Cmd K** on a Mac), or **Search** in the top bar, opens the palette from every page. It lists the pages and the fields and buttons of the current page, and what you type finds:
+
+- items, by number (`42` or `#42`, the exact number first) and by words of the title or the repository, at most 50 at a time;
+- pages, by name;
+- workers, by user and name; choosing one opens its page in the [settings](#settings);
+- repositories whose settings you may see; choosing one opens its [settings](#settings);
+- fields and buttons of the current page, by name; choosing one moves the focus there and presses nothing. Those in the rows of a list or a table are not listed.
+
+The arrow keys move, **Enter** opens the chosen entry, and **Escape** closes the palette and gives the focus back. The palette only navigates: it writes nothing, and it does not search the text of issues.
+
+| Keys | Does |
+| :-- | :-- |
+| **Ctrl K**, **Cmd K** on a Mac | Open the palette |
+| **?** | Show the shortcuts |
+| **g** then **c** | Go to the control room |
+| **g** then **b** | Go to the board |
+| **g** then **n** | Go to the intake |
+| **g** then **i** | Go to the items |
+| **g** then **r** | Go to the releases |
+| **g** then **f** | Go to the flows |
+| **g** then **t** | Go to the tasks |
+| **g** then **w** | Go to the workers |
+| **g** then **d** | Go to the dashboard |
+| **g** then **s** | Go to the settings |
+| **j**, **k** | Control room: the next or previous row |
+| **Enter** | Control room: open the row |
+| **Escape** | Close the palette or the list of shortcuts |
+
+The second key of **g** counts for 1.5 seconds. No shortcut acts while a field or a list that takes keys has the focus, or while a dialog is open.
+
+### Repositories that cannot be read
+
+While the dispatcher [cannot read a repository](read.md#repositories-that-cannot-be-read) you see, every page begins with a warning for it: the repository, the reason in words, what to do and since when it fails. For a missing base it names the branch. A code the app does not know is shown as it is. The warning goes with the next state after a read of the repository that works.
+
+| Code | The warning says | To do |
+| :-- | :-- | :-- |
+| `base_branch_missing` | The base branch … does not exist. | Create the branch again, or set another base in the settings of the repository. |
+| `not_reachable` | The repository is gone or the GitHub App is not installed for it. | Install the GitHub App for the repository, or remove the repository in the settings. |
+| `no_permission` | The GitHub App may not read the repository. | Give the GitHub App its permissions on GitHub and accept them for the installation. |
+| `read_failed` | The last read failed. | The dispatcher reads again. If this stays, look at its log. |
+
+The first three wait for a person: they are also rows under [Needs you](#what-needs-you) and so raise a [notification](#notifications-of-the-browser). A single error of GitHub (`read_failed`) shows the warning only.
 
 ### The control room
 
@@ -65,12 +110,13 @@ An item whose merge waits for a red base says **Waits for the red base of owner/
 | **Handover** ([sentence and reason](#a-handover-in-the-web-app)) | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
 | **Release** | an open [release](running.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
+| **Unreadable repository** | a repository the dispatcher [cannot read](#repositories-that-cannot-be-read), except for `read_failed` and a code the app does not know, with reason, what to do and, as its age, since when | on GitHub the branches for a missing base, else the repository |
 | **Failed task** | a task that ended as `failed`, with the reason; it stays in the list, as the state keeps it | the task on the [page of the tasks](#the-tasks) |
 | **Silent worker** | a worker not seen for two minutes while a job waits that it could take: of its user, with tags it has, and held back by neither a pause, the cost limit nor a missing grant. The age is that of its last heartbeat | the [page of the worker](#settings) |
 | **Cost limit** | the [daily cost limit](running.md#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
 | **Refused setting** | a worker refused [settings of the store](worker.md#settings-of-the-dispatcher), with each key and reason | the [page of the worker](#settings) |
 
-Handovers come first and the other kinds follow in the order of the table; within a kind the oldest comes first where the state has a time, which it has for handovers and silent workers only. The repository filter narrows handovers, releases and failed tasks; the other rows belong to the instance and are always shown. The number of rows stands before the title of the browser tab, as `(2) Control room`, on every page. When nothing waits, the list says **Nothing needs you.**
+Handovers come first and the other kinds follow in the order of the table; within a kind the oldest comes first where the state has a time, which it has for handovers, red bases, unreadable repositories and silent workers. The repository filter narrows handovers, releases, red bases, unreadable repositories and failed tasks; the other rows belong to the instance and are always shown. The number of rows stands before the title of the browser tab, as `(2) Control room`, on every page. When nothing waits, the list says **Nothing needs you.**
 
 #### A handover in the web app
 
@@ -80,7 +126,7 @@ A [handover](../GLOSSARY.md#handover) is shown as one short sentence of its [cod
 
 **Notify me in this browser**, at the head of the control room, is off at first. Switching it on asks for the permission of the browser, and the browser keeps the choice; another browser or device has its own.
 
-While it is on and the tab is in the background, a new row under **Needs you** shows one notification with its kind, what it is about and the reason. This holds for every kind above, whatever the repository filter shows. Rows that were there when the page loaded are not notified, a row is notified once, and a row that left and came back counts as new. Several open tabs show one notification for a row. A click brings the tab forward and shows the control room at the row: its list is unfolded and a repository filter that hides the row is dropped. A row that is gone by then leaves you in the control room. A form with changes that you do not leave stays.
+While it is on and the tab is in the background, a new row under **Needs you** shows one notification with its kind, what it is about and the reason. This holds for every kind above, whatever the repository filter shows. Rows that were there when the page loaded are not notified, a row is notified once, and a row that left and came back counts as new. An unreadable repository is notified once per failure: not again while it keeps failing since the same time, also when its row was away because a read in between failed for another reason. Several open tabs show one notification for a row. A click brings the tab forward and shows the control room at the row: its list is unfolded and a repository filter that hides the row is dropped. A row that is gone by then leaves you in the control room. A form with changes that you do not leave stays.
 
 With the switch on, a hidden tab reads the state every 15 s as a visible one does. A browser slows the timers of a hidden tab, so a notification can come later than that, after a minute or more. It needs an open tab: the [notifier of the dispatcher](running.md#notifications) tells you without one, for the [reasons it sends for](configuration.md#notifications).
 
