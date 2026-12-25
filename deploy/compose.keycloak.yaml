@@ -1,5 +1,5 @@
 # Keycloak on `server`, the identity provider of the web app (ADR 0007), started
-# and stopped by hand (docs/running.md, "Sign-in: Keycloak on server"). HTTPS on
+# and stopped by hand (docs/web-app.md, "Sign-in: Keycloak on server"). HTTPS on
 # one private address of `server`, by default on port 8445. It uses the Postgres
 # of compose.yaml, so start that first.
 #   docker compose -f deploy/compose.keycloak.yaml up -d
@@ -80,7 +80,7 @@ services:
       - store
 
   # Adds further identity providers to the realm, also to one that exists. A
-  # person runs it (docs/running.md, "Further identity providers"); `up` does not:
+  # person runs it (docs/web-app.md, "Further identity providers"); `up` does not:
   #   docker compose -f deploy/compose.keycloak.yaml run --rm provider <admin>
   provider:
     image: quay.io/keycloak/keycloak:26.8.4

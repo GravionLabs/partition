@@ -288,7 +288,7 @@ Repair what is small with a new issue; take back a change that is wrong as a who
 
 ## The base
 
-The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([running.md](running.md)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
+The reader records when the `base` of a repository turns red or green. Red and green are those of the merge, one function of the checks counted by state ([the code host](#the-code-host)); a head that is neither, as with cancelled or running checks, writes nothing and does not end a red base. The events belong to the repository, not to an item (the number 0 in the key), and only a change of the state is written, so reading again or restarting adds none. `partition report` counts them ([report.md](report.md#report)), and with `--red-base-issues` a red base starts a [task](flow.md#a-red-base-leads-to-a-bug-issue). Webhooks do not read the base.
 
 `base.red` has:
 
@@ -315,7 +315,7 @@ An unchanged base answers all three reads with 304, which costs no quota. A toke
 
 ## Bug issues
 
-The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](running.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
+The reader records which issues with the label `bug` (compared without case) name the fault of which item, so that [the report](report.md#report) can count the faults that got through. The accept label and the ready mark play no part. Both events belong to the repository, not to an item: they make no item and wake no flow. Webhooks do not record them.
 
 A bug issue names its cause in a line `Caused by: #<n>`, where `<n>` is the number of the issue that was delivered, not of its pull request. The line is read like `Requires:`, not in a code fence or an HTML comment; it may be a list item and have backticks, and a line that holds anything but one `#<n>` is no such line. Several lines name several causes. Whether `<n>` is a merged item is judged by the report.
 
@@ -350,7 +350,7 @@ When `pinax` is missing, exits with an error, takes too long or answers somethin
 
 A rate limit answer blocks its quota until the reset: nothing is sent before it, and the reader continues then. Every 10 minutes the dispatcher logs the calls and 304s per route and token, and the new and duplicate events per path.
 
-Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](running.md#counted-figures) sums them. The requests of pinax are not among them.
+Once an hour, and when it stops, it also appends the calls since the last such record to the event log: one event `github.calls` of the source `dispatcher`, of no item, with `since` and, per route and token, `calls` and `not_modified`. A token is named as in the log, such as `installation:owner/repo`; the token itself is never recorded. A record without calls is a count of zero. One that cannot be appended goes into the next. [The report](report.md#counted-figures) sums them. The requests of pinax are not among them.
 
 ## The handover
 
