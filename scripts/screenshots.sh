@@ -16,6 +16,10 @@
 # PARTITION_DEMO_IMAGE is an image to run instead of building one,
 # PARTITION_CHROME the Chrome, PARTITION_SCREENSHOTS_PROJECT the Compose project,
 # which must not exist, and PARTITION_SCREENSHOTS_DIR where the pictures go.
+# It takes turns with the other heavy tests of deploy on this machine (the demo
+# and the image) and waits for them; PARTITION_TURN_FILE names another file of
+# the turn, for tests, and PARTITION_TURN_HELD is set by a caller that has the
+# turn.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -45,6 +49,16 @@ for name in google-chrome chromium chromium-browser; do
 	[[ -n "$chrome" ]] || chrome=$(command -v "$name" || true)
 done
 [[ -n "$chrome" ]] || fail "no Chrome on the PATH; name one with PARTITION_CHROME"
+
+# The turn is a lock on a file this script keeps open until it ends. The default
+# is that of internal/turn; a test compares them.
+if [[ -z "${PARTITION_TURN_HELD:-}" ]]; then
+	turn=${PARTITION_TURN_FILE:-/tmp/partition-deploy.lock}
+	# For every user of the machine. Another one may make it at the same moment.
+	[[ -e "$turn" ]] || (umask 000 && : >>"$turn") 2>/dev/null || true
+	exec 9<"$turn"
+	(cd "$repo" && go run ./scripts/turn "$turn" "screenshots.sh, process $$ in $repo" <&9)
+fi
 
 project=${PARTITION_SCREENSHOTS_PROJECT:-partition-screenshots-$$-$RANDOM}
 filter=label=com.docker.compose.project=$project
