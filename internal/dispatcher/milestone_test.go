@@ -263,6 +263,7 @@ func TestTheSummaryNamesTheIssuesThatAreNotInTheCandidate(t *testing.T) {
 		flow.MilestoneIssue{Repo: repo, Number: 9, Closed: true, Completed: true, Merges: []string{commitC}},
 		flow.MilestoneIssue{Repo: "o/other", Number: 4})
 	e.host.SetMilestones(repo, m)
+	e.host.SetLacking(repo, "", commitA, commitC)
 	e.host.SetLacking(repo, commitA, commitC)
 	e.host.SetReleaseCommits(repo, flow.ReleaseCommit{Commit: commitA, Checks: "success", Item: 2})
 	e.clock.Advance(flow.ReleaseBaseWait)
