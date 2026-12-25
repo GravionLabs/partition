@@ -7,9 +7,21 @@ export PARTITION_TEST_DATABASE_URL="postgres://partition:partition@$(docker comp
 nproc; free -m; google-chrome --version
 go test -race -c -o /tmp/d.test ./internal/dispatcher
 run() { (cd internal/dispatcher && GOTRACEBACK=all timeout 600 /tmp/d.test -test.run 'EveryPagePasses|ControlRoomInABrowser|MotionIsReduced' -test.count="$1") 2>&1 | grep -vE 'TLS handshake error' | cut -c1-600; }
-echo "=== alone"; SECONDS=0; run 2; echo "alone: $SECONDS s"
-echo "=== with containers that come and go"
-(while :; do docker network create diag-net >/dev/null; docker run --rm --network diag-net postgres:18 true; docker network rm diag-net >/dev/null; sleep 3; done) &
-SECONDS=0; run 2; echo "containers: $SECONDS s"
+ts() { while IFS= read -r l; do echo "$(date -u +%T) $l"; done; }
+echo "=== beside the packages of the gate"
+(ip -ts monitor link address route > /tmp/net.log 2>&1) &
+(while :; do echo "$(date -u +%T) load $(cut -d' ' -f1-3 /proc/loadavg) free $(free -m | awk '/Mem/{print $7}') chrome $(pgrep -c chrome)"; sleep 5; done > /tmp/mem.log) &
+(go test -race -timeout 30m ./deploy ./internal/flow ./cmd/partition ./internal/worker > /tmp/beside.log 2>&1; echo "beside done $(date -u +%T)") &
+beside=$!
+SECONDS=0
+for round in 1 2 3 4 5 6; do
+  echo "--- round $round $(date -u +%T)"; run 1 | ts '%H:%M:%S' 2>/dev/null || run 1
+  kill -0 $beside 2>/dev/null || break
+done
+echo "beside: $SECONDS s"
+echo "=== memory"; awk 'NR%6==1' /tmp/mem.log
+echo "=== kernel"; sudo dmesg -T | grep -iE "oom|killed|segfault|conntrack|out of" | tail -20
+echo "=== network"; wc -l /tmp/net.log; grep -E "inet " /tmp/net.log | cut -c1-150 | tail -80
+echo "=== others"; grep -E "^(ok|FAIL|---)" /tmp/beside.log
 kill $(jobs -p) 2>/dev/null
 exit 0
