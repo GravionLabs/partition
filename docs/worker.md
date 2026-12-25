@@ -171,7 +171,7 @@ The worktrees of a repository share one clone, so a session can write its hooks 
 | hooks of the config (`hook.<name>.command`) | switches off every event you have no hook for, and the hooks the clone names |
 | `core.fsmonitor`, `core.sshCommand`, `core.askPass`, `core.gitProxy`, `core.alternateRefsCommand` | takes yours, else none, for ssh `GIT_SSH` or `ssh` |
 | `credential.helper`, also for a URL | drops every helper and names yours again |
-| `remote.origin.uploadpack` | fetches with yours, else `git-upload-pack` |
+| `remote.origin.uploadpack` | fetches with yours, else `git-upload-pack`, and fetches nothing lazily into a partial clone |
 | `ext::` URLs | never allows the `ext` transport, also when your config does |
 | a group of remotes named `origin` | does not fetch; the job fails |
 | `filter.<name>.smudge`, `.clean`, `.process` | applies your filter of that name, else none |

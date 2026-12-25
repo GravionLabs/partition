@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -120,13 +121,13 @@ git config hook.other.event post-index-change
 
 // serve serves a copy of the origin over HTTP to who sends the password, and
 // counts the requests.
-func (p planted) serve() (string, *int) {
+func (p planted) serve() (string, *atomic.Int32) {
 	p.t.Helper()
 	git(p.t, p.origin, "update-server-info")
 	files := http.FileServer(http.Dir(p.origin))
-	requests := new(int)
+	requests := new(atomic.Int32)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		*requests++
+		requests.Add(1)
 		if user, password, _ := r.BasicAuth(); user != "person" || password != "secret" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="origin"`)
 			w.WriteHeader(http.StatusUnauthorized)
@@ -180,7 +181,7 @@ git config remotes.origin "other other"
 			if got := p.next(); got.Outcome != protocol.OutcomeFailed {
 				t.Errorf("the next job: %+v", got)
 			}
-			if *requests == 0 {
+			if requests.Load() == 0 {
 				t.Error("the fetch did not reach the server")
 			}
 			p.nothingRan()
