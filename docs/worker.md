@@ -169,16 +169,25 @@ What a stopped session committed and did not push stays on the machine and does 
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
 - The kept branch is made before anything else moves, so a worker that dies in between loses no commit; the next cleanup goes on.
 
-To look for them and to remove them, in the clone:
+To see and remove them, on the machine of the worker:
 
 ```sh
-git branch --list 'partition/kept/*'
-git log origin/<base>..partition/kept/<job>-<lease>
-git worktree remove --force .worktrees/partition-<job>-<lease>   # deletes the uncommitted changes
-git branch -D partition/kept/<job>-<lease>                       # deletes the commits
+partition worker kept list --config worker.yaml           # --json: one JSON object
+partition worker kept remove --config worker.yaml <job>-<lease>
+partition worker kept remove --config worker.yaml --older-than 720h
 ```
 
-Until the next session of the branch resets it, the local branch of the item holds the commits too; delete it as well, or they are kept again.
+Both commands read `worker.yaml` and the clones; they need neither a token nor a dispatcher, and a worker may run meanwhile. They look in every clone at the paths of the file and at those recorded in [`<config file>.paths`](#paths), and at a clone that both name once; a linked worktree beside a clone at these paths counts as part of that clone, not as one of its own. They know only the names partition gives, `partition/kept/job-<n>-lease-<n>` with its `-2` and so on, and the worktree `partition-job-<n>-lease-<n>`; anything else is neither listed nor removed.
+
+**`list`** shows each kept branch with its `<job>-<lease>`, repository and the age of its last commit, and, when its worktree still exists, the path and size of the worktree. A kept worktree whose commits a remote already had has no branch and is listed with `-`. A worktree whose session still runs is marked `in use` when a kept branch has its name, and is not listed otherwise.
+
+**`remove`** takes one `<job>-<lease>`, or with `--older-than` all whose last commit is older than the duration, written as in `worker.yaml` (`720h`). It removes the worktree, then all its kept branches, and prints what it removed. Before that it says per entry how many commits no remote has, those of HEAD of the worktree included, and whether the worktree has uncommitted changes, and asks; only `y` or `yes` deletes, and `--yes` skips the question. Ignored files of the worktree go with it and are not named.
+
+- A worktree whose `.cleanup` file names a live process is refused, also when a kept branch has its name. With `--older-than` it is left out and named.
+- A kept branch is deleted only at the commit that was shown: one that moved since, or is checked out, is left and named. A worktree whose HEAD moved since is left too.
+- A directory that is no worktree any more, such as one that lost its `.git`, is not removed, and its branches stay; look at it and delete it by hand.
+- A run that stops in between leaves the branches, and the same command finishes.
+- Until the next session of the branch resets it, the local branch of the item can hold the removed commits too. `remove` names it and does not delete it; while it holds them, they are kept again before that session.
 
 ## Events
 

@@ -12,6 +12,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+| `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
+| `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
 | `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
@@ -120,6 +122,23 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
+
+### `partition worker kept list`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--json` | print one JSON object |
+
+### `partition worker kept remove`
+
+It takes one `<job>-<lease>` or `--older-than`.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--older-than <duration>` | remove all whose last commit is older, such as `720h` |
+| `--yes` | do not ask |
 
 ### `partition restart`
 
