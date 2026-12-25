@@ -116,7 +116,7 @@ func New(opts Options) (*Worker, error) {
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
 		repos: &repositories{
-			git: "git", gh: "gh", timeout: 2 * time.Minute, clone: 10 * time.Minute, log: log,
+			git: "git", gh: "gh", timeout: gitTimeout, clone: 10 * time.Minute, log: log,
 		},
 	}, nil
 }

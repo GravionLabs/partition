@@ -41,7 +41,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
-		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe plan red-base sync]`,
+		"nothing: {}":                        `tasks.nothing: there is no kind of task "nothing"; the kinds are [acceptance answer candidate learn observe plan project-review red-base refine sync]`,
 		"answer: {budget: 0}":                "tasks.answer.budget: 0 is not from 1",
 		"answer: {prompt: prompts/no.md}":    "tasks.answer.prompt: open",
 		"answer: {prompt: prompts/empty.md}": "tasks.answer.prompt:",
@@ -94,22 +94,76 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run, week := f.ObserveCostLimits(); run != 5 || week != 20 {
+	if run, week := f.TaskCostLimits(flow.KindObserve); run != 5 || week != 20 {
 		t.Errorf("by default %v, %v", run, week)
 	}
 	if f, err = load("tasks:\n  observe: {run_cost_usd: 1.5, week_cost_usd: 8}\n"); err != nil {
 		t.Fatal(err)
 	}
-	if run, week := f.ObserveCostLimits(); run != 1.5 || week != 8 {
+	if run, week := f.TaskCostLimits(flow.KindObserve); run != 1.5 || week != 8 {
 		t.Errorf("set %v, %v", run, week)
 	}
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kind observe",
+		"answer: {run_cost_usd: 1}":      "only the kinds observe and project-review",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
+		}
+	}
+}
+
+func TestTheCostLimitsOfAProjectReview(t *testing.T) {
+	load := func(tasks string) *File {
+		t.Helper()
+		f, err := LoadMoved(writeFile(t, validFile+tasks), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if run, week := load("").TaskCostLimits(flow.KindProjectReview); run != 25 || week != 100 {
+		t.Errorf("by default %v, %v", run, week)
+	}
+	f := load("tasks:\n  project-review: {run_cost_usd: 3, week_cost_usd: 9}\n")
+	if run, week := f.TaskCostLimits(flow.KindProjectReview); run != 3 || week != 9 {
+		t.Errorf("set %v, %v", run, week)
+	}
+	// Those of observe stay as they are.
+	if run, week := f.TaskCostLimits(flow.KindObserve); run != 5 || week != 20 {
+		t.Errorf("of observe %v, %v", run, week)
+	}
+}
+
+func TestTheTierOfARefinementIsStrongUnlessSet(t *testing.T) {
+	for entry, tier := range map[string]string{"": "strong", "tasks:\n  refine: {tier: standard}\n": "standard"} {
+		f, err := LoadMoved(writeFile(t, validFile+entry), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := f.TaskPolicy("GravionLabs/other", flow.KindRefine)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Tier != tier || p.Prompts[flow.KindRefine] == "" {
+			t.Errorf("%q: tier %s", entry, p.Tier)
+		}
+	}
+}
+
+func TestTheTierOfAProjectReviewIsStrongUnlessSet(t *testing.T) {
+	for entry, tier := range map[string]string{"": "strong", "tasks:\n  project-review: {tier: standard}\n": "standard"} {
+		f, err := LoadMoved(writeFile(t, validFile+entry), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := f.TaskPolicy("GravionLabs/other", flow.KindProjectReview)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompts[flow.RoleProjectReviewCheck] == "" {
+			t.Errorf("%q: tier %s, budget %d", entry, p.Tier, p.Budget)
 		}
 	}
 }

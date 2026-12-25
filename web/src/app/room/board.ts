@@ -1,17 +1,33 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
-import { Ago } from './ago';
-import { KeepFocus } from './keep-focus';
-import { PriorityMark } from './priority-mark';
-import { injectNow, injectRepoFilter } from './page';
-import { RepoFilter } from './repo-filter';
-import { board } from './view';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+} from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { StateStore } from "../data/state.store";
+import { number } from "./format";
+import { Ago } from "./ago";
+import { GitHubLink } from "./github-link";
+import { KeepFocus } from "./keep-focus";
+import { PriorityMark } from "./priority-mark";
+import { injectNow, injectRepoFilter } from "./page";
+import { RepoFilter } from "./repo-filter";
+import { board } from "./view";
 
 /** The open items by step, the running ones above the waiting ones, high before low there. */
 @Component({
-  selector: 'app-board',
-  imports: [Ago, HxPageHeader, KeepFocus, PriorityMark, RepoFilter],
+  selector: "app-board",
+  imports: [
+    Ago,
+    GitHubLink,
+    HxPageHeader,
+    KeepFocus,
+    PriorityMark,
+    RepoFilter,
+    RouterLink,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* At least as high as the page, so the columns reach its end. */
@@ -70,6 +86,13 @@ import { board } from './view';
     .lane-name h2 span {
       margin-left: 0.5rem;
     }
+    p > a {
+      display: inline;
+      padding: 0;
+      font-size: inherit;
+      color: var(--h-primary-color);
+      text-decoration: underline;
+    }
     p.empty {
       margin: 0.25rem 0 0;
       opacity: 0.8;
@@ -87,6 +110,17 @@ import { board } from './view';
     }
     li + li {
       border-top: 1px solid var(--h-content-border-color);
+    }
+    li {
+      display: flex;
+      align-items: flex-start;
+    }
+    li > a {
+      flex: 1;
+      min-width: 0;
+    }
+    app-github-link {
+      padding-top: 0.375rem;
     }
     a {
       display: block;
@@ -122,9 +156,11 @@ import { board } from './view';
     @if (view(); as view) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <p>
-        Merged items: {{ view.merged }}
+        <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
+          >Merged items: {{ number(view.merged) }}</a
+        >
         @if (view.inactive) {
-          · Closed or taken back: {{ view.inactive }}
+          · Closed or taken back: {{ number(view.inactive) }}
         }
       </p>
       @if (view.columns.length) {
@@ -132,7 +168,10 @@ import { board } from './view';
           @for (column of view.columns; track column.step) {
             <h2 class="step">
               {{ column.step }}:
-              <span>{{ column.running.length }} running, {{ column.waiting.length }} waiting</span>
+              <span
+                >{{ number(column.running.length) }} running,
+                {{ number(column.waiting.length) }} waiting</span
+              >
             </h2>
           }
           @for (lane of lanes(); track lane.name) {
@@ -140,7 +179,7 @@ import { board } from './view';
               <div class="lane-name">
                 <div>
                   <h2>
-                    {{ lane.name }} <span>{{ lane.count }}</span>
+                    {{ lane.name }} <span>{{ number(lane.count) }}</span>
                   </h2>
                   @if (!lane.count) {
                     <p class="empty">{{ lane.empty }}</p>
@@ -153,14 +192,15 @@ import { board } from './view';
                     @for (card of column.cards; track card.id) {
                       <li>
                         <a
-                          [href]="card.href"
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          [routerLink]="card.route"
+                          queryParamsHandling="preserve"
                           [attr.data-key]="card.key"
                         >
                           <span class="number">#{{ card.number }}</span
                           >&ngsp;
-                          <span class="title">{{ card.title || 'No title' }}</span>
+                          <span class="title">{{
+                            card.title || "No title"
+                          }}</span>
                           @if (filter.named()) {
                             <span class="repo">{{ card.repo }}</span>
                           }
@@ -168,7 +208,8 @@ import { board } from './view';
                             {{ card.line }}
                             @if (card.since) {
                               <span class="since"
-                                >{{ lane.since }} <app-ago [at]="card.since" [now]="now()"
+                                >{{ lane.since }}
+                                <app-ago [at]="card.since" [now]="now()"
                               /></span>
                             }
                           </span>
@@ -179,6 +220,10 @@ import { board } from './view';
                             />
                           }
                         </a>
+                        <app-github-link
+                          [repo]="card.repo"
+                          [number]="card.number"
+                        />
                       </li>
                     }
                   </ul>
@@ -194,7 +239,8 @@ import { board } from './view';
   `,
 })
 export class Board {
-  private readonly store = inject(DashboardStore);
+  protected readonly number = number;
+  private readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly view = computed(() => {
@@ -205,8 +251,8 @@ export class Board {
     const columns = this.view()?.columns ?? [];
     return (
       [
-        ['Running', 'running', 'Started', 'Nothing is running.'],
-        ['Waiting', 'waiting', 'Queued', 'Nothing is waiting.'],
+        ["Running", "running", "Started", "Nothing is running."],
+        ["Waiting", "waiting", "Queued", "Nothing is waiting."],
       ] as const
     ).map(([name, of, since, empty]) => ({
       name,

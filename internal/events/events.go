@@ -501,3 +501,25 @@ type Log interface {
 	// that were stored at since or later, in order.
 	RepoEventsSince(ctx context.Context, source, typ string, since time.Time) ([]store.Event, error)
 }
+
+// RefineLabeled records that the refine label was set on an issue of a
+// repository that starts refine runs after its label. It is an event of a
+// repository, so it wakes no item.
+const RefineLabeled = "refine.labeled"
+
+// RefineLabel is the payload of RefineLabeled.
+type RefineLabel struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Label is the refine label.
+	Label string `json:"label"`
+	// LabelEvent is the id of the event of the issue that set the label, At
+	// when it did.
+	LabelEvent int64     `json:"label_event"`
+	At         time.Time `json:"at"`
+}
+
+// RefineLabelKey is the key of RefineLabeled.
+func RefineLabelKey(repo string, issue int, labelEvent int64) string {
+	return subject(repo, issue) + RefineLabeled + "/" + strconv.FormatInt(labelEvent, 10)
+}

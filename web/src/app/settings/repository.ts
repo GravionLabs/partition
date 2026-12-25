@@ -1,4 +1,7 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
+import type { ReadRhythm } from '../data/read';
+import { exact } from '../room/time';
+import { inForce } from './labels';
 
 export interface Release {
   candidate_workflow: string;
@@ -20,10 +23,35 @@ export interface Repository {
   /** Absent in a setting stored before the key, which is off. */
   dependency_issues?: boolean;
   proposals: boolean;
+  /** The most open proposals of project reviews; absent or null is the default. */
+  review_proposals_limit?: number | null;
+  /** Absent unless on, which needs refine runs. */
+  refine_proposals?: boolean;
   plan_issues: boolean;
   plan_label: string | null;
+  /** Absent unless refine runs are on, which the label and the limit need. */
+  refine_issues?: boolean;
+  refine_label?: string | null;
+  refine_limit?: number | null;
+  /** "HH:MM Zone"; absent without a time of day for refine runs. */
+  refine_at?: string | null;
+  /** Absent unless refine runs start after the label. */
+  refine_on_label?: boolean;
+  /** Absent unless the old label names agent:<action> no longer count. */
+  old_labels_ended?: boolean;
   release: Release | null;
+  /** By kind of task; absent or null without a rhythm. */
+  rhythms?: Record<string, Rhythm> | null;
 }
+
+export interface Rhythm {
+  every_weeks: number;
+  at: string;
+  time_zone: string;
+}
+
+/** The kind of task whose rhythm the dialog sets. */
+export const reviewKind = 'project-review';
 
 export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
@@ -35,6 +63,9 @@ export const switches = [
   },
   { key: 'proposals', label: 'Proposals from reports' },
   { key: 'plan_issues', label: 'Planning sessions' },
+  { key: 'refine_issues', label: 'Refine runs' },
+  { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
+  { key: 'refine_on_label', label: 'Refine runs shortly after the label' },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -46,11 +77,19 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   instanceSkip: boolean;
   skipLabels: string;
   planLabel: string;
+  refineLabel: string;
+  refineLimit: string;
+  reviewProposalsLimit: string;
+  refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
   test: boolean;
   testNeeds: string;
+  /** Empty is no rhythm. */
+  reviewEvery: string;
+  reviewAt: string;
+  reviewZone: string;
 };
 
 /** A repository that was just added: switched off, with nothing switched on. */
@@ -83,11 +122,21 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   proposals: r.proposals,
   plan_issues: r.plan_issues,
   planLabel: r.plan_label ?? '',
+  refine_issues: r.refine_issues ?? false,
+  refineLabel: r.refine_label ?? '',
+  refineLimit: r.refine_limit?.toString() ?? '',
+  refine_proposals: r.refine_proposals ?? false,
+  reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
+  refineAt: r.refine_at ?? '',
+  refine_on_label: r.refine_on_label ?? false,
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks.toString() ?? '',
+  reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
 
 const list = (text: string) =>
@@ -108,14 +157,30 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     red_base_issues: d.red_base_issues,
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
+    review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
+    refine_proposals: d.refine_proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
+    refine_issues: d.refine_issues,
+    refine_label: d.refineLabel.trim() || null,
+    refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
+    refine_at: d.refineAt.trim() || null,
+    refine_on_label: d.refine_on_label,
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
           test_needs: needs.length ? needs : null,
+        }
+      : null,
+    rhythms: d.reviewEvery.trim()
+      ? {
+          [reviewKind]: {
+            every_weeks: Number(d.reviewEvery),
+            at: d.reviewAt.trim(),
+            time_zone: d.reviewZone.trim(),
+          },
         }
       : null,
   };
@@ -141,16 +206,38 @@ export function describeRepository(r: Repository | null): string[] {
   }
   const skip = r.skip_labels;
   const on = switchedOn(r);
+  const ended = r.old_labels_ended;
   const lines = [
     r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
     `Base ${r.base}`,
-    `Accept label ${r.accept_label ?? 'of the instance'}`,
-    `Skip labels ${skip === null ? 'of the instance' : skip.join(', ') || 'none'}`,
+    `Accept label ${r.accept_label === null ? 'of the instance' : inForce(r.accept_label, r.old_labels_ended)}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
     `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
   if (r.plan_label !== null) {
-    lines.push(`Plan label ${r.plan_label}`);
+    lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.refine_label != null) {
+    lines.push(`Refine label ${r.refine_label}`);
+  }
+  if (r.refine_limit != null) {
+    lines.push(`At most ${r.refine_limit} issues in a refine run`);
+  }
+  if (r.review_proposals_limit != null) {
+    lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
+  }
+  if (r.refine_at != null) {
+    lines.push(`Refine runs start at ${r.refine_at}`);
+  }
+  if (r.old_labels_ended) {
+    lines.push('The old label names agent:<action> no longer count');
+  }
+  const rhythm = r.rhythms?.[reviewKind];
+  if (rhythm) {
+    lines.push(
+      `Project review every ${rhythm.every_weeks} weeks at ${rhythm.at} (${rhythm.time_zone})`,
+    );
   }
   if (r.release) {
     const {
@@ -168,12 +255,36 @@ export function describeRepository(r: Repository | null): string[] {
   return lines;
 }
 
+/** When the next review is due, and why none starts. */
+export function rhythmStatus(status: ReadRhythm | undefined): string[] {
+  if (!status) {
+    return [];
+  }
+  const lines = [`Next review due ${exact(Date.parse(status.next_due))}.`];
+  if (status.reason) {
+    lines.push(`None starts: ${status.reason}.`);
+  }
+  if (status.skipped) {
+    lines.push(`The last one was skipped: ${status.skipped}.`);
+  }
+  return lines;
+}
+
 /** The keys of a repository that each form of its dialog saves together. */
 export const sections = {
   branch: ['base', 'user'],
-  labels: ['accept_label', 'skip_labels', 'plan_label'],
+  labels: [
+    'accept_label',
+    'skip_labels',
+    'plan_label',
+    'refine_label',
+    'refine_limit',
+    'refine_at',
+    'review_proposals_limit',
+  ],
   switched: switches.map((s) => s.key),
   release: ['release'],
+  rhythm: ['rhythms'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;
 
 export type Section = keyof typeof sections;
@@ -192,10 +303,12 @@ export function sectionChanges(
 
 /** The fields of the release section, which the dispatcher names one by one. */
 const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const rhythmFields = ['every_weeks', 'at', 'time_zone'];
 
 /** The field of a form a refusal is shown at; none when that form does not have it. */
 export function sectionField(section: Section, field: string): string {
-  const fields: readonly string[] = section === 'release' ? releaseFields : sections[section];
+  const fields: readonly string[] =
+    section === 'release' ? releaseFields : section === 'rhythm' ? rhythmFields : sections[section];
   return fields.includes(field) ? field : '';
 }
 
@@ -209,13 +322,18 @@ export function switchedOn(r: Repository): string[] {
 export function ownLabels(r: Repository): string[] {
   const own: string[] = [];
   if (r.accept_label !== null) {
-    own.push(`Accept ${r.accept_label}`);
+    own.push(`Accept ${inForce(r.accept_label, r.old_labels_ended)}`);
   }
   if (r.skip_labels !== null) {
-    own.push(`Skip ${r.skip_labels.join(', ') || 'none'}`);
+    own.push(
+      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(', ') || 'none'}`,
+    );
   }
   if (r.plan_label !== null) {
-    own.push(`Plan ${r.plan_label}`);
+    own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.refine_label != null) {
+    own.push(`Refine ${r.refine_label}`);
   }
   return own;
 }
@@ -251,7 +369,8 @@ export function consequences(
   if (next.on && !current.on) {
     const label = next.accept_label ?? instanceAccept;
     notes.push(
-      `partition accepts issues ${label ? `with the label ${label}` : 'with the accept label'} ` +
+      `partition accepts issues ` +
+        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : 'with the accept label'} ` +
         `and starts agents on the workers of ${next.user}; their work is merged into ` +
         `${next.base} as the flow says.`,
     );
@@ -267,8 +386,12 @@ export function repositoryField(message: string): string {
   if (/there is no user/.test(message)) {
     return 'user';
   }
+  const rhythm = /\.rhythms\.[a-z-]+\.(every_weeks|at|time_zone)(?=:)/.exec(message);
+  if (rhythm) {
+    return rhythm[1];
+  }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

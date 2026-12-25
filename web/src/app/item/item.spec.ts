@@ -7,6 +7,7 @@ import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
+import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
 import { refusals, takeOverWithin } from './hand-over';
@@ -33,9 +34,12 @@ async function render(path = '/items/acme/shop/42'): Promise<void> {
   });
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
+
+const meReads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/me').length;
 
 const part = (events: ReadEvent[], position: number, more = false) =>
   Dispatcher.answer({ version: 1, repo: 'acme/shop', number: 42, events, position, more });
@@ -102,6 +106,15 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  it('writes the cost of a session as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    await render();
+
+    // The space before the sign does not break; `page` makes a plain one of it.
+    expect(page()).toContain('8 min · 1,23 $ · pull request #57');
+    vi.restoreAllMocks();
+  });
+
   it('shows text from GitHub and from sessions as text, never as markup', async () => {
     const hostile = recorded.map((e) =>
       e.type === 'job.result' ? { ...e, data: { ...e.data, summary: '<img src=x>' } } : e,
@@ -117,6 +130,25 @@ describe('ItemPage', () => {
     expect(page()).toContain('Needs you. <i>red</i>');
     expect(element.querySelector('app-item img, app-item b, app-item i')).toBeNull();
     expect(element.querySelector('app-item .steps')).toBeNull();
+  });
+
+  it('shows beside the reason since when the item is handed over', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          handover_since: '2026-12-22T09:00:00Z',
+        },
+      ],
+    });
+    await render();
+
+    const age = element.querySelector('app-item .needs app-ago time')!;
+    expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
+    expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
+    expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
   });
 
   it('grows a running session live, and shows nothing twice', async () => {
@@ -140,6 +172,91 @@ describe('ItemPage', () => {
     dispatcher.stream.send({ ...recorded[6], position: 8 });
     await settle();
     expect(page()).toContain('Implement on mac, succeeded');
+  });
+
+  const cards = () =>
+    [...element.querySelectorAll('app-item hx-stat-card')].map((c) =>
+      c.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+
+  it('starts with the figures of the item in total', async () => {
+    dispatcher.snapshot = state(16, { items: [merged()], read_at: '2026-12-22T11:00:00Z' });
+    await render();
+
+    expect(cards()).toEqual([
+      'Known cost$1.23 known for 1 of 4 sessions',
+      'Time worked14 min',
+      'Time waited46 min',
+      'Sessions41 implement · 2 review · 1 fix',
+      'Review rounds1',
+    ]);
+  });
+
+  it('shows the models, tokens and turns of a session', async () => {
+    const usage = {
+      turns: 12,
+      models: [
+        { model: 'claude-large', input_tokens: 1500, output_tokens: 300 },
+        { model: 'claude-small', output_tokens: 0 },
+      ],
+    };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) => (e.position === 7 ? { ...e, data: { ...e.data, usage } } : e)),
+        16,
+      ),
+    };
+    await render();
+
+    const implement = element.querySelector('[data-entry="job-1"]')!;
+    expect(implement.textContent).toContain('12 turns');
+    expect([...implement.querySelectorAll('.models li')].map((li) => li.textContent)).toEqual([
+      'claude-large: tokens in 1,500, out 300',
+      'claude-small: tokens in unknown, out 0',
+    ]);
+  });
+
+  it('writes the tokens of a session as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    const usage = { models: [{ model: 'claude-large', input_tokens: 1500, output_tokens: 300 }] };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) => (e.position === 7 ? { ...e, data: { ...e.data, usage } } : e)),
+        16,
+      ),
+    };
+    await render();
+
+    expect(page()).toContain('claude-large: tokens in 1.500, out 300');
+    vi.restoreAllMocks();
+  });
+
+  it('renews the time of a running session without a reload', async () => {
+    dispatcher.itemParts = { 0: part(recorded.slice(0, 5), 5) };
+    dispatcher.snapshot = state(5, {
+      items: [merged()],
+      read_at: '2026-12-22T11:00:00Z',
+    });
+    await render();
+    // Leased at 10:01.
+    expect(page()).toContain('running for 59 min');
+    expect(cards()[1]).toBe('Time worked59 min');
+
+    await settle(2 * 60_000);
+    expect(page()).toContain('running for 1 h');
+    expect(cards()[1]).toBe('Time worked1 h');
+  });
+
+  it('says that a cost is unknown, and never shows it as 0', async () => {
+    const free = recorded.map((e) =>
+      e.type === 'job.result' ? { ...e, data: { ...e.data, usage: undefined } } : e,
+    );
+    dispatcher.itemParts = { 0: part(free, 16) };
+    await render();
+
+    expect(cards()[0]).toBe('Known costunknown known for 0 of 4 sessions');
+    expect(element.querySelector('[data-entry="job-1"]')!.textContent).toContain('cost unknown');
+    expect(page()).not.toContain('$0');
   });
 
   it('says the same for an item that does not exist and one of another', async () => {
@@ -321,6 +438,31 @@ describe('ItemPage', () => {
     });
 
     afterEach(() => vi.restoreAllMocks());
+
+    it('takes who the person is from the one store, as the priority does', async () => {
+      await render();
+
+      const priority = () => element.querySelector('app-priority hx-select-button');
+      expect([!!offer(), !!priority()]).toEqual([true, true]);
+      expect(meReads()).toBe(1);
+
+      dispatcher.me = { user: 'alice', roles: [] };
+      TestBed.inject(Me).forget();
+      TestBed.tick();
+      expect([!!offer(), !!priority()]).toEqual([false, false]);
+    });
+
+    it('asks who the person is again when the page of an item is opened again', async () => {
+      await render();
+      dispatcher.me = { user: 'alice', roles: [] };
+
+      await TestBed.inject(Router).navigateByUrl('/workers');
+      await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
+      await settle(1);
+
+      expect(meReads()).toBe(2);
+      expect(offer()).toBeUndefined();
+    });
 
     it.each([
       ['an operator, own item', ['operator'], 'alice', true],

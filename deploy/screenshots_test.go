@@ -42,7 +42,7 @@ const pageState = `(() => {
 	const text = document.body.innerText;
 	const gate = document.querySelector('app-gate h1')?.textContent.trim();
 	if (gate && gate !== 'partition') return 'error: ' + gate;
-	for (const message of ['Connection lost', 'could not be read', 'cannot be read', 'No such item']) {
+	for (const message of ['Connection lost', 'Not up to date', 'could not be read', 'cannot be read', 'No such item']) {
 		if (text.includes(message)) return 'error: ' + message;
 	}
 	const ready = window.__pending === 0 && document.fonts.status === 'loaded'
@@ -82,6 +82,27 @@ const fullHeight = `Math.ceil(Math.max(document.documentElement.scrollHeight,
 		.filter((n) => ['auto', 'scroll'].includes(getComputedStyle(n).overflowY) && n.clientHeight > 0)
 		.map((n) => innerHeight + n.scrollHeight - n.clientHeight)))`
 
+// What the pictures are taken with, so that dates, numbers and the day are the
+// same on every machine.
+const (
+	pictureLocale = "en-US"
+	pictureZone   = "UTC"
+)
+
+// fixLocale gives the pages of the tab the locale and the time zone of the
+// pictures in place of those of the machine.
+func fixLocale(t *testing.T, b *browsertest.Browser) {
+	t.Helper()
+	agent, err := b.Evaluate(`navigator.userAgent`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The app formats by navigator.languages, which follows the accepted language.
+	b.Call("Network.setUserAgentOverride", map[string]any{"userAgent": agent, "acceptLanguage": pictureLocale})
+	b.Call("Emulation.setLocaleOverride", map[string]any{"locale": pictureLocale})
+	b.Call("Emulation.setTimezoneOverride", map[string]any{"timezoneId": pictureZone})
+}
+
 func viewport(b *browsertest.Browser, width, height int) {
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
@@ -103,12 +124,14 @@ func TestTakeScreenshots(t *testing.T) {
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
 	b.Call("Emulation.setScrollbarsHidden", map[string]any{"hidden": true})
 	viewport(b, pictureWidth, pictureHeight)
+	fixLocale(t, b)
 	signInDemo(b, address, os.Getenv("PARTITION_PICTURES_USER"), os.Getenv("PARTITION_PICTURES_PASSWORD"))
 
 	room := `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
 	if err := waitFor(b, room, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
 	pages := []struct {
 		name, path, data string
@@ -117,6 +140,8 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room", "/", room, pictureWidth},
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
+		{"items", "/items", items, pictureWidth},
+		{"items-narrow", "/items", items, narrowWidth},
 		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
@@ -160,6 +185,27 @@ func TestTakeScreenshots(t *testing.T) {
 	}
 }
 
+// The pictures do not change with the locale and time zone of the machine.
+func TestPicturesHaveAFixedLocaleAndTimeZone(t *testing.T) {
+	chrome := browsertest.Chrome(t)
+	t.Setenv("TZ", "Asia/Tokyo")
+	t.Setenv("LANGUAGE", "de_DE")
+	t.Setenv("LANG", "de_DE.UTF-8")
+	b := browsertest.Start(t, chrome)
+	b.Call("Page.enable", map[string]any{})
+	fixLocale(t, b)
+	b.Call("Page.navigate", map[string]any{"url": "data:text/html,<body>fixed</body>"})
+	b.Until("the page", `document.readyState === 'complete' && document.body.innerText === 'fixed'`, time.Minute)
+	got, err := b.Evaluate(`[navigator.languages.join(), Intl.DateTimeFormat().resolvedOptions().timeZone,
+		new Date(Date.UTC(2026, 11, 24, 21)).toLocaleString()].join(' | ')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "en-US | UTC | 12/24/2026, 9:00:00 PM"; got != want {
+		t.Errorf("the page sees %q, want %q", got, want)
+	}
+}
+
 // A picture waits for the data of its page, and a page that shows an error is
 // none to take.
 func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
@@ -189,6 +235,7 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 		`<ul><li>one</li></ul><p>The figures could not be read.</p>`,
 		`<ul><li>one</li></ul><p>The settings cannot be read.</p>`,
 		`<span>Connection lost</span><ul><li>one</li></ul>`,
+		`<span>Not up to date</span><ul><li>one</li></ul>`,
 		`<h1>No such item</h1>`,
 	} {
 		open(body)

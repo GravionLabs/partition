@@ -2440,7 +2440,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the report names a security flaw and the repository is public: open a private security advisory and take the finding from the log of this item, where alone it is"
+              "reason": "the report names a security flaw and the repository is public: open a private security advisory and take the finding from the log of this item, where alone it is",
+              "code": "report_withheld"
             },
             {
               "kind": "mirror",
@@ -3296,7 +3297,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 5 worker sessions is used; last: the check-report session ended failed"
+              "reason": "the budget of 5 worker sessions is used; last: the check-report session ended failed",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -3548,7 +3550,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "3 sessions in a row were cancelled; last: the research session ended cancelled"
+              "reason": "3 sessions in a row were cancelled; last: the research session ended cancelled",
+              "code": "sessions_cancelled"
             },
             {
               "kind": "mirror",
@@ -3761,7 +3764,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 1 worker sessions is used; the next check-report session is not started"
+              "reason": "the budget of 1 worker sessions is used; the next check-report session is not started",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -3899,7 +3903,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the research session gave no report"
+              "reason": "the research session gave no report",
+              "code": "result_unusable"
             },
             {
               "kind": "mirror",
@@ -4204,7 +4209,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the check-report session gave no check"
+              "reason": "the check-report session gave no check",
+              "code": "result_unusable"
             },
             {
               "kind": "mirror",

@@ -505,6 +505,37 @@ type ReadState struct {
 	// Releases are, of each repository, the open release and the last ended
 	// one (ADR 0008). A dispatcher of an older release sends none.
 	Releases []ReadRelease `json:"releases,omitzero"`
+	// Rhythms are those of the reader's repositories. A dispatcher of an older
+	// release sends none, and none without a rhythm.
+	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+}
+
+// Why no task of a rhythm starts.
+const (
+	RhythmPaused     = "paused"
+	RhythmOpen       = "task_open"
+	RhythmDailyLimit = "daily_cost_limit"
+	RhythmCostLimit  = "cost_limit"
+	RhythmWaiting    = "waiting"
+	RhythmUnread     = "github_unread"
+	RhythmRefused    = "refused"
+)
+
+// ReadRhythm is the rhythm of a kind of task in a repository.
+type ReadRhythm struct {
+	Repo       string `json:"repo"`
+	Kind       string `json:"kind"`
+	EveryWeeks int    `json:"every_weeks"`
+	At         string `json:"at"`
+	TimeZone   string `json:"time_zone"`
+	// NextDue is when the next task is due; in the past while it does not
+	// start.
+	NextDue time.Time `json:"next_due"`
+	// Code, one of the Rhythm codes, and Reason say why none starts.
+	Code   string `json:"code,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Skipped says why the last due start was left out.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // ReadRelease is a release of the state.
@@ -671,6 +702,9 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverSince is when the item was handed over, only for an item in the
+	// step handover. A dispatcher of an older release does not send it.
+	HandoverSince *time.Time `json:"handover_since,omitempty"`
 	// Inactive says why nobody has to do anything for an item that is not
 	// merged, one of the Inactive codes; absent for every other item.
 	Inactive     string `json:"inactive,omitempty"`
@@ -711,6 +745,12 @@ type ReadWaitingJob struct {
 	// A dispatcher of an older release sends neither.
 	Needs  []string `json:"needs"`
 	Reason string   `json:"reason,omitempty"`
+	// Place is the turn of the job among those of its user a worker can take
+	// once a slot is free, from 1; a job that waits for another reason has none.
+	Place int `json:"place,omitempty"`
+	// Overlaps names the item in work, or at an earlier place, whose overlap
+	// put a later job before this one, owner/repo#n.
+	Overlaps string `json:"overlaps,omitempty"`
 }
 
 // ReadLease is a running lease.

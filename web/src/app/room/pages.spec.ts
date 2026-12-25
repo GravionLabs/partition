@@ -43,13 +43,23 @@ const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
 const cell = (lane: string, column: number) =>
   element.querySelectorAll(`app-board section[aria-label="${lane}"] .cell`)[column];
 const cardsOf = (lane: string, column: number) =>
-  [...cell(lane, column).querySelectorAll('a')].map(clean);
+  [...cell(lane, column).querySelectorAll('a[data-key]:not([target])')].map(clean);
 const columns = () =>
   [...element.querySelectorAll('app-board h2.step')].map((heading, at) => ({
     heading: clean(heading),
     running: cardsOf('Running', at),
     waiting: cardsOf('Waiting', at),
   }));
+function expectGitHubLink(within: Element, repo: string, number: number): void {
+  const github = within.querySelector<HTMLAnchorElement>(
+    `a[href="https://github.com/${repo}/issues/${number}"]`,
+  )!;
+  expect(github.target).toBe('_blank');
+  expect(github.rel).toBe('noopener noreferrer');
+  expect(github.getAttribute('aria-label')).toBe(
+    `${repo} #${number} on GitHub (opens in a new tab)`,
+  );
+}
 const lanes = () =>
   [...element.querySelectorAll('app-board .lane-name')].map((name) =>
     [...name.querySelectorAll('h2, p')].map(clean).join(' '),
@@ -178,13 +188,41 @@ describe('Board', () => {
 
     card.focus();
     expect(document.activeElement).toBe(card);
-    expect(card.href).toBe('https://github.com/acme/shop/issues/4');
+    expect(card.getAttribute('href')).toBe('/items/acme/shop/4');
+    expect(card.target).toBe('');
 
     // The card moves to another column: the focus goes with it.
     dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
     await settle();
     expect(columns()[0].heading).toBe('review: 1 running, 1 waiting');
     expect((document.activeElement as HTMLElement).dataset['key']).toBe('acme/shop#4');
+  });
+
+  it('links a card to GitHub apart, named and announced as a new tab', async () => {
+    await render(full(), '/board');
+
+    expectGitHubLink(cell('Waiting', 0), 'acme/shop', 4);
+  });
+
+  it('opens the page of the item on a click, and keeps the filter', async () => {
+    await render(full(), '/board?repo=acme%2Fapp');
+
+    element.querySelector<HTMLAnchorElement>('a[data-key="acme/app#5"]')!.click();
+    // The code of the page of an item is loaded first.
+    await vi.dynamicImportSettled();
+    await settle(1);
+    expect(TestBed.inject(Router).url).toBe('/items/acme/app/5?repo=acme%2Fapp');
+  });
+
+  it('keeps the focus on the GitHub link of a card that moves', async () => {
+    await render(full(), '/board');
+    const github = () =>
+      element.querySelector<HTMLAnchorElement>('app-board a[data-key="acme/shop#4 github"]')!;
+    github().focus();
+
+    dispatcher.stream.send(event(11, 'item.step_changed', { to: 'review' }, 4));
+    await settle();
+    expect(document.activeElement).toBe(github());
   });
 
   it('names the worker of a running card, and why a waiting one waits', async () => {
@@ -255,6 +293,20 @@ describe('Workers page', () => {
     expect(mac).toContain('Last heartbeat');
     expect(server).toContain('No session.');
     expect(server).toContain('claude account main , resets in 2 h');
+  });
+
+  it('links a session to the page of its item, and to GitHub apart', async () => {
+    await render(full(), '/workers');
+    const mac = element.querySelector('app-workers-page li')!;
+    const session = mac.querySelector<HTMLAnchorElement>('a[data-key="acme/shop#2"]')!;
+
+    expect(session.getAttribute('href')).toBe('/items/acme/shop/2');
+    expect(session.target).toBe('');
+    expectGitHubLink(mac, 'acme/shop', 2);
+
+    session.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/items/acme/shop/2');
   });
 
   it('follows the repository filter, and counts what it hides', async () => {

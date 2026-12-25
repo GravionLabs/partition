@@ -111,6 +111,29 @@ Two branches built side by side can take the same number, and git sees no confli
 | `notify_position` | one row: the stream position up to which the log was read for handovers (migration `0007`) |
 | `settings` | the current [settings](#settings): repository or user and worker (none for the instance), name, JSON value (migration `0014`) |
 
+How the tables relate. A solid line is a foreign key; a dashed line names a row by a repository and a number, which no constraint holds. `partition_migrations`, `settings`, `viewer_position` and `notify_position` stand alone: a setting names its user and worker by name.
+
+```mermaid
+erDiagram
+    users ||--o{ user_repos : "may take jobs of"
+    users ||--o{ workers : has
+    users ||--o{ read_tokens : has
+    users ||--o{ user_accounts : "is linked to"
+    users |o--o{ items : owns
+    workers ||--o{ leases : holds
+    river_job ||--o{ leases : "is leased as"
+    workers |o--o{ notify_cases : "is silent in"
+    events ||--o| event_stream : "has a position as"
+    items |o..o{ events : "has"
+    items ||..o{ river_job : "has"
+    items ||..o{ leases : "has"
+    items |o..o| issue_blockers : "of its issue"
+    partition_migrations
+    settings
+    viewer_position
+    notify_position
+```
+
 ## Pauses
 
 A pause is no table but two events of the dispatcher of no item, `dispatch.paused` and `dispatch.unpaused`, with `repo` (none for the instance), `reason` (of a pause, where given), `by`, the user who made the change, and `via`, `web` for a change on the [web listener](read.md) and left out for the command line. Of the events of one scope the last one counts. The key is `pause/<repo>/<position of the pause event before>`.
@@ -144,7 +167,7 @@ The settings of workers are the setting `worker_defaults` of the instance and th
 Every key of an item carries its kind, `issue`, `task` or [`release`](#releases) ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).
 
 - **Identity.** `ItemRef` is repository, number and kind; the zero value of the kind is `issue`. An issue is written `owner/repo#7`, a task `owner/repo#task-7`, and the `item` of its session is `task-7`. Event keys and advisory locks are built from that name, so an issue and a task of one number never share state, events, jobs or a lease. Tasks take their numbers from the sequence `task_numbers`, one for all repositories.
-- **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`; the payload holds `kind` and `cause` and, where the start gives them, `input`, the tags as `needs`, `ref`, `given`, `base`, `limit` and `allow_cost`) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended, else starts one with its number as the cause. A lock on repository and kind holds both.
+- **Start.** `StartTask` takes a number, appends `task.requested` (source `dispatcher`; the payload holds `kind` and `cause` and, where the start gives them, `input`, the tags as `needs`, `ref`, `given`, `base`, `limit` and `allow_cost`) and writes the row with the flow, its version and the step `new`, in one transaction. The key is `task/<repo>/<kind>/<cause>`, so **the same cause starts one task**; a second start returns the first. Without a cause it returns the task of that kind and repository that has not ended (of `refine` only one with the same input, the issue), else starts one with its number as the cause. A lock on repository and kind holds both.
 - **Order.** A task has priority 4, the last one. After an hour in the queue it is ordered as priority 3, by age, so it stays behind fixes and reviews and no newer implement session passes it.
 - **Apart from the items.** The read side lists [tasks apart](read.md#tasks) from the items, and the stream leaves them out. The report counts them in [a section of their own](running.md#report). The order by `Touches:`, the messages to the owner, `partition item take` and `partition item resume` leave them out. A task takes a slot of its worker, so the figures per worker count its sessions.
 - **Jobs.** A job without `item_kind` is a job of an issue.

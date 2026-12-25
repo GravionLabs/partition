@@ -118,7 +118,7 @@ func (d *decider) reviewReproduction() string {
 // Both count against the budget.
 func (d *decider) unreproduced(missing string) Decision {
 	if first := d.st.Unreproduced; first != "" {
-		return d.handover(fmt.Sprintf("two implement sessions in a row named no reproduction of the bug for #%d; first: %s; then: %s",
+		return d.handover(CodeNoReproduction, fmt.Sprintf("two implement sessions in a row named no reproduction of the bug for #%d; first: %s; then: %s",
 			d.st.Pull, first, missing))
 	}
 	d.st.Unreproduced = missing

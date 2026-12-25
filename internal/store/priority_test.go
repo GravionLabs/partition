@@ -334,7 +334,7 @@ func TestTheStateShowsThePrioritiesOfTheReader(t *testing.T) {
 	e.priority(issueRef(1), PriorityHigh)
 	e.priority(ItemRef{Repo: "someone/else", Number: 2}, PriorityLow)
 	users := map[string]string{repo: "owner", "someone/else": "other"}
-	state, err := e.store.ReadState(e.ctx, Reader{User: "owner"}, users)
+	state, err := e.store.ReadState(e.ctx, Reader{User: "owner"}, users, InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}

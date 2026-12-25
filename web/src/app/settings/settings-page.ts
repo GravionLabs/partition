@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -25,7 +26,8 @@ import { HxButton, HxDialog, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Additions } from './additions';
 import { Api } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { changes, isAdmin, isOperator, Me, operates } from '../data/me';
+import { StateStore } from '../data/state.store';
 import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
@@ -35,13 +37,17 @@ import { defaultAcceptLabel, fixedLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { RepositorySettings } from './repository-settings';
 import { RepositoryTable } from './repository-table';
-import type { Repository } from './repository';
+import { type Repository, reviewKind } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
 import { nowAndNext } from './slots';
 import { describe, type Schedule } from './values';
+import { WorkerFileKeys } from './worker-file-keys';
+import { WorkerSettings } from './worker-settings';
 import { WorkerSlots } from './worker-slots';
+import { WorkerTable } from './worker-table';
+import type { WorkerValues } from './worker-values';
 import { Workers, type WorkerName } from './workers';
 
 /** Below this width the view shows one column: first the list, then the page. */
@@ -49,6 +55,7 @@ export const narrowBelow = '(max-width: 640px)';
 
 const workersGroup = 'workers';
 const addWorkerPage = 'workers';
+const allWorkersPage = 'all-workers';
 const costPage = 'cost-limit';
 const repositoriesPage = 'repositories';
 const labelsPage = 'labels';
@@ -61,6 +68,9 @@ const repositoryAddress = /^repositories\/([^/]+\/[^/]+)\/settings$/;
 
 /** The item of the slots on the page of the worker whose schedule item is `item`. */
 const slotsItem = (item: string) => `slots ${item}`;
+
+/** The item of the settings on the page of the worker whose schedule item is `item`. */
+const settingsItem = (item: string) => `settings ${item}`;
 
 /** The item of the actions on the page of the worker whose schedule item is `item`. */
 const actionsItem = (item: string) => `actions ${item}`;
@@ -93,16 +103,18 @@ interface WorkerCard extends Card {
   limitWhy: string;
   /** What applies now and what comes next. */
   next: string[];
+  /** The settings of this worker in the store. */
+  values: ReadSetting;
 }
 
 /** Which role the limit of a worker lacks (docs/read.md, "Limit the slots of a worker"). */
-function limitWhy(roles: string[], own: boolean): string {
-  const operator = roles.includes('operator');
-  const admin = roles.includes('admin');
-  if (operator && (own || admin)) {
+function limitWhy(me: ReadMe, user: string): string {
+  if (operates(me, user)) {
     return '';
   }
-  if (own) {
+  const operator = isOperator(me);
+  const admin = isAdmin(me);
+  if (user === me.user) {
     return admin
       ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
       : 'Read-only: the operator role is missing.';
@@ -135,7 +147,7 @@ function page(
 }
 
 /**
- * The cost limit of the day, the slots and schedules of the workers, the workers themselves, the repositories and the labels
+ * The cost limit of the day, the settings, slots and schedules of the workers, the workers themselves, the repositories and the labels
  * of the instance, to read and to change, in the settings view of Helix. The address names the page
  * of the view.
  */
@@ -154,7 +166,10 @@ function page(
     RepositorySettings,
     RepositoryTable,
     ScheduleForm,
+    WorkerFileKeys,
+    WorkerSettings,
     WorkerSlots,
+    WorkerTable,
     Workers,
   ],
   providers: [Additions, Sends],
@@ -300,6 +315,24 @@ function page(
               [open]="opened()"
               (opened)="openRepository($event)"
             />
+          } @else if (item.id === 'worker-table') {
+            <app-worker-table [workers]="store.state()?.workers ?? []" [now]="now()" />
+          } @else if (item.id === 'worker-defaults') {
+            @if (cards.defaults; as defaults) {
+              <p>A default holds for each worker without a value of its own.</p>
+              <app-worker-settings
+                [setting]="defaults"
+                [workers]="cards.ownValues"
+                [mayChange]="true"
+                (answered)="take($event)"
+              />
+            } @else {
+              <p>
+                Read-only: only an admin is shown the defaults for all workers, and only an admin
+                changes them.
+              </p>
+            }
+            <app-worker-file-keys />
           } @else if (item.id === 'add-worker') {
             <p>
               A worker is started on its machine: partition starts no process there, and installs
@@ -331,6 +364,18 @@ function page(
                     Remove worker
                   </button>
                 </p>
+              }
+              @if (settingsItem(card.id) === item.id) {
+                <app-worker-settings
+                  [setting]="card.values"
+                  [name]="card.title"
+                  [defaults]="cards.defaults ? $any(cards.defaults.value) : undefined"
+                  [worker]="card.worker"
+                  [mayChange]="card.mayChange"
+                  [why]="card.why"
+                  (answered)="take($event)"
+                />
+                <app-worker-file-keys />
               }
               @if (slotsItem(card.id) === item.id) {
                 <app-worker-slots
@@ -397,6 +442,7 @@ function page(
               [mayChange]="card.mayChange"
               [instanceAccept]="cards.instanceAccept"
               [now]="now()"
+              [rhythm]="rhythmOf(repo)"
               (answered)="take($event)"
             />
           } @else {
@@ -435,14 +481,20 @@ function page(
 })
 export class SettingsPage {
   protected readonly slotsItem = slotsItem;
+  protected readonly settingsItem = settingsItem;
   protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
-  protected readonly store = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
   protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  private readonly me = signal<ReadMe | null>(null);
+  private readonly me = inject(Me);
+  /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
+  private readonly person = linkedSignal<ReadMe | null, ReadMe | null>({
+    source: this.me.me,
+    computation: (me, previous) => me ?? previous?.value ?? null,
+  });
   private readonly settings = signal<ReadSetting[] | null>(null);
   protected readonly failed = signal(false);
   private reading = false;
@@ -498,14 +550,21 @@ export class SettingsPage {
     );
   });
 
+  /** The state of the rhythm of project reviews of a repository. */
+  protected rhythmOf(repo: string) {
+    return this.store
+      .state()
+      ?.rhythms?.find((r) => r.repo.toLowerCase() === repo.toLowerCase() && r.kind === reviewKind);
+  }
+
   protected readonly cards = computed(() => {
-    const me = this.me();
+    const me = this.person();
     const settings = this.settings();
     if (!me || !settings) {
       return null;
     }
-    const admin = me.roles.includes('admin');
-    const hasRole = admin || me.roles.includes('operator');
+    const admin = isAdmin(me);
+    const hasRole = admin || isOperator(me);
     const of = new Map(settings.map((s) => [keyOf(s), s]));
     const card = (name: ReadSetting['name'], user?: string, worker?: string): Card => {
       const id = keyOf({ name, user, worker });
@@ -516,7 +575,7 @@ export class SettingsPage {
         revision: 0,
         value: null,
       };
-      const mayChange = hasRole && (admin || user === me.user);
+      const mayChange = changes(me, user);
       return {
         id,
         page: workerPage(user ?? '', worker ?? ''),
@@ -537,7 +596,7 @@ export class SettingsPage {
       workers.set(`${w.user} / ${w.name}`, [w.user, w.name]);
     }
     for (const s of settings) {
-      if (s.name === 'schedule' && s.value && s.user && s.worker) {
+      if ((s.name === 'schedule' || s.name === 'worker') && s.value && s.user && s.worker) {
         workers.set(`${s.user} / ${s.worker}`, [s.user, s.worker]);
       }
     }
@@ -545,8 +604,22 @@ export class SettingsPage {
     const label = (name: 'accept_label' | 'skip_labels'): ReadSetting =>
       of.get(keyOf({ name })) ?? { name, revision: 0, value: null };
     const accept = of.get(keyOf({ name: 'accept_label' }))?.value;
+    // Only an admin is shown the defaults for all workers.
+    const defaults: ReadSetting | null = admin
+      ? (of.get(keyOf({ name: 'worker_defaults' })) ?? {
+          name: 'worker_defaults',
+          revision: 0,
+          value: null,
+        })
+      : null;
     return {
       admin,
+      defaults,
+      ownValues: [...workers.keys()].sort().map((title) => {
+        const [user, worker] = workers.get(title)!;
+        const own = of.get(keyOf({ name: 'worker', user, worker }))?.value;
+        return { title, values: (own ?? null) as WorkerValues | null };
+      }),
       user: me.user,
       instanceAccept: admin ? ((accept as string | null | undefined) ?? defaultAcceptLabel) : null,
       labels: admin ? [label('accept_label'), label('skip_labels')] : null,
@@ -560,7 +633,7 @@ export class SettingsPage {
           .filter((s) => s.name === 'repository' && s.repo && s.value)
           .filter((s) => admin || (s.value as Repository).user === me.user)
           .sort((a, b) => a.repo!.localeCompare(b.repo!)),
-        (value) => hasRole && (admin || value.user === me.user),
+        (value) => changes(me, value.user),
       ),
       cost: admin ? card('daily_cost_limit') : null,
       schedules: [...workers.keys()].sort().map((key): WorkerCard => {
@@ -572,8 +645,9 @@ export class SettingsPage {
           user,
           name,
           worker,
-          limitWhy: limitWhy(me.roles, user === me.user),
+          limitWhy: limitWhy(me, user),
           next: worker ? nowAndNext(worker, schedule.setting.value as Schedule | null) : [],
+          values: card('worker', user, name).setting,
         };
       }),
     };
@@ -592,6 +666,8 @@ export class SettingsPage {
       return cards
         ? {
             admin: cards.admin,
+            // Without the admin role and without a worker the group is not there.
+            all: cards.admin || cards.schedules.length > 0,
             workers: cards.schedules.map((c) => ({
               id: c.page,
               item: c.id,
@@ -672,6 +748,23 @@ export class SettingsPage {
               'Accept label and skip labels',
             ]),
           ),
+          ...(pages.all
+            ? [
+                this.registry.registerPage(
+                  page(
+                    {
+                      id: allWorkersPage,
+                      group: workersGroup,
+                      title: 'All workers',
+                      order: -1,
+                      wide: true,
+                    },
+                    ['Workers', 'worker-table', 'All workers'],
+                    ['Defaults', 'worker-defaults', 'Defaults for all workers'],
+                  ),
+                ),
+              ]
+            : []),
           // Only an admin adds and removes workers.
           ...(pages.admin
             ? [
@@ -694,6 +787,7 @@ export class SettingsPage {
                 // Wide: an entry of the table takes one line.
                 { id: w.id, group: workersGroup, title: w.title, wide: true },
                 ['Slots', slotsItem(w.item), 'Slots and limit by hand'],
+                ['Settings', settingsItem(w.item), 'Paths, slots and limits'],
                 ['Schedule', w.item, 'Schedule'],
                 ...(pages.admin
                   ? [
@@ -881,14 +975,13 @@ export class SettingsPage {
     try {
       const signal = AbortSignal.timeout(10_000);
       // Who the person is may change with their roles, so it is read each time.
-      const [me, settings] = await Promise.all([
-        this.api.get('/v1/me', signal),
+      const [, settings] = await Promise.all([
+        this.me.load(signal),
         this.api.get('/v1/settings', signal),
       ]);
-      if (!me.ok || !settings.ok) {
-        throw new Error(`status ${me.status}, ${settings.status}`);
+      if (!settings.ok) {
+        throw new Error(`status ${settings.status}`);
       }
-      this.me.set((await me.json()) as ReadMe);
       const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
       // A repository that is not listed any more is not the person's to see, and the schedule of
       // a removed worker is gone.
@@ -896,7 +989,7 @@ export class SettingsPage {
       this.settings.update((all) =>
         newest(
           (all ?? []).filter(
-            (s) => (s.name !== 'repository' && s.name !== 'schedule') || listed.has(keyOf(s)),
+            (s) => !['repository', 'schedule', 'worker'].includes(s.name) || listed.has(keyOf(s)),
           ),
           read,
         ),

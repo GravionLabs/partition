@@ -193,6 +193,8 @@ export class Dispatcher {
   me = { user: 'alice', roles: ['operator'] };
   /** What GET /v1/settings answers now. */
   settings: ReadSetting[] = [];
+  /** Answers of GET /v1/settings that come before the usual one, in order. */
+  readonly settingsReads: Answer[] = [];
   /** What GET /v1/github/repositories answers now. */
   reachable = reachable([]);
   /** Answers of GET /v1/github/repositories that come before the usual one, in order. */
@@ -207,6 +209,10 @@ export class Dispatcher {
   readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
+  /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
+  readonly giveBacks: Answer[] = [];
+  /** Answers of POST /v1/pause and /v1/unpause, in order; without one the change is done. */
+  readonly pauses: Answer[] = [];
   readonly streams: Stream[] = [];
   /** Every request with its token. */
   readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
@@ -241,12 +247,41 @@ export class Dispatcher {
     if (url.pathname === '/v1/me') {
       return json(this.me);
     }
+    if (url.pathname === '/v1/pause' || url.pathname === '/v1/unpause') {
+      const answer = this.pauses.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        // As fetch does, an answer that is still out fails when the request is aborted.
+        const aborted = new Promise<never>((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+        return Promise.race([answer, aborted]);
+      }
+      const { repo } = JSON.parse(String(init.body));
+      return json({ version: 1, repo, changed: true, pauses: [] });
+    }
     if (url.pathname === '/v1/take-over') {
       const answer = this.takeOvers.shift();
       if (answer instanceof Error) {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/give-back') {
+      const answer = this.giveBacks.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        // As fetch does, an answer that is still out fails when the request is aborted.
+        const aborted = new Promise<never>((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+        return Promise.race([answer, aborted]);
+      }
+      return json({ version: 1, ...JSON.parse(String(init.body)) });
     }
     if (url.pathname === '/v1/slots') {
       const answer = this.slots.shift();
@@ -298,7 +333,11 @@ export class Dispatcher {
     }
     if (url.pathname === '/v1/settings') {
       if (init.method !== 'POST') {
-        return json({ version: 1, settings: this.settings });
+        const answer = this.settingsReads.shift();
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer ?? json({ version: 1, settings: this.settings });
       }
       const answer = this.changes.shift();
       if (answer instanceof Error) {

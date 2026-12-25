@@ -1,7 +1,7 @@
 // The proposals (ADR 0009, step 1): for each entry of the report of a watching
 // session, and for each confirmed finding of a published report
-// (reportproposal.go), the dispatcher writes an issue from a template and
-// releases nothing.
+// (reportproposal.go) or of a project review (reviewproposal.go), the
+// dispatcher writes an issue from a template and releases nothing.
 // Title, label, criteria, the Touches: line and the fingerprint come from the
 // log; the free text of the session is cut, cleaned and set in a code fence.
 // The log records what was written, and the tracker is asked before every
@@ -44,7 +44,8 @@ const (
 
 const (
 	// maxOpenProposals is the number of open proposals with which no watching
-	// session starts and no finding of a report is written.
+	// session starts and no finding of a report is written. Those of project
+	// reviews have their own limit and do not count.
 	maxOpenProposals = 10
 	// proposalSpan is how old a report may be and still be written, so that
 	// switching proposals on writes no old news.
@@ -69,9 +70,10 @@ const (
 
 // ProposalTracker reads and writes the issues of proposals.
 type ProposalTracker interface {
-	// Proposals returns the proposals of the repository, among them those of
-	// the known numbers that still exist.
-	Proposals(ctx context.Context, repo string, known []int) ([]events.ProposalIssue, error)
+	// Proposals returns the proposals of the repository that have one of the
+	// names of the label, among them those of the known numbers that still
+	// exist.
+	Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
 	// CreateProposal creates the issue and returns its number.
 	CreateProposal(ctx context.Context, repo string, p events.NewProposal) (int, error)
 }
@@ -216,8 +218,9 @@ func taskOf(entry string) string {
 }
 
 // pendingEntries returns, with observe, the entries of the reports of watching
-// sessions and the findings of published reports and, with learn, the proposals
-// of learn tasks that nothing is recorded for. The findings come last, the most
+// sessions and the findings of published reports and of project reviews and,
+// with learn, the proposals of learn tasks that nothing is recorded for. The
+// findings come last, those of reports before those of reviews, each the most
 // severe first.
 func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[string]bool, observe, learn bool) ([]pendingEntry, error) {
 	var out []pendingEntry
@@ -261,6 +264,10 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 			return nil, err
 		}
 		out = append(out, findings...)
+		if findings, err = r.pendingReviewFindings(ctx, repo, settled); err != nil {
+			return nil, err
+		}
+		out = append(out, findings...)
 	}
 	return out, nil
 }
@@ -269,6 +276,7 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 // those that are due: with observe of its reports and their findings, with learn
 // of its rules.
 func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn bool) error {
+	ctx, set := r.pin(ctx)
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return err
@@ -293,7 +301,7 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	if len(pending) == 0 && (!states || now.Sub(read) < proposalStates) {
 		return nil
 	}
-	existing, err := r.proposer.Proposals(ctx, repo, slices.Sorted(maps.Keys(log.open)))
+	existing, err := r.proposer.Proposals(ctx, repo, set.ProposalLabels(repo), slices.Sorted(maps.Keys(log.open)))
 	if err != nil {
 		r.proposalFailed(repo, err)
 		return ctx.Err()

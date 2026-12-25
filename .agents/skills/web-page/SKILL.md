@@ -10,6 +10,8 @@ The rules are in the section "Rules" of [AGENTS.md](../../../AGENTS.md); these a
 
 ## 1. Start from Helix
 
+Read [docs/STYLEGUIDE.md](../../../docs/STYLEGUIDE.md): it names the component for each use, the tag of each state, and the rules for secondary text, spacing, headings, the header of a page and 400 pixels. It extends the guide of Helix, which is read first.
+
 Before writing markup or styles, look for a component or a whole view that does it.
 
 | What | Where |
@@ -43,7 +45,7 @@ The script builds the image of a demo with invented data from this tree, starts 
 
 The list of pages is in `TestTakeScreenshots` in `deploy/screenshots_test.go`, the list the test of the script expects in `deploy/demo_test.go`. A new page is added to both, and its picture waits for its data.
 
-Only the control room is taken at 400 pixels. For another page, either add an entry with `narrowWidth` to the list for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
+Only the control room and the list of items are taken at 400 pixels. For another page, either add an entry with `narrowWidth` to the list for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
 
 ## 4. Look, compare, show
 

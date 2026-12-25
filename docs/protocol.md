@@ -6,6 +6,8 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 
 ## Transport
 
+Every route of the dispatcher, with who may call it and its schemas, is in the [reference of endpoints](endpoints.md); the events of the log are in the [reference of events](events.md).
+
 - HTTPS, `POST`, JSON bodies in UTF-8.
 - `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
@@ -410,7 +412,9 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `commits` | `branch`, `head_commit` |
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
+| `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 10; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
+| `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
 | `candidate_report` | `commit` (the tried commit); `items`, each `item` and `criteria` (each `criterion`, counted from 1 in the list the session was given, `result` `works`, `fails` or `untried`, and `done`, 2000 characters); `faults`, possibly none, each `title` (200 characters), `steps` (4000), `expected` and `observed` (2000) and, when known, `item`, `criterion` and `issue` |
 
@@ -418,9 +422,21 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Like the four other strict shapes of the eight, `investigation`, `report_check`, `proposals` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the six other strict shapes of the ten, `investigation`, `report_check`, `project_review`, `proposals`, `refinement` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
+
+`project_review` is the result of the first session of a [project review](flow.md#reviewing-a-project); its check has the shape `report_check`. It refuses any field it does not name ([`result-project_review.schema.json`](../schema/protocol/result-project_review.schema.json)), and a result over a limit is refused with the path of the field. A `summary` beside `report` is that of the result file. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
+
+`refinement` is the result of a [refine task](flow.md#refining-an-issue). It refuses any field it does not name ([`result-refinement.schema.json`](../schema/protocol/result-refinement.schema.json)), and beyond the schema, each time with the name of the field:
+
+- `fine` whose `title` and `body` are not the text of `text_sha256`, or with `parts`,
+- `questions` without a question, and a question with another verdict,
+- a `body`, also of a part, without acceptance criteria (a heading with a list), a `Tests:` line, a `Touches:` line, the risk or what is out of scope,
+- a ready mark, a mark of partition or a line that begins with `/release` in a title, body, question, option or reason,
+- a `recommendation` of no option, and a part that waits for itself or a later part.
+
+`text_sha256` is the SHA-256 of the title, a line feed and the body, with LF line endings. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
 
 ### Reproduction
 
@@ -497,8 +513,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
+- `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
 - The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
+- `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
@@ -532,6 +550,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "waiting_jobs": [{
     "job": "job-18", "repo": "acme/shop", "number": 43, "user": "alice",
     "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": ["macos"], "reason": "no_worker_with_tags"
+  }, {
+    "job": "job-20", "repo": "acme/shop", "number": 45, "user": "alice",
+    "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "no_free_slot",
+    "place": 1, "overlaps": "acme/shop#42"
   }],
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",

@@ -5,6 +5,7 @@ dist/
 /src/content/docs/glossary.md
 /src/content/docs/running.md
 /src/content/docs/handover.md
+/src/content/docs/issues.md
 /src/content/docs/commands.md
 /src/content/docs/environment.md
 /src/content/docs/ports.md
@@ -16,3 +17,6 @@ dist/
 /src/content/docs/store.md
 /src/content/docs/read.md
 /src/content/docs/security.md
+/src/content/docs/events.md
+/src/content/docs/endpoints.md
+/src/content/docs/mcp-tools.md

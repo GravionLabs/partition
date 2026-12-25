@@ -200,6 +200,38 @@ func TestRepositoryCommands(t *testing.T) {
 	}
 }
 
+func TestTheReviewRhythmOfARepository(t *testing.T) {
+	database(t)
+	repo := func(code int, verb string, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", verb}, args...), want...)
+	}
+	repo(0, "add", []string{"o/r", "--base", "main", "--user", "alice", "--by", "alice"}, "switched off")
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	repo(0, "on", []string{"o/r", "--by", "alice"}, "switched on")
+	set := func(code int, want string, keys ...string) {
+		t.Helper()
+		repo(code, "set", append(append([]string{"o/r"}, keys...), "--by", "alice"), want)
+	}
+	set(1, "name --review-every", "--review-at", "02:00")
+	set(1, "time_zone: is required", "--review-every", "4", "--review-at", "02:00")
+	set(1, "not between 1 and 26", "--review-every", "27", "--review-at", "02:00", "--review-time-zone", "UTC")
+	set(0, "Changed", "--review-every", "4", "--review-at", "02:00", "--review-time-zone", "UTC")
+	repo(0, "show", nil, `"every_weeks":4`, "project-review every 4 weeks: next due", "02:00 UTC")
+	// One key of it, the others stay.
+	set(0, "Changed", "--review-at", "03:00")
+	repo(0, "show", nil, `"every_weeks":4`, "03:00 UTC")
+	ran(t, 0, []string{"pause", "--repo", "o/r", "--reason", "why"})
+	repo(0, "show", nil, "none starts: the repository is paused")
+	set(1, "takes no other key", "--review-every", "0", "--review-at", "03:00")
+	set(0, "Changed", "--review-every", "0")
+	var out bytes.Buffer
+	if code := run([]string{"settings", "repo", "show"}, &out, &out); code != 0 ||
+		strings.Contains(out.String(), "rhythms") || strings.Contains(out.String(), "next due") {
+		t.Errorf("the rhythm stays: %d\n%s", code, out.String())
+	}
+}
+
 func TestConfigCheckWarnsOfANameTheStoreDoesNotHold(t *testing.T) {
 	database(t)
 	path := filepath.Join(t.TempDir(), "partition.yaml")
@@ -303,7 +335,7 @@ func TestScheduleCommand(t *testing.T) {
 
 	ran(t, 0, with("--clear", "--by", "alice"), "Removed the schedule")
 	ran(t, 0, schedule, "has no schedule")
-	state, err := s.ReadState(context.Background(), store.Reader{All: true}, nil)
+	state, err := s.ReadState(context.Background(), store.Reader{All: true}, nil, store.InWork{})
 	if err != nil || len(state.Workers) != 1 || state.Workers[0].Limit != nil {
 		t.Errorf("state %+v, %v", state.Workers, err)
 	}

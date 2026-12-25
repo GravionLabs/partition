@@ -106,7 +106,7 @@ func (Report) Decide(item Item, ev Event, policy Policy) Decision {
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
-			return d.handover("the state of the item cannot be read")
+			return d.handover(CodeStateUnreadable, "the state of the item cannot be read")
 		}
 	}
 	switch {
@@ -141,7 +141,7 @@ func (d *decider) investigate() Decision {
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.reportBranch()}
 	job, ok := d.job(role, d.st.Branch, protocol.ResultInvestigation, "")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + role + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
 	job.Priority = PriorityStart
 	d.st.Investigator = role
@@ -157,7 +157,7 @@ func (d *decider) reportResult() Decision {
 	role := d.st.Job.Role
 	var p resultPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
-		return d.handover("the result of the " + role + " session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
 	if p.Outcome != "succeeded" {
 		// The summary stays in the log: it may tell of a security flaw.
@@ -166,7 +166,7 @@ func (d *decider) reportResult() Decision {
 			return d.cancelled(reason)
 		}
 		if d.item.SessionsUsed >= d.policy.Budget {
-			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
+			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
 		}
 		d.st.Cancelled = 0
 		return d.session(d.item.Step, *d.st.Job)
@@ -175,7 +175,7 @@ func (d *decider) reportResult() Decision {
 	if d.item.Step == StepInvestigate {
 		var r protocol.InvestigationResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || r.Report.Summary == "" {
-			return d.handover("the " + role + " session gave no report")
+			return d.handover(CodeResultUnusable, "the "+role+" session gave no report")
 		}
 		d.st.Report = &r.Report
 		d.st.Security = d.st.Security || r.Report.HasSecurity()
@@ -183,7 +183,7 @@ func (d *decider) reportResult() Decision {
 	}
 	var r protocol.ReportCheckResult
 	if err := json.Unmarshal(p.Result, &r); err != nil || r.Checks == nil || d.st.Report == nil {
-		return d.handover("the " + role + " session gave no check")
+		return d.handover(CodeResultUnusable, "the "+role+" session gave no check")
 	}
 	return d.checked(r.Checks)
 }
@@ -200,12 +200,17 @@ func dataBlock(r protocol.Report) string {
 	for i, f := range r.Findings {
 		findings[i] = numbered{i + 1, f}
 	}
-	data, err := json.MarshalIndent(struct {
+	return reportBlock(struct {
 		protocol.Report
 		Findings []numbered `json:"findings"`
-	}{r, findings}, "", "  ")
+	}{r, findings})
+}
+
+// reportBlock is the block of dataBlock of any report.
+func reportBlock(report any) string {
+	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
-		panic(err) // a Report always marshals
+		panic(err) // a report always marshals
 	}
 	sum := sha256.Sum256(data)
 	mark := hex.EncodeToString(sum[:8])
@@ -216,7 +221,7 @@ func (d *decider) checkReport() Decision {
 	block := dataBlock(*d.st.Report)
 	job, ok := d.job(RoleCheckReport, d.st.Branch, protocol.ResultReportCheck, block)
 	if !ok {
-		return d.handover("the policy has no prompt for the " + RoleCheckReport + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleCheckReport+" session")
 	}
 	// A prompt of the configuration may leave the placeholder out.
 	if !strings.Contains(job.Prompt, block) {
@@ -239,23 +244,9 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	})
 	refuted := 0
 	for i := range report.Findings {
-		confirmed, note := false, "the check said nothing about it"
-		refutes := false
-		for _, c := range checks {
-			if c.Finding != i+1 {
-				continue
-			}
-			// The finding keeps the mark: it is never proposed as an issue.
-			report.Findings[i].Security = report.Findings[i].Security || c.Security
-			// One entry against a finding is enough.
-			switch {
-			case refutes:
-			case !c.Confirmed:
-				refutes, confirmed, note = true, false, c.Note
-			default:
-				confirmed, note = true, ""
-			}
-		}
+		confirmed, note, security := judgement(checks, i+1)
+		// The finding keeps the mark: it is never proposed as an issue.
+		report.Findings[i].Security = report.Findings[i].Security || security
 		report.Findings[i].Unconfirmed, report.Findings[i].Note = !confirmed, note
 		if !confirmed {
 			refuted++
@@ -279,6 +270,28 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	return d.to(StepPublish, nil, Action{Kind: ActionPublishReport, Report: &report})
 }
 
+// judgement is what the check says about the finding with a number: whether it
+// confirms it, why not, and whether any entry marks it as a security flaw.
+func judgement(checks []protocol.ReportCheck, number int) (confirmed bool, note string, security bool) {
+	note = "the check said nothing about it"
+	refutes := false
+	for _, c := range checks {
+		if c.Finding != number {
+			continue
+		}
+		security = security || c.Security
+		// One entry against a finding is enough.
+		switch {
+		case refutes:
+		case !c.Confirmed:
+			refutes, confirmed, note = true, false, c.Note
+		default:
+			confirmed, note = true, ""
+		}
+	}
+	return confirmed, note, security
+}
+
 // findingKey tells a finding of one report from one of the next: its title and
 // place. A finding that was reworded counts as another one.
 func findingKey(f protocol.ReportFinding) string {
@@ -291,7 +304,7 @@ func (d *decider) sendBack(refuted int) Decision {
 	role := d.st.Investigator
 	job, ok := d.job(role, d.st.Branch, protocol.ResultInvestigation, "")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + role + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
 	job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\nThe check did not confirm " + strconv.Itoa(refuted) +
 		" of your findings: they are marked `unconfirmed` in the report below, with a `note`. This goes back to you once. " +
@@ -309,7 +322,7 @@ func (d *decider) published() Decision {
 		return d.stay()
 	}
 	if p.Withheld {
-		return d.handover(WithheldReason)
+		return d.handover(CodeReportWithheld, WithheldReason)
 	}
 	return d.to(StepDone, nil)
 }

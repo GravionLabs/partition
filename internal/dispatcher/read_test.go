@@ -337,7 +337,7 @@ func runStream(t *testing.T, e *env) {
 func TestTheDataOfAnEventHoldsTheNamedFieldsOnly(t *testing.T) {
 	for _, tt := range []struct{ source, typ, payload, want string }{
 		{"dispatcher", "item.step_changed", `{"from":"review","to":"merge","x":1}`, `{"from":"review","to":"merge"}`},
-		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r","gates":["g"]}}`, `{"kind":"handover","reason":"r"}`},
+		{"dispatcher", "tracker.write", `{"id":"w","action":{"kind":"handover","reason":"r","code":"c","gates":["g"]}}`, `{"kind":"handover","reason":"r"}`},
 		{"dispatcher", "tracker.write_failed", `{"id":"w","kind":"close","error":"e"}`, `{"kind":"close"}`},
 		{"dispatcher", "item.resumed", `{"by":"x"}`, `{}`},
 		{"dispatcher", "job.result", `{"job":1,"result":{"verdict":"approve","findings":[{"text":"t"}]},
@@ -375,7 +375,7 @@ func TestTheStateNamesWorkersLimitsAndTheReasonOfAHandover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.append(store.SourceDispatcher, "w1", EventTrackerWrite, repo, 9, `{"id":"w1","action":{"kind":"handover","reason":"the checks failed"}}`)
+	e.append(store.SourceDispatcher, "w1", EventTrackerWrite, repo, 9, `{"id":"w1","action":{"kind":"handover","reason":"the checks failed","code":"checks_timeout"}}`)
 
 	state := e.state(e.readToken("owner", false))
 	w := state.Workers[0]

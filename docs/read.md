@@ -25,6 +25,8 @@ The [releases](#releases) and their events are those of the repositories of its 
 
 ## Exchanges
 
+The routes of both listeners are in the [reference of endpoints](endpoints.md), the event types in the [reference of events](events.md), the tools of `partition mcp` in the [reference of MCP tools](mcp-tools.md).
+
 All are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
 
 ```sh
@@ -298,10 +300,11 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
 {"on":false,"base":"main","user":"alice","accept_label":null,"skip_labels":null,
  "close_issues":false,"flaky_issues":false,"red_base_issues":false,"dependency_issues":false,"proposals":false,
  "plan_issues":false,"plan_label":null,
+ "rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}},
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues` may be absent, in a stored value and in a change, and is `false` then. Every other key is required.
+`dependency_issues`, `refine_issues`, `refine_proposals`, `refine_on_label` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `rhythms` may be absent too, and is then no [rhythm](configuration.md#rhythm-of-project-reviews), as `null` is; `refine_label`, `refine_limit`, `review_proposals_limit` and `refine_at` (`HH:MM` and a time zone) may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -354,6 +357,8 @@ Each change is an event of no item, written with it in one transaction: `worker.
 ## What an item is
 
 `can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
+
+`handover_reason` is why an item was handed over. `handover_since` is when: the time of the event that handed over an item in the step `handover`, the later one after a give-back and a second handover. An item in another step has no `handover_since`, nor has an item of a dispatcher of an older version of partition.
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 
@@ -414,11 +419,21 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
 
+## Places of the waiting jobs
+
+A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](running.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
+
+A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
+
+`overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
+
 ## Cost of the day
 
 With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older version of partition, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.
 
 ## Pauses
+
+`rhythms` of the state lists the [rhythms](configuration.md#rhythm-of-project-reviews) of the reader's repositories that are switched on; a token made with `--all` sees every one. It is left out when there is none, and by a dispatcher of an older version of partition. Each has `repo`, `kind` (`project-review`), `every_weeks`, `at`, `time_zone` and `next_due`, which is in the past while a due start is held back. Where none starts it has a `code` (`paused`, `task_open`, `daily_cost_limit`, `cost_limit`, `waiting`, `github_unread` or `refused`) and a `reason` in words; `skipped` says why the last due start was left out.
 
 `pauses` in the state lists the [pauses](running.md#pause) that hold: `repo` (absent for the instance), `reason`, `by` and `since`. Every reader sees the pause of the instance; that of a repository only its user, and a token made with `--all`. A change is the event `dispatch.paused` or `dispatch.unpaused` of no item, so only a token with `--all` gets it on the stream; the others read the state again. A dispatcher of an older version of partition sends no `pauses`.
 

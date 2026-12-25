@@ -8,7 +8,7 @@ The words of partition. Use them in documents, issues, pull requests and prompts
 
 | What is meant | Word |
 | :-- | :-- |
-| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready* |
+| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready*; a [release record](#release-record) when the dispatcher writes the mark for them |
 | The software of a repository is published | [release](#release) |
 | partition itself is published and installed | [version](#version) of partition |
 
@@ -23,6 +23,14 @@ The accept label is the label an issue needs, together with its ready mark, to b
 Names: command line `--accept-label` and `settings labels`; protocol `accept_label`; labels `ready` unless another one is set; web app "Accept label".
 
 _Avoid_: ready label, approval label
+
+### Changeover
+
+The changeover is the time in which the old names `agent:<action>` of the labels of a repository count as the new names `partition:<action>`, until a person ends it.
+
+Names: command line `labels rename`, `settings repo set --old-labels-ended`; protocol `old_labels_ended`; labels `partition:auto`, `partition:plan`, `partition:proposal`; web app none, the names in force are shown in the settings.
+
+_Avoid_: migration, transition
 
 ### Candidate
 
@@ -68,7 +76,7 @@ _Avoid_: check (a run on the code host), rule
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
@@ -76,9 +84,17 @@ _Avoid_: resume (only as the name of the command), retry, unpause
 
 A handover is the passing of an item to a person, who has to decide or act.
 
-Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
+Names: command line "Handed over" in `partition status`; protocol the step `handover`; labels `agent:handover`; web app "Handover" under "Needs you" and "Handed over" (`needs_person` of a release means that a release waits for a person).
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
+
+### Handover code
+
+A handover code is the word from a closed list that names the kind of the reason of a handover.
+
+Names: command line none; protocol `code` of the action `handover` in a flow decision and in the event `tracker.write`; labels none; web app none.
+
+_Avoid_: error code, reason code, category
 
 ### Harness
 
@@ -120,6 +136,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Place
+
+A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
+
+Names: command line none; protocol `place`; labels none; web app "Place" in **Waiting** of the control room.
+
+_Avoid_: position (that of an event in the stream), rank, queue number
+
 ### Policy
 
 A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.
@@ -132,7 +156,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
 
-Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `agent:proposal`; web app "Proposals from reports" in the settings.
+Names: command line `settings repo set --proposals`, `--review-proposals-limit` and `--refine-proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
 
 _Avoid_: suggestion, draft
 
@@ -146,11 +170,19 @@ _Avoid_: API alone, dashboard
 
 ### Ready mark
 
-A ready mark is the comment by which a person accepts the current text of an issue.
+A ready mark is the comment by which a person accepts the current text of an issue, written by that person or, with a [release record](#release-record), by partition's app for them.
 
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Release record
+
+A release record is the event in which the dispatcher records that a person released the text of an issue, so that a ready mark of partition's app counts for it.
+
+Names: command line none; protocol none; labels none; web app none. In the log `issue.released`.
+
+_Avoid_: release alone
 
 ### Release
 
@@ -223,6 +255,46 @@ A task is a session that delivers no issue.
 Names: command line `partition task`; protocol `tasks`; labels none; web app none.
 
 _Avoid_: item, job
+
+### Project review
+
+A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+
+Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
+
+_Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Rhythm
+
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+
+Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+
+_Avoid_: schedule (which is that of the slots of a worker), timer, cron
+
+### Refinement
+
+A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
+
+Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+
+_Avoid_: plan (which is the comment of a planning task), review
+
+### Collecting issue
+
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+
+Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+
+_Avoid_: summary issue, refinement issue
+
+### Refine run
+
+A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
+
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
+
+_Avoid_: batch, refinement (which is the result for one issue)
 
 ### Tier
 

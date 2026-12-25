@@ -271,3 +271,19 @@ func TestAPersonReadsTheirOwnRepositoriesAndAnAdminAll(t *testing.T) {
 		}
 	}
 }
+
+// Criterion 5 of #582: a repository says that the old label names no longer
+// count; a setting without the key has not ended.
+func TestARepositoryEndsTheChangeoverOfItsLabels(t *testing.T) {
+	e := settingsEnv(t)
+	admin := e.access("owner", "boss")
+	set := e.changed(admin, repoChange(repo, 0, repoValue(t, "owner", map[string]any{"accept_label": "agent:auto"})))
+	if r, _ := e.stored(repo); r.OldLabelsEnded {
+		t.Errorf("%+v", r)
+	}
+	e.changed(admin, repoChange(repo, set.Revision, repoValue(t, "owner",
+		map[string]any{"accept_label": "agent:auto", "old_labels_ended": true})))
+	if r, _ := e.stored(repo); !r.OldLabelsEnded {
+		t.Errorf("%+v", r)
+	}
+}

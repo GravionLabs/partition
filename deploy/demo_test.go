@@ -214,7 +214,7 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		b.Until(what, script, time.Minute)
 		b.Screenshot("demo-" + strings.ReplaceAll(strings.Trim(path, "/"), "/", "-") + ".png")
 	}
-	open("/board", "the board", `document.querySelectorAll('app-board a').length === 8
+	open("/board", "the board", `document.querySelectorAll('app-board li').length === 8
 		&& document.querySelector('app-board').textContent.includes('Merged items: 5')`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2`)
 	open("/items/acme/shop/103", "an item a person merged",
@@ -272,7 +272,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "workers", "settings", "item-handed-over", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "items", "items-narrow", "workers", "settings", "item-handed-over", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}

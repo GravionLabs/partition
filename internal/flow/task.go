@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,15 @@ const (
 	// branch of a release pull request that conflicts, and opens a pull request
 	// into the release branch (#447). Only the dispatcher starts it.
 	KindSync = "sync"
+	// KindProjectReview reviews a repository as a project and returns a report
+	// that a second session checks (see ProjectReview). Its sessions write
+	// nothing; the dispatcher may write proposals from the report.
+	// Only a person starts it.
+	KindProjectReview = "project-review"
+	// KindRefine compares one issue with the code of the base and returns a
+	// version of its text as a protocol.Refinement. It writes nothing. Only a
+	// person starts it.
+	KindRefine = "refine"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -53,11 +63,21 @@ const (
 	DefaultObserveWeekCostUSD = 20.0
 )
 
+// The same of KindProjectReview, whose sessions cost more.
+const (
+	DefaultProjectReviewRunCostUSD  = 25.0
+	DefaultProjectReviewWeekCostUSD = 100.0
+)
+
 // MaxReportEntries bounds the entries of the report of an observe task.
 const MaxReportEntries = 3
 
 // MaxRuleProposals bounds the issues written for one learn task.
 const MaxRuleProposals = 5
+
+// DefaultProjectReviewBudget is the budget of KindProjectReview: its two
+// sessions, the one way back with two more, and one for a lost lease.
+const DefaultProjectReviewBudget = 5
 
 // Steps of a task flow besides StepNew.
 const (
@@ -185,6 +205,8 @@ func (t Task) resultSchema() string {
 		return protocol.ResultProposals
 	case KindSync:
 		return resultPullRequest
+	case KindRefine:
+		return protocol.ResultRefinement
 	}
 	return resultVerdict
 }
@@ -335,6 +357,12 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
+		if t.Kind == KindRefine {
+			if err := protocol.ValidateResult(protocol.ResultRefinement, p.Result); err != nil {
+				return t.end(item, ev, st, StepFailed, "the session gave no refinement")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
 		var r sessionResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || (r.Verdict != "approve" && r.Verdict != "changes") {
 			return t.end(item, ev, st, StepFailed, "the session gave no verdict")
@@ -391,8 +419,11 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	p := DefaultPolicy(user, base)
 	p.Budget, p.Prompts = DefaultTaskBudget, map[string]string{}
 	roles := []string{kind}
-	if kind == KindSync {
+	switch kind {
+	case KindSync:
 		roles = append(roles, RoleSyncReview)
+	case KindProjectReview:
+		roles, p.Budget = append(roles, RoleProjectReviewCheck), DefaultProjectReviewBudget
 	}
 	for _, role := range roles {
 		if data, err := prompts.ReadFile("prompts/" + role + ".md"); err == nil {
@@ -401,8 +432,10 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,
-	// learning generalizes from findings, and solving a conflict takes it too.
-	if kind == KindRedBase || kind == KindPlan || kind == KindObserve || kind == KindLearn || kind == KindSync {
+	// learning generalizes from findings, solving a conflict takes it too, the
+	// review of a project decides what is proposed, and a refined text is what
+	// later sessions work from.
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

@@ -16,13 +16,16 @@ import (
 // reason.
 var fields = map[string][]string{
 	// The JSON of the read side.
-	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues"},
+	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
+		"refine_issues", "refine_label", "refine_limit",
+		"refine_at", "refine_on_label", "rhythms",
+		"refine_proposals", "review_proposals_limit"},
 	// The pull of a worker, a result shape and the reason a job waits.
 	"protocol.md": {"repos", "proposals", "daily_cost_limit"},
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "accept_label"},
+	"GLOSSARY.md": {"repos", "accept_label", "old_labels_ended", "rhythms"},
 	// The reason a job waits and the tool of the MCP server.
 	"running.md": {"daily_cost_limit", "workers"},
 	// A shape of a result.
@@ -32,6 +35,8 @@ var fields = map[string][]string{
 	// The same reason and tool in the skill.
 	"state.md": {"daily_cost_limit", "workers"},
 	"SKILL.md": {"workers"},
+	// The name of a tool of the MCP server.
+	"mcp-tools.md": {"workers"},
 }
 
 // takeOver are the sections that tell how to get the refused keys out of a

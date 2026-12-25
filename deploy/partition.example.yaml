@@ -75,7 +75,9 @@ github:
 #   partition settings repo on acme/shop --by alice
 # The labels of the instance, with the defaults ready and
 # interactive,needs-decision:
-#   partition settings labels --accept agent:auto --by alice
+#   partition settings labels --accept partition:auto --by alice
+# The old names agent:<action> of the labels partition:<action> count too until
+# partition settings repo set <owner/repo> --old-labels-ended ends that.
 # A file that still has repos, github.accept_label or github.skip_labels is
 # refused; take it over with `partition config import`.
 
@@ -84,6 +86,18 @@ github:
 # repositories:
 #   acme/shop:
 #     release: {faults: propose}
+
+# Project reviews of one or several repositories start with
+#   partition task start project-review acme/website acme/shop
+# one task each, one at a time per repository. After a review whose known cost
+# passed run_cost_usd, or while those of 7 days passed week_cost_usd, a start in
+# that repository needs --allow-cost. The values here are the defaults; observe
+# has the same two keys, by default 5 and 20. Both are read at the start of the
+# dispatcher.
+# tasks:
+#   project-review:
+#     run_cost_usd: 25
+#     week_cost_usd: 100
 
 flows:
   standard:

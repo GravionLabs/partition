@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,6 +123,20 @@ func TestIssueReadyAsksThenMarks(t *testing.T) {
 	}
 }
 
+func TestIssueReadyCheckLeavesAMarkOfAnAppToTheDispatcher(t *testing.T) {
+	h := newIssueHub(t)
+	h.body = "Do it."
+	h.labels = []map[string]any{{"name": "ready"}}
+	sum := sha256.Sum256([]byte(h.body))
+	h.comments = []map[string]any{{"id": 1, "body": fmt.Sprintf("<!-- ready: sha256=%x -->", sum),
+		"author_association": "NONE", "user": map[string]any{"login": "partition[bot]", "type": "Bot"}}}
+	code, out := runIssue("", "ready", "--check", "--label", "ready", "o/r#7")
+	if code != 1 || !strings.Contains(out, "may be accepted") || !strings.Contains(out, "only the dispatcher can judge") ||
+		strings.Contains(out, "would not be accepted") || len(h.writes) != 0 {
+		t.Fatalf("%d %q, writes %q", code, out, h.writes)
+	}
+}
+
 func TestIssueReadyNeedsWriteAccess(t *testing.T) {
 	h := newIssueHub(t)
 	h.push = false
@@ -150,8 +165,17 @@ func TestIssueReadyTakesTheLabelOfTheStore(t *testing.T) {
 	database(t)
 	ran(t, 0, []string{"settings", "repo", "add", "o/r", "--base", "main", "--user", "alice", "--accept-label", "agent:auto", "--by", "alice"})
 	code, out := runIssue("", "ready", "--yes", "o/r#7")
-	if code != 0 || fmt.Sprint(h.labels) != "[map[name:agent:auto]]" {
+	if code != 0 || fmt.Sprint(h.labels) != "[map[name:partition:auto]]" {
 		t.Fatalf("%d %q, labels %v", code, out, h.labels)
+	}
+	// The old name counts until the changeover ends, then only the new one.
+	h.labels = []map[string]any{{"name": "agent:auto"}}
+	if _, out = runIssue("", "ready", "--check", "o/r#7"); strings.Contains(out, "is missing") {
+		t.Fatalf("%q", out)
+	}
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--old-labels-ended", "--by", "alice"})
+	if _, out = runIssue("", "ready", "--check", "o/r#7"); !strings.Contains(out, `"partition:auto" is missing`) {
+		t.Fatalf("%q", out)
 	}
 	if code, out = runIssue("", "ready", "o/other#7"); code != 1 || !strings.Contains(out, "not in the store") {
 		t.Fatalf("%d %q", code, out)

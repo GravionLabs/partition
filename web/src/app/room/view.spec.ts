@@ -1,4 +1,5 @@
 import { item, state } from '../../testing/dispatcher';
+import { needsYou } from './needs';
 import { relative } from './time';
 import { board, poimenLink, repositories, room, silent, waitReason } from './view';
 
@@ -39,7 +40,7 @@ describe('room', () => {
     expect(waitReason({ reason: 'moon_phase' })).toBe('moon_phase');
   });
 
-  it('sorts into needs you, running and waiting, the oldest first', () => {
+  it('sorts into running and waiting, the oldest first', () => {
     const lists = room(
       state(1, {
         items: [
@@ -66,9 +67,6 @@ describe('room', () => {
       '',
     );
 
-    expect(lists.needs.map((r) => [r.number, r.title, r.line])).toEqual([
-      [1, 'One', 'Checks are red.'],
-    ]);
     expect(lists.running.map((r) => [r.number, r.line])).toEqual([
       [2, 'implement on mac'],
       [3, 'implement on mac'],
@@ -78,12 +76,36 @@ describe('room', () => {
     ]);
   });
 
+  it('puts the oldest handover first, and one without a time last', () => {
+    const handedOver = (n: number, since?: string) => ({
+      ...item(n, 'handover'),
+      handover_since: since,
+    });
+    const needs = needsYou(
+      state(1, {
+        items: [
+          handedOver(1),
+          handedOver(2, '2026-12-22T09:00:00Z'),
+          handedOver(3, '2026-12-22T07:00:00Z'),
+        ],
+      }),
+      '',
+      0,
+    );
+
+    expect(needs.map((r) => [r.number, r.since])).toEqual([
+      [3, '2026-12-22T07:00:00Z'],
+      [2, '2026-12-22T09:00:00Z'],
+      [1, undefined],
+    ]);
+  });
+
   it('narrows the lists to a repository, and keeps the selected one to choose', () => {
     const s = state(1, {
       items: [item(1, 'handover'), { ...item(2, 'handover'), repo: 'acme/app' }],
     });
 
-    expect(room(s, 'acme/app').needs.map((r) => r.number)).toEqual([2]);
+    expect(needsYou(s, 'acme/app', 0).map((r) => r.number)).toEqual([2]);
     expect(repositories(s, 'acme/gone')).toEqual(['acme/app', 'acme/gone', 'acme/shop']);
   });
 
@@ -227,6 +249,46 @@ describe('priority in the waiting lists', () => {
 
     expect(cards.map((c) => c.number)).toEqual([3, 5, 2, 4, 1]);
     expect(cards[0]).toMatchObject({ priority: 'high', raisedBy: 'acme/shop#9' });
+  });
+});
+
+describe('the places of the waiting jobs', () => {
+  const job = (number: number, since: string, place?: number) => ({
+    job: `job-${number}`,
+    repo: 'acme/shop',
+    number,
+    user: 'alice',
+    role: 'implement',
+    since,
+    place,
+  });
+  const jobs = (places: boolean) =>
+    state(1, {
+      items: [item(1), item(2), item(3), { ...item(4), priority: 'high' }, item(5)],
+      waiting_jobs: [
+        job(1, '2026-12-22T01:00:00Z', places ? 2 : undefined),
+        job(2, '2026-12-22T02:00:00Z'),
+        job(3, '2026-12-22T03:00:00Z', places ? 1 : undefined),
+        job(4, '2026-12-22T04:00:00Z'),
+        // Another user's, with the same place as job 3 and older.
+        job(5, '2026-12-22T00:30:00Z', places ? 1 : undefined),
+      ],
+    });
+
+  it('sorts Waiting by the place, then by age, and the rest behind in the order of before', () => {
+    const rows = room(jobs(true), '').waiting;
+
+    expect(rows.map((r) => [r.number, r.place])).toEqual([
+      [5, 1],
+      [3, 1],
+      [1, 2],
+      [4, undefined],
+      [2, undefined],
+    ]);
+  });
+
+  it('keeps the order by priority and age when no place is sent', () => {
+    expect(room(jobs(false), '').waiting.map((r) => r.number)).toEqual([4, 5, 1, 2, 3]);
   });
 });
 

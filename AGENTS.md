@@ -49,8 +49,12 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/worker.md`       | the headless worker                          |
 | `docs/running.md`      | running the dispatcher and workers           |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
+| `docs/events.md`                       | reference of event types; a test compares it with the sources |
+| `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |
+| `docs/mcp-tools.md`                    | reference of MCP tools; a test compares it with the tools |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
+| `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
 | `docs/images/`         | pictures of the web app, shown on the site   |
 | `docs/configuration.md` | `partition.yaml`; its table of keys is written by hand and tested, as that of `docs/worker.md` |
 | `docs/environment.md`  | every `PARTITION_` variable and who reads it, written by hand and tested |
@@ -58,6 +62,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/adr/`            | decisions                                    |
 | `GLOSSARY.md`          | the terms of partition, published on the site |
 | `docs/web-app/`        | mock-up of the web app, with pictures        |
+| `docs/STYLEGUIDE.md`   | how the web app looks; extends the guide of Helix |
 | `docs/research-log/`   | findings of the second study, one file each |
 | `docs/research-log.md` | the findings before that folder, closed      |
 | `docs/*_test.go`       | tests of the documents                       |
@@ -82,7 +87,7 @@ Go 1.26 or newer. Docker with Compose for the tests that need Postgres. Node.js 
 | `go build -o partition ./cmd/partition` | build the binary                                                 |
 | `scripts/build-image.sh <version> <dir>` | build the image from the release archive in `<dir>`             |
 
-`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/` or `schema/protocol/` changes and built when a test needs it. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
+`scripts/verify.sh --changed` compares with `<base>`, by default the merge base with `origin/release/next`, uncommitted files included, and says what it runs, what it leaves out and why. `go vet` and `gofmt` run for the whole repository; a changed package is tested with every package that depends on it, also through its tests; the web app is linted, tested and built when `web/`, `schema/protocol/` or a Go file of `internal/protocol`, `internal/dispatcher` or `internal/flow` changes and built when a test needs it. What Go does not see has a rule with its reason in `scripts/changed-paths.json`. In doubt everything runs: a path no rule knows, a missing base, `go.mod`, `go.sum`, the Node.js version, the workflows, `verify.sh`, the selection and its rules. A new test that reads a file outside its folder needs a rule there.
 
 `scripts/verify.sh` first installs, lints, tests and builds the web app; without Node.js it skips that and says so. It then starts a throwaway Postgres 18 from `deploy/compose.test.yaml`, sets `PARTITION_TEST_DATABASE_URL` and removes the container at the end. Without Docker it skips the database tests and says so.
 
@@ -100,7 +105,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - A new term goes into [GLOSSARY.md](GLOSSARY.md), and documents use its words.
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
-- Work in `web/`: look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
+- Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
 - A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).

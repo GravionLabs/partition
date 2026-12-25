@@ -191,7 +191,7 @@ func revertCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 	if err := dispatcher.DropClose(ctx, s, item); err != nil {
 		return fail(err)
 	}
-	remove := []string{labels.Accept}
+	remove := labels.Accepts()
 	if !slices.ContainsFunc(remove, func(l string) bool { return strings.EqualFold(l, readyLabel) }) {
 		remove = append(remove, readyLabel)
 	}

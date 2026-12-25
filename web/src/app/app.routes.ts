@@ -1,10 +1,11 @@
 import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
-import { DashboardPage } from './dashboard/dashboard-page';
-import { ItemPage } from './item/item';
+import { dropItemsChoice } from './items/choice';
+import { PauseFrame } from './pause/pause-frame';
 import { Board } from './room/board';
 import { ControlRoom } from './room/control-room';
 import { WorkersPage } from './room/workers-page';
-import { SettingsPage } from './settings/settings-page';
+// Its type only: the code of the settings is loaded with its page.
+import type { SettingsPage } from './settings/settings-page';
 
 /** `/settings` and everything below it. */
 function settingsPages(segments: UrlSegment[]) {
@@ -12,21 +13,43 @@ function settingsPages(segments: UrlSegment[]) {
 }
 
 export const routes: Routes = [
-  { path: '', component: ControlRoom, title: 'Control room' },
-  { path: 'board', component: Board, title: 'Board' },
-  { path: 'workers', component: WorkersPage, title: 'Workers' },
-  { path: 'dashboard', component: DashboardPage, title: 'Dashboard' },
-  // One route for every page of the settings, so that the component stays when the page changes.
+  // The frame stays while the pages change: it shows the pauses on each.
   {
-    matcher: settingsPages,
-    component: SettingsPage,
-    title: 'Settings',
-    // Within the settings the page stays, and its dialogs see to what is typed.
-    canDeactivate: [
-      (page: SettingsPage, _: unknown, __: unknown, next: RouterStateSnapshot) =>
-        /^\/settings\b/.test(next.url) || page.mayLeave(),
+    path: '',
+    component: PauseFrame,
+    canActivateChild: [dropItemsChoice],
+    children: [
+      { path: '', component: ControlRoom, title: 'Control room' },
+      { path: 'board', component: Board, title: 'Board' },
+      { path: 'workers', component: WorkersPage, title: 'Workers' },
+      // Items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      {
+        path: 'items',
+        loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
+        title: 'Items',
+      },
+      {
+        path: 'dashboard',
+        loadComponent: () => import('./dashboard/dashboard-page').then((m) => m.DashboardPage),
+        title: 'Dashboard',
+      },
+      // One route for every page of the settings, so that the component stays when the page changes.
+      {
+        matcher: settingsPages,
+        loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+        title: 'Settings',
+        // Within the settings the page stays, and its dialogs see to what is typed.
+        canDeactivate: [
+          (page: SettingsPage, _: unknown, __: unknown, next: RouterStateSnapshot) =>
+            /^\/settings\b/.test(next.url) || page.mayLeave(),
+        ],
+      },
+      {
+        path: 'items/:owner/:name/:number',
+        loadComponent: () => import('./item/item').then((m) => m.ItemPage),
+        title: 'Item',
+      },
     ],
   },
-  { path: 'items/:owner/:name/:number', component: ItemPage, title: 'Item' },
   { path: '**', redirectTo: '' },
 ];

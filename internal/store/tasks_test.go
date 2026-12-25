@@ -179,7 +179,7 @@ func TestAPauseHoldsATask(t *testing.T) {
 	if job := e.claim(worker, free(1)); job != nil {
 		t.Fatalf("a task of a paused repository was taken: %+v", job)
 	}
-	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}

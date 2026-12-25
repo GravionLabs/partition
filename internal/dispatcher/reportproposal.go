@@ -30,6 +30,9 @@ type reportFinding struct {
 	finding protocol.ReportFinding
 	// refusal says why no finding of this report, or this one, is proposed.
 	refusal string
+	// review is set for a finding of a project review: item is then its task
+	// and published the event with which it ended.
+	review *protocol.ProjectFinding
 }
 
 // severities are those of a finding, the most severe first.
@@ -56,15 +59,15 @@ func (r *Reactor) pendingFindings(ctx context.Context, repo string, settled map[
 			found := reportFinding{item: *ev.Item, published: ev, number: i + 1, finding: f}
 			switch {
 			case f.Security:
-				found.refusal = "the finding is marked as a security flaw"
+				found.refusal = refusedFlaw
 			case f.Unconfirmed:
-				found.refusal = "the check did not confirm the finding"
+				found.refusal = refusedUnconfirmed
 			case p.Withheld:
 				found.refusal = "the report names a security flaw and was not published"
 			case p.Report.SecurityLost || p.Report.Security && !marked:
 				// The mark was on a finding the report no longer has as it was,
 				// or on none: any of these may be it.
-				found.refusal = "the report names a security flaw and no finding says which"
+				found.refusal = refusedUnknownFlaw
 			}
 			id := fmt.Sprintf("issue-%d/%d/%d", ev.Item.Number, ev.Position, i+1)
 			if !settled[id] {
@@ -72,9 +75,22 @@ func (r *Reactor) pendingFindings(ctx context.Context, repo string, settled map[
 			}
 		}
 	}
-	rank := func(p pendingEntry) int { return slices.Index(severities, p.finding.finding.Severity) }
-	slices.SortStableFunc(out, func(a, b pendingEntry) int { return cmp.Compare(rank(a), rank(b)) })
+	sortBySeverity(out)
 	return out, nil
+}
+
+// Why a finding of a report or of a review is never proposed.
+const (
+	refusedFlaw        = "the finding is marked as a security flaw"
+	refusedUnconfirmed = "the check did not confirm the finding"
+	refusedUnknownFlaw = "the report names a security flaw and no finding says which"
+)
+
+// sortBySeverity puts the most severe findings first and keeps the order of the
+// log else.
+func sortBySeverity(findings []pendingEntry) {
+	rank := func(p pendingEntry) int { return slices.Index(severities, p.finding.finding.Severity) }
+	slices.SortStableFunc(findings, func(a, b pendingEntry) int { return cmp.Compare(rank(a), rank(b)) })
 }
 
 // lineNumbers are what follows the file in the place of a finding.
@@ -111,9 +127,11 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	print := findingFingerprint(found.finding)
 	record.Fingerprints = []string{print}
 	var completed []events.ProposalIssue
+	// The proposals of project reviews and the others have a limit each.
+	review := found.review != nil
 	open := 0
 	for _, e := range existing {
-		if e.Open {
+		if e.Open && ofReview(e.Mark) == review {
 			open++
 		}
 		if !slices.Contains(e.Mark.Fingerprints, print) {
@@ -127,7 +145,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		}
 		completed = append(completed, e)
 	}
-	asked, err := r.acceptedBefore(ctx, found.item, found.published.Position)
+	asked, err := r.askedBefore(ctx, found.item, found.published.Position)
 	if err != nil {
 		return nil, err
 	}
@@ -139,15 +157,30 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		}
 		failedBefore = append(failedBefore, e.Number)
 	}
-	if open >= maxOpenProposals {
-		return skip(fmt.Sprintf("%d proposals are open, the limit is %d", open, maxOpenProposals), 0)
+	limit, what := maxOpenProposals, "proposals"
+	var labels []string
+	if review {
+		_, set := r.pin(ctx)
+		settings := set.ReviewProposals(repo)
+		limit, what, labels = settings.Limit, "proposals of project reviews", settings.Labels
 	}
-	paths, err := r.evidencePaths(ctx, grounds{all: []store.Evidence{{Item: &found.item}}})
-	if err != nil {
-		return nil, err
+	if open >= limit {
+		return skip(fmt.Sprintf("%d %s are open, the limit is %d", open, what, limit), 0)
 	}
 	mark := events.ProposalMark{Entry: p.id, Fingerprints: record.Fingerprints}
-	number, err := r.proposer.CreateProposal(ctx, repo, findingIssue(mark, *found, paths, failedBefore))
+	var issue events.NewProposal
+	if review {
+		// The log knows no file of a task.
+		issue = reviewIssue(mark, *found, failedBefore)
+		issue.Labels = append(issue.Labels, labels...)
+	} else {
+		paths, err := r.evidencePaths(ctx, grounds{all: []store.Evidence{{Item: &found.item}}})
+		if err != nil {
+			return nil, err
+		}
+		issue = findingIssue(mark, *found, paths, failedBefore)
+	}
+	number, err := r.proposer.CreateProposal(ctx, repo, issue)
 	if err != nil {
 		return nil, &proposalTrackerError{err}
 	}
@@ -159,15 +192,15 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 	return &events.ProposalIssue{Number: number, Open: true, Mark: mark}, nil
 }
 
-// acceptedBefore is when the item was last accepted before the position, zero
-// without an acceptance.
-func (r *Reactor) acceptedBefore(ctx context.Context, item store.ItemRef, position int64) (time.Time, error) {
+// askedBefore is when the item was last accepted, or a task requested, before
+// the position, zero without either.
+func (r *Reactor) askedBefore(ctx context.Context, item store.ItemRef, position int64) (time.Time, error) {
 	history, err := r.store.EventsAfter(ctx, item, 0)
 	if err != nil {
 		return time.Time{}, err
 	}
 	for _, e := range slices.Backward(history) {
-		if e.Type == events.ItemAccepted && e.Position < position {
+		if (e.Type == events.ItemAccepted || e.Type == flow.EventTaskRequested) && e.Position < position {
 			return e.Time, nil
 		}
 	}

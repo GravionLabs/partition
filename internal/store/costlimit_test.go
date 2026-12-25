@@ -115,19 +115,19 @@ func TestNoJobIsGivenOutAtTheCostLimitUntilTheNextDayOrAHigherOne(t *testing.T) 
 	if job, err := e.store.ClaimJob(e.ctx, id, Capabilities{FreeSlots: 1}); err != nil || job != nil {
 		t.Fatalf("claim at the limit: %+v, %v", job, err)
 	}
-	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 	if err != nil || len(state.WaitingJobs) != 1 || state.WaitingJobs[0].Reason != protocol.WaitCostLimit ||
 		state.CostDay == nil || !state.CostDay.Reached() {
 		t.Fatalf("state %+v, %v", state, err)
 	}
 	// Another user's reader is not told the names.
-	state, err = e.store.ReadState(e.ctx, Reader{User: "bob"}, map[string]string{"o/r": "owner"})
+	state, err = e.store.ReadState(e.ctx, Reader{User: "bob"}, map[string]string{"o/r": "owner"}, InWork{})
 	if err != nil || state.CostDay.UnknownCount != 1 || len(state.CostDay.Unknown) != 0 {
 		t.Errorf("state of another user %+v, %v", state.CostDay, err)
 	}
 	// A pause comes before the limit.
 	e.pause("", "update")
-	state, err = e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	state, err = e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 	if err != nil || state.WaitingJobs[0].Reason != protocol.WaitPaused {
 		t.Errorf("reason while paused: %+v, %v", state.WaitingJobs, err)
 	}
@@ -211,7 +211,7 @@ func TestWithoutACostLimitNothingChanges(t *testing.T) {
 	if day, err := e.store.CostDay(e.ctx); err != nil || day != nil {
 		t.Errorf("day %+v, %v", day, err)
 	}
-	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 	if err != nil || state.CostDay != nil || slices.ContainsFunc(state.WaitingJobs,
 		func(j WaitingJob) bool { return j.Reason == protocol.WaitCostLimit }) {
 		t.Errorf("state %+v, %v", state, err)

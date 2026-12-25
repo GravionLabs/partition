@@ -511,7 +511,7 @@ func decideDefault(version int, item Item, ev Event, policy Policy) Decision {
 			if item.Step == StepHandover || item.Step == StepClosed {
 				return d.stay()
 			}
-			return d.handover("the state of the item cannot be read: " + err.Error())
+			return d.handover(CodeStateUnreadable, "the state of the item cannot be read: "+err.Error())
 		}
 	}
 	extended := d.skipPauses()
@@ -639,13 +639,14 @@ func (d *decider) to(step string, jobs []Job, actions ...Action) Decision {
 	return dec
 }
 
-// handover hands the item to a person: the final step.
-func (d *decider) handover(reason string) Decision {
+// handover hands the item to a person: the final step. The code is one of
+// HandoverCodes and names the kind of the reason.
+func (d *decider) handover(code, reason string) Decision {
 	if d.version >= 4 && d.st.Job != nil && d.ev.Type != EventJobResult && d.ev.Type != EventJobLeaseLost {
 		d.st.Running = true
 	}
 	d.st.Job, d.st.Repair, d.st.Claim = nil, nil, 0
-	return d.to(StepHandover, nil, Action{Kind: ActionHandover, Reason: reason})
+	return d.to(StepHandover, nil, Action{Kind: ActionHandover, Code: code, Reason: reason})
 }
 
 // user is the user the jobs of the item run for.
@@ -661,11 +662,11 @@ func (d *decider) user() string {
 // counted session runs on the strong tier.
 func (d *decider) session(step string, job Job) Decision {
 	if job.Role != RoleImplement && d.reviewOff() {
-		return d.handover("review is off; no " + job.Role + " session is started")
+		return d.handover(CodeSwitchedOff, "review is off; no "+job.Role+" session is started")
 	}
 	if job.Counted {
 		if d.item.SessionsUsed >= d.policy.Budget {
-			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
+			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
 				d.policy.Budget, job.Role))
 		}
 		job.Tier = d.tier(job.Role)
@@ -734,7 +735,7 @@ func (d *decider) job(role, ref, resultSchema, findings string) (Job, bool) {
 func (d *decider) start(step, role, ref, resultSchema, findings string) Decision {
 	job, ok := d.job(role, ref, resultSchema, findings)
 	if !ok {
-		return d.handover("the policy has no prompt for the " + role + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
 	return d.session(step, job)
 }
@@ -753,7 +754,7 @@ func (d *decider) review() Decision {
 func (d *decider) startReview() Decision {
 	job, ok := d.job(RoleReview, d.st.Head, resultVerdict, "")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + RoleReview + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleReview+" session")
 	}
 	if d.version >= 2 {
 		job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\n" + d.reviewScope()
@@ -816,7 +817,7 @@ func (d *decider) solveConflict() Decision {
 	job, ok := d.job(RoleFix, d.st.Branch, resultCommits, "- the pull request conflicts with "+d.policy.Base+"; merge "+
 		d.policy.Base+" into "+d.st.Branch+" and resolve the conflict. Keep what both sides meant, remove what is there twice after the merge, and change nothing else\n")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + RoleFix + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleFix+" session")
 	}
 	job.Counted = false
 	d.st.Conflicts++
@@ -866,7 +867,7 @@ func (d *decider) leaseLost() Decision {
 // it was, so a lost lease of the new one counts as ever.
 func (d *decider) cancelled(reason string) Decision {
 	if d.st.Job.Role != RoleImplement && d.reviewOff() {
-		return d.handover("review is off; no " + d.st.Job.Role + " session is started")
+		return d.handover(CodeSwitchedOff, "review is off; no "+d.st.Job.Role+" session is started")
 	}
 	d.st.Cancelled++
 	if d.st.Cancelled >= MaxCancelled {
@@ -874,7 +875,7 @@ func (d *decider) cancelled(reason string) Decision {
 		if d.st.Repair != nil {
 			return d.unrepaired(reason)
 		}
-		return d.handover(reason)
+		return d.handover(CodeSessionsCancelled, reason)
 	}
 	job := *d.st.Job
 	job.Counted = false
@@ -914,7 +915,7 @@ func (d *decider) result() Decision {
 	role := d.st.Job.Role
 	var p resultPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
-		return d.handover("the result of the " + role + " session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
 	if p.Outcome != "succeeded" {
 		reason := "the " + role + " session ended " + p.Outcome
@@ -927,17 +928,21 @@ func (d *decider) result() Decision {
 		if d.version >= 4 && p.Outcome == "failed" {
 			return d.failed(reason)
 		}
-		return d.handover(reason)
+		code := CodeSessionFailed
+		if p.Outcome == "cancelled" {
+			code = CodeSessionsCancelled
+		}
+		return d.handover(code, reason)
 	}
 	var r sessionResult
 	if err := json.Unmarshal(p.Result, &r); err != nil {
-		return d.handover("the result of the " + role + " session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
 	d.st.Job, d.st.Cancelled, d.st.Solving, d.st.Failure = nil, 0, false, ""
 	switch role {
 	case RoleImplement:
 		if r.Number <= 0 || r.HeadCommit == "" {
-			return d.handover("the implement session named no pull request")
+			return d.handover(CodeResultUnusable, "the implement session named no pull request")
 		}
 		d.st.Pull, d.st.Opened = r.Number, nil
 		d.moveHead(r.HeadCommit)
@@ -955,7 +960,7 @@ func (d *decider) result() Decision {
 		return d.review()
 	case RoleFix:
 		if r.HeadCommit == "" {
-			return d.handover("the fix session named no head commit")
+			return d.handover(CodeResultUnusable, "the fix session named no head commit")
 		}
 		d.moveHead(r.HeadCommit)
 		return d.review()
@@ -964,7 +969,7 @@ func (d *decider) result() Decision {
 	case RoleRepair:
 		return d.repaired(r, p.Summary)
 	}
-	return d.handover("a result of an unknown session " + role)
+	return d.handover(CodeUnknownSession, "a result of an unknown session "+role)
 }
 
 // verdict follows a review: changes give a fix; an approval of the head gives
@@ -1004,7 +1009,7 @@ func (d *decider) verdict(r sessionResult) Decision {
 		// the merge, which also reads the checks of the base.
 		return d.requestMerge()
 	}
-	return d.handover("the review gave no verdict")
+	return d.handover(CodeNoVerdict, "the review gave no verdict")
 }
 
 // findingLines lists the findings of a verdict, one line each, with the kind of
@@ -1150,7 +1155,7 @@ func (d *decider) handoverUnreviewed() Decision {
 	default:
 		checks = "are red"
 	}
-	return d.handover(fmt.Sprintf("review is off, a person decides on the merge of #%d; the checks of %s %s",
+	return d.handover(CodeReviewOff, fmt.Sprintf("review is off, a person decides on the merge of #%d; the checks of %s %s",
 		d.st.Pull, d.st.Head, checks))
 }
 
@@ -1159,7 +1164,7 @@ func (d *decider) handoverUnreviewed() Decision {
 // that read; the flow learns the outcome as an event.
 func (d *decider) requestMerge() Decision {
 	if d.reviewOff() {
-		return d.handover("review is off; the dispatcher does not merge")
+		return d.handover(CodeSwitchedOff, "review is off; the dispatcher does not merge")
 	}
 	method := d.policy.MergeMethod
 	if method == "" {
@@ -1236,7 +1241,7 @@ func (d *decider) mergeOutcome() Decision {
 	switch o.Reason {
 	case RefusedHeadChanged:
 		if o.Head == "" {
-			return d.handover("the merge found a new head and did not name it")
+			return d.handover(CodeHeadUnknown, "the merge found a new head and did not name it")
 		}
 		d.moveHead(o.Head)
 		return d.review()
@@ -1261,7 +1266,7 @@ func (d *decider) mergeOutcome() Decision {
 		waiting := !d.st.BaseDeadline.IsZero()
 		switch {
 		case d.version < 4 && o.BaseChecks == "failure":
-			return d.handover(d.redBase())
+			return d.handover(CodeBaseRed, d.redBase())
 		case d.version >= 4 && (o.BaseChecks == "failure" || (waiting && o.BaseChecks == "")):
 			// A base whose checks run again is not green yet. Without a wait an
 			// unknown base is none to wait for: it may have no checks at all.
@@ -1285,7 +1290,11 @@ func (d *decider) mergeOutcome() Decision {
 	if o.Error != "" {
 		reason += ": " + o.Error
 	}
-	return d.handover(reason)
+	code := CodeMergeRefused
+	if o.Reason == RefusedWorkflowFiles {
+		code = CodeWorkflowFiles
+	}
+	return d.handover(code, reason)
 }
 
 // mergeFailed counts a failed merge call: it is asked for again after
@@ -1373,7 +1382,7 @@ func (d *decider) closed() Decision {
 	if d.version >= 3 {
 		d.forgetPull()
 	}
-	return d.handover(reason)
+	return d.handover(CodePullClosed, reason)
 }
 
 func (d *decider) forgetPull() {
@@ -1498,7 +1507,7 @@ func (d *decider) withdrawn() Decision {
 	case d.item.Step == StepMerge && d.st.Request != 0:
 		return d.to(StepMerge, nil)
 	default:
-		dec = d.handover(withdrawnReason)
+		dec = d.handover(CodeWithdrawn, withdrawnReason)
 	}
 	if d.st.Running {
 		dec.Actions = append(dec.Actions, Action{Kind: ActionDropJob})
@@ -1528,7 +1537,7 @@ func (d *decider) stopping() Decision {
 		if d.st.Again {
 			return d.startAgain()
 		}
-		return d.handover(withdrawnReason)
+		return d.handover(CodeWithdrawn, withdrawnReason)
 	}
 	var p pullPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil || d.st.Pull == 0 || p.Pull != d.st.Pull {

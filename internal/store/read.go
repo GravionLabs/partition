@@ -187,6 +187,9 @@ type ItemState struct {
 	User           string
 	Step           string
 	HandoverReason string
+	// HandoverSince is when the item in the step handover was handed over; nil
+	// for every other item.
+	HandoverSince *time.Time
 	// Inactive is one of the protocol.Inactive codes, or empty.
 	Inactive     string
 	SessionsUsed int
@@ -207,6 +210,14 @@ type WaitingJob struct {
 	Needs []string
 	// Reason is one of the protocol.Wait codes.
 	Reason string
+	// Place is the turn of the job among those of its user a worker can take
+	// once a slot is free, from 1; zero for a job that waits for another reason.
+	Place int
+	// Overlaps is the item in work, or at an earlier place, whose overlap put a
+	// later job before this one; nil when none did or the reader may not see it.
+	Overlaps *ItemRef
+	// takeable says that a worker can take the job once it has a free slot.
+	takeable bool
 }
 
 // Review is the verdict of one session of a role that reviews.
@@ -276,8 +287,9 @@ func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
 }
 
 // ReadState reads the snapshot in one read-only REPEATABLE READ transaction, so
-// its parts and its position fit together.
-func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[string]string) (State, error) {
+// its parts and its position fit together. work tells which items are in work,
+// as for a claim, so that the places of the waiting jobs are its order.
+func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[string]string, work InWork) (State, error) {
 	users, err := repoUsersJSON(repoUsers)
 	if err != nil {
 		return State{}, err
@@ -335,13 +347,18 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 
-		// The reason is that of the last handover write of the item.
+		// The reason is that of the last handover write of the item, and the time
+		// of that write is since when an item in the step handover is handed over.
 		rows, err = tx.Query(ctx, `
 			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
 					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
 						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 					ORDER BY e.position DESC LIMIT 1), ''),
+				CASE WHEN i.step = 'handover' THEN (SELECT e.created_at FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+					ORDER BY e.position DESC LIMIT 1) END,
 				i.sessions_used,
 				CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
@@ -371,7 +388,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
-			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
+			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
 			return i, err
 		})
@@ -409,8 +426,12 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		costReached := day != nil && day.Reached()
-		if err := s.waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, costReached, now); err != nil {
+		queue, err := s.queueTx(ctx, tx, work, pauses, costReached, now)
+		if err != nil {
 			return err
+		}
+		for i := range state.WaitingJobs {
+			state.WaitingJobs[i].judge(queue)
 		}
 		// hidden says that a repository is none of the reader's.
 		hidden := func(name string) bool {
@@ -464,10 +485,11 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
+		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, queue)
 		if err != nil {
 			return err
 		}
+		hideUnseenOverlaps(&state)
 		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
 		return err
 	})
@@ -475,6 +497,26 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
+}
+
+// hideUnseenOverlaps leaves out the name of an overlapped item the reader may
+// not see: every issue it may see is among the items of the state.
+func hideUnseenOverlaps(state *State) {
+	seen := make(map[ItemRef]bool, len(state.Items))
+	for _, i := range state.Items {
+		seen[i.Ref] = true
+	}
+	hide := func(j *WaitingJob) {
+		if j != nil && j.Overlaps != nil && !seen[*j.Overlaps] {
+			j.Overlaps = nil
+		}
+	}
+	for i := range state.WaitingJobs {
+		hide(&state.WaitingJobs[i])
+	}
+	for _, t := range state.Tasks {
+		hide(t.Waiting)
+	}
 }
 
 // readReleasesTx reads the releases the reader may see, by the rules of the
@@ -503,7 +545,7 @@ func readReleasesTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte)
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
-func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, costReached bool, now time.Time) ([]TaskState, error) {
+func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, queue map[int64]WaitingJob) ([]TaskState, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 			coalesce((SELECT e.payload->>'reason' FROM events e
@@ -551,10 +593,8 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	if err != nil {
 		return nil, err
 	}
-	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
-		return nil, err
-	}
 	for i, job := range jobs {
+		jobs[i].judge(queue)
 		if t := byNumber[job.Item.Number]; t != nil {
 			t.Waiting = &jobs[i]
 		}

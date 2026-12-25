@@ -46,10 +46,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return withdrawCommand(args[2:], os.Stdin, stdout, stderr)
 		}
 		return releaseCommand(args[1:], stdout, stderr)
+	case "refine":
+		return refineCommand(args[1:], stdout, stderr)
 	case "task":
 		return taskCommand(args[1:], stdout, stderr)
 	case "issue":
 		return issueCommand(args[1:], os.Stdin, stdout, stderr)
+	case "labels":
+		return renameLabelsCommand(args[1:], os.Stdin, stdout, stderr)
 	case "settings":
 		return settingsCommand(args[1:], stdout, stderr)
 	case "status":
@@ -69,6 +73,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "dispatch":
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
+		if len(args) > 1 && args[1] == "kept" {
+			return keptCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return workerCommand(args[1:], stdout, stderr)
 	case "restart":
 		return restartCommand(args[1:], stdout, stderr)
@@ -152,9 +159,15 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
-                                 --plan-issues, --plan-label, --release,
+                                 --review-proposals-limit, --refine-proposals,
+                                 --plan-issues, --plan-label,
+                                 --refine-issues, --refine-label,
+                                 --refine-limit, --refine-at,
+                                 --refine-on-label, --release,
                                  --candidate-workflow, --release-workflow,
-                                 --test, --test-needs, --inherit
+                                 --test, --test-needs, --inherit,
+                                 --old-labels-ended, --review-every,
+                                 --review-at, --review-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
@@ -183,20 +196,41 @@ Commands:
                                  the latest and open an issue, with your own
                                  gh login
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
-      [--since <commit or time>] [--allow-cost]
+      [--issue <n>] [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
-                                 which reports what went wrong since --since, and
+                                 which reports what went wrong since --since,
                                  learn, which proposes rules for findings that
-                                 come back since --since
+                                 come back since --since, project-review,
+                                 which reviews a repository as a project and
+                                 takes several <owner/repo>, one task each, and
+                                 refine, which returns a new text of the issue
+                                 --issue names
   task show <owner/repo#task-n>  print the report of an ended task
+  refine start <owner/repo> [--issue <n>]
+                                 refine the open PBIs and bugs with the refine
+                                 label, or the named issues, in one run
+  refine show <owner/repo>       print the open refine run
+  refine discard <owner/repo>    discard the open refine run
   issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark
                                  and accept label with your own gh login
   issue ready --check [--label <label>] <owner/repo#n>
                                  say whether it would be accepted, and why not
+  labels rename [--yes] <owner/repo> --by <user>
+                                 show, ask, then change the labels of a
+                                 repository over to partition:<action>, on
+                                 GitHub with your own gh login and in its
+                                 settings
+  labels rename --back [--yes] <owner/repo> --by <user>
+                                 go back to the old names while the changeover
+                                 has not ended
+  labels rename --end [--force] [--yes] <owner/repo> --by <user>
+                                 end the changeover, after which only the new
+                                 names count; open issues with an old label
+                                 stop it unless --force is given
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token
@@ -245,6 +279,13 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
     [--check]                    with --check only check flags and files
+  worker kept list --config <file> [--json]
+                                 list the worktrees and branches that workers
+                                 kept on this machine
+  worker kept remove --config <file> [--yes]
+    (<job>-<lease> | --older-than <duration>)
+                                 ask, then remove one kept worktree with its
+                                 branches, or all older than a duration
   restart --pid-file <file>      have the worker or dispatcher of that file go
                                  on as the installed binary; a worker once its
                                  sessions ended
@@ -252,5 +293,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, slots, settings, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

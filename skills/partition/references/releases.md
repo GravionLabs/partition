@@ -33,8 +33,12 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | `acceptance` | the merged result is to be tried as a user would; `--since` takes a commit or a time |
 | `observe` | a report of what went wrong or cost too much is wanted; it needs `--since` with a time, and `--allow-cost` once a [cost limit of it](../../../docs/configuration.md#tasks) was passed |
 | `learn` | review findings come back and rules against them are wanted; `--since` takes a time |
+| `refine` | one issue is to be checked against the code; it needs `--issue <n>`, writes nothing, and `task show` prints the new text and questions |
+| `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; its sessions write nothing (with proposals on, each confirmed finding becomes a proposed issue), and `task show` prints the report, which may name a security flaw. It takes several `<owner/repo>`, one task for each, and needs `--allow-cost` once a [cost limit of it](../../../docs/configuration.md#tasks) was passed |
 
 `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
+
+`partition refine start <owner/repo>` refines the open PBIs and bugs with the label `partition:refine` in one run, or those named with `--issue <n>`; the repository needs `settings repo set --refine-issues`. `refine show` prints the open run, `refine discard` ends it. Once its tasks have ended the dispatcher writes a collecting issue (label `partition:refinement`) with the new texts and questions; partition reads no answer or release there yet, and the issue is never delivered.
 
 ## Notifications
 

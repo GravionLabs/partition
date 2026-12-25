@@ -137,6 +137,8 @@ To go back, remove the route of the trial, or give `trial` the older `version`, 
 
 ## Repositories and labels
 
+Every label partition reads or writes, and which kind of work a label chooses: [What partition reads from an issue](issues.md).
+
 The repositories and the labels are in the store (ADR 0010). A command changes them, and a running dispatcher goes by the change at once. Every change is an event and is checked as `config check` checks the file; a refused change writes nothing.
 
 ```sh
@@ -164,24 +166,68 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
-| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow) or of a [project review](flow.md#reviewing-a-project), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--review-proposals-limit` | the most open proposals of [project reviews](flow.md#findings-of-a-project-review), 1 to 50, default 10. They count neither for the 10 open proposals of the other sources nor against the start of an observation |
+| `--refine-proposals` | the proposals of project reviews also get the refine label and `pbi`, so that the next [refine run](flow.md#refine-runs) takes them; default `false`. Refused without `--refine-issues`, and when `pbi` is the accept label, or the plan label with `--plan-issues` |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
-| `--plan-label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs), started by a person or [by itself](flow.md#runs-that-start-by-themselves); default `false` |
+| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the label of a proposal, `partition:refinement`, and one without `--refine-issues` are refused |
+| `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
+| `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
+| `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
+| `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
+| `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
+| `--review-at` | the time of day of that rhythm, `HH:MM` |
+| `--review-time-zone` | the time zone of `--review-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
-| `--inherit` | takes `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
+| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
-An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use:
+An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:
 
 ```sh
-partition settings labels --accept agent:auto --by alice        # instance-wide, default ready
+partition settings labels --accept partition:auto --by alice    # instance-wide, default ready
 partition settings labels --skip interactive,needs-decision --by alice   # the default
 partition settings labels --inherit accept-label --by alice     # the default again
 partition settings labels                                       # print them
 ```
 
-The labels are compared without case. An empty accept label and one that is also a skip label are refused.
+The labels are compared without case. An empty accept label, one that is also a skip label and `partition:refinement`, the label of a [collecting issue](github-app.md#the-collecting-issue), are refused.
+
+### Rhythm of project reviews
+
+A repository can have its [project review](flow.md#reviewing-a-project) start by itself, every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets it in the web app (the dialog of the repository, "Review rhythm") or on the command line:
+
+```sh
+partition settings repo set acme/website --review-every 4 --review-at 02:00 --review-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --review-every 0 --by alice   # ends it
+```
+
+In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](running.md#review-on-a-rhythm) are described there.
+
+### The old names of the labels
+
+The labels of partition are named `partition:<action>`. Three had another name before, and both names count as one label until the changeover of a repository ends:
+
+| Name | Old name |
+| :-- | :-- |
+| `partition:auto` | `agent:auto` |
+| `partition:plan` | `agent:plan` |
+| `partition:proposal` | `agent:proposal` |
+
+`agent:handover` keeps its name. Another value of the accept or plan label, such as `ready`, has no second name. Either name may stand in a setting, a skip label or the `label` of a route, and both are then meant. partition writes the new name only. An update changes nothing for an instance that still uses the old names.
+
+An issue that goes from one name to the other, or has both for a while, is not withdrawn, not accepted again and not planned again. Add the new name before you take the old one off: a read between the two, with neither, takes the acceptance back. For the plan label, an exchange by a person within 10 minutes counts as the same label too.
+
+A person ends the changeover of a repository, after which only the new names count there:
+
+```sh
+partition settings repo set acme/shop --old-labels-ended --by alice
+```
+
+An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](running.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
 In the file, `repositories` is a section per repository for what stays there. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
@@ -245,12 +291,12 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.steps.<step>` | string | `on` | `on` or `off`, for a step the flow declares optional; of `default` `review` and, from v5 on, `repair`, of `draft` and `report` none |
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
-| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one |
-| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `red-base`, `sync` | the tier; the review of `sync` always has the strong tier |
+| `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, and that of `project-review` the prompt of the session that reviews, its check keeps the built-in one |
+| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
-| `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count |
-| `tasks.<kind>.run_cost_usd` | number | `5` | of `observe` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20` | of `observe` only: the same for the runs of 7 days |
+| `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
+| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe` and `project-review` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
@@ -329,6 +375,8 @@ partition settings worker alice laptop laptop.yaml --by alice        # of one wo
 partition settings worker alice laptop --clear --by alice
 ```
 
+The [web app](running.md#all-workers-and-the-settings-of-a-worker) shows and changes them too.
+
 The file has any of these keys, and setting it replaces what was set before:
 
 ```yaml
@@ -355,27 +403,32 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base`, `plan`, `observe`, `learn` and `sync` have the strong tier by default.
+The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine` and `sync` have the strong tier by default. The kind [`project-review`](flow.md#reviewing-a-project) has a budget of 5, as its report may go back once.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
 
 ```yaml
 tasks:
   observe:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
+  project-review:
+    run_cost_usd: 25    # one run, the default
+    week_cost_usd: 100  # the runs of 7 days, the default
 ```
 
-The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them.
+The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them. The limit of one run is about the last run, that of 7 days about the cost of the sessions of these days. A dropped task is no run, but what its sessions cost before it was dropped counts for the 7 days.
 
 Routes are for issues and never choose a task flow.
+
+The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person starts it for one issue. For several issues together, switch on [`--refine-issues`](#repositories-and-labels) and start a [refine run](flow.md#refine-runs).
 
 The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that switches it on:
 
 ```sh
-partition settings repo set acme/shop --plan-issues --plan-label agent:plan --by alice
+partition settings repo set acme/shop --plan-issues --by alice
 ```
 
 ## Releases
@@ -487,6 +540,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | :-- | :-- |
 | `handover` | an item was handed over |
 | `release_conflict` | a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) needs a person; `number` is that of the pull request |
+| `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |

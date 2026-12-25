@@ -100,6 +100,25 @@ type repairState struct {
 	Waiting bool `json:"waiting,omitempty"`
 }
 
+// repairCode is the code of a handover for the reason an item had stopped for,
+// by the cause of its repair. The state keeps the cause, so an item in repair
+// has its code whatever version wrote the state.
+func repairCode(cause string) string {
+	switch cause {
+	case causeBase:
+		return CodeBaseRed
+	case causeSession:
+		return CodeSessionFailed
+	case causeMerge:
+		return CodeMergeFailed
+	case causeChecks:
+		return CodeChecksTimeout
+	case causeConflict:
+		return CodeConflictBudgetUsed
+	}
+	return CodeStateUnreadable
+}
+
 // mayRepair says whether a repair session for the cause may start.
 func (d *decider) mayRepair(cause string) bool {
 	return d.version >= 5 && !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
@@ -114,7 +133,7 @@ func (d *decider) repair(cause, reason string) Decision {
 		if d.st.RepairNote != "" {
 			reason += "; " + d.st.RepairNote
 		}
-		return d.handover(reason)
+		return d.handover(repairCode(cause), reason)
 	}
 	r := &repairState{Cause: cause, Reason: reason, Waiting: !d.st.BaseDeadline.IsZero()}
 	switch {
@@ -192,7 +211,7 @@ func (d *decider) disturbance() string {
 func (d *decider) unrepaired(how string) Decision {
 	rep := d.st.Repair
 	if rep.Cause != causeBase || d.reviewOff() {
-		return d.handover(rep.Reason + "; " + how)
+		return d.handover(repairCode(rep.Cause), rep.Reason+"; "+how)
 	}
 	d.st.Job, d.st.Repair, d.st.Cancelled = nil, nil, 0
 	d.st.RepairNote = how
@@ -221,7 +240,7 @@ func (d *decider) repairLost() Decision {
 func (d *decider) repaired(r sessionResult, summary string) Decision {
 	rep := d.st.Repair
 	if rep == nil {
-		return d.handover("the repair session answers no disturbance")
+		return d.handover(CodeRepairUnexpected, "the repair session answers no disturbance")
 	}
 	var end []Action
 	if d.st.Held && rep.Cause == causeBase && (r.Verdict == "approve" || r.Verdict == "changes") {
@@ -246,7 +265,7 @@ func (d *decider) repaired(r sessionResult, summary string) Decision {
 			text = "it named no finding"
 		}
 		text = cut(text, maxDiagnosis)
-		dec = d.handover(rep.Reason + "; a repair session looked at it and a person has to decide: " + strings.TrimSuffix(text, "."))
+		dec = d.handover(CodeRepairEscalated, rep.Reason+"; a repair session looked at it and a person has to decide: "+strings.TrimSuffix(text, "."))
 	default:
 		return d.unrepaired("the repair session gave no verdict")
 	}
@@ -266,7 +285,7 @@ func (d *decider) goOn(rep *repairState, commit string) Decision {
 	if d.st.Pull == 0 && !d.adoptOpened() {
 		// Only an implement session stops without a pull request.
 		if rep.Stopped == nil {
-			return d.handover(rep.Reason)
+			return d.handover(repairCode(rep.Cause), rep.Reason)
 		}
 		return d.session(StepImplement, *rep.Stopped)
 	}
@@ -326,7 +345,7 @@ func (d *decider) claimAnswer() Decision {
 		return d.repair(causeBase, d.redBase())
 	}
 	if d.st.BaseExpired || !d.ev.Time.Before(d.st.BaseDeadline) {
-		return d.handover(d.redBase() + "; the repair session of " + c.By + " looked at the base")
+		return d.handover(CodeBaseRed, d.redBase()+"; the repair session of "+c.By+" looked at the base")
 	}
 	return d.to(StepMerge, nil)
 }
