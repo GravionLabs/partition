@@ -336,7 +336,7 @@ export class DashboardPage {
             link: this.itemsLink(
               periodParams(range, { repo, outcome }),
               report && counted(report.items, outcome).length,
-              label,
+              `${label}:`,
             ),
           }),
       };
@@ -391,7 +391,8 @@ export class DashboardPage {
               periodParams(figures!.range, { repo, outcome, day: d.day }),
               figures!.report &&
                 counted(figures!.report.items, outcome, d.day).length,
-              `${label} on ${shortDay(d.day)}`,
+              // The figure is all the cell shows, so the name has it too, as in the table per repository.
+              `${shortDay(d.day)}: ${number(values[at])} ${label.toLowerCase()},`,
             )
           : null,
       );
@@ -438,17 +439,20 @@ export class DashboardPage {
     });
   }
 
-  /** A link whose text names the items, as a handover counts more than once per item. */
+  /**
+   * A link whose text names the items, as a handover counts more than once per item; `figure` is
+   * what its name says before that.
+   */
   private itemsLink(
     params: Params,
     items: number | null,
-    label: string,
+    figure: string,
   ): ItemsLink & { text: string } {
     // No number without the report, or where it was read at another moment and has none.
     const text = !items
         ? "Show the items"
         : `Show ${number(items)} ${items === 1 ? "item" : "items"}`;
-    return { params, text, name: `${label}: ${text.toLowerCase()}` };
+    return { params, text, name: `${figure} ${text.toLowerCase()}` };
   }
 
   private async read(

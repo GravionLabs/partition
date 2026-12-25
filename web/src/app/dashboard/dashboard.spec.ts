@@ -591,13 +591,34 @@ describe('the dashboard', () => {
       for (const chart of page().querySelectorAll('app-trend-chart')) {
         expect(chart.querySelectorAll('tbody th a')).toHaveLength(2);
       }
-      await followed(link('Merged on Dec 21: show 2 items'));
+      await followed(link('Dec 21: 2 merged, show 2 items'));
       expect(Object.fromEntries(address().searchParams)).toEqual({
         ...period(),
         outcome: 'merged',
         day: '2026-12-21',
       });
       expect(listed()).toEqual(['acme/shop#1', 'acme/shop#2']);
+    });
+
+    it('names a count of a day by its figure, also where its items are fewer or not read', async () => {
+      dispatcher.report = report([
+        reportItem({
+          number: 4,
+          outcome: 'handed over',
+          // Both handovers on one day.
+          handed_over_at: ['2026-12-21T12:00:00Z', '2026-12-21T13:00:00Z'],
+        }),
+      ]);
+      dispatcher.trends = trends({
+        days: [day('2026-12-21', { ...figures, merged: 0, handovers: 2, working_seconds: 60 })],
+      });
+      await render();
+      expect(link('Dec 21: 2 handed over, show 1 item').textContent!.trim()).toBe('2');
+
+      dispatcher.reportAnswers.push(new Error('down'));
+      await settle(60_000);
+      await settle(1);
+      expect(link('Dec 21: 2 handed over, show the items').textContent!.trim()).toBe('2');
     });
 
     it('opens the items of the day of a clicked point of a chart', async () => {

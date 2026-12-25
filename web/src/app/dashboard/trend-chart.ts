@@ -76,6 +76,7 @@ const points = ['circle', 'triangle', 'rect', 'rectRot', 'star', 'cross'];
     }
     a {
       color: var(--h-primary-color);
+      text-decoration: underline;
     }
   `,
   template: `

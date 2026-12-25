@@ -90,6 +90,7 @@ const columns: Column[] = [
     }
     a {
       color: var(--h-primary-color);
+      text-decoration: underline;
     }
     tbody button {
       text-decoration: underline;
