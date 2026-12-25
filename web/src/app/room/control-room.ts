@@ -8,6 +8,7 @@ import { HxPageHeader } from "@gravionlabs/helix-ui";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { GiveBack } from "../item/give-back";
+import { DayCost } from "./day-cost";
 import { number } from "./format";
 import { injectFolds } from "./folds";
 import { KeepFocus } from "./keep-focus";
@@ -19,10 +20,11 @@ import { Today } from "./today";
 import { room } from "./view";
 import { Workers } from "./workers";
 
-/** The start page: what needs a person (needs.ts), what runs, what waits, and the workers. */
+/** The start page: what needs a person (needs.ts), what runs, what waits, the workers, the cost and today. */
 @Component({
   selector: "app-control-room",
   imports: [
+    DayCost,
     GiveBack,
     HxPageHeader,
     KeepFocus,
@@ -210,6 +212,9 @@ import { Workers } from "./workers";
               </h2>
               <app-workers [workers]="state.workers" [now]="now()" />
             </section>
+            @if (state.cost_limit; as limit) {
+              <app-day-cost [limit]="limit" />
+            }
             <app-today
               [repo]="filter.repo()"
               [now]="now()"

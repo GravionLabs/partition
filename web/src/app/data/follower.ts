@@ -203,6 +203,8 @@ export class Follower {
             void this.refresh();
           }
         }
+        // After its events: what arrived is applied now.
+        this.store.heard();
       }
     } finally {
       clearTimeout(watchdog);
@@ -279,7 +281,10 @@ export class Follower {
   }
 
   private async refused(response: Response): Promise<void> {
-    const body = (await response.json().catch(() => ({}))) as { error?: string; sub?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      sub?: string;
+    };
     if (body.error === 'account_not_linked') {
       this.end('unlinked', body.sub);
     }
