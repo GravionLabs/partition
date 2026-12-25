@@ -42,10 +42,11 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/item-events?repo=<owner/repo>&number=<n>`** answers with the [events of one item](#the-past-of-an-item), in parts, as the messages of the stream.
 - **`GET /v1/totals?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [figures of the period](#figures-of-a-period).
 - **`GET /v1/trends?since=<time>&until=<time>&time_zone=<name>`**, with an optional `repo=<owner/repo>`, answers with the [trends of the period](#trends-of-a-period): its figures per day, per repository and per worker.
+- **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
 
-[`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
+[`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
 ## Backups
 
@@ -135,6 +136,41 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
 - A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
+## Report of a period
+
+The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 31 days, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
+
+```js
+{
+  "version": 1, "since": "2030-03-01T00:00:00Z", "until": "2030-03-08T00:00:00Z", "read_at": "2030-03-08T09:00:00Z",
+  "merged": 2, "merged_by_hand": 0, "reverted": 0, "handovers": 1, "conflicts": 0,
+  "repair_sessions": 0, "repairs_gave_back": 0, "stopped_sessions": 0, "lease_losses": 0,
+  "faults_after_merge": 1, "items_with_fault": 1, "median_merge_to_report_seconds": 3600,
+  "faults": [{"repo": "owner/name", "issue": 12, "item": 7, "merge_to_report_seconds": 3600}],
+  "unknown_causes": [], "without_cause": [{"repo": "owner/name", "issue": 13}],
+  "bases": [{"repo": "owner/name", "red_times": 1, "red_seconds": 900, "red_at_end": false}],
+  "flaky_checks": [{"repo": "owner/name", "check": "verify", "commits": ["0123abc"], "fix_sessions": 1}],
+  "rates": {
+    "first_round_reviews": 2, "first_round_approvals": 1, "first_round_approval_share": 0.5,
+    "review_rounds_per_item": 1.5,
+    "new_findings_per_merged_item": [{"kind": "test-missing", "findings_per_merged_item": 0.5}],
+    "handover_rate": 0.5, "handover_codes": [{"code": "unknown", "count": 1}],
+    "faults_per_merged_item": 0.5, "cost_usd_per_merged_item": 0.75,
+    "cost_per_merged_item_coverage": {"known_sessions": 3, "sessions": 4}
+  },
+  "items": [{
+    "repo": "owner/name", "number": 7, "outcome": "merged", "lead_seconds": 5400,
+    "sessions": {"implement": 1, "review": 1}, "cost_usd": 0.5, "sessions_without_cost": 1, "review_rounds": 1
+  }]
+}
+```
+
+- **What a reader sees.** The figures, items and rates are of the items the reader sees in the state, each rate worked out from these only. Red bases, flaky checks and bug issues without a stored cause belong to a repository and to no item: the user of the repository sees them, and who sees all. A bug issue with a stored cause goes with that item.
+- **Counts** are those of the [report](report.md#report): `handovers` counts every handover, `faults_after_merge` the faults of the items merged in the period, `bases` the repositories whose base was red. `merge_to_report_seconds` and `median_merge_to_report_seconds` count from the last merge of the cause, so they are negative when it was merged again after the bug issue was created.
+- **Rates** are those of [`rates`](report.md#rates) of the report. A rate without data is `null`, never 0; `new_findings_per_merged_item` is `null` when no item was merged.
+- **`items`** are those of the period, with the outcome, the time from accepted to merged (`null` without a merge), the sessions by role, the known cost, the sessions without a known cost and the review rounds.
+- The answer has no text of a finding and no reason of a handover: handovers are counted by their [code](handover.md#reasons-by-code), and one from before there were codes counts as `unknown`.
+
 ## Flows and routes
 
 `GET /v1/flows` says what the flows look like and which repository and label lead to them, so a display can draw the way of an item. The state names the `flow` and `version` of every item and task; the answer describes them. Its shape is [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json).
@@ -164,7 +200,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/flows` and `GET /v1/intake` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows` and `GET /v1/intake` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 

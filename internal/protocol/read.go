@@ -20,6 +20,7 @@ const (
 	PathItemEvents = "/v1/item-events"
 	// PathTotals takes the query parameters since, until and repo.
 	PathTotals = "/v1/totals"
+	PathReport = "/v1/report"
 	// PathTrends takes since, until, time_zone and repo.
 	PathTrends = "/v1/trends"
 	PathFlows  = "/v1/flows"
@@ -898,6 +899,123 @@ type ReadTotals struct {
 	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
 	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
 	Cost                        ReadCost `json:"cost"`
+}
+
+// ReadReport is the answer of GET /v1/report: the quality and disturbance
+// figures of the period since until, without until, the rates derived from
+// them and its items, of what the reader may see. It has no text of a finding
+// and no reason of a handover.
+type ReadReport struct {
+	Version int       `json:"version"`
+	Since   time.Time `json:"since"`
+	Until   time.Time `json:"until"`
+	Repo    string    `json:"repo,omitempty"`
+	// ReadAt is when the figures were worked out.
+	ReadAt           time.Time `json:"read_at"`
+	Merged           int       `json:"merged"`
+	MergedByHand     int       `json:"merged_by_hand"`
+	Reverted         int       `json:"reverted"`
+	Handovers        int       `json:"handovers"`
+	Conflicts        int       `json:"conflicts"`
+	RepairSessions   int       `json:"repair_sessions"`
+	RepairsGaveBack  int       `json:"repairs_gave_back"`
+	StoppedSessions  int       `json:"stopped_sessions"`
+	LeaseLosses      int       `json:"lease_losses"`
+	FaultsAfterMerge int       `json:"faults_after_merge"`
+	ItemsWithFault   int       `json:"items_with_fault"`
+	// MedianMergeToReportSeconds is null without a fault.
+	MedianMergeToReportSeconds *int64            `json:"median_merge_to_report_seconds"`
+	Faults                     []ReadReportBug   `json:"faults"`
+	UnknownCauses              []ReadReportBug   `json:"unknown_causes"`
+	WithoutCause               []ReadReportBug   `json:"without_cause"`
+	Bases                      []ReadReportBase  `json:"bases"`
+	FlakyChecks                []ReadReportFlaky `json:"flaky_checks"`
+	Rates                      ReadReportRates   `json:"rates"`
+	Items                      []ReadReportItem  `json:"items"`
+}
+
+// ReadReportBug is a bug issue that counts, with the issue it names as its
+// cause.
+type ReadReportBug struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue"`
+	// Item is absent for a bug issue without a cause.
+	Item int `json:"item,omitempty"`
+	// MergeToReportSeconds is set for a fault only.
+	MergeToReportSeconds *int64 `json:"merge_to_report_seconds,omitempty"`
+}
+
+// ReadReportBase is the red time of the base of a repository in the period.
+type ReadReportBase struct {
+	Repo       string `json:"repo"`
+	RedTimes   int    `json:"red_times"`
+	RedSeconds int64  `json:"red_seconds"`
+	RedAtEnd   bool   `json:"red_at_end"`
+}
+
+// ReadReportFlaky is a check that failed and later passed on the same commit.
+type ReadReportFlaky struct {
+	Repo        string   `json:"repo"`
+	Check       string   `json:"check"`
+	Commits     []string `json:"commits"`
+	FixSessions int      `json:"fix_sessions"`
+}
+
+// ReadReportRates are the rates of a period; a rate without data is null.
+type ReadReportRates struct {
+	FirstRoundReviews       int      `json:"first_round_reviews"`
+	FirstRoundApprovals     int      `json:"first_round_approvals"`
+	FirstRoundApprovalShare *float64 `json:"first_round_approval_share"`
+	ReviewRoundsPerItem     *float64 `json:"review_rounds_per_item"`
+	// NewFindings is null when no item was merged.
+	NewFindings          []ReadReportKind `json:"new_findings_per_merged_item"`
+	HandoverRate         *float64         `json:"handover_rate"`
+	HandoverCodes        []ReadReportCode `json:"handover_codes"`
+	FaultsPerMergedItem  *float64         `json:"faults_per_merged_item"`
+	CostPerMergedItemUSD *float64         `json:"cost_usd_per_merged_item"`
+	CostSessions         ReadCoverage     `json:"cost_per_merged_item_coverage"`
+}
+
+// ReadReportKind is the new findings of one kind per merged item.
+type ReadReportKind struct {
+	Kind          FindingKind `json:"kind"`
+	PerMergedItem float64     `json:"findings_per_merged_item"`
+}
+
+// ReadReportCode is how often handovers had a code; "unknown" is that of a
+// handover from before there were codes.
+type ReadReportCode struct {
+	Code  string `json:"code"`
+	Count int    `json:"count"`
+}
+
+// ReadCoverage is the number of ended sessions a cost is known for, of all of
+// them.
+type ReadCoverage struct {
+	Known    int `json:"known_sessions"`
+	Sessions int `json:"sessions"`
+}
+
+// ReadReportItem is an item of the period.
+type ReadReportItem struct {
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
+	Outcome string `json:"outcome"`
+	// LeadSeconds is null for an item that was not merged.
+	LeadSeconds *int64         `json:"lead_seconds"`
+	Sessions    map[string]int `json:"sessions"`
+	// CostUSD is the sum of the known costs, null when none is known.
+	CostUSD             *float64 `json:"cost_usd"`
+	SessionsWithoutCost int      `json:"sessions_without_cost"`
+	ReviewRounds        int      `json:"review_rounds"`
+}
+
+// ValidateReadReport checks the report of a period against its schema.
+func ValidateReadReport(data []byte) error {
+	if _, err := check("read-report.schema.json", data); err != nil {
+		return fmt.Errorf("read report: %w", err)
+	}
+	return nil
 }
 
 // ReadCost is the cost of the sessions of a period that ended.
