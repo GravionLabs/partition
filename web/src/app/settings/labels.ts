@@ -6,6 +6,25 @@ import type { FieldErrors } from './values';
 export const defaultAcceptLabel = 'ready';
 export const defaultSkipLabels = ['interactive', 'needs-decision'];
 
+/** The renamed labels, the new and the old name of each (docs/configuration.md). */
+const renamed = [
+  ['partition:auto', 'agent:auto'],
+  ['partition:plan', 'agent:plan'],
+  ['partition:proposal', 'agent:proposal'],
+];
+
+/**
+ * The names under which a label is in force: the old name of a renamed label counts too until the
+ * changeover of a repository has ended.
+ */
+export function inForce(label: string, ended = false): string {
+  const pair = renamed.find((names) => names.includes(label.toLowerCase()));
+  if (!pair) {
+    return label;
+  }
+  return ended ? pair[0] : pair.join(' or ');
+}
+
 export type LabelName = 'accept_label' | 'skip_labels';
 
 /** `none` is only of the skip labels: an empty list, which is not the default. */
@@ -59,9 +78,9 @@ export function describeLabels(name: LabelName, value: unknown): string[] {
     return [`The default: ${labels}`];
   }
   if (Array.isArray(value)) {
-    return [value.join(', ') || 'No skip label'];
+    return [value.map((label) => inForce(String(label))).join(', ') || 'No skip label'];
   }
-  return [String(value)];
+  return [inForce(String(value))];
 }
 
 /** What follows from another accept label of the instance. Labels are compared without case. */
@@ -71,14 +90,14 @@ export function acceptNotes(
   next: unknown,
 ): string[] {
   const label = (value: unknown) => (value as string | null) ?? defaultAcceptLabel;
-  if (label(current).toLowerCase() === label(next).toLowerCase()) {
+  if (inForce(label(current).toLowerCase()) === inForce(label(next).toLowerCase())) {
     return [];
   }
   const own = repositories
     .filter((r) => r.value.accept_label !== null)
-    .map((r) => `${r.repo} (${r.value.accept_label})`);
+    .map((r) => `${r.repo} (${inForce(r.value.accept_label!, r.value.old_labels_ended)})`);
   return [
-    `Open issues without the label ${label(next)} are not accepted any more.`,
+    `Open issues without the label ${inForce(label(next))} are not accepted any more.`,
     ...(own.length
       ? [`These repositories have a label of their own and stay as they are: ${own.join(', ')}.`]
       : []),
@@ -91,12 +110,12 @@ export const fixedLabels = [
     use: 'Marks an issue handed to a person; it is taken off when the item goes on.',
   },
   {
-    name: 'agent:proposal',
-    use: 'Marks an issue that partition proposes; the label releases nothing.',
+    name: 'partition:proposal',
+    use: 'Marks an issue that partition proposes; the label releases nothing. agent:proposal counts too until the changeover of a repository ends.',
   },
   {
-    name: 'agent:plan',
-    use: 'Asks for a planning session on an open issue of a repository with planning sessions, unless the repository names another label.',
+    name: 'partition:plan',
+    use: 'Asks for a planning session on an open issue of a repository with planning sessions, unless the repository names another label. agent:plan counts too until the changeover of the repository ends.',
   },
   {
     name: 'bug',

@@ -1,4 +1,5 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
+import { inForce } from './labels';
 
 export interface Release {
   candidate_workflow: string;
@@ -22,6 +23,8 @@ export interface Repository {
   proposals: boolean;
   plan_issues: boolean;
   plan_label: string | null;
+  /** Absent unless the old label names agent:<action> no longer count. */
+  old_labels_ended?: boolean;
   release: Release | null;
 }
 
@@ -141,16 +144,20 @@ export function describeRepository(r: Repository | null): string[] {
   }
   const skip = r.skip_labels;
   const on = switchedOn(r);
+  const ended = r.old_labels_ended;
   const lines = [
     r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
     `Base ${r.base}`,
-    `Accept label ${r.accept_label ?? 'of the instance'}`,
-    `Skip labels ${skip === null ? 'of the instance' : skip.join(', ') || 'none'}`,
+    `Accept label ${r.accept_label === null ? 'of the instance' : inForce(r.accept_label, r.old_labels_ended)}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
     `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
   if (r.plan_label !== null) {
-    lines.push(`Plan label ${r.plan_label}`);
+    lines.push(`Plan label ${inForce(r.plan_label, r.old_labels_ended)}`);
+  }
+  if (r.old_labels_ended) {
+    lines.push('The old label names agent:<action> no longer count');
   }
   if (r.release) {
     const {
@@ -209,13 +216,15 @@ export function switchedOn(r: Repository): string[] {
 export function ownLabels(r: Repository): string[] {
   const own: string[] = [];
   if (r.accept_label !== null) {
-    own.push(`Accept ${r.accept_label}`);
+    own.push(`Accept ${inForce(r.accept_label, r.old_labels_ended)}`);
   }
   if (r.skip_labels !== null) {
-    own.push(`Skip ${r.skip_labels.join(', ') || 'none'}`);
+    own.push(
+      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(', ') || 'none'}`,
+    );
   }
   if (r.plan_label !== null) {
-    own.push(`Plan ${r.plan_label}`);
+    own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);
   }
   return own;
 }
@@ -251,7 +260,8 @@ export function consequences(
   if (next.on && !current.on) {
     const label = next.accept_label ?? instanceAccept;
     notes.push(
-      `partition accepts issues ${label ? `with the label ${label}` : 'with the accept label'} ` +
+      `partition accepts issues ` +
+        `${label ? `with the label ${inForce(label, next.old_labels_ended)}` : 'with the accept label'} ` +
         `and starts agents on the workers of ${next.user}; their work is merged into ` +
         `${next.base} as the flow says.`,
     );

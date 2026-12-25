@@ -24,7 +24,7 @@ func TestLabels(t *testing.T) {
 		skip              []string
 	}{
 		"defaults":          {accept: "ready", skip: skip},
-		"instance":          {github: instance, accept: "agent:auto", skip: []string{"later"}},
+		"instance":          {github: instance, accept: "partition:auto", skip: []string{"later"}},
 		"repo overrides":    {github: instance, repo: ", accept_label: ready, skip_labels: [hold]", accept: "ready", skip: []string{"hold"}},
 		"repo without case": {repo: ", accept_label: go", ask: "gravionlabs/OTHER", accept: "go", skip: skip},
 		"no skip labels":    {repo: ", skip_labels: []", accept: "ready"},
@@ -89,5 +89,75 @@ func TestFlakyIssuesAreOffByDefault(t *testing.T) {
 	}
 	if f.FlakyIssues("GravionLabs/unlisted") {
 		t.Error("a repository that is not listed has flaky issues")
+	}
+}
+
+// Criteria 1, 4 and 5: a renamed label counts under both names until the
+// changeover of the repository ends; any other label has one name.
+func TestTheNamesOfTheLabels(t *testing.T) {
+	for label, want := range map[string][]string{
+		"agent:auto":     {"partition:auto", "agent:auto"},
+		"Partition:Auto": {"partition:auto", "agent:auto"},
+		"agent:plan":     {"partition:plan", "agent:plan"},
+		"partition:plan": {"partition:plan", "agent:plan"},
+		"agent:proposal": {"partition:proposal", "agent:proposal"},
+		"ready":          {"ready"},
+		"agent:handover": {"agent:handover"},
+	} {
+		if got := LabelNames(label, false); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", label, got, want)
+		}
+		if got := LabelNames(label, true); !slices.Equal(got, want[:1]) {
+			t.Errorf("%s, ended: %v, want %v", label, got, want[:1])
+		}
+	}
+}
+
+func TestTheChangeoverOfARepositoryEnds(t *testing.T) {
+	accept, ready := "agent:auto", "ready"
+	repo := func(name string, ended bool, label *string) Repo {
+		return Repo{Repo: name, Base: "main", User: "u", AcceptLabel: label, PlanIssues: true, OldLabelsEnded: ended}
+	}
+	repos := []Repo{repo("o/on", false, &accept), repo("o/done", true, &accept), repo("o/other", false, &ready)}
+	f, err := new(File).WithStored(Stored{Repos: repos})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]struct{ accept, plan, proposal []string }{
+		"o/on":   {[]string{"partition:auto", "agent:auto"}, []string{"partition:plan", "agent:plan"}, []string{"partition:proposal", "agent:proposal"}},
+		"O/Done": {[]string{"partition:auto"}, []string{"partition:plan"}, []string{"partition:proposal"}},
+		// Another value has no second name.
+		"o/other": {[]string{"ready"}, []string{"partition:plan", "agent:plan"}, []string{"partition:proposal", "agent:proposal"}},
+	} {
+		if got := f.Labels(name).Accepts(); !slices.Equal(got, want.accept) {
+			t.Errorf("%s: accept %v, want %v", name, got, want.accept)
+		}
+		if got := f.PlanLabels(name); !slices.Equal(got, want.plan) {
+			t.Errorf("%s: plan %v, want %v", name, got, want.plan)
+		}
+		if got := f.ProposalLabels(name); !slices.Equal(got, want.proposal) {
+			t.Errorf("%s: proposal %v, want %v", name, got, want.proposal)
+		}
+	}
+	// A route by a label matches it under the names in force.
+	f.Routes = []Route{{Label: "partition:auto", Policy: "p"}}
+	f.policies = map[string]resolved{"p": {flow: "default"}}
+	for _, test := range []struct {
+		repo, label string
+		want        bool
+	}{{"o/on", "Agent:Auto", true}, {"o/done", "agent:auto", false}, {"o/done", "partition:auto", true}} {
+		if _, _, _, err := f.Route(test.repo, []string{test.label}); (err == nil) != test.want {
+			t.Errorf("%s %s: %v", test.repo, test.label, err)
+		}
+	}
+}
+
+func TestASkipLabelCountsUnderBothNames(t *testing.T) {
+	f, err := new(File).WithStored(Stored{Repos: []Repo{{Repo: "o/r", Base: "main", User: "u", SkipLabels: []string{"agent:plan", "later"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Labels("o/r").Skip; !slices.Equal(got, []string{"partition:plan", "agent:plan", "later"}) {
+		t.Errorf("%v", got)
 	}
 }

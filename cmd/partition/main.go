@@ -154,7 +154,8 @@ Commands:
                                  --dependency-issues, --proposals,
                                  --plan-issues, --plan-label, --release,
                                  --candidate-workflow, --release-workflow,
-                                 --test, --test-needs, --inherit
+                                 --test, --test-needs, --inherit,
+                                 --old-labels-ended
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
