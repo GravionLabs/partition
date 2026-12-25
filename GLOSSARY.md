@@ -256,6 +256,14 @@ Names: command line `task start refine`; protocol `refinement`; labels none; web
 
 _Avoid_: plan (which is the comment of a planning task), review
 
+### Refine run
+
+A refine run is the refinement of several issues of one repository together, with one `refine` task for each.
+
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switch "Refine runs" and the fields "Refine label" and "Issues of a refine run".
+
+_Avoid_: batch, refinement (which is the result for one issue)
+
 ### Tier
 
 A tier is the model strength a session runs with, `standard` or `strong`.

@@ -39,7 +39,7 @@ interface Answer {
 }
 
 /** What the refusals of POST /v1/workers say to the person (docs/read.md). */
-const refusals: Record<string, string> = {
+export const workerRefusals: Record<string, string> = {
   no_right: 'Only an admin changes workers. Nothing was changed.',
   account_not_linked: 'Your account is not linked to a user, so it may not change a worker.',
   no_worker: 'There is no such worker any more.',
@@ -330,8 +330,8 @@ export class Workers {
           )
           .join(', ');
         say(`${name} was not removed: it runs ${sessions}. Try again when they have ended.`);
-      } else if (body.error && Object.hasOwn(refusals, body.error)) {
-        say(refusals[body.error]);
+      } else if (body.error && Object.hasOwn(workerRefusals, body.error)) {
+        say(workerRefusals[body.error]);
       } else if (response.ok || response.status >= 500) {
         say(lost);
       } else {

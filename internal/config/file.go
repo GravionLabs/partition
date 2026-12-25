@@ -117,7 +117,8 @@ type TaskSpec struct {
 	Harness string `yaml:"harness"`
 	// Budget is the number of sessions a task may use.
 	Budget *int `yaml:"budget"`
-	// RunCostUSD and WeekCostUSD are, of the kind observe only, the known cost
+	// RunCostUSD and WeekCostUSD are, of the kinds observe and project-review
+	// only, the known cost
 	// of one task and of those of 7 days past which no further one starts
 	// until a person allows it.
 	RunCostUSD  *float64 `yaml:"run_cost_usd"`
@@ -153,6 +154,13 @@ type Repo struct {
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
 	PlanLabel *string `yaml:"plan_label" json:"plan_label"`
+	// RefineIssues makes the issues with the refine label be refined together
+	// in a run that a person starts.
+	RefineIssues bool `yaml:"refine_issues" json:"refine_issues,omitempty"`
+	// RefineLabel is that label; nil is DefaultRefineLabel.
+	RefineLabel *string `yaml:"refine_label" json:"refine_label,omitempty"`
+	// RefineLimit is the most issues of one run; nil is DefaultRefineLimit.
+	RefineLimit *int `yaml:"refine_limit" json:"refine_limit,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -241,6 +249,14 @@ const ProposalLabel = "partition:proposal"
 
 // DefaultPlanLabel is the plan label when a repository names none.
 const DefaultPlanLabel = "partition:plan"
+
+// The refine label and the limit of a run when a repository names none, and the
+// highest limit it may name.
+const (
+	DefaultRefineLabel = "partition:refine"
+	DefaultRefineLimit = 10
+	MaxRefineLimit     = 50
+)
 
 // FlowSpec is one named policy of flows.
 type FlowSpec struct {
@@ -496,6 +512,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
+		if err := r.checkRefine(key, labels); err != nil {
+			return nil, err
+		}
 		if r.Release != nil {
 			if err := r.Release.check(key + ".release"); err != nil {
 				return nil, err
@@ -504,6 +523,63 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		listed[strings.ToLower(r.Repo)] = true
 	}
 	return listed, nil
+}
+
+// checkRefine checks the settings of the refinement of a repository; labels are
+// its accept and skip labels.
+func (r Repo) checkRefine(key string, labels Labels) error {
+	switch {
+	case emptyLabel(r.RefineLabel):
+		return fmt.Errorf("%s.refine_label: is empty", key)
+	case r.RefineLabel != nil && !r.RefineIssues:
+		return fmt.Errorf("%s.refine_label: has no effect without refine_issues: true", key)
+	case r.RefineLimit != nil && !r.RefineIssues:
+		return fmt.Errorf("%s.refine_limit: has no effect without refine_issues: true", key)
+	case r.RefineLimit != nil && (*r.RefineLimit < 1 || *r.RefineLimit > MaxRefineLimit):
+		return fmt.Errorf("%s.refine_limit: %d is not between 1 and %d", key, *r.RefineLimit, MaxRefineLimit)
+	case !r.RefineIssues:
+		return nil
+	}
+	name := r.refineLabel()
+	is := func(other string) bool { return strings.EqualFold(name, other) }
+	switch {
+	case slices.ContainsFunc(labels.Accepts(), is):
+		return fmt.Errorf("%s.refine_label: %q is the accept label", key, name)
+	case slices.ContainsFunc(labels.Skip, is):
+		return fmt.Errorf("%s.refine_label: %q is a skip label", key, name)
+	case slices.ContainsFunc(r.planLabels(), is):
+		return fmt.Errorf("%s.refine_label: %q is the plan label", key, name)
+	case slices.ContainsFunc(LabelNames(ProposalLabel, r.OldLabelsEnded), is):
+		return fmt.Errorf("%s.refine_label: %q is the label of a proposal", key, name)
+	}
+	return nil
+}
+
+func (r Repo) refineLabel() string {
+	if r.RefineLabel != nil {
+		return *r.RefineLabel
+	}
+	return DefaultRefineLabel
+}
+
+// Refinement is what a repository sets about refine runs.
+type Refinement struct {
+	Label string
+	Limit int
+}
+
+// Refinement returns the settings of the refine runs of a repository; false
+// when it has none, is not listed or is switched off.
+func (f *File) Refinement(repo string) (Refinement, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].RefineIssues || f.Repos[i].Off {
+		return Refinement{}, false
+	}
+	out := Refinement{Label: f.Repos[i].refineLabel(), Limit: DefaultRefineLimit}
+	if f.Repos[i].RefineLimit != nil {
+		out.Limit = *f.Repos[i].RefineLimit
+	}
+	return out, true
 }
 
 func emptyLabel(l *string) bool { return l != nil && strings.TrimSpace(*l) == "" }
@@ -704,8 +780,8 @@ func (f *File) checkTasks(flows *flow.Registry) error {
 		}{{"run_cost_usd", spec.RunCostUSD}, {"week_cost_usd", spec.WeekCostUSD}} {
 			switch v := limit.value; {
 			case v == nil:
-			case kind != flow.KindObserve:
-				return fmt.Errorf("%s.%s: only the kind %s has this limit", key, limit.name, flow.KindObserve)
+			case kind != flow.KindObserve && kind != flow.KindProjectReview:
+				return fmt.Errorf("%s.%s: only the kinds %s and %s have this limit", key, limit.name, flow.KindObserve, flow.KindProjectReview)
 			case !(*v > 0) || math.IsInf(*v, 1):
 				return fmt.Errorf("%s.%s: is a positive amount", key, limit.name)
 			}
@@ -732,11 +808,14 @@ func (f *File) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	return p, nil
 }
 
-// ObserveCostLimits returns the limits of the known cost of one observe task
-// and of those of 7 days.
-func (f *File) ObserveCostLimits() (run, week float64) {
+// TaskCostLimits returns the limits of the known cost of one task of a kind and
+// of those of 7 days, of the kind observe or project-review.
+func (f *File) TaskCostLimits(kind string) (run, week float64) {
 	run, week = flow.DefaultObserveRunCostUSD, flow.DefaultObserveWeekCostUSD
-	spec := f.Tasks[flow.KindObserve]
+	if kind == flow.KindProjectReview {
+		run, week = flow.DefaultProjectReviewRunCostUSD, flow.DefaultProjectReviewWeekCostUSD
+	}
+	spec := f.Tasks[kind]
 	if spec.RunCostUSD != nil {
 		run = *spec.RunCostUSD
 	}

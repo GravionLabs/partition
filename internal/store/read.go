@@ -187,6 +187,9 @@ type ItemState struct {
 	User           string
 	Step           string
 	HandoverReason string
+	// HandoverSince is when the item in the step handover was handed over; nil
+	// for every other item.
+	HandoverSince *time.Time
 	// Inactive is one of the protocol.Inactive codes, or empty.
 	Inactive     string
 	SessionsUsed int
@@ -335,13 +338,18 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 
-		// The reason is that of the last handover write of the item.
+		// The reason is that of the last handover write of the item, and the time
+		// of that write is since when an item in the step handover is handed over.
 		rows, err = tx.Query(ctx, `
 			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
 					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
 						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
 					ORDER BY e.position DESC LIMIT 1), ''),
+				CASE WHEN i.step = 'handover' THEN (SELECT e.created_at FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+					ORDER BY e.position DESC LIMIT 1) END,
 				i.sessions_used,
 				CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
@@ -371,7 +379,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
-			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason,
+			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
 			return i, err
 		})

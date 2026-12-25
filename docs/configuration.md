@@ -169,10 +169,13 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs) that a person starts; default `false` |
+| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the label of a proposal, and one without `--refine-issues` are refused |
+| `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
-| `--inherit` | takes `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
+| `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label` or `refine-limit` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
 An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:
@@ -274,8 +277,8 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
-| `tasks.<kind>.run_cost_usd` | number | `5` | of `observe` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
-| `tasks.<kind>.week_cost_usd` | number | `20` | of `observe` only: the same for the runs of 7 days |
+| `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
+| `tasks.<kind>.week_cost_usd` | number | `20`; `100` for `project-review` | of `observe` and `project-review` only: the same for the runs of 7 days |
 | `routes` | list | required | which policy applies; the first match wins |
 | `routes[].repo` | string | none | `owner/repo`; a route without it and without `label` is the default, which is required |
 | `routes[].policy` | string | required | the entry of `flows` that applies |
@@ -386,20 +389,23 @@ The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine` and
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 
-The kind [`observe`](flow.md#observing-a-period) has two limits of its known cost in one repository, past which a start needs `--allow-cost`:
+The kinds [`observe`](flow.md#observing-a-period) and [`project-review`](flow.md#reviewing-a-project) each have two limits of their known cost in one repository, past which a start needs `--allow-cost`:
 
 ```yaml
 tasks:
   observe:
     run_cost_usd: 5     # one run, the default
     week_cost_usd: 20   # the runs of 7 days, the default
+  project-review:
+    run_cost_usd: 25    # one run, the default
+    week_cost_usd: 100  # the runs of 7 days, the default
 ```
 
-The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them.
+The dispatcher records them in the log when it starts, so a changed value holds after a restart; no other kind takes them. The limit of one run is about the last run, that of 7 days about the cost of the sessions of these days. A dropped task is no run, but what its sessions cost before it was dropped counts for the 7 days.
 
 Routes are for issues and never choose a task flow.
 
-The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person starts it for one issue.
+The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person starts it for one issue. For several issues together, switch on [`--refine-issues`](#repositories-and-labels) and start a [refine run](flow.md#refine-runs).
 
 The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that switches it on:
 

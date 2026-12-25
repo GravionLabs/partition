@@ -1,24 +1,38 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
-import { Me } from '../data/me';
-import { GiveBack } from '../item/give-back';
-import { number } from './format';
-import { injectFolds } from './folds';
-import { KeepFocus } from './keep-focus';
-import { needsYou } from './needs';
-import { injectNow, injectRepoFilter } from './page';
-import { RepoFilter } from './repo-filter';
-import { Rows } from './rows';
-import { Today } from './today';
-import { room } from './view';
-import { Workers } from './workers';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+} from "@angular/core";
+import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { StateStore } from "../data/state.store";
+import { Me } from "../data/me";
+import { GiveBack } from "../item/give-back";
+import { DayCost } from "./day-cost";
+import { number } from "./format";
+import { injectFolds } from "./folds";
+import { KeepFocus } from "./keep-focus";
+import { needsYou } from "./needs";
+import { injectNow, injectRepoFilter } from "./page";
+import { RepoFilter } from "./repo-filter";
+import { Rows } from "./rows";
+import { Today } from "./today";
+import { room } from "./view";
+import { Workers } from "./workers";
 
-/** The start page: what needs a person (needs.ts), what runs, what waits, and the workers. */
+/** The start page: what needs a person (needs.ts), what runs, what waits, the workers, the cost and today. */
 @Component({
-  selector: 'app-control-room',
-  imports: [GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
-  providers: [Me],
+  selector: "app-control-room",
+  imports: [
+    DayCost,
+    GiveBack,
+    HxPageHeader,
+    KeepFocus,
+    RepoFilter,
+    Rows,
+    Today,
+    Workers,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -40,8 +54,11 @@ import { Workers } from './workers';
         top: var(--helix-layout-gap, 1rem);
         align-self: start;
         max-height: calc(
-          100dvh - var(--helix-topbar-height, 3rem) - var(--helix-status-bar-height, 28px) - 2 *
-            var(--helix-layout-gap, 1rem) - 1rem
+          100dvh - var(--helix-topbar-height, 3rem) - var(
+              --helix-status-bar-height,
+              28px
+            ) -
+            2 * var(--helix-layout-gap, 1rem) - 1rem
         );
         overflow-y: auto;
       }
@@ -79,7 +96,7 @@ import { Workers } from './workers';
       margin-right: 0.5rem;
       font-size: 0.75rem;
     }
-    [aria-expanded='false'] i {
+    [aria-expanded="false"] i {
       transform: rotate(-90deg);
     }
     section:first-child h2,
@@ -107,8 +124,8 @@ import { Workers } from './workers';
     @if (nothing()) {
       <h2>Nothing here yet</h2>
       <p>
-        This instance shows you no worker and no item. Start a worker, or let the dispatcher accept
-        an issue; it appears here by itself.
+        This instance shows you no worker and no item. Start a worker, or let
+        the dispatcher accept an issue; it appears here by itself.
       </p>
     } @else if (store.state(); as state) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
@@ -182,7 +199,7 @@ import { Workers } from './workers';
                 @if (unread().length) {
                   <p>
                     Not read yet, so what waits there is unknown:
-                    {{ unread().join(', ') }}.
+                    {{ unread().join(", ") }}.
                   </p>
                 }
               </div>
@@ -195,6 +212,9 @@ import { Workers } from './workers';
               </h2>
               <app-workers [workers]="state.workers" [now]="now()" />
             </section>
+            @if (state.cost_limit; as limit) {
+              <app-day-cost [limit]="limit" />
+            }
             <app-today
               [repo]="filter.repo()"
               [now]="now()"
@@ -208,7 +228,7 @@ import { Workers } from './workers';
 })
 export class ControlRoom {
   protected readonly number = number;
-  protected readonly store = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
@@ -234,4 +254,9 @@ export class ControlRoom {
       (r) => !this.filter.repo() || r === this.filter.repo(),
     ),
   );
+
+  constructor() {
+    // Roles may have changed since another page read them.
+    inject(Me).outdate();
+  }
 }

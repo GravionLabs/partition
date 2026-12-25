@@ -220,12 +220,27 @@ describe('App', () => {
     expect(session.signOuts).toBe(1);
   });
 
+  it('says in the frame when the state could not be read while the stream lives', async () => {
+    const element = await render('/');
+    expect(element.textContent).not.toContain('Not up to date');
+
+    dispatcher.states.push(Dispatcher.answer({}, 500));
+    await TestBed.inject(Follower).reread();
+    TestBed.tick();
+    expect(element.textContent).toContain('Not up to date');
+
+    await TestBed.inject(Follower).reread();
+    TestBed.tick();
+    expect(element.textContent).not.toContain('Not up to date');
+  });
+
   it('says in the frame when the connection is lost', async () => {
     dispatcher.events.push(new TypeError('offline'));
 
     const element = await render('/');
 
-    expect(element.querySelector('hx-topbar [role="status"]')?.textContent).toContain(
+    expect(element.querySelector('hx-status-bar')?.textContent).toContain('Connection lost');
+    expect(element.querySelector('[role="status"].announce')?.textContent).toContain(
       'Connection lost',
     );
   });

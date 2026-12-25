@@ -303,7 +303,7 @@ The answer of `GET` is `{"version":1,"settings":[...]}` with the settings the pe
  "release":{"candidate_workflow":"","release_workflow":"release.yml","test":null,"test_needs":null}}
 ```
 
-`dependency_issues` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). Every other key is required.
+`dependency_issues`, `refine_issues` and `old_labels_ended` may be absent, in a stored value and in a change, and are `false` then; `refine_label` and `refine_limit` may be absent too, and are then the default, as `null` is; `old_labels_ended` ends the changeover to the [new label names](configuration.md#the-old-names-of-the-labels). Every other key is required.
 
 A label that is `null` is that of the instance or the default, `release` `null` makes no releases. A new repository, of `revision` 0, has `on` `false`; it is switched on by a later change, once its user has the grant (`partition user grant` on `server`). An admin removes a repository with the `value` `null` and the `revision` it has, as [`partition settings repo remove`](configuration.md#repositories-and-labels) does; it is refused with 400 `invalid_value` and a `message` that names what is open while the repository is switched on or has an issue, task or release in work. The answer, as that of a removal of a repository the store does not hold from `revision` 0, has `value` `null` and `revision` 0. `GET` does not list a removed repository, and it is added again from `revision` 0. `release.faults` and every other key that [stays in the file](configuration.md#settings-in-the-store) are unknown here.
 
@@ -356,6 +356,8 @@ Each change is an event of no item, written with it in one transaction: `worker.
 ## What an item is
 
 `can_take_over` says that the flow version of the item knows the take-over, `can_give_back` that it goes on when a handed-over item is [given back](running.md#give-a-handed-over-item-back). A display needs to know no flow version for them. They say nothing about the step of the item or the rights of the reader, so a take-over of an item with `can_take_over` can still be refused. An item of a dispatcher of an older version of partition has neither: take both as false.
+
+`handover_reason` is why an item was handed over. `handover_since` is when: the time of the event that handed over an item in the step `handover`, the later one after a give-back and a second handover. An item in another step has no `handover_since`, nor has an item of a dispatcher of an older version of partition.
 
 `title` is that of the issue at its last acceptance (`item.accepted`). An edited title alone accepts nothing again, so it shows at the next acceptance. Items accepted before the event carried titles have none; a display then shows the number.
 

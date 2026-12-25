@@ -7,6 +7,7 @@ import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
+import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
 import { refusals, takeOverWithin } from './hand-over';
@@ -37,6 +38,8 @@ async function render(path = '/items/acme/shop/42'): Promise<void> {
   await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
 }
+
+const meReads = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/me').length;
 
 const part = (events: ReadEvent[], position: number, more = false) =>
   Dispatcher.answer({ version: 1, repo: 'acme/shop', number: 42, events, position, more });
@@ -127,6 +130,25 @@ describe('ItemPage', () => {
     expect(page()).toContain('Needs you. <i>red</i>');
     expect(element.querySelector('app-item img, app-item b, app-item i')).toBeNull();
     expect(element.querySelector('app-item .steps')).toBeNull();
+  });
+
+  it('shows beside the reason since when the item is handed over', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_reason: 'red',
+          handover_since: '2026-12-22T09:00:00Z',
+        },
+      ],
+    });
+    await render();
+
+    const age = element.querySelector('app-item .needs app-ago time')!;
+    expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
+    expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
+    expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
   });
 
   it('grows a running session live, and shows nothing twice', async () => {
@@ -416,6 +438,31 @@ describe('ItemPage', () => {
     });
 
     afterEach(() => vi.restoreAllMocks());
+
+    it('takes who the person is from the one store, as the priority does', async () => {
+      await render();
+
+      const priority = () => element.querySelector('app-priority hx-select-button');
+      expect([!!offer(), !!priority()]).toEqual([true, true]);
+      expect(meReads()).toBe(1);
+
+      dispatcher.me = { user: 'alice', roles: [] };
+      TestBed.inject(Me).forget();
+      TestBed.tick();
+      expect([!!offer(), !!priority()]).toEqual([false, false]);
+    });
+
+    it('asks who the person is again when the page of an item is opened again', async () => {
+      await render();
+      dispatcher.me = { user: 'alice', roles: [] };
+
+      await TestBed.inject(Router).navigateByUrl('/workers');
+      await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
+      await settle(1);
+
+      expect(meReads()).toBe(2);
+      expect(offer()).toBeUndefined();
+    });
 
     it.each([
       ['an operator, own item', ['operator'], 'alice', true],

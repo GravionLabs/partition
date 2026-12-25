@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Session } from './auth/session';
-import { DashboardStore } from './data/dashboard.store';
+import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 
 /** The views of a person who sees no state: each says what happened and what helps. */
@@ -85,7 +85,7 @@ import { Follower } from './data/follower';
   `,
 })
 export class Gate {
-  protected readonly store = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   protected readonly session = inject(Session);
   protected readonly follower = inject(Follower);
   protected readonly copied = signal(false);

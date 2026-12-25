@@ -148,7 +148,7 @@ import type { Row } from './view';
                 >Open in poimen</a
               >
             }
-            @if (row.handedOver && mayGiveBack(row.handedOver, me.me())) {
+            @if (row.handedOver && mayGiveBack(row.handedOver, me)) {
               <div class="give-back" [attr.data-key]="row.key + ' give-back'">
                 <button
                   hx-button

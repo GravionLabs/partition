@@ -70,6 +70,7 @@ func (l *Live) Apply(stored Stored) error {
 // clone is a copy that shares nothing with r.
 func (r Repo) clone() Repo {
 	r.AcceptLabel, r.PlanLabel = clonePointer(r.AcceptLabel), clonePointer(r.PlanLabel)
+	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
 	if r.Release != nil {
 		release := *r.Release

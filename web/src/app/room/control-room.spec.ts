@@ -165,6 +165,26 @@ describe('ControlRoom', () => {
     expect(row(1).querySelector('b')).toBeNull();
   });
 
+  it('shows since when an item needs you, the oldest first', async () => {
+    await render(
+      state(10, {
+        items: [
+          { ...item(1, 'handover'), handover_since: '2026-12-22T09:55:00Z' },
+          { ...item(2, 'handover'), handover_since: '2026-12-22T07:00:00Z' },
+        ],
+      }),
+    );
+
+    const rows = element.querySelectorAll(
+      'section[aria-labelledby="needs"] a[data-key]:not(.poimen)',
+    );
+    expect([...rows].map((a) => a.getAttribute('data-key'))).toEqual(['acme/shop#2', 'acme/shop#1']);
+    const age = row(2).querySelector('app-ago time')!;
+    expect(age.getAttribute('datetime')).toBe('2026-12-22T07:00:00Z');
+    expect(age.querySelector('[aria-hidden="true"]')!.textContent).toBe('3 h ago');
+    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, Dec 22, 2026');
+  });
+
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {
     const snapshot = full();
     snapshot.items[0] = { ...snapshot.items[0], pull: 7 };
@@ -620,5 +640,196 @@ describe('ControlRoom', () => {
     dispatcher.figures = totals({ merged: 7 });
     await settle(readEvery);
     expect(figures()).toContain('Merged: 7');
+  });
+
+  const costBlock = () =>
+    element.querySelector('app-day-cost')?.textContent?.replace(/\s+/g, ' ').trim();
+  const limit = (
+    state: 'below' | 'near' | 'reached',
+    spent_usd: number,
+    sessions_without_cost = 0,
+  ) => ({
+    day: '2026-12-22',
+    time_zone: 'Europe/Berlin',
+    limit_usd: 10,
+    spent_usd,
+    state,
+    sessions_without_cost,
+    without_cost: [],
+  });
+
+  it.each([
+    ['below', 3.2, 2, 'Below the limit', '2 sessions have no known cost', '32'],
+    ['near', 8.5, 1, 'Near the limit', '1 session has no known cost', '85'],
+    ['reached', 12, 0, 'Limit reached', '0 sessions have no known cost', '100'],
+  ] as const)(
+    'shows the cost of the day against its limit when %s it',
+    async (word, spent, unknown, words, sessions, share) => {
+      await render({ ...full(), cost_limit: limit(word, spent, unknown) });
+
+      expect(costBlock()).toContain(`$${spent.toFixed(2)} of $10.00`);
+      expect(costBlock()).toContain(words);
+      expect(costBlock()).toContain(sessions);
+      expect(costBlock()).toContain('All repositories, 2026-12-22 in Europe/Berlin');
+      expect(
+        element.querySelector('app-day-cost [role="progressbar"]')!.getAttribute('aria-valuenow'),
+      ).toBe(share);
+    },
+  );
+
+  it('shows the cost of the day without a meter when there is no limit', async () => {
+    dispatcher.figures = totals({
+      cost: { usd: 9.1, sessions: 34, sessions_with_cost: 30 },
+    });
+    await render(full());
+
+    expect(figures()).toContain('Cost, known for 30 of 34 sessions: $9.10');
+    expect(element.querySelector('app-day-cost')).toBeNull();
+    expect(element.querySelector('app-control-room [role="progressbar"]')).toBeNull();
+  });
+
+  const statusBar = () => element.querySelector('hx-status-bar')!.textContent!.replace(/\s+/g, ' ');
+  const oldMarked = () => element.classList.contains('stale');
+  /** The stream ends soon after it began, and no other one is answered. */
+  async function lose(): Promise<void> {
+    dispatcher.events.push(...Array.from({ length: 20 }, () => new TypeError('offline')));
+    dispatcher.stream.drop();
+    await settle();
+  }
+
+  it('says in the status bar that the state is live, and marks no content', async () => {
+    await render(full());
+
+    expect(statusBar()).toContain('partition');
+    expect(statusBar()).toContain('Live');
+    expect(statusBar()).not.toContain('lost');
+    expect(oldMarked()).toBe(false);
+  });
+
+  it('says from when the shown state is once the connection is lost', async () => {
+    await render(full());
+    // The stream is heard long after the state was read: the state is current until then.
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(30_000);
+      dispatcher.stream.write(': alive\n\n');
+      await settle();
+    }
+    dispatcher.states.push(...Array.from({ length: 20 }, () => new TypeError('offline')));
+
+    await lose();
+    await settle(3 * 60_000);
+
+    expect(statusBar()).toContain('Connection lost, state from 3 min ago');
+    expect(element.querySelector('[role="status"].announce')!.textContent).toContain(
+      'Connection lost',
+    );
+  });
+
+  it('says that it reconnects while the next stream is being opened', async () => {
+    await render(full());
+    await settle(10_000);
+    // The next stream is asked for and not answered yet.
+    dispatcher.events.push(new Promise<Response>(() => undefined));
+
+    dispatcher.stream.end();
+    await settle();
+
+    expect(statusBar()).toContain('Reconnecting');
+    expect(oldMarked()).toBe(false);
+  });
+
+  it('keeps the age on a page that is opened after the connection was lost', async () => {
+    await render(full());
+    dispatcher.states.push(...Array.from({ length: 20 }, () => new TypeError('offline')));
+    await lose();
+    await settle(3 * 60_000);
+
+    await TestBed.inject(Router).navigateByUrl('/workers');
+    await settle(1);
+
+    // `server` was seen 3 min before the read, which is 3 min old by now.
+    const page = element.querySelector('app-workers-page')!.textContent;
+    expect(page).toContain('6 min ago');
+    expect(page).not.toContain('5 s ago');
+  });
+
+  it('counts the ages by the clock of the dispatcher, not by that of the browser', async () => {
+    vi.setSystemTime(Date.parse(at(-3600)));
+    await render(full(), '/workers');
+
+    const page = element.querySelector('app-workers-page')!.textContent;
+    expect(page).toContain('5 s ago');
+    expect(page).toContain('3 min ago');
+  });
+
+  it('marks the content as old while the connection is lost, and no longer after it', async () => {
+    await render(full());
+
+    await lose();
+
+    expect(oldMarked()).toBe(true);
+    expect(element.querySelector('.layout-main')).not.toBeNull();
+    const styles = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(styles).toMatch(/\.stale[^{]*\.layout-main[^{]*:before\s*\{[^}]*Old data/);
+    expect(
+      element.querySelector(
+        'hx-status-bar .hx-status-bar-danger, hx-status-bar.hx-status-bar-danger',
+      ),
+    ).not.toBeNull();
+
+    dispatcher.events.length = 0;
+    await settle(60_000);
+
+    expect(statusBar()).toContain('Live');
+    expect(oldMarked()).toBe(false);
+  });
+
+  // jsdom lays nothing out: the rules are read, and the page is looked at in a browser.
+  it('gives the status bar two lines on a narrow window', async () => {
+    await render(full());
+
+    const styles = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(styles).toMatch(/@media \(width < 600px\)[\s\S]*\.hx-status-bar[^}]*flex-wrap: wrap/);
+  });
+
+  it('shows the slots in use of all workers and the version of the dispatcher', async () => {
+    await render({ ...full(), dispatcher_version: 'v1.4.0' });
+
+    expect(statusBar()).toContain('2 of 4 slots in use');
+    expect(statusBar()).toContain('dispatcher: v1.4.0');
+    expect(statusBar()).not.toContain('another version');
+  });
+
+  it('shows no version of a dispatcher that names none', async () => {
+    await render(state(1, { items: [item(1)] }));
+
+    expect(statusBar()).toContain('0 of 0 slots in use');
+    expect(statusBar()).not.toContain('dispatcher');
+  });
+
+  it('warns and names the worker whose version differs', async () => {
+    const workers = [
+      { ...worker('mac', 5), version: 'v1.3.0', version_differs: true },
+      worker('server', 5),
+    ];
+    await render({ ...full(), workers });
+
+    expect(statusBar()).toContain('mac runs another version');
+    expect(statusBar()).not.toContain('server');
+    expect(element.querySelector('hx-status-bar [title="mac: v1.3.0"]')).not.toBeNull();
+  });
+
+  it('names the user of a worker whose name another one has too', async () => {
+    const differs = { version: 'v1.3.0', version_differs: true };
+    await render({
+      ...full(),
+      workers: [
+        { ...worker('mac', 5), ...differs },
+        { ...worker('mac', 5), user: 'bob' },
+        { ...worker('server', 5), ...differs },
+      ],
+    });
+
+    expect(statusBar()).toContain('alice/mac, server run another version');
   });
 });
