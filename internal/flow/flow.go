@@ -199,6 +199,9 @@ type Policy struct {
 	// the findings and what changed since, else empty for a full review; see
 	// PolicyRepeatReview.
 	RepeatReview string `json:"repeat_review,omitempty"`
+	// Pictures are the paths whose change needs pictures linked in the pull
+	// request; see PolicyPictures and NeedsPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -278,6 +281,9 @@ type Action struct {
 	// Protected is set on a merge the rule of the protected paths holds for:
 	// default from v12 on.
 	Protected *ProtectedMerge `json:"protected,omitempty"`
+	// Pictures are the paths of Policy.Pictures on a merge: a pull request
+	// that changes one and links no picture is refused with RefusedNoPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.

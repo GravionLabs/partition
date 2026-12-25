@@ -131,7 +131,7 @@ func TestARepairFromBeforeTheCodesHandsOverWithOne(t *testing.T) {
 	}
 	for cause, code := range causes {
 		c := handoverCase{
-			flow: flow.DefaultV11{}, step: flow.StepRepair, typ: flow.EventJobResult,
+			flow: flow.DefaultV12{}, step: flow.StepRepair, typ: flow.EventJobResult,
 			state: strings.Replace(stateRepair, "CAUSE", cause, 1),
 		}
 		// Without a verdict, and with an approval of an item that has nothing

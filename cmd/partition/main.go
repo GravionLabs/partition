@@ -174,6 +174,10 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
+                                 --code-scanning-issues, --code-scanning-severity,
+                                 --code-scanning-days, --code-scanning-label,
+                                 --config (to switch code scanning issues
+                                 on),
                                  --review-proposals-limit, --refine-proposals,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,

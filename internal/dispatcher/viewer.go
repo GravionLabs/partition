@@ -129,6 +129,9 @@ var (
 		EventDependencyReported:       named("repo pull head news issue"),
 		EventDependencyAlertsRead:     named("repo at"),
 		EventDependencyAlertsReported: named("repo issue alerts"),
+		EventCodeScanningRead:         named("repo at"),
+		EventCodeScanningDue:          named("repo batch alerts at"),
+		EventCodeScanningReported:     named("repo issue batch alerts at"),
 		EventSyncStopped:              named("repo pull reason budget task proposed"),
 	}
 

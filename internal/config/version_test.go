@@ -112,3 +112,35 @@ func TestAPolicyNarrowsTheReviewAfterAFix(t *testing.T) {
 		}
 	}
 }
+
+// A policy names the paths whose change needs pictures, on a flow that knows
+// the key; without it none is asked for.
+func TestAPolicyNamesThePathsThatNeedPictures(t *testing.T) {
+	load := func(spec string) (*File, error) {
+		return LoadMoved(writeFile(t, strings.Replace(versionFile, "{flow: default, version: 4}", spec, 1)), flow.Builtin())
+	}
+	f, err := load("{flow: default, pictures: [web/, site/src/pages]}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for repo, want := range map[string][]string{"a/c": {"web/", "site/src/pages"}, "a/b": nil} {
+		if _, _, p, err := f.Route(repo, nil); err != nil || !slices.Equal(p.Pictures, want) {
+			t.Errorf("%s: pictures %q, %v; want %q", repo, p.Pictures, err, want)
+		}
+	}
+	for spec, want := range map[string]string{
+		"{flow: draft, pictures: [web/]}":                "flows.trial.pictures: flow draft does not know it",
+		"{flow: default, version: 11, pictures: [web/]}": "flows.trial.pictures: flow default v11 does not know it",
+		"{flow: default, pictures: []}":                  "flows.trial.pictures: names no path",
+		`{flow: default, pictures: [""]}`:                `flows.trial.pictures[0]: "" is not`,
+		"{flow: default, pictures: [web/, /web]}":        `flows.trial.pictures[1]: "/web" is not`,
+		`{flow: default, pictures: ["web/**"]}`:          `flows.trial.pictures[0]: "web/**" is not`,
+		`{flow: default, pictures: [../pages]}`:          `flows.trial.pictures[0]: "../pages" is not`,
+		`{flow: default, pictures: [./web]}`:             `flows.trial.pictures[0]: "./web" is not`,
+		`{flow: default, pictures: [.]}`:                 `flows.trial.pictures[0]: "." is not`,
+	} {
+		if _, err := load(spec); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", spec, err, want)
+		}
+	}
+}

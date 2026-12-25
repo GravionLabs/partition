@@ -1238,7 +1238,7 @@ func (d *decider) requestMerge() Decision {
 	}
 	return d.to(StepMerge, nil, Action{
 		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
-		Protected: d.protectedMerge(),
+		Protected: d.protectedMerge(), Pictures: d.pictures(),
 	})
 }
 
@@ -1344,6 +1344,8 @@ func (d *decider) mergeOutcome() Decision {
 			" into " + d.st.Branch + " and resolve the conflict\n")
 	case RefusedClosed:
 		return d.closed()
+	case RefusedNoPictures:
+		return d.withoutPictures(o.Error)
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {

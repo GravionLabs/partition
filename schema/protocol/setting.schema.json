@@ -85,6 +85,15 @@
     "string": { "type": "string", "pattern": "^\\P{Cc}*$" },
     "label": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/string" }] },
     "labels": { "anyOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/string" } }] },
+    "code_scanning": {
+      "type": "object",
+      "properties": {
+        "severity": { "enum": ["low", "medium", "high", "critical"] },
+        "days": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "label": { "$ref": "#/$defs/string" }
+      },
+      "additionalProperties": false
+    },
     "repository": {
       "type": "object",
       "required": [
@@ -101,6 +110,7 @@
         "flaky_issues": { "type": "boolean" },
         "red_base_issues": { "type": "boolean" },
         "dependency_issues": { "type": "boolean" },
+        "code_scanning": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/code_scanning" }] },
         "plan_issues": { "type": "boolean" },
         "plan_label": { "$ref": "#/$defs/label" },
         "refine_issues": { "type": "boolean" },

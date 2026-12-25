@@ -22,6 +22,9 @@ type stubHost struct {
 	person    string
 	personErr error
 	asked     int
+	// pictures and picturesErr answer MissingPictures.
+	pictures    string
+	picturesErr error
 	// files, filesCut and filesErr answer PullFiles.
 	files    []string
 	filesCut string
@@ -40,6 +43,10 @@ func (h *stubHost) NeedsPerson(context.Context, string, int, events.PullState) (
 func (h *stubHost) SyncNeedsPerson(context.Context, string, int, events.PullState, flow.SyncMerge) (string, string, error) {
 	h.asked++
 	return flow.RefusedWorkflowFiles, h.person, h.personErr
+}
+
+func (h *stubHost) MissingPictures(context.Context, string, int, events.PullState, []string) (string, error) {
+	return h.pictures, h.picturesErr
 }
 
 func (h *stubHost) PullFacts(context.Context, string, int) (events.PullState, error) {
@@ -202,5 +209,31 @@ func TestAMergeOnlyChecksTheGatesItNames(t *testing.T) {
 	host := &stubHost{reads: []events.PullState{open(headA, "")}}
 	if typ, o := (&Reactor{host: host}).merge(context.Background(), store.ItemRef{Repo: repo, Number: 7}, only); typ != flow.EventMergeDone {
 		t.Errorf("merge = %s %+v", typ, o)
+	}
+}
+
+// The pictures are asked for by a merge that names paths only, before the
+// question whether a person has to merge.
+func TestTheMergeAsksForThePicturesOfTheNamedPaths(t *testing.T) {
+	pictured := approvedA
+	pictured.Pictures = []string{"web/"}
+	read := []events.PullState{open(headA, "success")}
+	host := &stubHost{reads: read, pictures: "it lacks pictures", person: changesCI}
+	typ, o := (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
+	if typ != flow.EventMergeRefused || o.Reason != flow.RefusedNoPictures || o.Error != "it lacks pictures" || host.asked != 0 || len(host.merged) != 0 {
+		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
+	}
+	host = &stubHost{reads: read, picturesErr: errors.New("HTTP 502")}
+	typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured)
+	if typ != flow.EventMergeFailed || o.Error != "HTTP 502" || len(host.merged) != 0 {
+		t.Errorf("merge = %s %+v, merged %q", typ, o, host.merged)
+	}
+	host = &stubHost{reads: read}
+	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), pictured); typ != flow.EventMergeDone {
+		t.Errorf("with pictures: %s %+v", typ, o)
+	}
+	host = &stubHost{reads: read, pictures: "it lacks pictures"}
+	if typ, o = (&Reactor{host: host}).merge(context.Background(), ref(7), approvedA); typ != flow.EventMergeDone {
+		t.Errorf("without paths: %s %+v", typ, o)
 	}
 }

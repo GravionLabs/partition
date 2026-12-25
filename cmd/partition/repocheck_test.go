@@ -233,3 +233,47 @@ func TestRepoCheckReadsAndAnswers(t *testing.T) {
 	}
 	count(10)
 }
+
+func TestCodeScanningIssuesAreSwitchedOnOnlyWithThePermission(t *testing.T) {
+	s := database(t)
+	h := newCheckHub(t)
+	path, _, _ := appConfig(t)
+	repo := func(code int, verb string, args []string, want ...string) {
+		t.Helper()
+		ran(t, code, append([]string{"settings", "repo", verb, "o/r", "--by", "alice"}, args...), want...)
+	}
+	add := []string{"--base", "main", "--user", "alice", "--code-scanning-issues"}
+	repo(1, "add", add, "needs --config", "Code scanning alerts: read")
+	repo(1, "add", append(add, "--config", path), "permission Code scanning alerts: read")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+
+	h.permissions["security_events"] = "read"
+	repo(0, "add", append(add, "--config", path), "Changed")
+	repo(0, "set", []string{"--code-scanning-severity", "critical", "--code-scanning-days", "3", "--code-scanning-label", "flaw"}, "Changed")
+	ran(t, 0, []string{"settings", "repo", "show"}, `"code_scanning":{"severity":"critical","days":3,"label":"flaw"}`)
+	repo(1, "set", []string{"--code-scanning-issues=false", "--code-scanning-days", "3"}, "takes no key")
+	repo(0, "set", []string{"--code-scanning-issues=false"}, "Changed")
+	repo(1, "set", []string{"--code-scanning-days", "3"}, "set --code-scanning-issues")
+	if stored, err := s.Settings(context.Background()); err != nil || strings.Contains(string(stored[0].Value), "code_scanning") {
+		t.Error(stored, err)
+	}
+}
+
+func TestAnImportSwitchesCodeScanningIssuesOnOnlyWithThePermission(t *testing.T) {
+	database(t)
+	h := newCheckHub(t)
+	path, _, _ := appConfig(t)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, "repos:\n  - {repo: o/r, base: main, user: alice, code_scanning: {}}\n"...)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran(t, 0, []string{"user", "grant", "alice", "o/r"})
+	ran(t, 1, []string{"config", "import", path, "--by", "alice"}, "permission Code scanning alerts: read")
+	ran(t, 0, []string{"settings", "show"}, "holds no setting")
+	h.permissions["security_events"] = "read"
+	ran(t, 0, []string{"config", "import", path, "--by", "alice"}, "Imported repository o/r")
+}
