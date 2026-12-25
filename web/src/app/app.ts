@@ -15,7 +15,7 @@ import {
   type HxTopbarActionConfig,
 } from '@gravionlabs/helix-app/web';
 import { Session } from './auth/session';
-import { DashboardStore } from './data/dashboard.store';
+import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
@@ -59,8 +59,10 @@ const CONTROL_ROOM = 'control-room';
   template: `
     <ng-template #person>
       <span role="status">
-        @if (dashboard.connection() === 'lost') {
+        @if (store.connection() === 'lost') {
           Connection lost
+        } @else if (store.stale()) {
+          Not up to date
         }
       </span>
       <span class="person" [title]="session.name()">{{ session.name() }}</span>
@@ -74,7 +76,7 @@ const CONTROL_ROOM = 'control-room';
         <i class="pi pi-sign-out" aria-hidden="true"></i>
       </button>
     </ng-template>
-    @if (dashboard.view() === 'ready') {
+    @if (store.view() === 'ready') {
     <hx-web-layout
       appTitle="partition"
       brandIcon="favicon.svg"
@@ -91,7 +93,7 @@ const CONTROL_ROOM = 'control-room';
 })
 export class App {
   protected readonly session = inject(Session);
-  protected readonly dashboard = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
   protected readonly navGroups: HxNavGroup[] = [
     {
@@ -112,8 +114,8 @@ export class App {
   private readonly now = injectNow();
   /** The number of entries of "Needs you", as the control room shows it. */
   private readonly waiting = computed(() => {
-    const state = this.dashboard.state();
-    return state && this.dashboard.view() === 'ready'
+    const state = this.store.state();
+    return state && this.store.view() === 'ready'
       ? needsYou(state, this.filter.repo(), this.now()).length
       : 0;
   });

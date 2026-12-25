@@ -1,19 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
-import { number } from './format';
-import { Ago } from './ago';
-import { GitHubLink } from './github-link';
-import { KeepFocus } from './keep-focus';
-import { PriorityMark } from './priority-mark';
-import { injectNow, injectRepoFilter } from './page';
-import { RepoFilter } from './repo-filter';
-import { board } from './view';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+} from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { StateStore } from "../data/state.store";
+import { number } from "./format";
+import { Ago } from "./ago";
+import { GitHubLink } from "./github-link";
+import { KeepFocus } from "./keep-focus";
+import { PriorityMark } from "./priority-mark";
+import { injectNow, injectRepoFilter } from "./page";
+import { RepoFilter } from "./repo-filter";
+import { board } from "./view";
 
 /** The open items by step, the running ones above the waiting ones, high before low there. */
 @Component({
-  selector: 'app-board',
+  selector: "app-board",
   imports: [
     Ago,
     GitHubLink,
@@ -184,7 +189,9 @@ import { board } from './view';
                         >
                           <span class="number">#{{ card.number }}</span
                           >&ngsp;
-                          <span class="title">{{ card.title || 'No title' }}</span>
+                          <span class="title">{{
+                            card.title || "No title"
+                          }}</span>
                           @if (filter.named()) {
                             <span class="repo">{{ card.repo }}</span>
                           }
@@ -192,7 +199,8 @@ import { board } from './view';
                             {{ card.line }}
                             @if (card.since) {
                               <span class="since"
-                                >{{ lane.since }} <app-ago [at]="card.since" [now]="now()"
+                                >{{ lane.since }}
+                                <app-ago [at]="card.since" [now]="now()"
                               /></span>
                             }
                           </span>
@@ -203,7 +211,10 @@ import { board } from './view';
                             />
                           }
                         </a>
-                        <app-github-link [repo]="card.repo" [number]="card.number" />
+                        <app-github-link
+                          [repo]="card.repo"
+                          [number]="card.number"
+                        />
                       </li>
                     }
                   </ul>
@@ -220,7 +231,7 @@ import { board } from './view';
 })
 export class Board {
   protected readonly number = number;
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly view = computed(() => {
@@ -231,8 +242,8 @@ export class Board {
     const columns = this.view()?.columns ?? [];
     return (
       [
-        ['Running', 'running', 'Started', 'Nothing is running.'],
-        ['Waiting', 'waiting', 'Queued', 'Nothing is waiting.'],
+        ["Running", "running", "Started", "Nothing is running."],
+        ["Waiting", "waiting", "Queued", "Nothing is waiting."],
       ] as const
     ).map(([name, of, since, empty]) => ({
       name,
