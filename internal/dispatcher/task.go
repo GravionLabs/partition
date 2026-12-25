@@ -36,9 +36,9 @@ type TaskRequest struct {
 	// them, and there Ref is the branch of the session.
 	Base  string
 	Limit int
-	// AllowCost starts an observe task past its cost limits, and Now is the
-	// clock of those limits and of the day; nil is time.Now. Only the kind
-	// flow.KindObserve has them.
+	// AllowCost starts a task past its cost limits, and Now is the clock of
+	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
+	// the kinds flow.KindObserve and flow.KindProjectReview have them.
 	AllowCost bool
 	Now       func() time.Time
 }
@@ -67,12 +67,15 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 		}
 		task.Given = given
 	}
-	if request.Kind == flow.KindObserve {
-		now := time.Now
-		if request.Now != nil {
-			now = request.Now
-		}
+	now := time.Now
+	if request.Now != nil {
+		now = request.Now
+	}
+	switch request.Kind {
+	case flow.KindObserve:
 		task.Check = observeLimits(s, request.AllowCost, now())
+	case flow.KindProjectReview:
+		task.Check = projectReviewLimits(s, request.AllowCost, now())
 	}
 	return s.StartTask(ctx, task)
 }

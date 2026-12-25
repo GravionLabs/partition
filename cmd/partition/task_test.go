@@ -394,6 +394,54 @@ func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
 	}
 }
 
+func TestTaskStartProjectReviewStartsOneTaskPerRepository(t *testing.T) {
+	database := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, database)
+	t.Setenv("GH_TOKEN", "gho_secret")
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/gone/issues" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	}))
+	defer hub.Close()
+	old := githubAPIURL
+	githubAPIURL = hub.URL
+	defer func() { githubAPIURL = old }()
+
+	cmd := func(wantCode int, args ...string) (string, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(append([]string{"task", "start"}, args...), &stdout, &stderr); code != wantCode {
+			t.Fatalf("%v = %d, want %d; stdout %q, stderr %q", args, code, wantCode, stdout.String(), stderr.String())
+		}
+		return stdout.String(), stderr.String()
+	}
+	// A name that is none starts nothing.
+	cmd(2, "project-review", "o/a", "nonsense")
+	// Only a project review takes several.
+	cmd(2, "learn", "o/a", "o/b")
+
+	out, _ := cmd(0, "project-review", "o/a", "o/b")
+	for _, want := range []string{"Started o/a#task-1 of kind project-review", "Started o/b#task-2 of kind project-review"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+	// A review that runs and issues that cannot be read do not stop the others,
+	// also with the flag for costs.
+	out, errs := cmd(1, "project-review", "o/a", "o/gone", "o/c", "--allow-cost")
+	for _, want := range []string{"o/a: o/a#task-1 still reviews o/a", "reading the issues of o/gone"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("no %q in %q", want, errs)
+		}
+	}
+	if !strings.Contains(out, "Started o/c#task-") || strings.Contains(out, "o/a#") || strings.Contains(errs, "gho_secret") {
+		t.Errorf("%q %q", out, errs)
+	}
+}
+
 func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
