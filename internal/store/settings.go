@@ -436,6 +436,39 @@ func (s *Store) ChangedSettings(ctx context.Context) ([]ChangedSetting, error) {
 	return settings, nil
 }
 
+// SettingValue is what a setting was after one of its changes.
+type SettingValue struct {
+	// Value is JSON null after a removal.
+	Value json.RawMessage
+	At    time.Time
+}
+
+// RepoSettingHistory returns the values a setting of a repository had, the
+// oldest first.
+func (s *Store) RepoSettingHistory(ctx context.Context, repo, name string) ([]SettingValue, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT payload->'new', created_at FROM events
+		WHERE type = 'setting.changed' AND source = $1
+		  AND lower(payload->>'repo') = lower($2) AND payload->>'name' = $3
+		ORDER BY position`, SourceDispatcher, repo, name)
+	if err != nil {
+		return nil, fmt.Errorf("store: history of %s: %w", name, err)
+	}
+	values, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (SettingValue, error) {
+		var v SettingValue
+		var value []byte
+		err := row.Scan(&value, &v.At)
+		v.Value, v.At = value, v.At.UTC()
+		return v, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: history of %s: %w", name, err)
+	}
+	return values, nil
+}
+
 // SettingsTx is Settings in the caller's transaction.
 func (s *Store) SettingsTx(ctx context.Context, tx Tx) ([]Setting, error) {
 	ctx, cancel := s.bound(ctx)

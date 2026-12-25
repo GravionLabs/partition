@@ -21,6 +21,8 @@ import (
 const (
 	worktreePrefix = "partition-"
 	markerSuffix   = ".cleanup"
+	// gitTimeout is how long one command of git may take.
+	gitTimeout = 2 * time.Minute
 )
 
 var (

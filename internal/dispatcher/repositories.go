@@ -33,6 +33,11 @@ type ReactorRepositories interface {
 	// ReviewProposals are the limit and labels of the proposals of project
 	// reviews.
 	ReviewProposals(repo string) config.ReviewProposals
+	// Name, Refinement and RefineTrigger are those of *config.File, for the
+	// refine runs that start by themselves.
+	Name(repo string) (string, bool)
+	Refinement(repo string) (config.Refinement, bool)
+	RefineTrigger(repo string) (config.RefineTrigger, bool)
 	// Rhythms are those of a kind of task, of the repositories that start new
 	// tasks.
 	Rhythms(kind string) []config.RepoRhythm
@@ -68,6 +73,15 @@ func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) Name(repo string) (string, bool) {
+	return repo, true
+}
+func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
+	return config.Refinement{}, false
+}
+func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
+	return config.RefineTrigger{}, false
+}
 
 // Rhythms are none: ReactorOptions set none.
 func (f fixedReactor) Rhythms(string) []config.RepoRhythm { return nil }

@@ -86,7 +86,7 @@ func TestAnApprovedItemWaitsForTheEndOfThePause(t *testing.T) {
 			if e.step() != flow.StepMerge || e.events(EventMergeHeld) == 0 || len(e.handovers()) != 0 {
 				t.Fatalf("step %s, handovers %q", e.step(), e.handovers())
 			}
-			state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil)
+			state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, InWork())
 			if err != nil {
 				t.Fatal(err)
 			}

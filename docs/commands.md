@@ -12,6 +12,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+| `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
+| `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
 | `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
@@ -71,7 +73,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings), [review a project](running.md#review-a-project), [refine an issue](running.md#refine-an-issue) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period), [review a project](running.md#review-a-project) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](running.md#refine-several-issues) |
-| `partition refine show` | print the open refine run with the state of each issue | [refine several issues](running.md#refine-several-issues) |
+| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](running.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](running.md#refine-several-issues) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
@@ -120,6 +122,23 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
+
+### `partition worker kept list`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--json` | print one JSON object |
+
+### `partition worker kept remove`
+
+It takes one `<job>-<lease>` or `--older-than`.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--older-than <duration>` | remove all whose last commit is older, such as `720h` |
+| `--yes` | do not ask |
 
 ### `partition restart`
 
@@ -216,12 +235,14 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--refine-issues` | issues with the refine label are refined together in a run; default `false` |
 | `--refine-label <label>` | the refine label, default `partition:refine` |
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
+| `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
+| `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit` or `review-proposals-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |

@@ -513,6 +513,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
+- `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
 - The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
@@ -549,6 +550,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "waiting_jobs": [{
     "job": "job-18", "repo": "acme/shop", "number": 43, "user": "alice",
     "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": ["macos"], "reason": "no_worker_with_tags"
+  }, {
+    "job": "job-20", "repo": "acme/shop", "number": 45, "user": "alice",
+    "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "no_free_slot",
+    "place": 1, "overlaps": "acme/shop#42"
   }],
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",

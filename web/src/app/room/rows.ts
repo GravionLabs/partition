@@ -108,6 +108,9 @@ import type { Row } from './view';
         }
         <strong>{{ row.title || 'No title' }}</strong>
         <span class="line">
+          @if (row.place) {
+            Place {{ row.place }} ·
+          }
           @if (repos() && row.repo) {
             {{ row.repo }} ·
           }

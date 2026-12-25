@@ -55,6 +55,16 @@ func TestRefineStartShowAndDiscard(t *testing.T) {
 	ran(t, 0, []string{"refine", "start", "o/r", "--issue", "9", "--issue", "10"}, "took      #9\n",
 		"left out  #10: there is no such issue")
 	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "refine-limit", "--by", "alice"})
+
+	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none by itself")
+	ran(t, 1, []string{"settings", "repo", "set", "o/r", "--refine-at", "07:00", "--by", "alice"}, "names no time zone")
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--refine-at", "07:00 UTC", "--refine-on-label", "--by", "alice"})
+	ran(t, 0, []string{"settings", "repo", "show", "o/r"}, `"refine_at":"07:00 UTC","refine_on_label":true`)
+	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none while run 2 is open.", "07:00 UTC; it is skipped")
+	ran(t, 0, []string{"refine", "discard", "o/r"}, "Discarded run 2 of o/r")
+	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: ", " 07:00 UTC, by refine_at")
+	ran(t, 0, []string{"settings", "repo", "set", "o/r", "--inherit", "refine-at", "--refine-on-label=false", "--by", "alice"})
+	ran(t, 0, []string{"refine", "show", "o/r"}, "Next run: none by itself")
 }
 
 func TestRefineUsage(t *testing.T) {

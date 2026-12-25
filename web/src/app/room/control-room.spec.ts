@@ -227,6 +227,15 @@ describe('ControlRoom', () => {
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
+  it('shows the place of a waiting job that has one', async () => {
+    const s = full();
+    s.waiting_jobs[0].place = 2;
+    await render(s);
+
+    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · implement:');
+    expect(section('waiting')).not.toContain('Place 1');
+  });
+
   it('closes and opens a list, and keeps that for the next visit', async () => {
     stored.set(foldsKey, '["running"]');
     await render(full());

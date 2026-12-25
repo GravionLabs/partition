@@ -62,7 +62,7 @@ func TestARegistrationKeepsWhatTheWorkerSaysAboutSettings(t *testing.T) {
 	id := e.worker("alice", "laptop", nil, Registration{Slots: 2})
 	state := func() WorkerState {
 		t.Helper()
-		got, err := e.store.ReadState(e.ctx, Reader{All: true}, nil)
+		got, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
 		if err != nil || len(got.Workers) != 1 {
 			t.Fatalf("%+v, %v", got.Workers, err)
 		}

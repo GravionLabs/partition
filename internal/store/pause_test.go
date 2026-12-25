@@ -123,7 +123,7 @@ func TestAReaderSeesThePausesOfTheirRepositories(t *testing.T) {
 	e.pause("o/r", "")
 	e.pause("o/other", "")
 	e.pause("", "")
-	state, err := e.store.ReadState(e.ctx, Reader{User: "bob"}, map[string]string{"o/r": "bob", "o/other": "carol"})
+	state, err := e.store.ReadState(e.ctx, Reader{User: "bob"}, map[string]string{"o/r": "bob", "o/other": "carol"}, InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}

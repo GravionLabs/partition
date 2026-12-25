@@ -33,6 +33,10 @@ export interface Repository {
   refine_issues?: boolean;
   refine_label?: string | null;
   refine_limit?: number | null;
+  /** "HH:MM Zone"; absent without a time of day for refine runs. */
+  refine_at?: string | null;
+  /** Absent unless refine runs start after the label. */
+  refine_on_label?: boolean;
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
@@ -61,6 +65,7 @@ export const switches = [
   { key: 'plan_issues', label: 'Planning sessions' },
   { key: 'refine_issues', label: 'Refine runs' },
   { key: 'refine_proposals', label: 'Refine proposals of project reviews' },
+  { key: 'refine_on_label', label: 'Refine runs shortly after the label' },
 ] as const;
 
 export type Switch = (typeof switches)[number]['key'];
@@ -75,6 +80,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   refineLabel: string;
   refineLimit: string;
   reviewProposalsLimit: string;
+  refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
@@ -121,6 +127,8 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refineLimit: r.refine_limit?.toString() ?? '',
   refine_proposals: r.refine_proposals ?? false,
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
+  refineAt: r.refine_at ?? '',
+  refine_on_label: r.refine_on_label ?? false,
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
@@ -156,6 +164,8 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     refine_issues: d.refine_issues,
     refine_label: d.refineLabel.trim() || null,
     refine_limit: d.refineLimit.trim() ? Number(d.refineLimit) : null,
+    refine_at: d.refineAt.trim() || null,
+    refine_on_label: d.refine_on_label,
     release: d.releases
       ? {
           candidate_workflow: d.candidateWorkflow.trim(),
@@ -217,6 +227,9 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.review_proposals_limit != null) {
     lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
   }
+  if (r.refine_at != null) {
+    lines.push(`Refine runs start at ${r.refine_at}`);
+  }
   if (r.old_labels_ended) {
     lines.push('The old label names agent:<action> no longer count');
   }
@@ -266,6 +279,7 @@ export const sections = {
     'plan_label',
     'refine_label',
     'refine_limit',
+    'refine_at',
     'review_proposals_limit',
   ],
   switched: switches.map((s) => s.key),
@@ -377,7 +391,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|review_proposals_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';
