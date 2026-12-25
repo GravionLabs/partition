@@ -97,6 +97,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   candidateWorkflow: string;
   releaseWorkflow: string;
   releaseCheck: string;
+  releaseStart: string;
   test: boolean;
   testNeeds: string;
   /** Empty is no rhythm. */
