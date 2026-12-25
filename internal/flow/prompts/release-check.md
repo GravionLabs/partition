@@ -12,6 +12,8 @@ Check what was published, not a build of your own: download it into a new, empty
 
 Use a local, throwaway setup only: no real data, and no action that has an effect outside this machine.
 
+Name each point as the instructions word it, so that the same point has the same name after the next release. The dispatcher writes each point that does not hold as an issue that others can read: say in `saw` what you did, what you expected and what you saw, and describe no way to exploit a security flaw.
+
 Say `holds` true only for what you have seen hold. Say false for what you have seen fail and for what you could not check, and say which of the two in `saw`. Put no token, password or personal data into the report.
 
 ## What you may write
