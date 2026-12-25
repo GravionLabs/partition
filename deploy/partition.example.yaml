@@ -141,7 +141,8 @@ flows:
   #   flow: draft
   # A third one: it answers an issue with a report in a comment and closes it,
   # without a pull request; a second session checks the report first. Its roles
-  # are research, review-app (label flow:review) and check-report.
+  # are research, review-app (label flow:review) and check-report. An issue
+  # with flow:research or flow:review needs a line `Cost limit: <amount> USD`.
   # answers:
   #   flow: report
   #   roles:
