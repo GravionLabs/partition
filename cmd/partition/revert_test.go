@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -24,6 +25,8 @@ type revertHub struct {
 	writes   []string
 	pulls    []map[string]any
 	comments []map[string]any
+	// labels are those of the issue beside ready.
+	labels []string
 }
 
 func (h *revertHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -74,13 +77,18 @@ func (h *revertHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer([]any{map[string]any{"filename": "a.go"}})
 		}
 	case "GET /repos/o/r/issues/7":
-		answer(map[string]any{"number": 7, "state": "closed", "labels": []any{map[string]any{"name": "ready"}}})
+		labels := []any{map[string]any{"name": "ready"}}
+		for _, l := range h.labels {
+			labels = append(labels, map[string]any{"name": l})
+		}
+		answer(map[string]any{"number": 7, "state": "closed", "labels": labels})
 	case "GET /repos/o/r/issues/7/comments":
 		answer(append([]map[string]any{}, h.comments...))
 	case "POST /repos/o/r/issues/7/comments":
 		h.comments = append(h.comments, map[string]any{"body": in.Body})
 		answer(map[string]any{})
-	case "PATCH /repos/o/r/issues/7", "DELETE /repos/o/r/issues/7/labels/ready":
+	case "PATCH /repos/o/r/issues/7", "DELETE /repos/o/r/issues/7/labels/ready",
+		"DELETE /repos/o/r/issues/7/labels/agent:auto", "DELETE /repos/o/r/issues/7/labels/partition:auto":
 		answer(map[string]any{})
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -163,5 +171,40 @@ func TestItemRevertAsksOpensAndFindsItAgain(t *testing.T) {
 	recorded, err := s.EventByKey(ctx, store.SourceDispatcher, events.RevertedKey(item, 20))
 	if err != nil || recorded == nil {
 		t.Fatalf("item.reverted: %v, %v", recorded, err)
+	}
+}
+
+// An issue that keeps either name of the accept label stays accepted (#582).
+func TestItemRevertTakesOffBothNamesOfTheAcceptLabel(t *testing.T) {
+	database(t)
+	ran(t, 0, []string{"settings", "labels", "--accept", "agent:auto", "--by", "alice"})
+	t.Setenv("GH_TOKEN", "gho_secret")
+	ctx := context.Background()
+	pool, err := store.Connect(ctx, os.Getenv(envDatabaseURL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	s, err := store.New(pool, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &revertHub{labels: []string{"agent:auto", "partition:auto"}}
+	server := httptest.NewServer(h)
+	t.Cleanup(server.Close)
+	githubAPIURL = server.URL
+	t.Cleanup(func() { githubAPIURL = "" })
+	item := store.ItemRef{Repo: "o/r", Number: 7}
+	if _, _, err := s.AppendEvent(ctx, store.NewEvent{Source: events.SourceGitHub, Key: events.MergedKey("o/r", 12),
+		Type: events.PullMerged, Item: &item, Payload: []byte(`{"pull":12}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := runRevert("", "--reason", "broken", "--yes", "o/r#7"); code != 0 {
+		t.Fatalf("%d %q", code, out)
+	}
+	for _, name := range []string{"partition:auto", "agent:auto", "ready"} {
+		if !slices.Contains(h.writes, "DELETE /repos/o/r/issues/7/labels/"+name) {
+			t.Errorf("%s stays: %q", name, h.writes)
+		}
 	}
 }

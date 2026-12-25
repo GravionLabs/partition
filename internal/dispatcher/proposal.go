@@ -69,9 +69,10 @@ const (
 
 // ProposalTracker reads and writes the issues of proposals.
 type ProposalTracker interface {
-	// Proposals returns the proposals of the repository, among them those of
-	// the known numbers that still exist.
-	Proposals(ctx context.Context, repo string, known []int) ([]events.ProposalIssue, error)
+	// Proposals returns the proposals of the repository that have one of the
+	// names of the label, among them those of the known numbers that still
+	// exist.
+	Proposals(ctx context.Context, repo string, names []string, known []int) ([]events.ProposalIssue, error)
 	// CreateProposal creates the issue and returns its number.
 	CreateProposal(ctx context.Context, repo string, p events.NewProposal) (int, error)
 }
@@ -269,6 +270,7 @@ func (r *Reactor) pendingEntries(ctx context.Context, repo string, settled map[s
 // those that are due: with observe of its reports and their findings, with learn
 // of its rules.
 func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn bool) error {
+	ctx, set := r.pin(ctx)
 	repo, err := r.store.CanonicalRepo(ctx, repo)
 	if err != nil {
 		return err
@@ -293,7 +295,7 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	if len(pending) == 0 && (!states || now.Sub(read) < proposalStates) {
 		return nil
 	}
-	existing, err := r.proposer.Proposals(ctx, repo, slices.Sorted(maps.Keys(log.open)))
+	existing, err := r.proposer.Proposals(ctx, repo, set.ProposalLabels(repo), slices.Sorted(maps.Keys(log.open)))
 	if err != nil {
 		r.proposalFailed(repo, err)
 		return ctx.Err()

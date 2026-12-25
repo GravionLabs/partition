@@ -166,24 +166,47 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--flaky-issues` | the dispatcher creates one issue, with the label `bug`, for a check that was [flaky](github-app.md#flaky-checks) on two commits within 14 days, and comments further cases; default `false`. It needs the `github` section |
 | `--red-base-issues` | a base that turns red starts a [task](flow.md#a-red-base-leads-to-a-bug-issue) whose session looks for the cause and writes a bug issue with the label `bug`; default `false`. It needs the `github` section |
 | `--dependency-issues` | the dispatcher writes one issue, with the label `dependencies` and nothing that marks it as ready, for a [dependency update](github-app.md#dependency-updates) pull request of a bot whose checks are red, and one for the [Dependabot alerts](github-app.md#dependency-alerts) that stayed open for 7 days and have a fixed version; default `false`. It needs the `github` section, and for the alerts the permission Dependabot alerts: read of the app |
-| `--proposals` | the dispatcher writes an issue with the label `agent:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `agent:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
+| `--proposals` | the dispatcher writes an issue with the label `partition:proposal` for each entry of the report of an observation and each confirmed finding of a [published report](flow.md#the-report-flow), without marking it as ready ([proposals](flow.md#proposals-from-a-report)); default `false`. It needs the `github` section. The accept label may not be `partition:proposal`, nor may the plan label, whether proposals are on or not, since a [`learn`](flow.md#learning-from-findings) task writes proposals without it |
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
-| `--plan-label` | that label, default `agent:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
+| `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
 | `--by` | the user who makes the change, for the event; required |
 
-An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `agent:auto` as the accept label, the label `ready` stays free for your own use:
+An issue is accepted only with the accept label of its repository and none of the skip labels ([github-app.md](github-app.md)). With `partition:auto` as the accept label, the label `ready` stays free for your own use:
 
 ```sh
-partition settings labels --accept agent:auto --by alice        # instance-wide, default ready
+partition settings labels --accept partition:auto --by alice    # instance-wide, default ready
 partition settings labels --skip interactive,needs-decision --by alice   # the default
 partition settings labels --inherit accept-label --by alice     # the default again
 partition settings labels                                       # print them
 ```
 
 The labels are compared without case. An empty accept label and one that is also a skip label are refused.
+
+### The old names of the labels
+
+The labels of partition are named `partition:<action>`. Three had another name before, and both names count as one label until the changeover of a repository ends:
+
+| Name | Old name |
+| :-- | :-- |
+| `partition:auto` | `agent:auto` |
+| `partition:plan` | `agent:plan` |
+| `partition:proposal` | `agent:proposal` |
+
+`agent:handover` keeps its name. Another value of the accept or plan label, such as `ready`, has no second name. Either name may stand in a setting, a skip label or the `label` of a route, and both are then meant. partition writes the new name only. An update changes nothing for an instance that still uses the old names.
+
+An issue that goes from one name to the other, or has both for a while, is not withdrawn, not accepted again and not planned again. Add the new name before you take the old one off: a read between the two, with neither, takes the acceptance back. For the plan label, an exchange by a person within 10 minutes counts as the same label too.
+
+A person ends the changeover of a repository, after which only the new names count there:
+
+```sh
+partition settings repo set acme/shop --old-labels-ended --by alice
+```
+
+An open issue that still has only the old accept label is then withdrawn, so rename the labels first.
 
 In the file, `repositories` is a section per repository for what stays there. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
@@ -379,7 +402,7 @@ The kind [`refine`](flow.md#refining-an-issue) needs no setting either: a person
 The kind [`plan`](flow.md#planning-an-issue) starts only for a repository that switches it on:
 
 ```sh
-partition settings repo set acme/shop --plan-issues --plan-label agent:plan --by alice
+partition settings repo set acme/shop --plan-issues --by alice
 ```
 
 ## Releases

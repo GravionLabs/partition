@@ -206,13 +206,14 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--plan-issues` | the plan label starts a planning session; default `false` |
-| `--plan-label <label>` | the plan label, default `agent:plan` |
+| `--plan-label <label>` | the plan label, default `partition:plan` |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
 | `--inherit <keys>` | take `accept-label`, `skip-labels` or `plan-label` from the instance or the default again |
+| `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--by <user>` | the user who makes the change; required |
 
 ### `partition settings repo on`, `partition settings repo off`, `partition settings repo remove`

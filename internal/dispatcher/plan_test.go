@@ -39,7 +39,7 @@ func (e planEnv) unplanned() int {
 	e.t.Helper()
 	n := 0
 	for _, w := range e.tracker.Writes() {
-		if w.Kind != fake.WriteUnplan || w.Item != planned || w.Text != "agent:plan" {
+		if w.Kind != fake.WriteUnplan || w.Item != planned || w.Text != "partition:plan" {
 			e.t.Errorf("write %+v", w)
 		}
 		n++
