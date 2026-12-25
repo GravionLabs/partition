@@ -111,6 +111,7 @@
         "red_base_issues": { "type": "boolean" },
         "dependency_issues": { "type": "boolean" },
         "code_scanning": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/code_scanning" }] },
+        "secret_scanning": { "type": "boolean" },
         "plan_issues": { "type": "boolean" },
         "plan_label": { "$ref": "#/$defs/label" },
         "refine_issues": { "type": "boolean" },

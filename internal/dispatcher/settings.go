@@ -351,9 +351,12 @@ func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Ac
 	}
 	// Asked before the transaction, which holds no call to GitHub; it refuses
 	// only a change that switches the issues on.
-	var refusal error
+	var refusal, secretRefusal error
 	if v.CodeScanning != nil && config.ValidRepository(change.Repo) {
 		refusal = CodeScanningRefusal(ctx, change.Repo, s.installation)
+	}
+	if v.SecretScanning && config.ValidRepository(change.Repo) {
+		secretRefusal = SecretScanningRefusal(ctx, change.Repo, s.installation)
 	}
 	_, _, err := changeRepository(ctx, s.store, change.Repo, user,
 		func(ctx context.Context, tx store.Tx, r *config.Repo, exists bool) error {
@@ -374,6 +377,9 @@ func (s *Server) changeRepositorySetting(ctx context.Context, account webauth.Ac
 			}
 			if r.CodeScanning == nil && v.CodeScanning != nil && refusal != nil {
 				return refusedValue{refusal}
+			}
+			if !r.SecretScanning && v.SecretScanning && secretRefusal != nil {
+				return refusedValue{secretRefusal}
 			}
 			name := r.Repo
 			*r = v.Repo
