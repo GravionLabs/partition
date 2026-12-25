@@ -147,6 +147,9 @@
         "repairs": {
           "$ref": "#/$defs/value"
         },
+        "behind": {
+          "$ref": "#/$defs/value"
+        },
         "budget": {
           "$ref": "#/$defs/value"
         },

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Takes the pictures of the web app in docs/images/ from a demo with invented
-# data. After a change of the web app (web/) or of the data of the demo
-# (internal/demo/), name the pages whose look the change altered and commit only
-# their pictures; CI does not compare them. After a conflict in a picture, take
-# the file of the base and retake your own pages. The pictures are taken with the
-# locale en-US and the time zone UTC, not those of the machine.
+# Takes the pictures of the web app, by default into docs/images/, from a demo
+# with invented data. git ignores that folder: no picture is committed. After a
+# change of the web app (web/) or of the data of the demo (internal/demo/), take
+# the pages whose look the change altered, look at them and show them in the pull
+# request. A release takes all of them (.github/workflows/release.yml). The
+# pictures are taken with the locale en-US and the time zone UTC, not those of
+# the machine.
 # Usage: screenshots.sh [<page>...]
-# The pages are control-room, board, items, releases, intake, flows, workers, tasks, settings,
-# item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
+# The pages are control-room, board, items, releases, intake, flows, workers, tasks, dashboard,
+# settings, settings-workers, settings-worker, item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
 # Without a page all are taken. No other file of the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it
@@ -19,7 +20,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # The pages of picturePages in deploy/screenshots_test.go; a test compares them.
-pages="control-room board items releases intake flows workers tasks settings item-handed-over item-flow item-merged-by-person"
+pages="control-room board items releases intake flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
 for name in "$@"; do
 	known=
 	for page in $pages; do
@@ -73,8 +74,10 @@ pictures=$(mktemp -d)
 cleanup() {
 	status=$?
 	trap - EXIT
-	if ! PARTITION_DEMO_IMAGE=${PARTITION_DEMO_IMAGE:-$built} bash "$repo/scripts/demo.sh" down --volumes --timeout 5 >&2; then
-		echo "screenshots: could not remove the project $project" >&2
+	# Shown only when it fails: what went wrong stays at the end of the output,
+	# which the release workflow quotes.
+	if ! removal=$(PARTITION_DEMO_IMAGE=${PARTITION_DEMO_IMAGE:-$built} bash "$repo/scripts/demo.sh" down --volumes --timeout 5 2>&1); then
+		printf '%s\nscreenshots: could not remove the project %s\n' "$removal" "$project" >&2
 		status=1
 	fi
 	[[ -z "$built" ]] || docker image rm --force "$built" >/dev/null 2>&1 || true

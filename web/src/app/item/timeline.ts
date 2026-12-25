@@ -107,6 +107,7 @@ const transition = [
   'item.merge_refused',
   'item.merge_failed',
   'item.merge_held',
+  'item.merge_waits',
   'item.withdrawn',
   'item.closed',
   'pull_request.closed',
@@ -246,6 +247,8 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return `Merge of ${request} asked for.`;
     case 'item.merge_held':
       return `Merge of ${request} waits for the end of the pause.`;
+    case 'item.merge_waits':
+      return `Merge of ${request} waits for ${text(data['behind'])}, whose conflict is solved first.`;
     case 'item.merge_done':
       return `Merged ${request}.`;
     case 'item.merge_refused':

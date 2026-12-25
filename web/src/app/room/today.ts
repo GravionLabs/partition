@@ -53,7 +53,7 @@ export function day(now: number): { since: string; until: string } {
     :host > p {
       margin: 0.5rem 0 0;
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `

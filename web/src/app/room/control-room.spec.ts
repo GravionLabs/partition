@@ -268,6 +268,18 @@ describe('ControlRoom', () => {
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
+  // On the tint of the area the muted color is below 4.5:1 in dark.
+  it('writes secondary text in needs you in the text color', async () => {
+    await render(full());
+
+    // jsdom resolves no custom property, so the rule itself is read.
+    const rule = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('')
+      .match(/\.needs\[[^\]]*\]\s*\{[^}]*\}/)?.[0];
+    expect(rule).toContain('--h-text-muted-color: var(--h-text-color)');
+  });
+
   it('shows the place of a waiting job that has one', async () => {
     const s = full();
     s.waiting_jobs[0].place = 2;
@@ -321,10 +333,35 @@ describe('ControlRoom', () => {
     );
     expect(mac).toContain('1 of 2 slots in use');
     expect(mac).toContain('Tags: linux');
-    expect(mac).not.toContain('silent');
-    expect(server).toContain('silent');
+    const tags = [...element.querySelectorAll('app-workers li hx-tag')];
+    expect(tags.map((t) => t.textContent!.trim())).toEqual(['Live', 'Silent']);
+    expect(tags.map((t) => t.querySelector('.hx-tag-icon')!.className)).toEqual([
+      expect.stringContaining('pi-circle-fill'),
+      expect.stringContaining('pi-exclamation-triangle'),
+    ]);
     expect(server).toContain('3 min ago');
     expect(server).toContain('claude account main , resets in 2 h');
+  });
+
+  it('tags the row and the card of a job that waits for the pause', async () => {
+    await render(
+      state(1, {
+        items: [item(3), item(4)],
+        waiting_jobs: [job(3, 'paused'), job(4)],
+      }),
+    );
+
+    const tags = (number: number) => [...row(number).querySelectorAll('hx-tag.paused')];
+    expect(tags(3).map((t) => t.textContent!.trim())).toEqual(['Paused']);
+    expect(tags(3)[0].querySelector('.hx-tag-icon')!.className).toContain('pi-pause');
+    expect(tags(4)).toEqual([]);
+
+    await TestBed.inject(Router).navigateByUrl('/board');
+    await settle();
+    const card = (number: number) =>
+      element.querySelector(`app-board a[data-key="acme/shop#${number}"]`)!;
+    expect(card(3).querySelector('hx-tag.paused')!.textContent!.trim()).toBe('Paused');
+    expect(card(4).querySelector('hx-tag.paused')).toBeNull();
   });
 
   it('gives the exact time on hover and to screen readers', async () => {
@@ -379,7 +416,7 @@ describe('ControlRoom', () => {
     expect(section('waiting')).not.toContain('No worker may work');
     await settle(pollEvery);
     expect(section('waiting')).toContain('No worker may work in this repository.');
-    expect(element.querySelector('app-workers')!.textContent).not.toContain('silent');
+    expect(element.querySelector('app-workers')!.textContent).not.toContain('Silent');
   });
 
   it('keeps the focus on its item among 200 while the lists change', async () => {

@@ -270,6 +270,9 @@ type Reactor struct {
 	// retries holds the closes that failed in this process. After a restart
 	// each open close is tried at once.
 	retries map[store.ItemRef]retry
+	// mergeWaits holds the merges that wait for that of another item, by the
+	// key of their request. After a restart each is read at once.
+	mergeWaits map[string]mergeWait
 	// flakyRetries holds the reports of flaky checks that wait, by repository
 	// and check.
 	flakyRetries map[flakyCheck]retry
@@ -349,7 +352,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 	r := &Reactor{
 		store: opts.Store, flows: opts.Flows, route: opts.Route, tasks: opts.TaskPolicy, tracker: opts.Tracker, host: opts.CodeHost,
 		now: opts.Now, sweep: opts.Sweep, pause: opts.ConflictPause, log: opts.Logger,
-		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{},
+		closeIssues: opts.CloseIssues, closed: opts.Closed, retries: map[store.ItemRef]retry{}, mergeWaits: map[string]mergeWait{},
 		flakyIssues: opts.FlakyIssues, issues: opts.Issues, flakyRetries: map[flakyCheck]retry{},
 		redBaseRepos: opts.RedBaseRepos,
 		syncHost:     opts.Sync, syncRetries: map[string]retry{},
@@ -1249,6 +1252,12 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 		writes = slices.DeleteFunc(writes, func(w write) bool {
 			return !writesDue && (!closeDue || (!timed(w.Action.Kind) && (!unmarking || w.Action.Kind != flow.ActionHandover)))
 		})
+		// A merge that waits for another one is no work of this pass, or the
+		// passes of the item would not end.
+		merges, first, err := r.dueMerges(ctx, held, ref, merges)
+		if err != nil {
+			return err
+		}
 		ran = len(writes) > 0 || len(merges) > 0 || len(reads) > 0 || len(bases) > 0 || len(runs) > 0 || len(tests) > 0
 		// An outcome that ran out of time is recorded all the same, in one
 		// transaction with the writes that follow from it.
@@ -1280,9 +1289,22 @@ func (r *Reactor) act(ctx context.Context, ref store.ItemRef, after int64, write
 				_, paused := pauses.Covering(ref.Repo)
 				return paused, err
 			}
+			var behind *store.ConflictedItem
+			m.waits = func(ctx context.Context, facts events.PullState) bool {
+				behind = r.waitsFor(ctx, m.key, ref.Repo, m.Pull, facts, first)
+				return behind != nil
+			}
 			typ, outcome := r.merge(ctx, ref, m.mergeRequest)
+			if behind != nil && typ == "" {
+				r.log.Info("merge waits", "item", ref.String(), "pull", m.Pull, "behind", behind.Item.String())
+				if err := record(EventMergeWaits, keyMergeWaits+m.key+"/"+behind.Item.String(), mergeWaits{
+					Request: m.Request, Pull: m.Pull, Head: m.Head, Behind: behind.Item.String(),
+				}); err != nil {
+					return fmt.Errorf("recording the wait of #%d: %w", m.Pull, err)
+				}
+			}
 			if typ == "" {
-				// Paused meanwhile: the request stays open.
+				// It waits or is paused meanwhile: the request stays open.
 				continue
 			}
 			prefix := map[string]string{
@@ -1485,6 +1507,9 @@ type mergeRequest struct {
 	// paused, when set, is asked right before the merge call; a pause leaves
 	// the request without an outcome.
 	paused func(ctx context.Context) (bool, error)
+	// waits, when set, is asked once nothing else is in the way of the merge; a
+	// merge that waits for another one leaves the request without an outcome.
+	waits func(ctx context.Context, facts events.PullState) bool
 }
 
 // withdrawnSince reports whether the issue of an item was taken back after the
@@ -1800,6 +1825,9 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 			o.Reason, o.Error = flow.RefusedProtectedPath, why
 			return flow.EventMergeRefused, o
 		}
+	}
+	if m.waits != nil && m.waits(ctx, state) {
+		return "", o
 	}
 	// The read comes first: a merge that happened is done, also when the issue
 	// was taken back after it.

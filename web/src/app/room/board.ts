@@ -10,7 +10,7 @@ import {
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router, RouterLink } from "@angular/router";
 import { map } from "rxjs";
-import { HxPageHeader } from "@gravionlabs/helix-ui";
+import { HxPageHeader, HxTag } from "@gravionlabs/helix-ui";
 import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { number } from "./format";
@@ -38,6 +38,7 @@ export const narrowBelow = "(width < 640px)";
     FilterSelect,
     GitHubLink,
     HxPageHeader,
+    HxTag,
     KeepFocus,
     NgTemplateOutlet,
     PriorityMark,
@@ -311,6 +312,9 @@ export const narrowBelow = "(width < 640px)";
               <span class="title">{{ card.row.title || "No title" }}</span>
               @if (filter.named() && group() !== "repo") {
                 <span class="repo">{{ card.row.repo }}</span>
+              }
+              @if (card.row.paused) {
+                <hx-tag class="paused" severity="warn" icon="pi pi-pause" value="Paused" />
               }
               <span class="line">
                 {{ card.row.line }}
