@@ -4,8 +4,8 @@ import {
   computed,
   effect,
   input,
+  model,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
 import { HxFlow, type HxFlowNode } from '@gravionlabs/helix-flow';
@@ -33,6 +33,7 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       margin-bottom: var(--h-space-2);
     }
     .frame {
+      height: 32rem;
       border: 1px solid var(--h-content-border-color);
       border-radius: var(--h-border-radius-md);
     }
@@ -68,11 +69,12 @@ export class FlowDiagram {
   /** The step the item is in. */
   readonly current = input.required<string>();
   readonly events = input.required<ReadEvent[]>();
+  /** Whether every disturbance is drawn, also those the item did not meet. */
+  readonly all = model(false);
   /** The name of the step a person chose. */
   readonly chosen = output<string>();
 
   protected readonly size = { width: 160, height: 80 };
-  protected readonly all = signal(false);
   protected readonly drawn = computed(
     () =>
       diagram(this.flow(), this.current(), this.events(), this.all()) ?? {
