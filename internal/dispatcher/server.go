@@ -79,6 +79,9 @@ type Options struct {
 	// BlockedOf is Blocked for the repositories the answer is about; with
 	// Repositories it replaces Blocked.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
+	// UnreadableOf gives those of the repositories whose last read failed, see
+	// github.Source.UnreadableOf; nil says that none is read.
+	UnreadableOf func(repos []string) []store.UnreadableRepo
 	// ReleaseRepos are the repositories with a release section; a start of the
 	// dispatcher records them for partition release start.
 	ReleaseRepos []string
@@ -139,6 +142,7 @@ type Server struct {
 	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	unreadableOf func(repos []string) []store.UnreadableRepo
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
@@ -195,6 +199,7 @@ func New(opts Options) (*Server, error) {
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
+		unreadableOf: opts.UnreadableOf,
 		held:         opts.Held,
 		seenProposal: opts.SeenProposal,
 		keepAlive:    opts.KeepAlive,

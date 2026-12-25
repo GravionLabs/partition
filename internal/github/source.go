@@ -77,6 +77,11 @@ type Source struct {
 	blocked map[string]map[int]blockedIssue
 	read    map[string]bool
 	seen    uint64
+	// unreadable holds the repositories whose last read failed, by their name
+	// in lower case, see noteRead.
+	unreadable map[string]store.UnreadableRepo
+	// changed are the repositories last given to KeepUnreadable, nil before.
+	changed Repositories
 
 	// woken tells Run that due is not empty.
 	woken chan struct{}
@@ -106,8 +111,9 @@ func NewSource(client *Client, log events.Log, repositories []string, logger *sl
 		releases: map[string]releaseHeads{},
 		due:      map[string]bool{}, woken: make(chan struct{}, 1), recordEvery: RecordEvery,
 		blocked: map[string]map[int]blockedIssue{}, held: map[string]map[int]heldIssue{}, read: map[string]bool{},
-		labels:    func(string) config.Labels { return config.DefaultLabels() },
-		planLabel: func(string) string { return "" },
+		unreadable: map[string]store.UnreadableRepo{},
+		labels:     func(string) config.Labels { return config.DefaultLabels() },
+		planLabel:  func(string) string { return "" },
 	}
 	s.current = func() Repositories { return fixed{s} }
 	return s, nil
