@@ -59,6 +59,7 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_PICTURES_USER` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the user of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_PASSWORD` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the password of the demo, made for one run; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_DIR` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | where the test writes; `screenshots.sh` sets it |
+| `PARTITION_PICTURES_PAGES` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the pages to take, all when empty; `screenshots.sh` sets it to its arguments |
 
 ## Tests, the gate and releases
 

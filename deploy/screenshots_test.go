@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,65 @@ func viewport(b *browsertest.Browser, width, height int) {
 		"width": width, "height": height, "deviceScaleFactor": pictureScale, "mobile": false})
 }
 
+// What says that a page shows its data.
+const (
+	roomData  = `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
+	boardData = `document.querySelectorAll('app-board a').length > 0`
+	itemsData = `document.querySelectorAll('app-items-page [data-item]').length > 3`
+	itemData  = `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The link to the settings comes with the answer of who is signed in.
+	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
+)
+
+// picturePages are the pages scripts/screenshots.sh takes; it names them too. A
+// narrow page is also taken at narrowWidth.
+var picturePages = []struct {
+	name, path, data string
+	narrow           bool
+}{
+	{"control-room", "/", roomData, true},
+	{"board", "/board", boardData, true},
+	{"items", "/items", itemsData, true},
+	{"workers", "/workers", workersData, true},
+	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
+	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},
+	{"item-merged-by-person", "/items/acme/shop/103",
+		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, false},
+}
+
+// picture is one file to take.
+type picture struct {
+	file, path, data, theme string
+	width                   int
+}
+
+// picturesOf lists the pictures of the named pages, of all pages without a name:
+// each theme and width a page has, a theme after the other.
+func picturesOf(names []string) ([]picture, error) {
+	known := map[string]bool{}
+	for _, p := range picturePages {
+		known[p.name] = true
+	}
+	for _, name := range names {
+		if !known[name] {
+			return nil, fmt.Errorf("no page %q", name)
+		}
+	}
+	var pictures []picture
+	for _, theme := range []string{"light", "dark"} {
+		for _, p := range picturePages {
+			if len(names) > 0 && !slices.Contains(names, p.name) {
+				continue
+			}
+			pictures = append(pictures, picture{p.name + "-" + theme + ".png", p.path, p.data, theme, pictureWidth})
+			if p.narrow {
+				pictures = append(pictures, picture{p.name + "-narrow-" + theme + ".png", p.path, p.data, theme, narrowWidth})
+			}
+		}
+	}
+	return pictures, nil
+}
+
 // TestTakeScreenshots takes the pictures for scripts/screenshots.sh, which
 // starts the demo it needs; go test alone skips it.
 func TestTakeScreenshots(t *testing.T) {
@@ -119,6 +179,10 @@ func TestTakeScreenshots(t *testing.T) {
 	if chrome == "" || dir == "" {
 		t.Fatal("no Chrome or no directory for the pictures")
 	}
+	pictures, err := picturesOf(strings.Fields(os.Getenv("PARTITION_PICTURES_PAGES")))
+	if err != nil {
+		t.Fatal(err)
+	}
 	b := browsertest.Start(t, chrome)
 	b.Call("Page.enable", map[string]any{})
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
@@ -127,64 +191,39 @@ func TestTakeScreenshots(t *testing.T) {
 	fixLocale(t, b)
 	signInDemo(b, address, os.Getenv("PARTITION_PICTURES_USER"), os.Getenv("PARTITION_PICTURES_PASSWORD"))
 
-	room := `document.querySelectorAll('app-rows a:not(.poimen)').length > 0 && document.querySelector('app-today dl') !== null`
-	if err := waitFor(b, room, time.Minute); err != nil {
+	if err := waitFor(b, roomData, time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
-	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
-	// The link to the settings comes with the answer of who is signed in.
-	workers := `document.querySelectorAll('app-workers-page li a.settings').length > 0`
-	pages := []struct {
-		name, path, data string
-		width            int
-	}{
-		{"control-room", "/", room, pictureWidth},
-		{"control-room-narrow", "/", room, narrowWidth},
-		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
-		{"board-narrow", "/board", `document.querySelectorAll('app-board a').length > 0`, narrowWidth},
-		{"items", "/items", items, pictureWidth},
-		{"items-narrow", "/items", items, narrowWidth},
-		{"workers", "/workers", workers, pictureWidth},
-		{"workers-narrow", "/workers", workers, narrowWidth},
-		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
-		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
-		{"item-merged-by-person", "/items/acme/shop/103",
-			item + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, pictureWidth},
-	}
-	for _, theme := range []string{"light", "dark"} {
+	for _, p := range pictures {
 		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
-			map[string]any{"name": "prefers-color-scheme", "value": theme}}})
-		for _, p := range pages {
-			name := p.name + "-" + theme + ".png"
-			viewport(b, p.width, pictureHeight)
-			b.Call("Page.navigate", map[string]any{"url": address + p.path})
-			// The page before is gone once the address and a new count are there.
-			b.Until(name, fmt.Sprintf(`location.pathname === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
-			data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, theme == "dark", p.data)
+			map[string]any{"name": "prefers-color-scheme", "value": p.theme}}})
+		viewport(b, p.width, pictureHeight)
+		b.Call("Page.navigate", map[string]any{"url": address + p.path})
+		// The page before is gone once the address and a new count are there.
+		b.Until(p.file, fmt.Sprintf(`location.pathname === '%s' && window.__pending !== undefined && document.readyState === 'complete'`, p.path), time.Minute)
+		data := fmt.Sprintf(`document.documentElement.classList.contains('app-dark') === %t && %s`, p.theme == "dark", p.data)
+		if err := waitFor(b, data, time.Minute); err != nil {
+			t.Fatalf("%s: %v", p.file, err)
+		}
+		height, err := b.Evaluate(fullHeight)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if full, ok := height.(float64); ok && int(full) > pictureHeight {
+			viewport(b, p.width, int(full))
 			if err := waitFor(b, data, time.Minute); err != nil {
-				t.Fatalf("%s: %v", name, err)
+				t.Fatalf("%s: %v", p.file, err)
 			}
-			height, err := b.Evaluate(fullHeight)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if full, ok := height.(float64); ok && int(full) > pictureHeight {
-				viewport(b, p.width, int(full))
-				if err := waitFor(b, data, time.Minute); err != nil {
-					t.Fatalf("%s: %v", name, err)
-				}
-			}
-			picture, err := shrink(b.Capture())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(picture) >= maxPicture {
-				t.Errorf("%s: %d bytes, not below %d", name, len(picture), maxPicture)
-			}
-			if err := os.WriteFile(filepath.Join(dir, name), picture, 0o644); err != nil {
-				t.Fatal(err)
-			}
+		}
+		shot, err := shrink(b.Capture())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(shot) >= maxPicture {
+			t.Errorf("%s: %d bytes, not below %d", p.file, len(shot), maxPicture)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p.file), shot, 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
