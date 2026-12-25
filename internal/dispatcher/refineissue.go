@@ -73,6 +73,9 @@ type refineShowRecord struct {
 	Version  int      `json:"version,omitempty"`
 	SHA256   string   `json:"sha256,omitempty"`
 	Comments []string `json:"comments,omitempty"`
+	// Text is the version the answers made; a first version is the result of
+	// its task.
+	Text *protocol.Refinement `json:"text,omitempty"`
 	// Collecting is the collecting issue.
 	Collecting int `json:"collecting,omitempty"`
 	// Questions, BodySHA256, First and Discarded are those of EventRefineShown.
@@ -80,6 +83,9 @@ type refineShowRecord struct {
 	BodySHA256 string `json:"body_sha256,omitempty"`
 	First      bool   `json:"first,omitempty"`
 	Discarded  bool   `json:"discarded,omitempty"`
+	// Rounds is, of EventRefineShown, the number of sessions on answers whose
+	// outcome the collecting issue shows.
+	Rounds int `json:"rounds,omitempty"`
 }
 
 // refineShown is what the log holds about the collecting issue of a run.
@@ -87,16 +93,29 @@ type refineShown struct {
 	versions   map[int]refineShowRecord
 	collecting int
 	last       *refineShowRecord
+	answered   []refineAnswered
 }
 
 func readRefineShown(ctx context.Context, s *store.Store, repo string, run int) (refineShown, error) {
 	out := refineShown{versions: map[int]refineShowRecord{}}
 	all, err := s.RefineRunEvents(ctx, store.SourceDispatcher, repo, run,
-		EventRefineVersion, EventRefineListed, EventRefineShown)
+		EventRefineVersion, EventRefineListed, EventRefineShown,
+		EventRefineAnswered)
 	if err != nil {
 		return out, err
 	}
 	for _, ev := range all {
+		if ev.Type == EventRefineAnswered {
+			var a refineAnswered
+			if err := json.Unmarshal(ev.Payload, &a); err != nil {
+				return out, fmt.Errorf("event %d: %w", ev.Position, err)
+			}
+			out.answered = append(out.answered, a)
+			for _, v := range a.Versions {
+				out.versions[v.Issue] = v
+			}
+			continue
+		}
 		var p refineShowRecord
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
 			return out, fmt.Errorf("event %d: %w", ev.Position, err)
@@ -170,9 +189,34 @@ func (r *Reactor) showRefines(ctx context.Context) error {
 type refineEntry struct {
 	number int
 	end    refineRecord
-	// result is nil when the task failed or was dropped.
-	result *protocol.Refinement
-	now    events.RefinedIssue
+	// first is the result of the task, nil when it failed or was dropped;
+	// result is the latest version, first until answers made another.
+	first, result *protocol.Refinement
+	now           events.RefinedIssue
+}
+
+// refineEntries are the issues of a run with their latest versions and as they
+// are now.
+func (r *Reactor) refineEntries(ctx context.Context, run *refineRun, log refineShown) ([]refineEntry, error) {
+	tasks, err := refineTasks(ctx, r.store, run)
+	if err != nil {
+		return nil, err
+	}
+	var entries []refineEntry
+	for _, taken := range run.issues {
+		e := refineEntry{number: taken.Number, end: run.ended[taken.Number]}
+		if e.end.Step == flow.StepDone {
+			if e.first, err = refineResult(ctx, r.store, tasks[run.cause(taken.Number)].Ref); err != nil {
+				return nil, err
+			}
+		}
+		e.result = cmp.Or(log.versions[e.number].Text, e.first)
+		if e.now, err = r.refinements.RefinedIssue(ctx, run.repo, taken.Number); err != nil {
+			return nil, &refineTrackerError{err}
+		}
+		entries = append(entries, e)
+	}
+	return entries, nil
 }
 
 // state says what became of the issue since its version was made.
@@ -211,22 +255,9 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		log.collecting == 0 && len(log.versions) == 0) {
 		return r.closeDiscarded(ctx, run)
 	}
-	tasks, err := refineTasks(ctx, r.store, run)
+	entries, err := r.refineEntries(ctx, run, log)
 	if err != nil {
 		return err
-	}
-	var entries []refineEntry
-	for _, taken := range run.issues {
-		e := refineEntry{number: taken.Number, end: run.ended[taken.Number]}
-		if e.end.Step == flow.StepDone {
-			if e.result, err = refineResult(ctx, r.store, tasks[run.cause(taken.Number)].Ref); err != nil {
-				return err
-			}
-		}
-		if e.now, err = r.refinements.RefinedIssue(ctx, run.repo, taken.Number); err != nil {
-			return &refineTrackerError{err}
-		}
-		entries = append(entries, e)
 	}
 
 	for _, e := range entries {
@@ -246,7 +277,8 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 	}
 
 	mark := refinementMark(run)
-	body, questions, more := refinementBody(mark, run, entries, log.versions)
+	body, questions, more := refinementBody(mark, run, entries, log)
+	rounds := len(log.answered)
 	sum := sha256.Sum256([]byte(body))
 	hash := hex.EncodeToString(sum[:])
 
@@ -285,13 +317,21 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		log.collecting = number
 	}
 
-	if log.last == nil {
+	if log.last == nil || log.last.Rounds < rounds {
 		// The body of a discarded run too names the comments that hold the
 		// questions it has no room for; the texts are not shown any more.
 		comments := more
-		if !run.discarded {
+		switch {
+		case run.discarded:
+		case log.last == nil:
 			for _, e := range entries {
 				comments = append(comments, log.versions[e.number].Comments...)
+			}
+		default:
+			for _, a := range log.answered[log.last.Rounds:] {
+				for _, v := range a.Versions {
+					comments = append(comments, v.Comments...)
+				}
 			}
 		}
 		for _, c := range comments {
@@ -301,7 +341,7 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 	}
 
-	if log.last == nil || log.last.BodySHA256 != hash {
+	if log.last == nil || log.last.BodySHA256 != hash || log.last.Rounds != rounds {
 		if !written {
 			if err := r.refinements.SetIssueBody(ctx, run.repo, log.collecting, body); err != nil {
 				return &refineTrackerError{err}
@@ -314,7 +354,7 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 		}
 		if err := r.recordShown(ctx, EventRefineShown, key, refineShowRecord{
 			Repo: run.repo, Run: run.number, Collecting: log.collecting, Questions: questions,
-			BodySHA256: hash, First: log.last == nil && !run.discarded, Discarded: run.discarded,
+			Rounds: rounds, BodySHA256: hash, First: log.last == nil && !run.discarded, Discarded: run.discarded,
 		}); err != nil {
 			return err
 		}
@@ -332,6 +372,9 @@ func (r *Reactor) showRefine(ctx context.Context, run *refineRun, read time.Time
 // closeDiscarded records that nothing more follows from a discarded run that
 // was ready, so that it is not looked at again.
 func (r *Reactor) closeDiscarded(ctx context.Context, run *refineRun) error {
+	if err := r.dropAnswerTasks(ctx, run); err != nil {
+		return err
+	}
 	if err := appendRefine(ctx, r.store, EventRefineClosed, run.key("refine-closed"),
 		refineRecord{Repo: run.repo, Run: run.number, Outcome: refineDropped}); err != nil {
 		return err
@@ -425,9 +468,30 @@ func versionComments(run, version int, e refineEntry) []string {
 
 // refinementBody is the body of the collecting issue, the number of open
 // questions and the comments for the questions that do not fit into the body.
-func refinementBody(mark string, run *refineRun, entries []refineEntry, versions map[int]refineShowRecord) (string, int, []string) {
+func refinementBody(mark string, run *refineRun, entries []refineEntry, log refineShown) (string, int, []string) {
 	var head, failed strings.Builder
 	var questions []string
+	// numbers are those of the questions; open counts them per issue.
+	var numbers []int
+	open := map[int]int{}
+	for _, q := range runQuestions(entries, log.answered) {
+		if !q.open() {
+			continue
+		}
+		open[q.issue]++
+		var b strings.Builder
+		b.WriteString(q.question.Question + "\n")
+		for j, o := range q.question.Options {
+			fmt.Fprintf(&b, "\n%c) %s", 'A'+j, o)
+		}
+		fmt.Fprintf(&b, "\n\nRecommended: %c. %s", 'A'+q.question.Recommendation-1, q.question.Reason)
+		if q.state == protocol.QuestionOpen {
+			b.WriteString("\n\nStill unclear: " + q.text)
+		}
+		numbers = append(numbers, q.number)
+		questions = append(questions, fmt.Sprintf("**Question %d**, about #%d:\n\n%s", q.number, q.issue,
+			code("text", b.String())))
+	}
 	fmt.Fprintf(&head, "%s\nThe partition dispatcher wrote this issue for refine run %d, and writes its text anew when the run "+
 		"changes: **what is added to this text is lost and not read**.\n", mark, run.number)
 	if run.discarded {
@@ -449,26 +513,27 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, versions
 			continue
 		}
 		v := e.result
-		fmt.Fprintf(&head, "| #%d | %s | %s | %d | %d | %s |\n", e.number, v.Verdict, v.Size,
-			versions[e.number].Version, len(v.Questions), state)
-		for _, q := range v.Questions {
-			var b strings.Builder
-			b.WriteString(q.Question + "\n")
-			for j, o := range q.Options {
-				fmt.Fprintf(&b, "\n%c) %s", 'A'+j, o)
-			}
-			fmt.Fprintf(&b, "\n\nRecommended: %c. %s", 'A'+q.Recommendation-1, q.Reason)
-			questions = append(questions, fmt.Sprintf("**Question %d**, about #%d:\n\n%s", len(questions)+1, e.number,
-				code("text", b.String())))
+		verdict := v.Verdict
+		switch {
+		case open[e.number] > 0:
+			verdict = protocol.RefinementQuestions
+		case verdict == protocol.RefinementQuestions:
+			verdict = protocol.RefinementChanged
 		}
+		fmt.Fprintf(&head, "| #%d | %s | %s | %d | %d | %s |\n", e.number, verdict, v.Size,
+			log.versions[e.number].Version, open[e.number], state)
 	}
 	if failed.Len() > 0 {
 		head.WriteString("\n## Failed\n" + failed.String())
 	}
-	foot := "## How to answer and to release\n\n" +
-		"Answer in a comment of this issue in your own words, such as `1 yes, 2 rather B, the rest as recommended`. " +
+	answering := "Answer in a comment of this issue in your own words, such as `1 yes, 2 rather B, the rest as recommended`. " +
+		"A session works the answers in about 2 minutes after your last one; name an issue as `#12` to change it without a question."
+	if len(log.answered) >= answerSessions {
+		answering = "This run takes no more answers."
+	}
+	foot := "## How to answer and to release\n\n" + answering + " " +
 		"Release with a line of its own in a new comment: `/release all`, or `/release` and the numbers, such as `/release #12 #14`.\n\n" +
-		"partition does not read these comments yet: until it does, take a version over into its issue by hand and release it there. " +
+		"partition does not read releases yet: until it does, take a version over into its issue by hand and release it there. " +
 		"`partition refine discard` ends the run.\n"
 
 	b := head.String() + "\n## Questions\n\n"
@@ -484,12 +549,21 @@ func refinementBody(mark string, run *refineRun, entries []refineEntry, versions
 	}
 	var more []string
 	if fit < len(questions) {
-		b += fmt.Sprintf("Questions %d to %d do not fit here and stand in comments below.\n\n", fit+1, len(questions))
+		b += fmt.Sprintf("Questions %d to %d do not fit here and stand in comments below.\n\n", numbers[fit], numbers[len(numbers)-1])
 		blocks := make([]block, 0, len(questions)-fit)
 		for _, q := range questions[fit:] {
 			blocks = append(blocks, plain(q))
 		}
-		more = refinementComments(run.number, "questions", "Questions of the run", blocks)
+		what, worked := "questions", 0
+		for _, a := range log.answered {
+			if !a.Failed {
+				worked = a.Round
+			}
+		}
+		if worked > 0 {
+			what += " round=" + strconv.Itoa(worked)
+		}
+		more = refinementComments(run.number, what, "Questions of the run", blocks)
 	}
 	return b + foot, len(questions), more
 }

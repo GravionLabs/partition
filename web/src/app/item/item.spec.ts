@@ -48,6 +48,27 @@ const page = () => element.querySelector('app-item')!.textContent!.replace(/\s+/
 const entries = () =>
   [...element.querySelectorAll('[data-entry]')].map((e) => e.getAttribute('data-entry'));
 
+const entry = (id: string) => element.querySelector<HTMLElement>(`[data-entry="${id}"]`)!;
+/** The title of a session with the text of its tag. */
+const said = (id: string) =>
+  [...entry(id).querySelectorAll('.title > *')].map((e) => e.textContent!.trim()).join(' ');
+
+/** A refused merge as one transition of five events, a second apart. */
+const refusedMerge: ReadEvent[] = (
+  [
+    ['item.merge_requested', { pull: 57 }],
+    ['item.merge_refused', { pull: 57, reason: 'workflow_files' }],
+    ['item.step_changed', { from: 'merge', to: 'handover' }],
+    ['tracker.write', { kind: 'handover', reason: 'red' }],
+  ] as const
+).map(([type, data], i) => ({
+  ...recorded[0],
+  position: 20 + i,
+  time: `2026-12-22T10:30:0${i}Z`,
+  type,
+  data,
+}));
+
 const merged = () => ({
   ...item(42, 'review'),
   title: 'Add a <basket>',
@@ -95,15 +116,133 @@ describe('ItemPage', () => {
       'job-3',
       'job-2',
       'job-1',
-      'event-2',
       'event-1',
     ]);
-    expect(page()).toContain('Implement on mac, succeeded');
+    expect(said('job-1')).toBe('Implement on mac Succeeded');
     expect(page()).toContain('8 min · $1.23 · pull request #57 · 2 tool calls, last Edit');
-    expect(page()).toContain('Review on server, lost its lease');
-    expect(page()).toContain('Fix on mac, cancelled');
+    expect(said('job-2')).toBe('Review on server Lost');
+    expect(said('job-4')).toBe('Fix on mac Stopped');
     expect(page()).toContain('item.something_new');
     expect(page()).toContain('basket.go:27');
+  });
+
+  it('puts the entries under their day, with the time of day and a relative time', async () => {
+    dispatcher.itemParts = {
+      0: part(
+        [{ ...recorded[0], position: 0, time: '2026-12-21T10:00:00Z', type: 'x.y' }, ...recorded],
+        16,
+      ),
+    };
+    dispatcher.snapshot = state(16, { items: [merged()], read_at: '2026-12-22T11:00:00Z' });
+    await render();
+
+    const headings = [...element.querySelectorAll('app-item h3')].map((h) => h.textContent);
+    expect(headings).toEqual(['Tuesday, December 22, 2026', 'Monday, December 21, 2026']);
+    const lists = [...element.querySelectorAll('app-item ol.timeline')];
+    expect(lists[1].querySelector('[data-entry]')!.getAttribute('data-entry')).toBe('event-0');
+
+    const [clock, ago] = entry('job-1').querySelectorAll('.when time');
+    expect(clock.textContent!.trim()).toMatch(/^\d{1,2}:01/);
+    expect(clock.getAttribute('datetime')).toBe('2026-12-22T10:01:00Z');
+    expect(ago.querySelector('[aria-hidden="true"]')!.textContent).toBe('59 min ago');
+    expect(ago.querySelector('.read')!.textContent).toMatch(/Dec 22, 2026, \d{1,2}:01:00/);
+  });
+
+  it.each([
+    ['succeeded', undefined, 'Succeeded', 'pi-check-circle'],
+    ['failed', undefined, 'Failed', 'pi-times-circle'],
+    ['cancelled', undefined, 'Stopped', 'pi-stop-circle'],
+    ['succeeded', 'changes', 'Changes asked for', 'pi-pencil'],
+    ['succeeded', 'approve', 'Approved', 'pi-thumbs-up'],
+    ['failed', 'approve', 'Failed', 'pi-times-circle'],
+  ])('tags a %s session with verdict %s as %s', async (outcome, verdict, text, icon) => {
+    dispatcher.findings = { ...findings, reviews: [] };
+    dispatcher.itemParts = {
+      0: part(
+        recorded.map((e) =>
+          e.position === 7 ? { ...e, data: { ...e.data, outcome, result: { verdict } } } : e,
+        ),
+        16,
+      ),
+    };
+    await render();
+
+    const tag = entry('job-1').querySelector('hx-tag')!;
+    expect(tag.textContent!.trim()).toBe(text);
+    expect(tag.querySelector(`.${icon}`)).not.toBeNull();
+    expect(entry('job-2').querySelector('hx-tag')!.textContent!.trim()).toBe('Lost');
+  });
+
+  const details = (id: string) => entry(id).querySelector('details')!;
+
+  it('shows one transition as one entry with details, whose events have addresses', async () => {
+    dispatcher.itemParts = { 0: part(refusedMerge, 23) };
+    await render();
+
+    expect(entries()).toEqual(['event-20']);
+    expect(details('event-20').open).toBe(false);
+    expect(details('event-20').querySelectorAll('[data-detail]')).toHaveLength(4);
+    const links = [...entry('event-20').querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(
+      [20, 20, 21, 22, 23].map((n) => `/items/acme/shop/42#event-${n}`),
+    );
+  });
+
+  it.each(['job-1', 'event-1'])('shows the entry %s of the address', async (id) => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    await render(`/items/acme/shop/42#${id}`);
+
+    expect(document.activeElement).toBe(entry(id));
+    expect(scrolled.mock.contexts).toEqual([entry(id)]);
+    expect(entry(id).classList).toContain('target');
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+
+  it('opens the details that hold the event of the address, only once', async () => {
+    const scrolled = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrolled;
+    dispatcher.itemParts = { 0: part(refusedMerge, 23) };
+    await render('/items/acme/shop/42#event-22');
+
+    const detail = entry('event-20').querySelector('[data-detail="event-22"]')!;
+    expect(details('event-20').open).toBe(true);
+    expect(scrolled.mock.contexts).toEqual([detail]);
+    expect(detail.classList).toContain('target');
+
+    // What arrives live does not open what the person closed, nor scroll.
+    details('event-20').open = false;
+    dispatcher.stream.send({ ...recorded[0], position: 40, type: 'x.y' });
+    await settle();
+    expect(details('event-20').open).toBe(false);
+    expect(scrolled.mock.contexts).toHaveLength(1);
+
+    // Its link shows it again.
+    entry('event-20').querySelector<HTMLAnchorElement>('a[href$="#event-22"]')!.click();
+    await settle(1);
+    expect(details('event-20').open).toBe(true);
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+
+  it('keeps open details open when an entry arrives live, also one folded into them', async () => {
+    dispatcher.itemParts = { 0: part(refusedMerge.slice(0, 3), 22) };
+    dispatcher.snapshot = state(22, { items: [merged()] });
+    await render();
+    const before = details('event-20');
+    before.open = true;
+
+    dispatcher.stream.send(refusedMerge[3], {
+      ...recorded[0],
+      position: 30,
+      time: '2026-12-23T10:00:00Z',
+      type: 'x.y',
+    });
+    await settle();
+
+    expect(entries()).toEqual(['event-30', 'event-20']);
+    expect(details('event-20')).toBe(before);
+    expect(before.open).toBe(true);
+    expect(before.querySelectorAll('[data-detail]')).toHaveLength(4);
   });
 
   it('writes the cost of a session as the locale of the browser does', async () => {
@@ -155,7 +294,7 @@ describe('ItemPage', () => {
     dispatcher.itemParts = { 0: part(recorded.slice(0, 5), 5) };
     dispatcher.snapshot = state(5, { items: [merged()] });
     await render();
-    expect(page()).toContain('Implement on mac, running now');
+    expect(said('job-1')).toBe('Implement on mac Running');
     expect(page()).toContain('1 tool call, last Bash');
 
     // One it has, one new one, and one of another item.
@@ -166,12 +305,12 @@ describe('ItemPage', () => {
     });
     await settle();
     expect(page()).toContain('2 tool calls, last Edit');
-    expect(page()).toContain('running now');
-    expect(entries()).toEqual(['job-1', 'event-2', 'event-1']);
+    expect(said('job-1')).toBe('Implement on mac Running');
+    expect(entries()).toEqual(['job-1', 'event-1']);
 
     dispatcher.stream.send({ ...recorded[6], position: 8 });
     await settle();
-    expect(page()).toContain('Implement on mac, succeeded');
+    expect(said('job-1')).toBe('Implement on mac Succeeded');
   });
 
   const cards = () =>

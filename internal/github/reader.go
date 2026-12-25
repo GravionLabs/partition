@@ -180,6 +180,16 @@ func (s *Source) reconcileItems(ctx context.Context, repo string) error {
 		}
 		maps.Copy(numbers, labeled)
 	}
+	// Nor do the collecting issues, whose comments are read.
+	if s.collecting != nil {
+		collecting, err := s.collecting(ctx, repo)
+		if err != nil {
+			return err
+		}
+		for _, n := range collecting {
+			numbers[n] = true
+		}
+	}
 	err = each(slices.Sorted(maps.Keys(numbers)), func(n int) error {
 		err := s.ObserveItem(ctx, ViaReader, repo, n)
 		if err == nil && reopened[n] {

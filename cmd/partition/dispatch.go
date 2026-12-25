@@ -226,6 +226,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
+			return dispatcher.CollectingIssues(ctx, s, repo)
+		})
 		source.UsePauses(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {

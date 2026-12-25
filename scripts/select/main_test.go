@@ -49,6 +49,8 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "the guide", files: []string{"docs/running.md"}, web: "build", tests: []string{"cmd/partition", "docs"}},
 		{name: "a compared document", files: []string{"docs/protocol.md"}, web: "none",
 			tests: []string{"docs", "internal/protocol"}, not: []string{"deploy", "scripts"}},
+		// A test of web/ reads the types of the reference of events.
+		{name: "the reference of events", files: []string{"docs/events.md"}, web: "all", tests: []string{"docs"}},
 		// The dispatcher embeds the web app, so its test needs the app built.
 		{name: "a document the dispatcher is compared with", files: []string{"docs/read.md"}, web: "build",
 			tests: []string{"docs", "internal/protocol", "internal/dispatcher"}, not: []string{"deploy", "scripts"}},

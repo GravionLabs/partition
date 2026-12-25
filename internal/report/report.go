@@ -244,7 +244,11 @@ type Report struct {
 	Releases []Release `json:"releases"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Groups are the figures by flow version or model, after GroupBy only.
+	Groups *Groups `json:"groups,omitzero"`
 	Measured
+
+	grouped grouped
 }
 
 // Read reads the report of a period from the store; an empty repo means every
@@ -341,6 +345,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 		return Report{}, err
 	}
 	if out.Flaky, err = buildFlaky(records, period); err != nil {
+		return Report{}, err
+	}
+	if out.grouped, err = groupData(records, period); err != nil {
 		return Report{}, err
 	}
 	itemEvents := map[store.ItemRef][]store.Event{}
