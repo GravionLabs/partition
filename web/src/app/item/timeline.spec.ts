@@ -292,7 +292,8 @@ describe('a withdrawal', () => {
 /** The types of docs/events.md that are of no item of an issue. */
 const elsewhere = [
   // Of a repository, not of an item.
-  ...['plan.requested', 'refine.labeled', 'check.flaky', 'base.red', 'base.green'],
+  ...['plan.requested', 'refine.labeled', 'refine.commented', 'check.flaky'],
+  ...['base.red', 'base.green'],
   ...['release.conflicting', 'release.clean', 'defect.reported', 'defect.withdrawn'],
   ...['issue.released', 'issue.release_marked', 'issue.release_ended'],
   // Of a release or a task, which are items of their own.
@@ -312,10 +313,12 @@ const elsewhere = [
   ...['report.entry_refused', 'rules.accepted', 'rules.proposal_refused', 'plan.started'],
   ...['plan.closed', 'refine.requested', 'refine.skipped', 'refine.ended', 'refine.ready'],
   ...['refine.discarded', 'refine.closed', 'refine.version', 'refine.listed', 'refine.shown'],
+  ...['refine.answered'],
   ...['observe.limits', 'project_review.limits', 'rhythm.noted', 'check.flaky_reported'],
   ...['dependency.reported', 'dependency.alerts_read', 'dependency.alerts_reported'],
   // Of the instance, its users and workers, and the demo.
-  ...['dispatcher.started', 'worker.version', 'worker.added', 'worker.token_replaced'],
+  ...['dispatcher.started', 'backup.started', 'backup.finished', 'worker.version'],
+  ...['worker.added', 'worker.token_replaced'],
   ...['worker.removed', 'worker.slots_limited', 'worker.slots_unlimited', 'dispatch.paused'],
   ...['dispatch.unpaused', 'priority.changed', 'setting.changed', 'demo.loaded', 'demo.blocked'],
 ];
