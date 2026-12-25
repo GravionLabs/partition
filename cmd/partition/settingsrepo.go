@@ -79,6 +79,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
+	openLimit := flags.Int("open-items-limit", 0, "how many items may be in work before no new one is started, 0 to 100; 0 starts none")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
@@ -109,7 +110,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			at:    flags.String(k.name+"-at", "", "the time of day of "+k.name+" by rhythm, HH:MM"),
 			zone:  flags.String(k.name+"-time-zone", "", "the time zone of --"+k.name+"-at, such as Europe/Berlin")})
 	}
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit, open-items-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -154,7 +155,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	if given["inherit"] {
 		inherited = labelList(*inherit)
 		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit"}, key) || given[key] {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit", "open-items-limit"}, key) || given[key] {
 				return usageError()
 			}
 		}
@@ -221,6 +222,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		if given["review-proposals-limit"] {
 			r.ReviewProposalsLimit = reviewLimit
 		}
+		if given["open-items-limit"] {
+			r.OpenItemsLimit = openLimit
+		}
 		boolean("refine-proposals", &r.RefineProposals, *refineProposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
 		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
@@ -255,6 +259,8 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.RefineLimit = nil
 			case "review-proposals-limit":
 				r.ReviewProposalsLimit = nil
+			case "open-items-limit":
+				r.OpenItemsLimit = nil
 			case "refine-at":
 				r.RefineAt = nil
 			}

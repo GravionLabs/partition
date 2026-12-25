@@ -59,6 +59,8 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return 'Its user is switched off.';
     case 'not_granted':
       return 'The repository is not granted to its user.';
+    case 'open_items_limit':
+      return 'Its repository has as many items in work as its limit.';
     case 'no_worker':
       return 'No worker may work in this repository.';
     case 'no_worker_seen':

@@ -19,24 +19,24 @@ var fields = map[string][]string{
 	"read.md": {"repos", "workers", "daily_cost_limit", "accept_label", "skip_labels", "dependency_issues", "old_labels_ended",
 		"refine_issues", "refine_label", "refine_limit",
 		"refine_at", "refine_on_label", "refine_clears", "rhythms",
-		"refine_proposals", "review_proposals_limit", "code_scanning"},
+		"refine_proposals", "review_proposals_limit", "open_items_limit", "code_scanning"},
 	// The names of event types.
 	"events.md":     {"code_scanning"},
 	"github-app.md": {"code_scanning"},
 	// The pull of a worker, a result shape and the reason a job waits.
-	"protocol.md": {"repos", "proposals", "daily_cost_limit"},
+	"protocol.md": {"repos", "proposals", "daily_cost_limit", "open_items_limit"},
 	// The pull of a worker.
 	"worker.md": {"repos"},
 	// The names of a term in the protocol.
-	"GLOSSARY.md": {"repos", "accept_label", "old_labels_ended", "rhythms"},
+	"GLOSSARY.md": {"repos", "open_items_limit", "accept_label", "old_labels_ended", "rhythms"},
 	// The reason a job waits and the tool of the MCP server.
-	"running.md": {"daily_cost_limit", "workers"},
+	"running.md": {"daily_cost_limit", "open_items_limit", "workers"},
 	// A shape of a result.
 	"flow.md": {"proposals"},
 	// A table of the database.
 	"store.md": {"workers"},
 	// The same reason and tool in the skill.
-	"state.md": {"daily_cost_limit", "workers"},
+	"state.md": {"daily_cost_limit", "open_items_limit", "workers"},
 	"SKILL.md": {"workers"},
 	// The name of a tool of the MCP server.
 	"mcp-tools.md": {"workers"},

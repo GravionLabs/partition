@@ -1321,6 +1321,25 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 [`partition status`](#read-the-state) and the [read side](read.md#slot-limits) show use, what holds now, why (maximum, schedule or by hand), until when, and the maximum. A job that waits only because of a limit names [`slot_limit`](read.md#why-a-job-waits) as its reason.
 
+## Limit the items in work
+
+A pause also stops merges. To let the work on a repository drain without starting more, give it a limit:
+
+```sh
+partition settings repo set acme/website --open-items-limit 5 --by alice
+partition settings repo set acme/website --open-items-limit 0 --by alice         # start nothing new
+partition settings repo set acme/website --inherit open-items-limit --by alice   # no limit again
+```
+
+The web app has it on the page of the repository, under Labels, as "Items in work".
+
+- With as many items in work as the limit, no new issue is started. Reviews, fixes, conflicts, merges and tasks go on.
+- An item is in work from its first session until it is merged, handed over or taken back. One that was started goes on, also above a limit that was lowered, and one a person gives back.
+- It holds from the next pull of a worker, without a restart.
+- A job that waits for it names [`open_items_limit`](read.md#why-a-job-waits) as its reason.
+
+Many open pull requests change the same files, and each merge can bring the others into conflict; fewer at a time mean fewer sessions that only solve conflicts.
+
 ## Start a task
 
 This section is on the page [Tasks](tasks.md#start-a-task).

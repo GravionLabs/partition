@@ -149,7 +149,8 @@ func hasFreeSlot(live, slots int) bool { return live < slots }
 type Capabilities struct {
 	FreeSlots int
 	Accounts  []protocol.Account
-	// Work tells which items are in work. The zero value compares no paths.
+	// Work tells which items are in work and how many may be. The zero value
+	// compares no paths and has no limit.
 	Work InWork
 	// Repos restricts the claim to jobs of these repositories, compared
 	// without case; nil is every repository.
@@ -277,7 +278,8 @@ type ClaimedJob struct {
 }
 
 // ClaimJob gives out no job to a worker of a user who is switched off, none while the instance is paused or the cost of the day
-// has reached its limit, and none of a paused repository.
+// has reached its limit, none of a paused repository, and no first job of an
+// issue in a repository with as many items in work as its limit (Capabilities.Work).
 //
 // ClaimJob leases at most one job to a worker, in one transaction with the
 // River job state and a job.leased event. A job matches when it runs
@@ -430,6 +432,9 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if candidates, err = dropAboveLimit(ctx, tx, caps.Work, candidates); err != nil {
 		return nil, err
 	}
 	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {

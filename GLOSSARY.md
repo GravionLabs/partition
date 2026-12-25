@@ -136,6 +136,14 @@ Names: command line `partition item`; protocol `item` and `items`; labels none; 
 
 _Avoid_: ticket, card, task (a session without an issue)
 
+### Items in work limit
+
+The items in work limit is how many items of a repository may be in work before partition starts no new one; 0 starts none.
+
+Names: command line `settings repo set --open-items-limit`; protocol `open_items_limit`, also the reason a job waits; labels none; web app "Items in work".
+
+_Avoid_: slot limit (which is that of a worker), pause (which also stops merges)
+
 ### Job
 
 A job is one session that the dispatcher queues for a worker.

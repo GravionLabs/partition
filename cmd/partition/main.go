@@ -179,6 +179,7 @@ Commands:
                                  --config (to switch code scanning issues
                                  on),
                                  --review-proposals-limit, --refine-proposals,
+                                 --open-items-limit,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,

@@ -259,6 +259,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
+| `--open-items-limit <n>` | how many items may be in work before no new one is started, 0 to 100; `0` starts none; default no limit |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
 | `--plan-issues` | the plan label starts a planning session; default `false` |
 | `--plan-label <label>` | the plan label, default `partition:plan` |
@@ -274,7 +275,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at`, `review-proposals-limit` or `open-items-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |

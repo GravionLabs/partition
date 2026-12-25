@@ -419,6 +419,8 @@ func waitText(reason string) string {
 		return "its user is switched off (" + reason + ")"
 	case protocol.WaitNotGranted:
 		return "the repository is not granted to its user (" + reason + ")"
+	case protocol.WaitOpenItemsLimit:
+		return "its repository has as many items in work as its limit (" + reason + ")"
 	}
 	return reason
 }

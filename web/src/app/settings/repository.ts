@@ -29,6 +29,8 @@ export interface Repository {
   proposals: boolean;
   /** The most open proposals of project reviews; absent or null is the default. */
   review_proposals_limit?: number | null;
+  /** How many items may be in work before no new one is started; absent or null is no limit. */
+  open_items_limit?: number | null;
   /** Absent unless on, which needs refine runs. */
   refine_proposals?: boolean;
   plan_issues: boolean;
@@ -90,6 +92,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   /** Separated by commas. */
   refineClears: string;
   reviewProposalsLimit: string;
+  openItemsLimit: string;
   refineAt: string;
   releases: boolean;
   candidateWorkflow: string;
@@ -138,6 +141,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   refineLimit: r.refine_limit?.toString() ?? '',
   refine_proposals: r.refine_proposals ?? false,
   reviewProposalsLimit: r.review_proposals_limit?.toString() ?? '',
+  openItemsLimit: r.open_items_limit?.toString() ?? '',
   refineAt: r.refine_at ?? '',
   refine_on_label: r.refine_on_label ?? false,
   refineClears: r.refine_clears?.join(', ') ?? '',
@@ -171,6 +175,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
     dependency_issues: d.dependency_issues,
     proposals: d.proposals,
     review_proposals_limit: d.reviewProposalsLimit.trim() ? Number(d.reviewProposalsLimit) : null,
+    open_items_limit: d.openItemsLimit.trim() ? Number(d.openItemsLimit) : null,
     refine_proposals: d.refine_proposals,
     plan_issues: d.plan_issues,
     plan_label: d.planLabel.trim() || null,
@@ -261,6 +266,13 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.review_proposals_limit != null) {
     lines.push(`At most ${r.review_proposals_limit} open proposals of project reviews`);
   }
+  if (r.open_items_limit != null) {
+    lines.push(
+      r.open_items_limit === 0
+        ? 'No new item is started'
+        : `No new item is started with ${r.open_items_limit} in work`,
+    );
+  }
   if (r.refine_at != null) {
     lines.push(`Refine runs start at ${r.refine_at}`);
   }
@@ -320,6 +332,7 @@ export const sections = {
     'refine_clears',
     'refine_at',
     'review_proposals_limit',
+    'open_items_limit',
   ],
   switched: switches.map((s) => s.key),
   release: ['release'],
@@ -430,7 +443,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|open_items_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';
