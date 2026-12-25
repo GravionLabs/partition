@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -248,7 +249,9 @@ type Reactor struct {
 
 	closeIssues func(repo string) bool
 	closed      func(repo string)
-	mu          sync.Mutex
+	// passed is when ProcessAll last ended without an error.
+	passed atomic.Pointer[time.Time]
+	mu     sync.Mutex
 	// retries holds the closes that failed in this process. After a restart
 	// each open close is tried at once.
 	retries map[store.ItemRef]retry
@@ -439,6 +442,27 @@ func (r *Reactor) Run(ctx context.Context) {
 // issues that are due. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
+	err := r.processAll(ctx)
+	if err == nil {
+		now := r.now()
+		r.passed.Store(&now)
+	}
+	return err
+}
+
+// Loop is the reaction loop as GET /healthz judges it: by the last ProcessAll
+// that ended without an error. It never waits for a running pass.
+func (r *Reactor) Loop() *Loop {
+	return &Loop{Every: r.sweep, LastGood: func() time.Time {
+		if at := r.passed.Load(); at != nil {
+			return *at
+		}
+		return time.Time{}
+	}}
+}
+
+// processAll is one pass of ProcessAll.
+func (r *Reactor) processAll(ctx context.Context) error {
 	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {

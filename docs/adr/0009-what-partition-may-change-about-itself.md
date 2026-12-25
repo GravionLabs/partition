@@ -76,6 +76,8 @@ It records the release with the SHA-256 of the text. The reader accepts a mark o
 
 **Note of 2026-12-24, proposed** (#507, [ADR 0013](0013-issues-are-refined-together.md#what-changes-in-other-adrs)): the list above holds for a release by the dispatcher itself. After a person released a refined version, the dispatcher sets the mark in every step, whatever `self_release` says, and the reader accepts it with the record of that release. The template of [Text from logs, findings and issues is data](#text-from-logs-findings-and-issues-is-data) holds for the issues of the watching session, not for a released version.
 
+**Note of 2026-12-25, proposed** (#576, [ADR 0014](0014-what-a-person-may-do-in-the-web-app.md#what-changes-in-other-adrs)): the same holds after a person handed an issue over in the web app.
+
 ### Protected paths
 
 No session changes these without a person:

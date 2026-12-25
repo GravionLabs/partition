@@ -38,6 +38,13 @@ services:
       - --key=/etc/partition/dispatcher.key
     environment:
       PARTITION_DATABASE_URL: postgres://partition:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/partition?sslmode=disable
+    # The image has no shell: the binary asks itself and trusts exactly the
+    # mounted certificate (docs/running.md, "Health").
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/partition", "health", "--dispatcher=https://dispatcher:8443", "--cert=/etc/partition/dispatcher.crt", "--timeout=5s"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
     depends_on:
       postgres:
         condition: service_healthy
