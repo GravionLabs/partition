@@ -972,7 +972,14 @@ The page shows the title, the step, the pull request, the sessions used of the b
 
 The texts of the event log are shown in another way, here and in the [control room](#the-control-room): the code of a refused merge in plain words, such as "only a person may merge a change to workflow files" for `workflow_files` (a code the app does not know stays as it is recorded), and what stands between backticks as code. They stay text; HTML in them is not read.
 
-The timeline has one entry per session, the newest first, with role, worker, duration, result, cost where the harness names one, the summary, the tool calls and the findings of a review with path and line. A session that was cancelled or lost its lease says so. Merge, handover and what else happened to the item have entries of their own; an event of a type the app does not know is shown by its name. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
+Once the whole history is read, the page shows the item in short, above the steps:
+
+- **Known cost**: the sum of the costs the sessions name, a lower bound, and for how many of the ended sessions it is known. Without any it says `unknown`, not 0.
+- **Time worked** and **Time waited**: of the time partition had the item, from its acceptance to its merge, handover or end, and again from when it got it back, the part with a session and the part without. Both grow while partition has it.
+- **Sessions**: how many, and how many per role, running ones among them.
+- **Review rounds**: the reviews that ended with a verdict.
+
+The timeline has one entry per session, the newest first, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary, the tool calls and the findings of a review with path and line. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. A session that was cancelled, also because its job was dropped, or lost its lease says so. Merge, handover and what else happened to the item have entries of their own; an event of a type the app does not know is shown by its name. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
 
 The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
@@ -1063,13 +1070,13 @@ The page **Labels** has the two [labels of the instance](configuration.md#settin
 
 **Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so.
 
-There is one column per step that has an item, whose header has both numbers, such as `implement: 4 running, 13 waiting`, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
+There is one column per step that has an item, whose header has both numbers, such as `implement: 4 running, 13 waiting`, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
 
 In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. Many columns scroll sideways inside the board.
 
 ### The workers
 
-**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
+**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
 
 ### What the views mean
 

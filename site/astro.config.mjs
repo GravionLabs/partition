@@ -3,8 +3,10 @@ import starlight from '@astrojs/starlight';
 import helixStarlight from '@gravionlabs/helix-starlight';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
-import { pages } from './pages.mjs';
+import { pages, references } from './pages.mjs';
 import { remarkBaseLinks } from './src/lib/base-links.mts';
+
+const guides = Object.keys(pages).filter((name) => !references.includes(name));
 
 // `/<repository>/` on GitHub Pages; the workflow sets SITE_BASE.
 const base = process.env['SITE_BASE'] ?? '/';
@@ -23,7 +25,7 @@ export default defineConfig({
       title: 'partition',
       description: 'Ready GitHub issues become reviewed, merged code, with the coding agents of several machines.',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/GravionLabs/partition' }],
-      sidebar: ['software-factory', 'overview', ...Object.keys(pages)],
+      sidebar: ['software-factory', 'overview', ...guides, { label: 'Reference', items: references }],
       // The hero of the theme has no place for a picture.
       components: { Hero: './src/components/Hero.astro' },
       plugins: [

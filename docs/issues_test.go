@@ -25,9 +25,9 @@ var (
 	wholeSpan   = regexp.MustCompile("^`([^`]+)`$")
 )
 
-// sources calls goFile with every file of the binary and prompt with every
+// eachSource calls goFile with every file of the binary and prompt with every
 // prompt. internal/fake and internal/demo hold invented data.
-func sources(t *testing.T, goFile func(*ast.File), prompt func(string)) {
+func eachSource(t *testing.T, goFile func(*ast.File), prompt func(string)) {
 	t.Helper()
 	for _, folder := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(filepath.Join("..", folder), func(path string, entry fs.DirEntry, err error) error {
@@ -130,7 +130,7 @@ func TestTheLabelsOfTheIssuePageAreThoseOfTheCode(t *testing.T) {
 	for _, label := range append(config.DefaultLabels().Skip, config.DefaultLabels().Accept) {
 		code[label] = true
 	}
-	sources(t, func(file *ast.File) {
+	eachSource(t, func(file *ast.File) {
 		for _, label := range labelsOf(file) {
 			code[label] = true
 		}
@@ -182,7 +182,7 @@ func TestTheMarksOfTheIssuePageAreThoseOfTheCode(t *testing.T) {
 			}
 		}
 	}
-	sources(t, func(file *ast.File) {
+	eachSource(t, func(file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			if e, ok := n.(ast.Expr); ok {
 				if value, ok := literal(e); ok && strings.HasPrefix(value, "<!--") {

@@ -25,6 +25,8 @@ The [releases](#releases) and their events are those of the repositories of its 
 
 ## Exchanges
 
+The routes of both listeners are in the [reference of endpoints](endpoints.md), the event types in the [reference of events](events.md), the tools of `partition mcp` in the [reference of MCP tools](mcp-tools.md).
+
 All are served on the listener of the worker protocol, with its certificate, so a reader pins the same fingerprint. It presents `Authorization: Bearer <read token>`; without a token, or with an unknown, revoked or worker token, the status is 401.
 
 ```sh

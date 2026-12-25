@@ -80,6 +80,13 @@ export function repositories(state: ReadState, selected: string): string[] {
 export const issue = (repo: string, number: number) =>
   `https://github.com/${repo}/issues/${number}`;
 
+/** The route of the page of an item. */
+export const itemPage = (repo: string, number: number) => [
+  '/items',
+  ...repo.split('/'),
+  String(number),
+];
+
 /** `owner/name` as poimen accepts it, without what stands for a directory. */
 const onGitHub = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
 
@@ -125,7 +132,7 @@ export function room(state: ReadState, repo: string): Room {
     title,
     line,
     since,
-    route: ['/items', ...e.repo.split('/'), String(e.number)],
+    route: itemPage(e.repo, e.number),
     ...priorityOf(items.get(`${e.repo}#${e.number}`)),
   });
   // The oldest first: what is new is added at the end of its list.
@@ -263,7 +270,7 @@ export function board(state: ReadState, repo: string): Board {
       title: i.title ?? '',
       line,
       since,
-      href: issue(i.repo, i.number),
+      route: itemPage(i.repo, i.number),
       ...priorityOf(i),
     });
     const running = leases.get(key);
