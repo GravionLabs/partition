@@ -53,8 +53,8 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 		"section of the file":     `{"name":"flows","revision":0,"value":null}`,
 		"rhythm of another kind": repositoryChange("o/r", strings.Replace(repositoryValue, `"on":false`,
 			`"on":false,"rhythms":{"observe":{"every_weeks":4,"at":"02:00","time_zone":"UTC"}}`, 1)),
-		"label of a repository":   `{"name":"accept_label","repo":"o/r","revision":0,"value":"go"}`,
-		"one label as a list":     `{"name":"accept_label","revision":0,"value":["go"]}`,
+		"label of a repository": `{"name":"accept_label","repo":"o/r","revision":0,"value":"go"}`,
+		"one label as a list":   `{"name":"accept_label","revision":0,"value":["go"]}`,
 	} {
 		if _, err := DecodeSettingChange([]byte(body)); err == nil {
 			t.Errorf("%s is taken", name)
