@@ -266,6 +266,7 @@ release)
   result ;;
 course) cat "$COURSE"; result ;;
 slow) echo started > "$TRACE/started"; sleep 0.5; result ;;
+plant) . "$TRACE/plant"; result ;;
 esac
 `
 
