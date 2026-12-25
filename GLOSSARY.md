@@ -256,6 +256,14 @@ Names: command line `task start refine`; protocol `refinement`; labels none; web
 
 _Avoid_: plan (which is the comment of a planning task), review
 
+### Collecting issue
+
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+
+Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+
+_Avoid_: summary issue, refinement issue
+
 ### Refine run
 
 A refine run is the refinement of several issues of one repository together, with one `refine` task for each.
