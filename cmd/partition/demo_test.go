@@ -137,7 +137,8 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 		t.Errorf("figures of the day: %+v", totals)
 	}
 	// The dashboard shows findings by kind.
-	period, err := report.Read(ctx, s, start.Add(-10*time.Minute), time.Now().Add(time.Minute), "")
+	// The reviews of the finished items began before the day of this demo.
+	period, err := report.Read(ctx, s, start.Add(-24*time.Hour), time.Now().Add(time.Minute), "")
 	if err != nil {
 		t.Fatal(err)
 	}
