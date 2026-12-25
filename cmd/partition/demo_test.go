@@ -283,6 +283,27 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	}
 }
 
+// With a fixed clock the demo is loaded relative to it, not to the machine.
+func TestDemoLoadGoesByTheFixedClock(t *testing.T) {
+	config := demoConfig(t)
+	pool, _ := demoStore(t)
+	t.Setenv(demo.EnvClock, "yesterday")
+	if code, out := runDemo("load", "--config", config); code != 1 || !strings.Contains(out, demo.EnvClock) {
+		t.Errorf("no time: exit %d: %s", code, out)
+	}
+	t.Setenv(demo.EnvClock, "2026-01-15T14:00:00Z")
+	if code, out := runDemo("load", "--config", config); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var newest time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT max(created_at) FROM events`).Scan(&newest); err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2026, 1, 15, 14, 0, 0, 0, time.UTC); !newest.Equal(want) {
+		t.Errorf("the newest event is of %s, want %s", newest.UTC(), want)
+	}
+}
+
 func TestDemoLoadRefusesADatabaseThatHoldsAnything(t *testing.T) {
 	config := demoConfig(t)
 	ref := store.ItemRef{Repo: "owner/name", Number: 1}
