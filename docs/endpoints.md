@@ -25,6 +25,8 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `GET /v1/report` | a read token | — | [`read-report`](../schema/protocol/read-report.schema.json) |
 | `GET /v1/flows` | a read token | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a read token | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
+| `GET /v1/open-issues` | a read token | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |
+| `GET /v1/open-issue` | a read token | — | [`read-open-issue`](../schema/protocol/read-open-issue.schema.json) |
 | `POST /webhooks/github` | GitHub, with the signature of the [webhook secret](github-app.md#configuration); there is the route only when GitHub is configured | a delivery of GitHub | — |
 
 The exchanges of a worker are described in [the protocol](protocol.md), the reads in [the read side](read.md#exchanges).
@@ -47,6 +49,8 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
+| `GET /v1/open-issues` | a linked person | — | [`read-open-issues`](../schema/protocol/read-open-issues.schema.json) |
+| `GET /v1/open-issue` | a linked person | — | [`read-open-issue`](../schema/protocol/read-open-issue.schema.json) |
 | `GET /v1/settings` | a linked person, who sees [what their role allows](read.md#read-and-change-settings) | — | [`settings`](../schema/protocol/settings.schema.json) |
 | `POST /v1/settings` | `partition-admin`; `partition-operator` for their own [settings](read.md#read-and-change-settings) | [`setting-change`](../schema/protocol/setting-change.schema.json) | [`setting-change-response`](../schema/protocol/setting-change-response.schema.json), [`setting-conflict`](../schema/protocol/setting-conflict.schema.json) with 409 |
 | `GET /v1/prompts` | a linked person | — | [`read-prompts`](../schema/protocol/read-prompts.schema.json) |

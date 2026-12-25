@@ -45,6 +45,7 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 - **`GET /v1/report?since=<time>&until=<time>`**, with an optional `repo=<owner/repo>`, answers with the [report of the period](#report-of-a-period): its quality and disturbance figures, their rates and its items.
 - **`GET /v1/flows`** answers with the [flows and the routes to them](#flows-and-routes).
 - **`GET /v1/intake`** answers with the [intake](#intake): the open proposals and the issues with the accept label that are not accepted, each with the reason.
+- **`GET /v1/open-issues?repo=<owner/repo>`** answers with the [open issues partition does not have yet](#open-issues), and **`GET /v1/open-issue?repo=<owner/repo>&number=<n>`** with the text of one of them.
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends, the report of a period or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
@@ -204,7 +205,7 @@ The report has the quality and disturbance figures of [`partition report`](repor
 
 ## A signed-in person
 
-The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows` and `GET /v1/intake` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends`, `GET /v1/report`, `GET /v1/flows`, `GET /v1/intake`, `GET /v1/open-issues` and `GET /v1/open-issue` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
@@ -538,6 +539,50 @@ A reader sees the repositories of its user, with `--all` every one, in `issues` 
     "repo": "acme/shop", "number": 58, "user": "alice", "read_at": "2026-12-19T08:00:00Z", "code": "proposal"
   }],
   "unread_repos": ["acme/new"]
+}
+```
+
+## Open issues
+
+`GET /v1/open-issues?repo=<owner/repo>` lists the open issues of one repository that partition does not have yet, so that a person can read one before handing it over. `GET /v1/open-issue?repo=<owner/repo>&number=<n>` gives the text of one of them. The shapes are [`read-open-issues.schema.json`](../schema/protocol/read-open-issues.schema.json) and [`read-open-issue.schema.json`](../schema/protocol/read-open-issue.schema.json).
+
+Left out, in the list and as a text, are the pull requests and every issue partition has:
+
+- an item, ended or not
+- an open [proposal](flow.md#proposals-from-a-report), by the event log or by its label
+- a collecting issue of a refine run
+- an issue of the [intake](#intake)
+- an issue with the accept label: it is an item or in the intake, at the latest after the next read of the reader
+
+The list has `repo`, `read_at`, `refinement`, which says whether the refinement is switched on for the repository, and `issues` by number, each with `number`, `title`, `labels`, `created_at` and `refine`, which says that it has the refine label. The text has `repo`, `number`, `title`, `body`, `body_sha256`, the hash of the [ready mark](github-app.md#the-ready-mark), `read_at` and `refinement`.
+
+The list is read from GitHub when it is asked for, once for requests at the same time, and kept for 5 minutes, with `read_at` the time of that read; `refresh=true` reads anew. What partition has is not kept: it is that of the time of each answer. A text is read from GitHub at each request. Both readers, `rest` and `pinax`, give the same list: it is read from GitHub with either.
+
+A reader sees the repositories of its user, with `--all` every one. A repository the reader may not see and one that accepts no new items get the same answer as one that does not exist: 404 with `no_repo`. An issue that is not in the list is 404 with `no_issue`, without a GitHub App the answer is 404 with `no_github`, and a failed read of GitHub is 502 with `github_read_failed`, which leaves a kept list as it is.
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "read_at": "2026-12-19T10:00:00Z",
+  "refinement": true,
+  "issues": [{
+    "number": 61, "title": "[PBI] feat: remember the basket", "labels": ["enhancement"],
+    "created_at": "2026-12-18T15:30:00Z", "refine": false
+  }]
+}
+```
+
+```js
+{
+  "version": 1,
+  "repo": "acme/shop",
+  "number": 61,
+  "title": "[PBI] feat: remember the basket",
+  "body": "## Acceptance criteria\n\n1. The basket is there after a reload.",
+  "body_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "read_at": "2026-12-19T10:00:05Z",
+  "refinement": true
 }
 ```
 

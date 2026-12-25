@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-open-issues.schema.json",
+  "title": "read open issues",
+  "type": "object",
+  "required": ["version", "repo", "read_at", "refinement", "issues"],
+  "properties": {
+    "version": { "const": 1 },
+    "repo": { "$ref": "common.schema.json#/$defs/name" },
+    "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "refinement": { "type": "boolean" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["number", "title", "labels", "created_at", "refine"],
+        "properties": {
+          "number": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "refine": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

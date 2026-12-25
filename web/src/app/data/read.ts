@@ -289,6 +289,38 @@ export interface ReadIntakeIssue {
   code: 'proposal' | 'skip_label' | 'no_mark' | 'mark_outdated' | 'blocked' | 'requires' | 'kind_refused';
 }
 
+/** The open issues of a repository that partition does not have yet. */
+export interface ReadOpenIssues {
+  version: number;
+  repo: string;
+  /** When GitHub was read. */
+  read_at: string;
+  /** Whether the refinement is switched on for the repository. */
+  refinement: boolean;
+  issues: ReadListedIssue[];
+}
+
+export interface ReadListedIssue {
+  number: number;
+  title: string;
+  labels: string[];
+  created_at: string;
+  /** It has the refine label. */
+  refine: boolean;
+}
+
+/** The text of one open issue; body_sha256 is the hash of the ready mark. */
+export interface ReadOpenIssue {
+  version: number;
+  repo: string;
+  number: number;
+  title: string;
+  body: string;
+  body_sha256: string;
+  read_at: string;
+  refinement: boolean;
+}
+
 /** The figures of a period; a figure without data is null. */
 export interface ReadTotals {
   version: number;
