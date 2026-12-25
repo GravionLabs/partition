@@ -392,6 +392,29 @@ func TestWhoSeesAllGetsTheNumbersOfTheCommand(t *testing.T) {
 			!reflect.DeepEqual(got.MedianMergeToReportSeconds, want.Defects.Median) {
 			t.Errorf("%q: %s\nwant %s", name, body, data)
 		}
+		// The items of each count are told apart by their own fields.
+		var merged, byHand, reverted, handovers, conflicts, lost int
+		for _, i := range got.Items {
+			switch {
+			case i.MergedAt == nil:
+			case i.Outcome == report.Merged:
+				merged++
+			case i.Outcome == report.MergedByHand:
+				byHand++
+			default:
+				t.Errorf("%q: %+v has a merge", name, i)
+			}
+			if i.Reverted {
+				reverted++
+			}
+			handovers += len(i.HandedOverAt)
+			conflicts += i.Conflicts
+			lost += i.LeaseLosses
+		}
+		if a, b := []int{merged, byHand, reverted, handovers, conflicts, lost},
+			[]int{got.Merged, got.MergedByHand, got.Reverted, got.Handovers, got.Conflicts, got.LeaseLosses}; !slices.Equal(a, b) {
+			t.Errorf("%q: the items add up to %v, the counts are %v", name, a, b)
+		}
 		if len(got.Items) != len(want.Items) {
 			t.Fatalf("%q: %d items, want %d", name, len(got.Items), len(want.Items))
 		}
@@ -510,5 +533,42 @@ func TestRequestsForOneReportReadTheLogOnce(t *testing.T) {
 	wg.Wait()
 	if n := reads.Load(); n != 1 {
 		t.Errorf("read %d times, want 1", n)
+	}
+}
+
+// A merge and a handover of before the period are not listed as those of it.
+func TestAnItemOfTheReportNamesTheMergeAndTheHandoversOfThePeriod(t *testing.T) {
+	w := newReportWorld(t)
+	w.accept(ownMerged)
+	w.add(&ownMerged, store.SourceDispatcher, flow.EventMergeDone, `{}`)
+	merged := w.clock.Now()
+	w.step(ownMerged, flow.StepMerged)
+	w.accept(ownHandedOver)
+	handedOver := w.clock.Now()
+	w.handover(ownHandedOver, "merge_failed")
+	token := w.readToken("owner", true)
+
+	got, body := w.report(token, "")
+	if len(got.Items) != 2 || got.Items[0].MergedAt == nil || !got.Items[0].MergedAt.Equal(merged) ||
+		len(got.Items[0].HandedOverAt) != 0 || got.Items[1].MergedAt != nil || len(got.Items[1].HandedOverAt) != 1 ||
+		!got.Items[1].HandedOverAt[0].Equal(handedOver) {
+		t.Errorf("report: %s", body)
+	}
+
+	// A session after the merge keeps the merged item in a later period.
+	later := w.clock.Now().Add(time.Hour)
+	w.clock.Advance(2 * time.Hour)
+	w.session("owner", ownMerged, flow.RoleReview, 1, `{"verdict":"approve","commit":"abc"}`)
+	resp := get(t, w.ctx, w.http.Client(), w.http.URL+reportPath(later, later.Add(24*time.Hour), ""), token)
+	defer resp.Body.Close()
+	var after protocol.ReadReport
+	w.must(json.NewDecoder(resp.Body).Decode(&after))
+	for _, i := range after.Items {
+		if i.MergedAt != nil || len(i.HandedOverAt) != 0 {
+			t.Errorf("a later period: %+v", i)
+		}
+	}
+	if len(after.Items) == 0 {
+		t.Error("a later period has no item")
 	}
 }

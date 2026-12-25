@@ -33,7 +33,7 @@ export const sortFields = [
 export type SortField = (typeof sortFields)[number];
 
 /** Every address parameter of this page alone: none is carried to another page. */
-const own = ['q', 'step', 'user', 'priority', 'mine', 'sort', 'dir', 'page'];
+const own = ['q', 'step', 'user', 'priority', 'mine', 'sort', 'dir', 'page', 'since', 'until', 'outcome', 'day'];
 
 export function readChoice(query: ParamMap): Choice {
   // The own items are a choice among the users.

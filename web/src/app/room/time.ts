@@ -31,6 +31,12 @@ const twoDigits = {
 /** `h23`: midnight is 00, not 24. */
 const clock = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 
+/** The date alone in the time zone of the browser: "25.12.2026". */
+export function date(time: number): string {
+  const part = dateParts(time, twoDigits);
+  return `${part('day')}.${part('month')}.${part('year')}`;
+}
+
 /** Date and time in the time zone of the browser: "25.12.2026, 17:17:44". */
 export function exact(time: number): string {
   const part = dateParts(time, { ...twoDigits, ...clock, second: '2-digit' });
