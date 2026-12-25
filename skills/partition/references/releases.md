@@ -33,6 +33,7 @@ A task is a session that delivers no issue; it costs money like any session ([st
 | `acceptance` | the merged result is to be tried as a user would; `--since` takes a commit or a time |
 | `observe` | a report of what went wrong or cost too much is wanted; it needs `--since` with a time, and `--allow-cost` once a [cost limit of it](../../../docs/configuration.md#tasks) was passed |
 | `learn` | review findings come back and rules against them are wanted; `--since` takes a time |
+| `project-review` | where the repository stands as a project, what is missing and what comparable projects offer is wanted; it writes nothing, and `task show` prints the report, which may name a security flaw |
 
 `--cause <text>` names what the task is for, so that the same cause starts one task. `--needs <tag>` asks for a worker with that tag, such as `browser`. Some kinds write issues on GitHub: say which before you ask for the yes.
 

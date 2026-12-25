@@ -68,7 +68,7 @@ _Avoid_: check (a run on the code host), rule
 
 To give back is to let partition go on with an item that was handed over.
 
-Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app "Given back to partition" in the timeline.
+Names: command line `item resume`; protocol `/v1/give-back`, the event `item.resumed` and the MCP tool `give_back`; labels none, `agent:handover` is removed; web app the button "Give back to partition", and "Given back to partition" in the timeline.
 
 _Avoid_: resume (only as the name of the command), retry, unpause
 
@@ -223,6 +223,14 @@ A task is a session that delivers no issue.
 Names: command line `partition task`; protocol `tasks`; labels none; web app none.
 
 _Avoid_: item, job
+
+### Project review
+
+A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+
+Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
+
+_Avoid_: project audit, `flow:review` (which reviews an application for an issue)
 
 ### Tier
 

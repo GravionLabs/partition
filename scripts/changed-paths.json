@@ -26,6 +26,7 @@
     {"paths": ["internal/*/*.go", "internal/*/*/*.go", "cmd/*/*.go"], "tests": ["docs"], "why": "the reference of events is compared with these sources"},
     {"paths": ["cmd/partition/*.go", "internal/protocol/*.go", "internal/github/*.go"], "tests": ["internal/dispatcher"], "why": "the reference of endpoints reads the routes and paths of these sources"},
     {"paths": ["schema/protocol/"], "tests": ["internal/dispatcher"], "why": "the reference of endpoints names these schemas"},
+    {"paths": ["docs/issues.md"], "tests": ["internal/github", "internal/dispatcher"], "why": "their tests read its example and its table of lines"},
     {"paths": ["docs/images/"], "tests": ["deploy"], "why": "compared with the pictures a demo gives"},
     {"paths": ["internal/flow/*.go", "internal/github/codehost.go"], "tests": ["docs"], "why": "the reasons of the handover guide are compared with these sources"},
     {"paths": ["internal/dispatcher/*.go", "internal/events/*.go"], "tests": ["docs"], "why": "the class diagram of the README is compared with these sources"},

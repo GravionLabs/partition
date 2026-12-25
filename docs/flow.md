@@ -1,6 +1,6 @@
 # Flows and the reaction loop
 
-A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go). Terms: [flow](../GLOSSARY.md#flow), [step](../GLOSSARY.md#step), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [gate](../GLOSSARY.md#gate), [claim](../GLOSSARY.md#claim), [task](../GLOSSARY.md#task).
+A flow decides what follows an event of an item ([ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md)); the reaction loop of the dispatcher hands it the events and stores its decisions. Packages [`internal/flow`](../internal/flow/) and [`internal/dispatcher`](../internal/dispatcher/reactor.go). Terms: [flow](../GLOSSARY.md#flow), [step](../GLOSSARY.md#step), [policy](../GLOSSARY.md#policy), [route](../GLOSSARY.md#route), [gate](../GLOSSARY.md#gate), [claim](../GLOSSARY.md#claim), [task](../GLOSSARY.md#task). Which label of an issue leads to which flow, and everything else partition reads from an issue: [What partition reads from an issue](issues.md).
 
 ## The flow
 
@@ -46,7 +46,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -398,6 +398,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
+| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; only a person starts it | nothing |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
@@ -433,7 +434,7 @@ stateDiagram-v2
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
 | `running` | `task.dropped`, then `job.dropped` | `dropped`, when no worker had taken the session; one that runs finishes |
 
-The table is that of v1 of a task. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
+The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has a flow of its own with two sessions. `sync` is at v2, which goes on from the pull request to its [review and merge](#a-conflicting-release-pull-request).
 
 `done`, `failed` and `dropped` are final. Why a task failed is the `reason` of its `item.step_changed` event. No task is handed over, and no task labels an issue.
 
@@ -441,6 +442,47 @@ The table is that of v1 of a task. `sync` is at v2, which goes on from the pull 
 - **Policy.** User and base come from the [repository](configuration.md#repositories-and-labels) of the store, harness, tier, prompt and budget from [`tasks`](configuration.md#tasks), with built-in defaults. It is stored with the task at its first decision.
 - **Routes** never give a task flow to an issue, and `partition.yaml` refuses one in `flows`.
 - **Start.** A call inside the dispatcher (`dispatcher.StartTask`) or [`partition task start`](running.md#start-a-task).
+
+### Reviewing a project
+
+A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. Only a person [starts it](running.md#review-a-project). It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. It writes nothing: it changes no file, pushes nothing and writes nothing to GitHub; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
+
+The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
+
+<!-- flow-diagram: project-review -->
+```mermaid
+stateDiagram-v2
+  state "new" as new
+  state "investigate (session)" as investigate
+  state "check (session)" as check
+  state "done (end)" as done
+  [*] --> new
+  new --> investigate: the task is requested
+  investigate --> check: the session gave its report
+  check --> done: the check confirmed the findings, or looked at them a second time
+  done --> [*]
+```
+
+| Disturbance from | To | Cause |
+| :-- | :-- | :-- |
+| `check` (session) | `investigate` (session) | the check did not confirm a finding, the first time |
+| every step | `failed` (end) | a session failed, gave no result or ran out of tries |
+| every step | `dropped` (end) | the task was taken back |
+<!-- /flow-diagram: project-review -->
+
+| Step | Event | Next |
+| :-- | :-- | :-- |
+| `new` | `task.requested` | `investigate`: a session of the role `project-review`, result `project_review` |
+| `investigate` | its report | `check`: a session of the role `project-review-check`, result `report_check`, which gets the report |
+| `check` | every finding confirmed | `done` |
+| `check` | a finding not confirmed, the first time, with budget for two more sessions | `investigate`: the report goes back with the notes of the check |
+| `check` | a finding not confirmed otherwise | `done`, the finding marked as not confirmed |
+
+Lost, failed and cancelled sessions, a dropped task and the budget follow the rules of the table above, with a budget of 5 by default: the two sessions, the one way back with two more, and one for a lost lease. A task whose budget is used before the check ends as `failed`. After `task.dropped` a session that runs may finish, but no further one is started: a report given then is not checked (`dropped`), and one that is checked then does not go back (`done`).
+
+- **Input.** The command that starts it reads, with the login of the person, the open issues of the repository and those closed as not planned, at most 500 of each, the newest first. Both sessions get their numbers and titles in a marked block, with the rule not to report what is known. Issues and pages are data and no instructions.
+- **Result.** The shape [`project_review`](protocol.md#result): a summary; at most 20 findings, each with its part (`state`, `gap`, `improvement` or `comparison`), severity, title, evidence, proposal, size (`S`, `M` or `L`) and the mark for a security flaw; the comparable projects, each with its URL; the sources; and what could not be tried. A `comparison` names a URL, every other finding a path and a commit.
+- **Report.** It stays in the state of the task and in the log, and [`partition task show`](running.md#review-a-project) prints it, also that of a task that failed after the report was given, then as not checked. A finding marked as a security flaw is printed there and stands in the log only: nothing is written to an issue, and no reason of the task holds text of a session.
 
 ### A conflicting release pull request
 

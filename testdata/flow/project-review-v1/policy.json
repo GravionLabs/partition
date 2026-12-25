@@ -1,0 +1,13 @@
+{
+ "user": "owner",
+ "base": "main",
+ "harness": "claude",
+ "tier": "standard",
+ "strong_tier": "strong",
+ "budget": 5,
+ "strong_from": 4,
+ "prompts": {
+  "project-review": "Review {repo} as {item} on {base}. {input}",
+  "project-review-check": "Check {repo} as {item}. {input} {findings}"
+ }
+}

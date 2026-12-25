@@ -138,6 +138,11 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		request.Input = dispatcher.AcceptanceInput(since, merged)
 	}
+	if kind == flow.KindProjectReview {
+		if request.Input, err = knownIssues(ctx, repo); err != nil {
+			return fail(fmt.Errorf("reading the issues of %s: %w", repo, err))
+		}
+	}
 	if observe {
 		request.AllowCost = *allowCost
 		if request.Input, err = dispatcher.ObserveInput(ctx, s, repo, since, time.Now()); err != nil {
@@ -211,6 +216,26 @@ func taskShowCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(err)
 	}
 	return 0
+}
+
+// knownIssues reads what is known of a repository with the login of the person,
+// as issue ready does, and returns the input of a project review.
+func knownIssues(ctx context.Context, repo string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, issueTimeout)
+	defer cancel()
+	token, err := personToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	client, err := github.NewPersonClient(token, github.ClientOptions{APIURL: githubAPIURL})
+	if err != nil {
+		return "", err
+	}
+	open, declined, err := client.KnownIssues(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	return dispatcher.ProjectReviewInput(open, declined), nil
 }
 
 // commitTime reads a commit with the login of the person, as issue ready does.

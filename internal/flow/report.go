@@ -200,12 +200,17 @@ func dataBlock(r protocol.Report) string {
 	for i, f := range r.Findings {
 		findings[i] = numbered{i + 1, f}
 	}
-	data, err := json.MarshalIndent(struct {
+	return reportBlock(struct {
 		protocol.Report
 		Findings []numbered `json:"findings"`
-	}{r, findings}, "", "  ")
+	}{r, findings})
+}
+
+// reportBlock is the block of dataBlock of any report.
+func reportBlock(report any) string {
+	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
-		panic(err) // a Report always marshals
+		panic(err) // a report always marshals
 	}
 	sum := sha256.Sum256(data)
 	mark := hex.EncodeToString(sum[:8])
@@ -239,23 +244,9 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	})
 	refuted := 0
 	for i := range report.Findings {
-		confirmed, note := false, "the check said nothing about it"
-		refutes := false
-		for _, c := range checks {
-			if c.Finding != i+1 {
-				continue
-			}
-			// The finding keeps the mark: it is never proposed as an issue.
-			report.Findings[i].Security = report.Findings[i].Security || c.Security
-			// One entry against a finding is enough.
-			switch {
-			case refutes:
-			case !c.Confirmed:
-				refutes, confirmed, note = true, false, c.Note
-			default:
-				confirmed, note = true, ""
-			}
-		}
+		confirmed, note, security := judgement(checks, i+1)
+		// The finding keeps the mark: it is never proposed as an issue.
+		report.Findings[i].Security = report.Findings[i].Security || security
 		report.Findings[i].Unconfirmed, report.Findings[i].Note = !confirmed, note
 		if !confirmed {
 			refuted++
@@ -277,6 +268,28 @@ func (d *decider) checked(checks []protocol.ReportCheck) Decision {
 	report.Security, report.SecurityLost = d.st.Security, lost
 	d.st.Job = nil
 	return d.to(StepPublish, nil, Action{Kind: ActionPublishReport, Report: &report})
+}
+
+// judgement is what the check says about the finding with a number: whether it
+// confirms it, why not, and whether any entry marks it as a security flaw.
+func judgement(checks []protocol.ReportCheck, number int) (confirmed bool, note string, security bool) {
+	note = "the check said nothing about it"
+	refutes := false
+	for _, c := range checks {
+		if c.Finding != number {
+			continue
+		}
+		security = security || c.Security
+		// One entry against a finding is enough.
+		switch {
+		case refutes:
+		case !c.Confirmed:
+			refutes, confirmed, note = true, false, c.Note
+		default:
+			confirmed, note = true, ""
+		}
+	}
+	return confirmed, note, security
 }
 
 // findingKey tells a finding of one report from one of the next: its title and
