@@ -1173,7 +1173,17 @@ In **Running** the first started card is on top, in **Waiting** the one that wai
 
 ### The workers
 
-**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
+**Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
+
+- **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
+- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
+- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
+- each account at its limit, with the time it is free again.
+- its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
+- each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
+- **Settings of** the worker, a link to its [page in the settings](#settings), for who may read them: `partition-admin` for every worker, anyone else for their own.
+
+The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
 ### What the views mean
 
@@ -1946,6 +1956,38 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### By flow version or model
+
+`--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.
+
+```sh
+partition report --since 2026-12-15 --by model
+```
+
+**`--by flow`** has one row per flow and version. The flow of an item is the one it is on when the report is made; an item of which none is stored is of the flow `unknown`. The items of a group are those in work in the period, without the ones merged before it.
+
+- **Review rounds per item** and **handover rate** are of all these items: the review rounds in the period, and the share of items handed over in it, divided by their number.
+- **Faults after the merge** are the [faults](#name-the-cause-of-a-bug) of the items merged in the period, also of a merge taken back since; per merged item they are divided by these merges.
+- **Cost per merged item** is that of the sessions of the period of the merged items, divided by their number, with the number of sessions it is known for.
+
+**`--by model`** has one row per role and model, with the tiers of the jobs. It counts the ended sessions of issues that started in the period; a running one has not reported what it used.
+
+- A session that used two models counts for each with its own tokens and cost, and with its whole duration.
+- A session that reported no model is of the model `unknown`.
+- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0; for tokens each of the four counts names its own, as a session can know one and not another (a stopped one has no output tokens).
+- **Approved at the first round** is, for reviews, of the reviews that were the first of their item to give a verdict, the share that approved.
+
+In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flows` or `models`:
+
+| List | Fields of an entry |
+| :-- | :-- |
+| `flows` | `flow`, `version`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) |
+| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
+
+Shares are between 0 and 1. A figure that is not known is `null`.
+
+With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
 
 ### Compare two periods
 

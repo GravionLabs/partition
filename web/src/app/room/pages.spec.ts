@@ -508,8 +508,8 @@ describe('Workers page', () => {
     expect(mac).toContain('acme/app#5 review');
     expect(mac).toContain('Tags: linux');
     expect(mac).toContain('Last heartbeat');
-    expect(server).toContain('No session.');
-    expect(server).toContain('claude account main , resets in 2 h');
+    expect(server).toContain('2 slots used by work that is not listed');
+    expect(server).toContain('claude account main, free again in 2 h');
   });
 
   it('links a session to the page of its item, and to GitHub apart', async () => {
@@ -532,8 +532,214 @@ describe('Workers page', () => {
     const [mac, server] = blocks();
     expect(mac).toContain('#5 review');
     expect(mac).not.toContain('#2 review');
-    expect(mac).toContain('1 session outside this filter');
+    expect(mac).toContain('1 slot used outside this filter');
+    expect(server).toContain('2 slots used outside this filter');
+  });
+});
+
+describe('Workers page: cards', () => {
+  const cards = () => [...element.querySelectorAll('app-workers-page li')];
+  const tags = () => cards().map((c) => [...c.querySelectorAll('hx-tag')].map(clean));
+  const account = { harness: 'claude', account: 'main', resets_at: at(-7200) };
+  const of = (name: string, more: Partial<ReadState['workers'][number]> = {}) => ({
+    ...worker(name),
+    used: 0,
+    free: 2,
+    ...more,
+  });
+  const task = (number: number, repo: string, on = 'mac') => ({
+    repo,
+    number,
+    kind: 'project-review',
+    user: 'alice',
+    step: 'running',
+    sessions_used: 1,
+    flow: { name: 'review', version: 1 },
+    lease: { ...lease(number, repo), lease: `task-${number}`, worker: on },
+  });
+
+  it('gives each worker one health tag, the first that applies', async () => {
+    const all = {
+      accounts_at_limit: [account],
+      version_differs: true,
+      version: 'v0.1.0',
+    };
+    await render(
+      state(1, {
+        workers: [
+          of('a', { ...all, last_seen: at(600) }),
+          of('b', all),
+          of('c', { version_differs: true, version: 'v0.1.0' }),
+          of('d'),
+        ],
+      }),
+      '/workers',
+    );
+
+    expect(tags()).toEqual([['Silent'], ['At its limit'], ['Other version'], ['Live']]);
+    expect(cards().map((c) => c.querySelector('.hx-tag-icon')!.className)).toEqual([
+      expect.stringContaining('pi-exclamation-triangle'),
+      expect.stringContaining('pi-gauge'),
+      expect.stringContaining('pi-sync'),
+      expect.stringContaining('pi-circle-fill'),
+    ]);
+    // What the tag does not say is still there.
+    for (const card of cards().slice(0, 2)) {
+      expect(clean(card)).toContain('At its limit: claude account main, free again in 2 h');
+      expect(clean(card)).toContain('Version v0.1.0 , which differs from the version of');
+    }
+    expect(clean(cards()[3])).not.toContain('differs');
+  });
+
+  it('shows used, free and held back slots, who set a limit and until when', async () => {
+    const until = at(-7200);
+    await render(
+      state(1, {
+        workers: [
+          of('hand', {
+            slots: 4,
+            used: 1,
+            free: 1,
+            limit: 2,
+            slots_by: 'by_hand',
+            slots_until: until,
+          }),
+          of('open', {
+            slots: 4,
+            used: 3,
+            free: 0,
+            limit: 1,
+            slots_by: 'by_hand',
+          }),
+          of('plan', {
+            slots: 2,
+            free: 1,
+            limit: 1,
+            slots_by: 'schedule',
+            slots_until: until,
+          }),
+          of('full', { slots_by: 'maximum' }),
+          of('next', { slots_by: 'maximum', slots_until: until }),
+        ],
+      }),
+      '/workers',
+    );
+
+    const [hand, open, plan, full, next] = cards().map(clean);
+    const date = /until Dec \d+, 2026/;
+    expect(hand).toContain('1 of 4 slots in use · 1 free · 2 held back');
+    expect(hand).toContain('Limit: 2 slots, decided by a limit set by hand, until');
+    expect(hand).toMatch(date);
+    expect(open).toContain('3 of 4 slots in use · 0 free · 1 held back');
+    expect(open).toContain(
+      'Limit: 1 slot, decided by a limit set by hand, until someone removes it.',
+    );
+    expect(plan).toContain('Limit: 1 slot, decided by the schedule, until');
+    expect(plan).toMatch(date);
+    expect(full).toContain('0 of 2 slots in use · 2 free · 0 held back');
+    expect(full).not.toContain('Limit:');
+    expect(full).not.toContain('Decided by');
+    expect(next).toContain('Decided by the maximum, until');
+    const bar = (i: number) => [...cards()[i].querySelectorAll('.slots i')].map((s) => s.className);
+    expect(bar(0)).toEqual(['used', 'free', 'held', 'held']);
+    expect(bar(1)).toEqual(['used', 'used', 'used', 'held']);
+  });
+
+  it('lists tasks with the sessions, and counts what others use under a filter', async () => {
+    const s = state(1, {
+      workers: [of('mac', { slots: 4, used: 3, free: 1 }), of('server')],
+      items: [item(2, 'review'), { ...item(5, 'review'), repo: 'acme/app' }],
+      leases: [lease(2), lease(5, 'acme/app')],
+      tasks: [task(7, 'acme/shop'), { ...task(8, 'acme/app'), lease: undefined }],
+    });
+    await render(s, '/workers');
+
+    const [mac, server] = cards().map(clean);
+    expect(mac).toContain('Task 7 of acme/shop: project-review, since 4 min ago');
+    expect(mac).toContain('acme/shop#2 review');
+    expect(mac).toContain('acme/app#5 review');
+    expect(mac).not.toContain('Task 8');
+    expect(mac).not.toContain('used outside');
+    expect(mac).not.toContain('not listed');
     expect(server).toContain('No session.');
+
+    await TestBed.inject(Router).navigateByUrl('/workers?repo=acme%2Fapp');
+    await settle();
+    const [filtered] = cards().map(clean);
+    expect(filtered).toContain('#5 review');
+    expect(filtered).not.toContain('Task 7');
+    expect(filtered).toContain('2 slots used outside this filter');
+  });
+
+  it('lists a task alone, and says what it uses for what is not listed', async () => {
+    await render(
+      state(1, {
+        workers: [of('mac', { used: 1, free: 1 }), of('server', { used: 1, free: 1 })],
+        tasks: [task(7, 'acme/shop')],
+      }),
+      '/workers',
+    );
+
+    const [mac, server] = cards().map(clean);
+    expect(mac).toContain('Task 7 of acme/shop');
+    expect(mac).not.toContain('No session.');
+    expect(server).toContain('1 slot used by work that is not listed');
+    expect(server).not.toContain('No session.');
+  });
+
+  it('shows version, tags, user, heartbeat and refused settings', async () => {
+    await render(
+      state(1, {
+        workers: [
+          of('mac', {
+            version: 'v0.2.0',
+            tags: ['linux', 'gpu'],
+            settings_current: true,
+            refused_settings: [{ key: 'slots', reason: 'above max_slots' }],
+          }),
+          of('old', {
+            last_seen: undefined,
+            settings_current: false,
+            refused_settings: [{ key: 'grace', reason: 'too long' }],
+          }),
+        ],
+      }),
+      '/workers',
+    );
+
+    const [mac, old] = cards().map(clean);
+    expect(mac).toContain('Version v0.2.0');
+    expect(mac).toContain('User alice · Tags: linux, gpu');
+    expect(mac).toContain('Last heartbeat 5 s ago');
+    expect(mac).toContain('Refused setting slots: above max_slots');
+    expect(old).toContain('Version unknown');
+    expect(old).toContain('Never seen');
+    expect(old).toContain('Refused setting grace of earlier settings: too long');
+  });
+
+  const settingsLinks = () =>
+    cards().map((c) => c.querySelector('a.settings')?.getAttribute('href') ?? null);
+  const twoUsers = () => state(1, { workers: [of('mac'), of('box', { user: 'bob' })] });
+
+  it('links to the settings of a worker for who may open them', async () => {
+    await render(twoUsers(), '/workers');
+
+    expect(settingsLinks()).toEqual(['/settings/workers/alice/mac/schedule', null]);
+    element.querySelector<HTMLAnchorElement>('app-workers-page a.settings')!.click();
+    // The settings load their code first.
+    await vi.dynamicImportSettled();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/settings/workers/alice/mac/schedule');
+  });
+
+  it('links to the settings of every worker for an admin', async () => {
+    dispatcher.me = { user: 'alice', roles: ['admin'] };
+    await render(twoUsers(), '/workers');
+
+    expect(settingsLinks()).toEqual([
+      '/settings/workers/alice/mac/schedule',
+      '/settings/workers/bob/box/schedule',
+    ]);
   });
 });
 

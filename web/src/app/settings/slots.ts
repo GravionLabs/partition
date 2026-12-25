@@ -26,6 +26,20 @@ export function decides(worker: ReadWorker): string {
   }
 }
 
+/**
+ * What holds the number of slots of a worker and until when, in one line: the limit, who decides
+ * it and its end. Null where the maximum counts and nothing changes by itself.
+ */
+export function limitLine(worker: ReadWorker): string | null {
+  const end = worker.slots_until ?? worker.limit_until;
+  const until = end ? `, until ${exact(Date.parse(end))}` : '';
+  if (worker.limit !== undefined) {
+    const open = !end && worker.slots_by === 'by_hand' ? ', until someone removes it' : '';
+    return `Limit: ${slotCount(worker.limit)}, decided by ${decides(worker)}${until}${open}.`;
+  }
+  return end ? `Decided by ${decides(worker)}${until}.` : null;
+}
+
 /** The day and the time of day of an instant in a zone, as an entry writes them. */
 function wallClock(at: number, timeZone: string): { day: string; time: string } | undefined {
   try {

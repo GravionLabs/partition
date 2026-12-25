@@ -216,7 +216,8 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 	}
 	open("/board", "the board", `document.querySelectorAll('app-board li').length === 8
 		&& document.querySelector('app-board').textContent.includes('Merged items: 5')`)
-	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2`)
+	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2
+		&& document.querySelectorAll('app-workers-page li hx-tag').length === 2`)
 	open("/items/acme/shop/103", "an item a person merged",
 		`document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`)
 	open("/items/acme/mobile/41", "the page of an item", `document.querySelectorAll('app-item [data-entry]').length > 3`)
@@ -272,7 +273,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "workers", "settings", "item-handed-over", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "workers", "workers-narrow", "settings", "item-handed-over", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}

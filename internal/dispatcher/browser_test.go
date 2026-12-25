@@ -172,8 +172,9 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	for path, ready := range map[string]string{
-		"/board":   `document.querySelectorAll('app-board li').length === 200`,
-		"/workers": `document.querySelectorAll('app-workers-page li').length === 1`,
+		"/board": `document.querySelectorAll('app-board li').length === 200`,
+		"/workers": `document.querySelectorAll('app-workers-page li').length === 1
+			&& document.querySelector('app-workers-page li hx-tag').textContent.trim() !== ''`,
 	} {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
 		b.Until(path, ready, 30*time.Second)
@@ -186,6 +187,13 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
+		if path == "/workers" {
+			b.Expect("the cards of the workers use the width of the page", `(() => {
+				const card = document.querySelector('app-workers-page li').getBoundingClientRect();
+				return card.width > 0.9 * document.querySelector('app-workers-page').getBoundingClientRect().width
+					&& card.width > 800;
+			})()`)
+		}
 		b.Screenshot(path[1:] + ".png")
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,

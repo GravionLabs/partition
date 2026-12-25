@@ -461,3 +461,27 @@ export function stepLists(columns: Column[]): Cell[] {
 export function silent(worker: ReadWorker, now: number): boolean {
   return !worker.last_seen || now - Date.parse(worker.last_seen) > silentAfter;
 }
+
+/** The one tag of a worker, of the table of states in docs/STYLEGUIDE.md. */
+export interface Health {
+  severity: 'success' | 'warn' | 'danger';
+  icon: string;
+  value: 'Live' | 'Silent' | 'At its limit' | 'Other version';
+}
+
+/** The first that applies counts: silent, at its limit, other version, live. */
+export function health(worker: ReadWorker, now: number): Health {
+  if (silent(worker, now)) {
+    return {
+      severity: 'danger',
+      icon: 'pi pi-exclamation-triangle',
+      value: 'Silent',
+    };
+  }
+  if (worker.accounts_at_limit.length) {
+    return { severity: 'warn', icon: 'pi pi-gauge', value: 'At its limit' };
+  }
+  return worker.version_differs
+    ? { severity: 'warn', icon: 'pi pi-sync', value: 'Other version' }
+    : { severity: 'success', icon: 'pi pi-circle-fill', value: 'Live' };
+}
