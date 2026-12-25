@@ -1,0 +1,150 @@
+{
+  "course": [
+    {
+      "message": "session text",
+      "text": "I'll run `echo hello`, then read `note.txt`, then report back in one sentence."
+    },
+    {
+      "message": "session text",
+      "text": "The command printed \"hello\", and `note.txt` contains the single line \"a note\"."
+    },
+    {
+      "call": "toolu_0182bpPD5Cz6WJhFd8FkiAnW",
+      "input": "{\"command\":\"echo hello\",\"description\":\"Print hello\"}",
+      "message": "session tool call",
+      "tool": "Bash"
+    },
+    {
+      "call": "toolu_01WQ2ziQWxAC5xaDhEh5E7sQ",
+      "input": "{\"file_path\":\"/work/note.txt\"}",
+      "message": "session tool call",
+      "tool": "Read"
+    },
+    {
+      "call": "toolu_01WQ2ziQWxAC5xaDhEh5E7sQ",
+      "failed": false,
+      "message": "session tool result",
+      "output": "[not sent]",
+      "tool": "Read"
+    },
+    {
+      "call": "toolu_0182bpPD5Cz6WJhFd8FkiAnW",
+      "failed": false,
+      "message": "session tool result",
+      "output": "hello",
+      "tool": "Bash"
+    },
+    {
+      "message": "session end",
+      "outcome": "succeeded",
+      "summary": "Done.",
+      "text": "The command printed \"hello\", and `note.txt` contains the single line \"a note\"."
+    }
+  ],
+  "events": [
+    {
+      "agent": {
+        "harness": "claude",
+        "model": ""
+      },
+      "host": {
+        "partition.worker": "server"
+      },
+      "origin": {
+        "repo": "owner/repo"
+      },
+      "profiles": [
+        "partition@1"
+      ],
+      "seq": 1,
+      "subject": {
+        "id": "42",
+        "kind": "issue",
+        "title": "owner/repo#42"
+      },
+      "tone": "neutral",
+      "type": "run.started",
+      "v": 1
+    },
+    {
+      "partition": {
+        "item": "42",
+        "job": "job-17",
+        "lease": "lease-31"
+      },
+      "seq": 2,
+      "tone": "neutral",
+      "type": "partition.job",
+      "v": 1
+    },
+    {
+      "done": 1,
+      "label": "session running",
+      "seq": 3,
+      "tone": "info",
+      "total": 2,
+      "type": "progress",
+      "v": 1
+    },
+    {
+      "seq": 4,
+      "step": {
+        "n": 1,
+        "name": "Bash"
+      },
+      "tone": "info",
+      "type": "step.started",
+      "v": 1
+    },
+    {
+      "seq": 5,
+      "step": {
+        "n": 2,
+        "name": "Read"
+      },
+      "tone": "info",
+      "type": "step.started",
+      "v": 1
+    },
+    {
+      "done": 2,
+      "label": "session ended",
+      "seq": 6,
+      "tone": "info",
+      "total": 2,
+      "type": "progress",
+      "v": 1
+    },
+    {
+      "outcome": "succeeded",
+      "seq": 7,
+      "text": "Done.",
+      "tone": "success",
+      "type": "run.finished",
+      "v": 1
+    }
+  ],
+  "result": {
+    "outcome": "succeeded",
+    "result": {
+      "branch": "b",
+      "head_commit": "0123456789012345678901234567890123456789"
+    },
+    "summary": "Done.",
+    "usage": {
+      "turns": 3,
+      "cost_usd": 0.00213297,
+      "models": [
+        {
+          "model": "claude-haiku-5-5",
+          "input_tokens": 4,
+          "output_tokens": 240,
+          "cache_read_tokens": 32197,
+          "cache_write_tokens": 8453,
+          "cost_usd": 0.00213297
+        }
+      ],
+      "commands": 1
+    }
+  }
+}

@@ -220,6 +220,9 @@ func TestDemoStartsAndSignsIn(t *testing.T) {
 		&& document.querySelectorAll('app-releases-page .command').length === 2
 		&& document.querySelector('app-releases-page').textContent.includes('Waiting for approval')
 		&& document.querySelector('app-releases-page').textContent.includes('Open release: none')`)
+	open("/intake", "the intake", `document.querySelectorAll('app-intake-page [data-repo]').length === 2
+		&& document.querySelectorAll('app-intake-page [data-issue]').length === 4
+		&& document.querySelectorAll('app-intake-page .command').length === 2`)
 	open("/workers", "the workers", `document.querySelectorAll('app-workers-page li').length === 2
 		&& document.querySelectorAll('app-workers-page li hx-tag').length === 2`)
 	open("/tasks", "the tasks", `document.querySelectorAll('app-tasks-page li[data-task]').length === 3`)
@@ -278,7 +281,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "intake", "intake-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}

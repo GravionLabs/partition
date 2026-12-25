@@ -160,7 +160,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	}
 	defer os.RemoveAll(temp)
 	run := harnessRun{
-		harness: harness, inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
+		agent: w.agents[harness.Harness], harness: harness, inherit: w.config.Inherit, session: s, dir: tree.Path, temp: temp,
 		resultFile: filepath.Join(temp, "result.json"), eventsDir: filepath.Join(temp, "events"),
 		killAfter: w.timing.killAfter,
 	}
@@ -210,7 +210,7 @@ func (w *Worker) session(ctx context.Context, job protocol.Job, in inForce, even
 	// Nothing is sent under a lost lease, so nothing is read for it.
 	readLast(!errors.Is(context.Cause(ctx), errLeaseLost))
 	// Every way a session ends reports what it used.
-	defer func() { result.usage = end.usage.report(end.duration) }()
+	defer func() { result.usage = end.usage }()
 
 	switch {
 	case errors.Is(end.err, errTimeLimit):

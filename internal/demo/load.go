@@ -124,6 +124,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.running(ctx, atlas, comet) },
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
+		func() error { return d.intake(ctx) },
 		func() error { return d.releases(ctx) },
 		func() error { return d.redBase(ctx) },
 	} {
@@ -562,6 +563,31 @@ func (d *loader) blockedIssues(ctx context.Context) error {
 		{Mobile, 47, "Queue changes made while offline", []string{Mobile + "#45", Shop + "#113"}},
 	} {
 		if err := d.note(ctx, eventBlocked, fmt.Sprintf("blocked/%s#%d", b.Repo, b.Number), b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// intake leaves what waits before it can be an item: the proposal of the
+// finished task, an issue without a ready mark and the blocked issues.
+func (d *loader) intake(ctx context.Context) error {
+	d.ago(0)
+	for _, i := range []struct {
+		repo   string
+		number int
+		title  string
+		code   string
+		age    time.Duration
+	}{
+		{Shop, 115, "Share a saved address between accounts", store.IntakeBlocked, 5 * 24 * time.Hour},
+		{Shop, 116, "Cache the product list between builds", store.IntakeProposal, 3 * time.Hour},
+		{Shop, 117, "Let a customer change the delivery date", store.IntakeNoMark, 26 * time.Hour},
+		{Mobile, 47, "Queue changes made while offline", store.IntakeBlocked, 2 * 24 * time.Hour},
+	} {
+		if err := d.note(ctx, eventIntake, fmt.Sprintf("intake/%s#%d", i.repo, i.number), intake{
+			Repo: i.repo, Number: i.number, Title: i.title, Code: i.code, Created: d.clock.Add(-i.age).UTC(),
+		}); err != nil {
 			return err
 		}
 	}
