@@ -549,8 +549,13 @@ func ValidateGiveBackResponse(data []byte) error {
 	return err
 }
 
-// MaxTotalsPeriod is the longest period of a ReadTotals.
-const MaxTotalsPeriod = 31 * 24 * time.Hour
+// MaxTotalsDays is the longest period of a ReadTotals, ReadTrends and
+// ReadReport in days. MaxTotalsPeriod is that in time: with the hour by which
+// days of a time zone are longer when the clocks are set back within them.
+const (
+	MaxTotalsDays   = 90
+	MaxTotalsPeriod = MaxTotalsDays*24*time.Hour + time.Hour
+)
 
 // WorkerSilentAfter is how long after it was last seen a worker counts as
 // silent.
@@ -1054,9 +1059,15 @@ type ReadTotals struct {
 	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
 	// lead time at the first session of each item; null when no merged item
 	// had one.
-	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
-	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
-	Cost                        ReadCost `json:"cost"`
+	MedianWaitedForStartSeconds *int64 `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64 `json:"median_start_to_merged_seconds"`
+	// P85LeadSeconds, P85WaitedForStartSeconds and P85StartToMergedSeconds are
+	// the 85th percentiles of the three times, null when the median is. A
+	// dispatcher of an older release sends none.
+	P85LeadSeconds           *int64   `json:"p85_lead_seconds"`
+	P85WaitedForStartSeconds *int64   `json:"p85_waited_for_start_seconds"`
+	P85StartToMergedSeconds  *int64   `json:"p85_start_to_merged_seconds"`
+	Cost                     ReadCost `json:"cost"`
 }
 
 // ReadReport is the answer of GET /v1/report: the quality and disturbance
@@ -1210,9 +1221,15 @@ type ReadTrendFigures struct {
 	// MedianWaitedForStartSeconds and MedianStartToMergedSeconds split the
 	// lead time at the first session of each item; null when no merged item
 	// had one.
-	MedianWaitedForStartSeconds *int64   `json:"median_waited_for_start_seconds"`
-	MedianStartToMergedSeconds  *int64   `json:"median_start_to_merged_seconds"`
-	Cost                        ReadCost `json:"cost"`
+	MedianWaitedForStartSeconds *int64 `json:"median_waited_for_start_seconds"`
+	MedianStartToMergedSeconds  *int64 `json:"median_start_to_merged_seconds"`
+	// P85LeadSeconds, P85WaitedForStartSeconds and P85StartToMergedSeconds are
+	// the 85th percentiles of the three times, null when the median is. A
+	// dispatcher of an older release sends none.
+	P85LeadSeconds           *int64   `json:"p85_lead_seconds"`
+	P85WaitedForStartSeconds *int64   `json:"p85_waited_for_start_seconds"`
+	P85StartToMergedSeconds  *int64   `json:"p85_start_to_merged_seconds"`
+	Cost                     ReadCost `json:"cost"`
 	// WorkingSeconds and WaitingSeconds are null when no item was open.
 	WorkingSeconds *int64 `json:"working_seconds"`
 	WaitingSeconds *int64 `json:"waiting_seconds"`

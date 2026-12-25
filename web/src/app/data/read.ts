@@ -359,6 +359,10 @@ export interface ReadTotals {
   /** Absent from an older dispatcher. */
   median_waited_for_start_seconds?: number | null;
   median_start_to_merged_seconds?: number | null;
+  /** The 85th percentiles of the three times; absent from an older dispatcher. */
+  p85_lead_seconds?: number | null;
+  p85_waited_for_start_seconds?: number | null;
+  p85_start_to_merged_seconds?: number | null;
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
@@ -445,6 +449,10 @@ export interface ReadTrendFigures {
   median_lead_seconds: number | null;
   median_waited_for_start_seconds?: number | null;
   median_start_to_merged_seconds?: number | null;
+  /** The 85th percentiles of the three times; absent from an older dispatcher. */
+  p85_lead_seconds?: number | null;
+  p85_waited_for_start_seconds?: number | null;
+  p85_start_to_merged_seconds?: number | null;
   cost: ReadTotals['cost'];
   working_seconds: number | null;
   waiting_seconds: number | null;

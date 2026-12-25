@@ -84,6 +84,9 @@
         "median_lead_seconds": { "$ref": "#/$defs/seconds" },
         "median_waited_for_start_seconds": { "$ref": "#/$defs/seconds" },
         "median_start_to_merged_seconds": { "$ref": "#/$defs/seconds" },
+        "p85_lead_seconds": { "$ref": "#/$defs/seconds" },
+        "p85_waited_for_start_seconds": { "$ref": "#/$defs/seconds" },
+        "p85_start_to_merged_seconds": { "$ref": "#/$defs/seconds" },
         "cost": {
           "type": "object",
           "required": ["usd", "sessions", "sessions_with_cost"],

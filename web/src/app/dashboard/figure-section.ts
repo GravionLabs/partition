@@ -38,7 +38,12 @@ import type { Figure } from './quality';
     <div class="cards">
       @for (figure of figures(); track figure.label) {
         <hx-stat-card [label]="figure.label" [value]="figure.value">
-          <p class="change">{{ figure.change }}</p>
+          <p class="change">
+            @if (figure.way) {
+              <i [class]="'pi pi-arrow-' + figure.way" aria-hidden="true"></i>
+            }
+            {{ figure.change }}
+          </p>
           <p class="counts">{{ figure.counts }}</p>
           @if (figure.reasons; as reasons) {
             <p>Most frequent reasons:</p>
