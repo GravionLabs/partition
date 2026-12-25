@@ -57,6 +57,63 @@ function codesOf(where: string): string[] {
   return [...named, ...written];
 }
 
+interface GoFunction {
+  /** As `from` of a write names it: the file and the name. */
+  file: string;
+  name: string;
+  /** The name and the type of the receiver of a method. */
+  receiver?: string;
+  type?: string;
+  /** Without the lines of comment, which name functions too. */
+  body: string;
+}
+
+/** Every function and method of internal/dispatcher. */
+const functions: GoFunction[] = goFiles('internal/dispatcher').flatMap((path) =>
+  read(path)
+    .split(/^(?=(?:func|type|const|var) )/m)
+    .flatMap((chunk) => {
+      const declared = /^func (?:\((\w+) \*?(\w+)[^)]*\) )?(\w+)/.exec(chunk);
+      if (!declared) {
+        return [];
+      }
+      const [, receiver, type, name] = declared;
+      const body = chunk.slice(declared[0].length).replace(/^\s*\/\/.*$/gm, '');
+      return [{ file: path.split('/').pop()!, name, receiver, type, body }];
+    }),
+);
+
+/**
+ * Whether the caller calls the function. Go is not parsed: a name alone is a function, `x.name` a
+ * method, one of its own type when `x` is the receiver of the caller. The store is another package.
+ */
+function calls(caller: GoFunction, f: GoFunction): boolean {
+  const call = new RegExp(`(?:(\\w+)\\.)?\\b${f.name}(?:\\[[\\w.]+\\])?\\(`, 'g');
+  return [...caller.body.matchAll(call)].some(([, on]) =>
+    on === undefined || !f.type
+      ? on === undefined && !f.type
+      : on !== 'store' && (on !== caller.receiver || f.type === caller.type),
+  );
+}
+
+const isListed = (from: string[], f: GoFunction) =>
+  from.includes(f.file) || from.includes(`${f.file}:${f.name}`);
+
+/**
+ * The functions that refuse with a code and are called from the listed ones, directly or through
+ * others, and are not listed.
+ */
+function unlisted(from: string[]): string[] {
+  const reached = new Set(functions.filter((f) => isListed(from, f)));
+  // A set is walked with what is added to it on the way.
+  for (const caller of reached) {
+    functions.filter((f) => calls(caller, f)).forEach((f) => reached.add(f));
+  }
+  return [...reached]
+    .filter((f) => !isListed(from, f) && codesOf(`${f.file}:${f.name}`).length > 0)
+    .map((f) => `${f.file}:${f.name}`);
+}
+
 interface Write {
   /** The functions, or whole files, of internal/dispatcher that refuse it. */
   from: string[];
@@ -88,7 +145,7 @@ const writes: Record<string, Write> = {
     sentences: priorityRefusals,
   },
   '/v1/slots': {
-    from: ['webwrites.go:slotsHandler', 'webwrites.go:decodeBody'],
+    from: ['webwrites.go:slotsHandler', 'webwrites.go:decodeBody', 'webwrites.go:refuseValue'],
     app: 'settings/limit-form.ts',
     sentences: limitRefusals,
   },
@@ -98,7 +155,7 @@ const writes: Record<string, Write> = {
     sentences: settingRefusals,
   },
   '/v1/workers': {
-    from: ['webworkers.go:workerHandler', 'webwrites.go:decodeBody'],
+    from: ['webworkers.go:workerHandler', 'webwrites.go:decodeBody', 'webwrites.go:refuseValue'],
     app: 'settings/workers.ts',
     sentences: workerRefusals,
   },
@@ -164,6 +221,7 @@ describe('the codes of the dispatcher', () => {
         !(Object.hasOwn(branches, code) && app.includes(branches[code](write.app))),
     );
     expect(without).toEqual([]);
+    expect(unlisted(write.from), 'refusing helpers missing in `from`').toEqual([]);
   });
 
   it('knows every refusal of the protocol and every file that refuses', () => {
