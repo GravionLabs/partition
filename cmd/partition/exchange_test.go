@@ -271,7 +271,9 @@ func (d *startedDispatcher) startSessionOf(binary string, flags ...string) (*exe
 	}
 	out := &lines{}
 	w := exec.Command(binary, append([]string{"worker", "--dispatcher", "https://" + d.addr, "--token-file", tokenFile, "--config", workerConfig}, flags...)...)
-	w.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	// Before the cleanup that stops the worker, so that it checks after it.
+	gh := newGhFake(t)
+	w.Env = append(os.Environ(), gh.path(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.Stdout, w.Stderr = out, out
 	if err := w.Start(); err != nil {
 		t.Fatal(err)

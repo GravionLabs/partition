@@ -46,6 +46,7 @@ type startedWorker struct {
 	config               string
 	args                 []string
 	cmd                  *exec.Cmd
+	gh                   *ghFake
 	out                  *lines
 	ended                chan error
 	mu                   sync.Mutex
@@ -53,6 +54,7 @@ type startedWorker struct {
 	pulls                int
 	outcomes             []protocol.Outcome
 	jobs                 []protocol.Job
+	first                protocol.Job // the job of a started session
 }
 
 func build(t *testing.T, path, v string) {
@@ -164,6 +166,7 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 			Session: protocol.Session{Repo: "owner/repo", Item: "1", Role: "writer", Prompt: "p", Ref: "feat/x", Base: "main",
 				Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultCommits},
 		}}
+		w.first = w.jobs[0]
 	}
 
 	w.launch(server.URL, token)
@@ -180,7 +183,8 @@ func (w *startedWorker) launch(dispatcher, token string) {
 	}
 	w.args = []string{"worker", "--dispatcher", dispatcher, "--token-file", token, "--config", w.config, "--pid-file", w.pidFile}
 	w.cmd = exec.Command(w.binary, w.args...)
-	w.cmd.Env = append(os.Environ(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
+	w.gh = newGhFake(t)
+	w.cmd.Env = append(os.Environ(), w.gh.path(), "TMPDIR="+temp, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	w.cmd.Stdout, w.cmd.Stderr = w.out, w.out
 	if err := w.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -296,6 +300,34 @@ func TestRestartOfABuiltWorker(t *testing.T) {
 	}
 	if slices.Contains(strings.Fields(string(parents)), strconv.Itoa(w.cmd.Process.Pid)) {
 		t.Error("a child is left")
+	}
+	w.stop(syscall.SIGTERM)
+}
+
+// The exchanged process keeps the environment, so also its next session finds
+// the fake gh.
+func TestTheExchangedWorkerFindsTheFakeGh(t *testing.T) {
+	w := startWorker(t, true)
+	w.waitFor("session", func() bool { _, err := os.Stat(filepath.Join(w.dir, "started")); return err == nil })
+	next := w.first
+	w.install("1.1.0")
+	w.ask()
+	w.waitFor("request taken", func() bool { return strings.Contains(w.out.String(), "exchange asked for") })
+	if err := os.WriteFile(filepath.Join(w.dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.waitFor("register of the new version", func() bool { versions, _, _ := w.seen(); return slices.Equal(versions, []string{"1.0.0", "1.1.0"}) })
+	before := len(w.gh.calls("answered"))
+	if before == 0 {
+		t.Fatalf("the first session read no quota:\n%s", w.out)
+	}
+	next.JobID, next.LeaseID, next.FencingToken = "job-2", "lease-2", 2
+	w.mu.Lock()
+	w.jobs = []protocol.Job{next}
+	w.mu.Unlock()
+	w.waitFor("second result", func() bool { _, _, outcomes := w.seen(); return len(outcomes) == 2 })
+	if after := len(w.gh.calls("answered")); after <= before || strings.Contains(w.out.String(), "quota not read") {
+		t.Errorf("%d calls of the fake before the second session, %d after:\n%s", before, after, w.out)
 	}
 	w.stop(syscall.SIGTERM)
 }
