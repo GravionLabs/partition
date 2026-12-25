@@ -74,6 +74,20 @@ func (f DefaultV12) Decide(item Item, ev Event, policy Policy) Decision {
 // PolicyPictures implements PolicyPictures.
 func (DefaultV12) PolicyPictures() {}
 
+// DefaultV13 is the flow "default" v13. It decides like v12, unless the policy
+// names paths whose change needs pictures: then its implement, review and fix
+// jobs require a worker with BrowserTag and are told about the pictures, and an
+// approval counts only when it names every picture the pull request links.
+type DefaultV13 struct{ DefaultV12 }
+
+// Version implements Flow.
+func (DefaultV13) Version() int { return 13 }
+
+// Decide implements Flow.
+func (f DefaultV13) Decide(item Item, ev Event, policy Policy) Decision {
+	return decideDefault(f.Version(), item, ev, policy)
+}
+
 // pictures are the paths the merge asks pictures for.
 func (d *decider) pictures() []string {
 	if d.version < 12 {
@@ -96,9 +110,9 @@ func (d *decider) withoutPictures(why string) Decision {
 	return dec
 }
 
-// needsPictures says whether the policy of the item names paths whose change
-// needs pictures.
-func (d *decider) needsPictures() bool { return len(d.pictures()) > 0 }
+// needsPictures says whether the sessions and reviews of the item are about
+// pictures: from v13 on, for a policy that names paths whose change needs them.
+func (d *decider) needsPictures() bool { return d.version >= 13 && len(d.policy.Pictures) > 0 }
 
 // requiredTags are the tags a worker needs for a session of the role: those of
 // the item, and BrowserTag for a session that takes or looks at pictures.
@@ -125,12 +139,13 @@ func (d *decider) reviewPictures(replace *strings.Replacer) string {
 }
 
 // looked are the pictures the merge holds the description of the pull request
-// against.
+// against. Nil asks for no such comparison; an approval that names none gives an
+// empty list, which does.
 func (d *decider) looked() []string {
 	if !d.needsPictures() {
 		return nil
 	}
-	return slices.Clone(d.st.Looked)
+	return append([]string{}, d.st.Looked...)
 }
 
 // unseenPictures follows a merge refused because the approval did not name
@@ -175,13 +190,17 @@ func NamedPictures(evidence json.RawMessage) []string {
 	return names
 }
 
+// picturesPrefix is what stands before the path of a picture in a link. It is
+// searched in the link itself: lowercasing a name can change its length.
+var picturesPrefix = regexp.MustCompile(`(?i)` + regexp.QuoteMeta(PicturesBranch+"/"))
+
 // picturePath is the path on PicturesBranch a link, or a path, names.
 func picturePath(link string) string {
 	link = strings.TrimSpace(link)
 	link, _, _ = strings.Cut(link, "?")
 	link, _, _ = strings.Cut(link, "#")
-	if i := strings.Index(strings.ToLower(link), PicturesBranch+"/"); i >= 0 {
-		link = link[i+len(PicturesBranch)+1:]
+	if at := picturesPrefix.FindStringIndex(link); at != nil {
+		link = link[at[1]:]
 	}
 	link = strings.Trim(link, "/<>()`\"'")
 	if path, err := url.PathUnescape(link); err == nil {
@@ -227,7 +246,8 @@ func linkedPictures(repo, body string) []string {
 // pictures, or nothing when it may: changed are the files it changes, a renamed
 // one with both names, body is its description and looked are the pictures the
 // approval names. The reason is RefusedNoPictures when it links none, else
-// RefusedPicturesUnseen when it links one that was not looked at.
+// RefusedPicturesUnseen when it links one that was not looked at; with looked
+// nil that is not asked.
 func MissingPictures(repo string, number int, paths, changed []string, body string, looked []string) (reason, why string) {
 	var need []string
 	for _, file := range changed {
@@ -242,6 +262,9 @@ func MissingPictures(repo string, number int, paths, changed []string, body stri
 	if len(linked) == 0 {
 		return RefusedNoPictures, fmt.Sprintf("pull request #%d changes %s, which needs pictures, and links none on the branch %s",
 			number, quotedFiles(need), PicturesBranch)
+	}
+	if looked == nil {
+		return "", ""
 	}
 	unseen := slices.DeleteFunc(linked, func(path string) bool { return slices.Contains(looked, path) })
 	if len(unseen) == 0 {

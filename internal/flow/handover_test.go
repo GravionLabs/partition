@@ -65,7 +65,7 @@ func noReview(p *flow.Policy) { p.StepsOff = []string{flow.StepReview} }
 
 // uncommonHandovers are the handovers no fixture of testdata/flow has.
 func uncommonHandovers() []handoverCase {
-	latest := flow.DefaultV12{}
+	latest := flow.DefaultV13{}
 	fix := `{"pull":12,"job":{"role":"fix","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	other := `{"pull":12,"job":{"role":"other","prompt":"p","ref":"b","base":"main","tier":"strong","harness":"claude","result_schema":"commits","user":"owner"}}`
 	return []handoverCase{
@@ -131,7 +131,7 @@ func TestARepairFromBeforeTheCodesHandsOverWithOne(t *testing.T) {
 	}
 	for cause, code := range causes {
 		c := handoverCase{
-			flow: flow.DefaultV12{}, step: flow.StepRepair, typ: flow.EventJobResult,
+			flow: flow.DefaultV13{}, step: flow.StepRepair, typ: flow.EventJobResult,
 			state: strings.Replace(stateRepair, "CAUSE", cause, 1),
 		}
 		// Without a verdict, and with an approval of an item that has nothing

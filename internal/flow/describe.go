@@ -120,6 +120,9 @@ func (f DefaultV11) Describe() Description { return describeDefault(f.Version())
 // Describe implements Describer.
 func (f DefaultV12) Describe() Description { return describeDefault(f.Version()) }
 
+// Describe implements Describer.
+func (f DefaultV13) Describe() Description { return describeDefault(f.Version()) }
+
 // describeDefault describes every version of the default flow, as decideDefault
 // decides for them.
 func describeDefault(version int) Description {
@@ -150,7 +153,7 @@ func describeDefault(version int) Description {
 		sentBackAtMerge = "a check failed, the pull request conflicts with its base or lacks pictures its policy needs"
 	}
 	reviewedAgain := "the pull request has a new head"
-	if version >= 12 {
+	if version >= 13 {
 		reviewedAgain += ", or its approval does not name every picture"
 	}
 	t := []Transition{

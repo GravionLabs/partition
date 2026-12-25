@@ -298,7 +298,8 @@ type Action struct {
 	// Looked are the pictures the approval names, each by its path on
 	// PicturesBranch, on a merge with Pictures: a pull request that needs
 	// pictures and links another one is refused with RefusedPicturesUnseen.
-	Looked []string `json:"looked,omitempty"`
+	// Without the field that is not asked (before v13); empty names none.
+	Looked []string `json:"looked,omitzero"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -487,7 +488,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, DefaultV13{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Release{}, ReleaseV2{},

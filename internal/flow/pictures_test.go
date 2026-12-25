@@ -1,6 +1,7 @@
 package flow_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -69,10 +70,11 @@ func TestMissingPicturesHoldsTheLinksAgainstWhatWasLookedAt(t *testing.T) {
 		looked []string
 		want   string
 	}{
-		"both":    {[]string{"7/a b.png", "7/c.png"}, ""},
-		"one":     {[]string{"7/a b.png"}, flow.RefusedPicturesUnseen},
-		"none":    {nil, flow.RefusedPicturesUnseen},
-		"another": {[]string{"7/d.png"}, flow.RefusedPicturesUnseen},
+		"both":      {[]string{"7/a b.png", "7/c.png"}, ""},
+		"one":       {[]string{"7/a b.png"}, flow.RefusedPicturesUnseen},
+		"none":      {[]string{}, flow.RefusedPicturesUnseen},
+		"not asked": {nil, ""},
+		"another":   {[]string{"7/d.png"}, flow.RefusedPicturesUnseen},
 	} {
 		if reason, why := flow.MissingPictures("o/r", 3, []string{"web/"}, []string{"web/a"}, body, c.looked); reason != c.want {
 			t.Errorf("%s: %s %q, want %q", name, reason, why, c.want)
@@ -91,7 +93,7 @@ func TestMissingPicturesHoldsTheLinksAgainstWhatWasLookedAt(t *testing.T) {
 // job of its first review.
 func picturesRun(t *testing.T, policy flow.Policy) (*run, flow.Job, flow.Job) {
 	t.Helper()
-	r, d := newRunOf(t, flow.DefaultV12{}, policy)
+	r, d := newRunOf(t, flow.DefaultV13{}, policy)
 	implement := d.Jobs[0]
 	r.implemented("")
 	return r, implement, r.reviewed().Jobs[0]
@@ -142,17 +144,17 @@ func TestTheSessionsOfAPictureItemNeedABrowser(t *testing.T) {
 	}
 
 	// A label of the item stays, and names the browser once.
-	own := &run{t: t, flow: flow.DefaultV12{}, policy: picturesPolicy(), item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
+	own := &run{t: t, flow: flow.DefaultV13{}, policy: picturesPolicy(), item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
 	got := own.event(flow.EventItemAccepted, `{"required_tags":["browser","macos"]}`).Jobs[0].RequiredTags
 	if !slices.Equal(got, []string{"browser", "macos"}) {
 		t.Errorf("tags %q", got)
 	}
 
-	// Without paths, and before v12, no browser and no word about pictures.
+	// Without paths, and before v13, no browser and no word about pictures.
 	for name, c := range map[string]struct {
 		flow   flow.Flow
 		policy flow.Policy
-	}{"no paths": {flow.DefaultV12{}, flow.DefaultPolicy("owner", "main")}, "v11": {flow.DefaultV11{}, picturesPolicy()}} {
+	}{"no paths": {flow.DefaultV13{}, flow.DefaultPolicy("owner", "main")}, "v12": {flow.DefaultV12{}, picturesPolicy()}} {
 		_, d := newRunOf(t, c.flow, c.policy)
 		if job := d.Jobs[0]; len(job.RequiredTags) != 0 || strings.Contains(job.Prompt, "partition/pictures") {
 			t.Errorf("%s: %q\n%s", name, job.RequiredTags, job.Prompt)
@@ -193,5 +195,68 @@ func TestChangesStartTheCountOfUnseenPicturesAnew(t *testing.T) {
 	r.reviewed()
 	if d := r.refused(r.approvedNaming(`[]`), flow.RefusedPicturesUnseen); d.Handover() != nil || d.Step != flow.StepReview {
 		t.Errorf("after changes: %+v", d)
+	}
+}
+
+// v12 is released: its merge asks for no names, and its sessions are not told
+// about pictures.
+func TestV12DoesNotCountTheNamedPictures(t *testing.T) {
+	r, d := newRunOf(t, flow.DefaultV12{}, picturesPolicy())
+	r.implemented("")
+	review := r.reviewed().Jobs[0]
+	for _, job := range []flow.Job{d.Jobs[0], review} {
+		if len(job.RequiredTags) != 0 || strings.Contains(job.Prompt, "partition/pictures") {
+			t.Errorf("%s: %q\n%s", job.Role, job.RequiredTags, job.Prompt)
+		}
+	}
+	d = r.approvedNaming(`["7/a.png"]`)
+	i := slices.IndexFunc(d.Actions, func(a flow.Action) bool { return a.Kind == flow.ActionMerge })
+	if i < 0 || d.Actions[i].Looked != nil {
+		t.Fatalf("the merge %+v", d.Actions)
+	}
+	if d = r.refused(d, flow.RefusedPicturesUnseen); d.Handover() == nil {
+		t.Errorf("a reason v12 does not know: %+v", d)
+	}
+}
+
+// An approval that names no picture stays one that was asked for names, also
+// once the action is stored and read again.
+func TestAnApprovalNamingNoPictureIsCompared(t *testing.T) {
+	r, _, _ := picturesRun(t, picturesPolicy())
+	for _, a := range r.approvedNaming(`[]`).Actions {
+		if a.Kind != flow.ActionMerge {
+			continue
+		}
+		stored, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var read flow.Action
+		if err := json.Unmarshal(stored, &read); err != nil || read.Looked == nil {
+			t.Fatalf("read %s: %+v, %v", stored, read, err)
+		}
+		return
+	}
+	t.Fatal("no merge")
+}
+
+// Lowercasing these names makes them longer.
+func TestPicturePathsOfNamesThatGrowWhenLowercased(t *testing.T) {
+	grow := strings.Repeat("Ⱥ", 10)
+	for name, want := range map[string][]string{
+		"ȺȺpartition/pictures/":                   nil,
+		grow + "partition/pictures/7/a.png":       {"7/a.png"},
+		"x/Partition/Pictures/7/" + grow + ".png": {"7/" + grow + ".png"},
+	} {
+		evidence, err := json.Marshal([]map[string]any{{"pictures": []string{name}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := flow.NamedPictures(evidence); !slices.Equal(got, want) {
+			t.Errorf("%q names %q", name, got)
+		}
+	}
+	if !flow.LinksPicture("o/r", "https://github.com/o/r/blob/partition/pictures/"+grow+"partition/pictures/a.png") {
+		t.Error("no link")
 	}
 }

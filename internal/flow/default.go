@@ -480,7 +480,7 @@ type defaultState struct {
 	// v12 sets them.
 	Touches []string `json:"touches,omitempty"`
 	// Looked are the pictures the latest approval names, Unseen says why one
-	// did not count for them, until a review asks for changes. Only v12 sets
+	// did not count for them, until a review asks for changes. Only v13 sets
 	// them, for a policy that needs pictures.
 	Looked []string `json:"looked,omitempty"`
 	Unseen string   `json:"unseen,omitempty"`
@@ -1365,7 +1365,9 @@ func (d *decider) mergeOutcome() Decision {
 	case RefusedNoPictures:
 		return d.withoutPictures(o.Error)
 	case RefusedPicturesUnseen:
-		return d.unseenPictures(o.Error)
+		if d.version >= 13 {
+			return d.unseenPictures(o.Error)
+		}
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {

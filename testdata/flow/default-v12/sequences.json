@@ -5607,7 +5607,7 @@
             "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "job": {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- pull request #12 changes `web/a.ts`, which needs pictures, and links none on the branch partition/pictures. Take pictures of what the change shows, commit them to the branch partition/pictures, which is never merged, and never to the branch of the pull request, and link them in the description of the pull request by the name of that branch. When nothing else is to change, push nothing to the branch of the pull request and name its head in your result\n\n## Pictures of the change\n\nA change of a path this repository wants pictures of is not merged without them. When your change is one a person can see, start what it shows, open it in a browser and take pictures of it.\n\n- Commit the pictures (`.png`, `.jpg`, `.gif` or `.webp`) to the branch `partition/pictures`, in the folder `7/`. That branch holds pictures and nothing of the code and is never merged. Work on it in a worktree of its own outside this one, and remove that worktree afterwards: `git fetch origin partition/pictures && git worktree add --detach <dir> FETCH_HEAD`, or `git worktree add --orphan -b partition/pictures <dir>` when the branch does not exist yet. Push with `git -C <dir> push origin HEAD:partition/pictures`.\n- Never commit a picture to the branch of the pull request, and never merge `partition/pictures` into it.\n- Link every picture in the description of the pull request by the name of the branch, such as `https://github.com/GravionLabs/sandbox/blob/partition/pictures/7/<name>.png?raw=true`. When the pull request is open already, edit its description and replace the links of pictures that no longer show the change.\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- pull request #12 changes `web/a.ts`, which needs pictures, and links none on the branch partition/pictures. Take pictures of what the change shows, commit them to the branch partition/pictures, which is never merged, and never to the branch of the pull request, and link them in the description of the pull request by the name of that branch. When nothing else is to change, push nothing to the branch of the pull request and name its head in your result\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -5615,16 +5615,13 @@
               "result_schema": "commits",
               "user": "owner",
               "counted": true,
-              "priority": 1,
-              "required_tags": [
-                "browser"
-              ]
+              "priority": 1
             }
           },
           "jobs": [
             {
               "role": "fix",
-              "prompt": "Fix #12 on agent/7-delivery:\n- pull request #12 changes `web/a.ts`, which needs pictures, and links none on the branch partition/pictures. Take pictures of what the change shows, commit them to the branch partition/pictures, which is never merged, and never to the branch of the pull request, and link them in the description of the pull request by the name of that branch. When nothing else is to change, push nothing to the branch of the pull request and name its head in your result\n\n## Pictures of the change\n\nA change of a path this repository wants pictures of is not merged without them. When your change is one a person can see, start what it shows, open it in a browser and take pictures of it.\n\n- Commit the pictures (`.png`, `.jpg`, `.gif` or `.webp`) to the branch `partition/pictures`, in the folder `7/`. That branch holds pictures and nothing of the code and is never merged. Work on it in a worktree of its own outside this one, and remove that worktree afterwards: `git fetch origin partition/pictures && git worktree add --detach <dir> FETCH_HEAD`, or `git worktree add --orphan -b partition/pictures <dir>` when the branch does not exist yet. Push with `git -C <dir> push origin HEAD:partition/pictures`.\n- Never commit a picture to the branch of the pull request, and never merge `partition/pictures` into it.\n- Link every picture in the description of the pull request by the name of the branch, such as `https://github.com/GravionLabs/sandbox/blob/partition/pictures/7/<name>.png?raw=true`. When the pull request is open already, edit its description and replace the links of pictures that no longer show the change.\n",
+              "prompt": "Fix #12 on agent/7-delivery:\n- pull request #12 changes `web/a.ts`, which needs pictures, and links none on the branch partition/pictures. Take pictures of what the change shows, commit them to the branch partition/pictures, which is never merged, and never to the branch of the pull request, and link them in the description of the pull request by the name of that branch. When nothing else is to change, push nothing to the branch of the pull request and name its head in your result\n",
               "ref": "agent/7-delivery",
               "base": "main",
               "tier": "standard",
@@ -5632,10 +5629,7 @@
               "result_schema": "commits",
               "user": "owner",
               "counted": true,
-              "priority": 1,
-              "required_tags": [
-                "browser"
-              ]
+              "priority": 1
             }
           ],
           "actions": [
