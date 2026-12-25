@@ -38,7 +38,7 @@
       "properties": {
         "kind": { "enum": ["merge", "handover", "mirror", "timer", "read_pull", "resume", "drop_job", "claim", "release", "read_base", "start_run", "read_run", "read_release_run", "start_test", "drop_test", "write_faults", "read_faults", "open_release", "read_release", "merge_release", "close_release", "publish_report"] },
         "reason": { "$ref": "common.schema.json#/$defs/name" },
-        "code": { "enum": ["workflow_files", "merge_refused", "merge_failed", "budget_used", "conflict_budget_used", "session_failed", "sessions_cancelled", "result_unusable", "criteria_unproven", "no_reproduction", "repair_escalated", "checks_timeout", "base_red", "pull_closed", "withdrawn", "taken_over", "review_off", "switched_off", "person_merges", "state_unreadable", "no_prompt", "no_verdict", "unknown_session", "head_unknown", "repair_unexpected", "report_withheld", "cost_limit"], "description": "the kind of reason of a handover" },
+        "code": { "enum": ["workflow_files", "protected_path", "merge_refused", "merge_failed", "budget_used", "conflict_budget_used", "session_failed", "sessions_cancelled", "result_unusable", "criteria_unproven", "no_reproduction", "repair_escalated", "checks_timeout", "base_red", "pull_closed", "withdrawn", "taken_over", "review_off", "switched_off", "person_merges", "state_unreadable", "no_prompt", "no_verdict", "unknown_session", "head_unknown", "repair_unexpected", "report_withheld", "cost_limit"], "description": "the kind of reason of a handover" },
         "step": { "$ref": "common.schema.json#/$defs/name" },
         "pull": { "$ref": "common.schema.json#/$defs/number" },
         "head": { "$ref": "common.schema.json#/$defs/commit" },
@@ -54,6 +54,13 @@
             "branch": { "$ref": "common.schema.json#/$defs/name" },
             "release": { "$ref": "common.schema.json#/$defs/commit" },
             "default": { "$ref": "common.schema.json#/$defs/commit" }
+          }
+        },
+        "protected": {
+          "type": "object",
+          "description": "set on a merge the rule of the protected paths holds for",
+          "properties": {
+            "touches": { "type": "array", "items": { "type": "string" }, "description": "the paths of the Touches: line of the accepted text" }
           }
         },
         "name": { "$ref": "common.schema.json#/$defs/name", "description": "the name of a timer or a claim" },
