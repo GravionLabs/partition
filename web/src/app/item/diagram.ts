@@ -57,7 +57,11 @@ function way(current: string, events: ReadEvent[], stays: Set<string>): Way {
       answered = data['outcome'] === 'succeeded';
     } else if (event.type === 'item.merge_refused' || event.type === 'item.merge_failed') {
       found.failed.add('merge');
-    } else if (event.type === 'item.merge_done' || event.type === 'pull_request.merged') {
+    } else if (
+      event.type === 'item.merge_done' ||
+      // A person who merges after a handover does not mend the merge that failed.
+      (event.type === 'pull_request.merged' && step === 'merge')
+    ) {
       found.failed.delete('merge');
     }
   }

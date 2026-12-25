@@ -13,7 +13,7 @@ import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
 import { Follower } from '../data/follower';
 import type { ReadEvent } from '../data/read';
-import { retryAfter } from './item-events';
+import { flowsEvery } from '../data/flows';
 
 let dispatcher: Dispatcher;
 let fixture: ComponentFixture<App>;
@@ -139,13 +139,13 @@ describe('the diagram of an item', () => {
     expect(bar()).not.toBeNull();
   });
 
-  it('leaves the bar with a dispatcher that has no flows, and asks again after a failure', async () => {
+  it('leaves the bar while the flows cannot be read, and asks again', async () => {
     dispatcher.flowReads.push(new TypeError('offline'));
     await render();
     expect(diagramElement()).toBeNull();
     expect(bar()).not.toBeNull();
 
-    await settle(retryAfter);
+    await settle(flowsEvery);
     expect(diagramElement()).not.toBeNull();
   });
 

@@ -187,8 +187,6 @@ export class Dispatcher {
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
-  /** What GET /v1/flows answers. */
-  flows: ReadFlows = { version: 1, flows: [], routes: [] };
   /** Answers of GET /v1/flows that come before the usual one, in order. */
   readonly flowReads: Answer[] = [];
   /** The parts of the events of an item, by the `after` they are asked with. */
@@ -248,17 +246,17 @@ export class Dispatcher {
       }
       return part ? (await part).clone() : json({ error: 'no such item' }, 404);
     }
+    if (url.pathname === '/v1/findings') {
+      return json(this.findings);
+    }
     if (url.pathname === '/v1/flows') {
       const answer = this.flowReads.shift();
       if (answer instanceof Error) {
         throw answer;
       }
-      return answer ?? json(this.flows);
-    }
-    if (url.pathname === '/v1/findings') {
-      return json(this.findings);
-    }
-    if (url.pathname === '/v1/flows') {
+      if (answer) {
+        return answer;
+      }
       return this.flows ? json(this.flows) : json({ error: 'not found' }, 404);
     }
     if (url.pathname === '/v1/me') {

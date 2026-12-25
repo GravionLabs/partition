@@ -20,6 +20,7 @@ import {
   HxTag,
   type HxTagSeverity,
 } from "@gravionlabs/helix-ui";
+import { injectFlows } from "../data/flows";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { Ago } from "../room/ago";
@@ -33,7 +34,6 @@ import { FlowDiagram } from "./flow-diagram";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
-import { ItemFlow } from "./item-flow";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
 import {
@@ -98,7 +98,7 @@ const address = /^(job|event)-\d+$/;
     Prose,
     RouterLink,
   ],
-  providers: [ItemEvents, ItemFlow],
+  providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -534,7 +534,7 @@ export class ItemPage {
   /** The diagram of the way, on a wide page and for a flow the dispatcher describes. */
   protected readonly drawn = computed(() => {
     const item = this.item();
-    const flow = this.flows.description();
+    const flow = this.flow();
     // Before the whole history is read it would claim too little.
     return this.wide() &&
       item &&
@@ -551,7 +551,17 @@ export class ItemPage {
     this.drawn() ? this.chosen() || null : null,
   );
   private readonly wide = injectWide();
-  private readonly flows = inject(ItemFlow);
+  private readonly flows = injectFlows();
+  /** The flow of the item in its version, when the dispatcher describes it. */
+  private readonly flow = computed(() => {
+    const wanted = this.item()?.flow;
+    const found =
+      wanted &&
+      this.flows()
+        ?.flows.find((f) => f.name === wanted.name)
+        ?.versions.find((v) => v.version === wanted.version);
+    return found && found.steps.length ? found : undefined;
+  });
   protected readonly byPerson = computed(
     () => !!mergedByPerson(this.history.events()),
   );
@@ -577,12 +587,6 @@ export class ItemPage {
         this.chosen.set("");
         this.history.open(repo, number);
       });
-    });
-    effect(() => {
-      const flow = this.item()?.flow;
-      if (flow) {
-        untracked(() => this.flows.want(flow.name, flow.version));
-      }
     });
     // Once the whole history is there, the entry of the address is shown.
     afterRenderEffect(() => {

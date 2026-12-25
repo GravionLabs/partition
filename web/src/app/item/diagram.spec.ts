@@ -130,6 +130,9 @@ describe('diagram', () => {
       step('merge', 'handover'),
     ];
     expect(states('handover', refused)).toMatchObject({ merge: 'failed' });
+    // A person merged it then: the merge of the step stays the failed one.
+    const byPerson = [...refused, next('pull_request.merged', {}), step('handover', 'merged')];
+    expect(states('merged', byPerson)).toMatchObject({ merge: 'failed', merged: 'done' });
   });
 
   it('names how often the item was in a step, when more than once', () => {
