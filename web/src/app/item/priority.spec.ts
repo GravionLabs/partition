@@ -45,6 +45,8 @@ const button = (name: string) =>
 const pressed = () =>
   [...control().querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent!.trim());
 const text = () => control().textContent!.replace(/\s+/g, ' ');
+const tags = () =>
+  [...element.querySelectorAll('app-item .facts hx-tag')].map((t) => t.textContent!.trim());
 const said = () => control().querySelector('[role="status"]')!.textContent!.trim();
 const writes = () => dispatcher.requests.filter((r) => r.url.pathname === '/v1/priority');
 
@@ -108,9 +110,10 @@ describe('the priority on the page of an item', () => {
       ]);
       expect(pressed()).toEqual(['Low']);
       expect(group()!.getAttribute('aria-label')).toBe('Priority of acme/shop #42');
-    } else {
-      expect(text()).toContain('Priority: Low');
     }
+    // The value is a tag on the page, whoever looks, and said once.
+    expect(tags()).toContain('Low priority');
+    expect(text()).not.toContain('Priority: Low');
   });
 
   it.each([
@@ -122,7 +125,7 @@ describe('the priority on the page of an item', () => {
     await render(state(16, { items: [issue(undefined, more)] }));
 
     expect(group()).toBeNull();
-    expect(text()).toContain('Priority: Normal');
+    expect(tags()).toContain('Normal priority');
   });
 
   it('names the issue that raises it', async () => {
@@ -256,7 +259,7 @@ describe('the priority on the page of an item', () => {
     await settle(15_000);
 
     expect(group()).toBeNull();
-    expect(text()).toContain('Priority: Normal');
+    expect(tags()).toContain('Normal priority');
     expect(said()).toContain('You may not set');
   });
 

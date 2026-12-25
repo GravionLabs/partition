@@ -49,12 +49,15 @@ A port can be changed only for a new demo: the address of the first start is in 
 The pictures in `docs/images/` are taken from the demo, so they show invented names only. The site shows the control room on its start page and two items in [the guide for a handover](handover.md):
 
 ```sh
-scripts/screenshots.sh
+scripts/screenshots.sh                   # all pages
+scripts/screenshots.sh board settings    # these pages only
 ```
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the releases, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `settings`, `item-handed-over` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-Take the pictures again, and commit them, after every change of the web app (`web/`) or of the data of the demo (`internal/demo/`). CI does not compare them.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
 
 ## Not built yet
 
@@ -245,6 +248,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
+- `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
 - `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 
 Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
@@ -331,6 +335,7 @@ A worker started with `--pid-file` need not be stopped in step 1 when the new ve
 
 Exceptions:
 
+- **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
 - **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
 
   ```sh
@@ -774,7 +779,7 @@ The dispatcher takes an issue only with the accept label of its repository and a
 partition issue ready <owner/repo#n>
 ```
 
-With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Neither needs the dispatcher.
+With `PARTITION_DATABASE_URL` set the accept label is that of the repository in the store. Without it, name the label: `partition issue ready --label ready <owner/repo#n>`. `--check` instead says whether the issue would be accepted and why not. Both also [warn](github-app.md#the-ready-mark) of what the text lacks for a session that delivers code, such as acceptance criteria; a warning refuses nothing. Neither needs the dispatcher.
 
 ## The old names of the labels
 

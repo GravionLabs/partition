@@ -31,19 +31,21 @@ A [route](configuration.md#example) may also name any label, in `label` of an en
 
 ## Lines
 
-`Touches:`, `Requires:` and `Caused by:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
+`Touches:`, `Requires:`, `Caused by:`, `Level:` and `Size:` are read on a line of their own, also as a list item, and never in a code fence or an HTML comment. Backticks do not matter.
 
 | Read | Format | Example | What it does |
 | :-- | :-- | :-- | :-- |
 | `Touches:` | `Touches: <path>, <path>`; a remark in brackets after a path is dropped, an entry with a space is no path | `Touches: internal/export/, docs/export.md` | the files the issue plans to change; they keep issues that change the same files from [starting together](flow.md#the-default-flow) |
 | `Requires:` | `Requires: <owner>/<repo>@M<nnn> released` or `Requires: <owner>/<repo>#<n>` | `Requires: acme/tables@M2 released` | the issue [waits](github-app.md#requires) for a closed milestone or a released Feature; the lines of its Feature count too |
 | `Caused by:` | `Caused by: #<n>`, one issue a line | `Caused by: #41` | in a bug issue: the delivered issue that brought the fault in, counted by the [report](github-app.md#bug-issues) |
-| Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion |
+| `Level:` | `Level: low`, `medium` or `high`; a remark may follow | `Level: medium` | the risk of the change. It decides nothing: `partition issue ready` [warns](github-app.md#the-ready-mark) when it is missing |
+| `Size:` | `Size: S`, `M` or `L`; a remark may follow | `Size: S` | how large the change is. It decides nothing: `partition issue ready` warns when it is missing |
+| Acceptance criteria | a heading `Acceptance criteria` with a list below it | `## Acceptance criteria` | each entry is one criterion that the [test of a release candidate](flow.md#the-test-of-a-candidate) tries; without the heading the issue is one criterion. `partition issue ready` warns when there is no list, or no `Touches:` line with a path |
 | Title | `[Feature]`, `[PBI]` or `[Bug]` at its start | `[PBI] fix: the export drops a row` | the kind of an issue for a `Requires:` line, as the labels `feature`, `pbi` and `bug` |
 | Closing keyword | in the body of a pull request: `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves` or `resolved`, then `#<n>`, with or without a colon | `Closes #7` | the pull request [delivers](github-app.md#events) the item `#<n>`; the first one counts, also in a code fence |
 | Branch name | `<type>/<n>-<slug>`, of a pull request without a closing keyword | `feat/7-export` | as the closing keyword |
 
-partition reads no other line. `Tests:`, `Tier:` or `Size:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
+partition reads no other line. `Tests:` or `Tier:` are text for the session, which reads the whole issue; the parent of an issue is the sub-issue relation of GitHub, not a line.
 
 ## Marks
 
@@ -94,6 +96,8 @@ The export of a table holds one row less than the table.
 Touches: `internal/export/`, docs/export.md
 Requires: acme/tables@M2 released
 Caused by: #41
+Level: low
+Size: S
 ```
 
 partition reads it so, once a person has marked it as ready:

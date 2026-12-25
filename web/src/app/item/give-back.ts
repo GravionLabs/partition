@@ -68,11 +68,16 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
   `,
   template: `
     @if (offered() || (item() && sending())) {
-      <p>
-        <button hx-button type="button" [loading]="!!sending()" (click)="ask(item()!)">
-          Give back to partition
-        </button>
-      </p>
+      <button
+        hx-button
+        type="button"
+        variant="outlined"
+        severity="secondary"
+        [loading]="!!sending()"
+        (click)="ask(item()!)"
+      >
+        Give back to partition
+      </button>
     }
     <p #answer role="status" tabindex="-1">{{ message() }}</p>
     <hx-dialog

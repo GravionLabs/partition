@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
@@ -98,5 +99,19 @@ func TestTheFencedTextOfAProposalNamesNoPathNoRequirementAndNoCause(t *testing.T
 	}
 	if got := requiresLine.FindAllString(examples.ReplaceAllString(body, ""), -1); len(got) != 0 {
 		t.Errorf("requirements %v", got)
+	}
+}
+
+func TestAProposalIsReadWithItsTitleTimeAndRefinement(t *testing.T) {
+	f := newFake(t)
+	at := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	f.set("/issues/4", m{"number": 4, "state": "open", "title": "[PBI] proposal", "created_at": at,
+		"labels": []m{{"name": "partition:refinement"}}, "repository_url": "https://api.github.com/repos/" + repo})
+	f.set("/issues?state=all&labels=partition%3Aproposal&sort=created&direction=asc&per_page=100", []m{})
+
+	got, err := newAppClient(t, f).Proposals(context.Background(), repo, []string{config.ProposalLabel}, []int{4})
+
+	if err != nil || len(got) != 1 || got[0].IssueTitle != "[PBI] proposal" || !got[0].CreatedAt.Equal(at) || !got[0].Refining {
+		t.Errorf("%+v, %v", got, err)
 	}
 }

@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -88,7 +89,7 @@ interface Answer {
   template: `
     @if (offered()) {
       <div class="choice" [attr.data-key]="key()">
-        <span aria-hidden="true">Priority</span>
+        <span aria-hidden="true">{{ tagged() ? 'Set priority' : 'Priority' }}</span>
         <hx-select-button
           size="small"
           [ariaLabel]="'Priority of ' + name()"
@@ -101,7 +102,7 @@ interface Answer {
           (valueChange)="choose($event)"
         />
       </div>
-    } @else {
+    } @else if (!tagged()) {
       <p>Priority: {{ names[value()] }}</p>
     }
     @if (target().raised_by; as by) {
@@ -118,6 +119,8 @@ export class PriorityChoice {
   private readonly select = viewChild(HxSelectButton);
 
   readonly target = input.required<PriorityTarget>();
+  /** The place around it shows the value as a tag, so it is not said again. */
+  readonly tagged = input(false, { transform: booleanAttribute });
 
   protected readonly names = names;
   protected readonly options = (['high', 'normal', 'low'] as const).map((value) => ({
