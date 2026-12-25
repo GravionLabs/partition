@@ -38,6 +38,12 @@ var shapes = map[string]string{
 	protocol.ResultProposals: `{"proposals": [{"cause": "at most 100 characters", "findings": ["<id of a finding>"], ` +
 		`"measure": "gate", "agents", "lesson" or "issue-text", "wording": "at most 2000 characters", ` +
 		`"helped": "at most 500 characters"}]}, none is a good result, and no other field than "summary"`,
+	protocol.ResultRefinement: `{"verdict": "fine", "changed" or "questions", "text_sha256": "<hash of the title and text you read>", ` +
+		`"title": "at most 256 characters", "body": "the complete body, at most 60000 characters", "blockers": ["#12" or "owner/repo#12"], ` +
+		`"size": "S", "M" or "L", "same_files": ["#13"], "parts": [{"title": "...", "body": "...", "blockers": ["#12" or "part 1"]}] ` +
+		`(optional, 2 to 10), "questions": [{"question": "at most 500 characters", "options": ["at most 500 characters"] (2 to 6), ` +
+		`"recommendation": <number of the option, from 1>, "reason": "at most 500 characters"}] (at most 10)} ` +
+		`and no other field than "summary"`,
 	protocol.ResultInvestigation: `{"report": {"summary": "at most 2000 characters", ` +
 		`"sections": [{"title": "at most 100 characters", "text": "at most 1500 characters"}] (at most 6), ` +
 		`"findings": [{"severity": "critical", "high", "medium" or "low", "security": true or false, "title": "at most 100 characters", ` +

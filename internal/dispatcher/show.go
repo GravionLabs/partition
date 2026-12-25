@@ -131,6 +131,11 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 				fmt.Fprintf(&b, "- entry %d, %s: %s\n", r.Entry, oneLine(r.Report.Subject), r.Reason)
 			}
 		}
+	case item.FlowName == flow.KindRefine:
+		var r protocol.Refinement
+		if item.Step == flow.StepDone && json.Unmarshal(result, &r) == nil {
+			showRefinement(&b, r)
+		}
 	case item.FlowName == flow.KindLearn:
 		if item.Step == flow.StepDone && len(rules) == 0 {
 			b.WriteString("\nNo proposal is kept.\n")
@@ -189,6 +194,38 @@ func ShowItem(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 	}
 	_, err = io.WriteString(w, b.String())
 	return err
+}
+
+// showRefinement writes a refinement in full: the body keeps its lines, so
+// that it can be copied.
+func showRefinement(b *strings.Builder, r protocol.Refinement) {
+	line := func(s string) string { return strings.Join(strings.Fields(clean(s)), " ") }
+	list := func(refs []string) string {
+		if len(refs) == 0 {
+			return "none"
+		}
+		return line(strings.Join(refs, ", "))
+	}
+	body := func(s string) string {
+		return strings.TrimRight(clean(strings.ReplaceAll(s, "\r\n", "\n")), "\n")
+	}
+	fmt.Fprintf(b, "Verdict: %s\nText read: %s\nSize: %s\nBlockers: %s\nOpen issues in the same files: %s\n",
+		line(r.Verdict), line(r.TextSHA256), line(r.Size), list(r.Blockers), list(r.SameFiles))
+	fmt.Fprintf(b, "\nTitle: %s\n\n%s\n", line(r.Title), body(r.Body))
+	for i, p := range r.Parts {
+		fmt.Fprintf(b, "\nPart %d: %s\nBlockers: %s\n\n%s\n", i+1, line(p.Title), list(p.Blockers), body(p.Body))
+	}
+	for i, q := range r.Questions {
+		fmt.Fprintf(b, "\nQuestion %d: %s\n", i+1, line(q.Question))
+		for j, o := range q.Options {
+			mark := ""
+			if j+1 == q.Recommendation {
+				mark = " (recommended)"
+			}
+			fmt.Fprintf(b, "   %d. %s%s\n", j+1, line(o), mark)
+		}
+		fmt.Fprintf(b, "   reason: %s\n", line(q.Reason))
+	}
 }
 
 // findingLine is one finding with its kind and place, when it names them.
