@@ -91,4 +91,6 @@ else
 	echo "verify: Docker is not available; tests that need Postgres are skipped"
 fi
 
-go test "${packages[@]}"
+# The tests of deploy start a demo and take up to 10 minutes on a runner, the
+# default limit of go test for a package.
+go test -timeout 20m "${packages[@]}"

@@ -78,6 +78,10 @@ func taskCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindCandidate+" is started by a release: partition release start")
 		return 2
 	}
+	if kind == flow.KindReleaseCheck {
+		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindReleaseCheck+" is started by a release that ends")
+		return 2
+	}
 	if kind == flow.KindSync {
 		fmt.Fprintln(stderr, "partition: a task of kind "+flow.KindSync+" is started by a conflict of a release pull request")
 		return 2

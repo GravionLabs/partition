@@ -6,6 +6,8 @@ import { inForce } from './labels';
 export interface Release {
   candidate_workflow: string;
   release_workflow: string;
+  /** The file with the instructions of the check after a release; absent for none. */
+  release_check?: string;
   test: boolean | null;
   test_needs: string[] | null;
 }
@@ -92,6 +94,7 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   releases: boolean;
   candidateWorkflow: string;
   releaseWorkflow: string;
+  releaseCheck: string;
   test: boolean;
   testNeeds: string;
   /** Empty is no rhythm. */
@@ -141,6 +144,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   releases: r.release !== null,
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
+  releaseCheck: r.release?.release_check ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
   reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
@@ -182,6 +186,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
           test_needs: needs.length ? needs : null,
+          ...(d.releaseCheck.trim() ? { release_check: d.releaseCheck.trim() } : {}),
         }
       : null,
     rhythms: d.reviewEvery.trim()
@@ -273,6 +278,7 @@ export function describeRepository(r: Repository | null): string[] {
       candidate_workflow: candidate,
       release_workflow: release,
       test_needs: needs,
+      release_check: check,
     } = r.release;
     lines.push(
       `Candidate workflow ${candidate || 'none'}, release workflow ${release || 'none'}`,
@@ -280,6 +286,9 @@ export function describeRepository(r: Repository | null): string[] {
         ? 'The candidate is not tried'
         : `The candidate is tried${needs?.length ? ` by a worker with ${needs.join(', ')}` : ''}`,
     );
+    if (check) {
+      lines.push(`After a release a session checks it by ${check}`);
+    }
   }
   return lines;
 }
@@ -332,7 +341,7 @@ export function sectionChanges(
 }
 
 /** The fields of the release section, which the dispatcher names one by one. */
-const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const releaseFields = ['candidate_workflow', 'release_workflow', 'release_check', 'test_needs'];
 const rhythmFields = ['every_weeks', 'at', 'time_zone'];
 
 /** The field of a form a refusal is shown at; none when that form does not have it. */
@@ -421,7 +430,7 @@ export function repositoryField(message: string): string {
     return rhythm[1];
   }
   const key =
-    /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|base|user)\b(?=:)/.exec(
+    /\b(candidate_workflow|release_workflow|release_check|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|refine_clears|review_proposals_limit|base|user)\b(?=:)/.exec(
       message,
     );
   return key ? key[1] : '';

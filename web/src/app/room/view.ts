@@ -19,6 +19,8 @@ export interface Row {
   line: string;
   /** The recorded reason behind the line, shown on demand. */
   detail?: string;
+  /** Its job waits because new work is paused. */
+  paused?: boolean;
   /** The kind of a row that waits for a person. */
   tag?: string;
   since?: string;
@@ -77,6 +79,10 @@ export function waitReason(job: Pick<ReadWaitingJob, 'reason' | 'needs'>): strin
       return job.reason || 'No reason is known.';
   }
 }
+
+/** What marks the row of a job that waits because new work is paused. */
+const pausedMark = (job: Pick<ReadWaitingJob, 'reason'>) =>
+  job.reason === 'paused' ? { paused: true } : {};
 
 /** The repositories the state names, and the selected one. */
 export function repositories(state: ReadState, selected: string): string[] {
@@ -173,6 +179,7 @@ export function room(state: ReadState, repo: string): Room {
   const jobRow = (j: ReadWaitingJob): Row => ({
     ...row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
     place: j.place,
+    ...pausedMark(j),
   });
   // The jobs with a place, in the order they start in; the places of several
   // users are alike, and then the oldest is first.
@@ -380,7 +387,9 @@ export function board(state: ReadState, repo: string, flows: ReadFlows | null = 
       : Object.hasOwn(stepWaits, i.step)
         ? stepWaits[i.step]
         : `Waits in the step ${i.step}.`;
-    column.waiting.push(job ? card(waitReason(job), job.since) : card(words));
+    column.waiting.push(
+      job ? { ...card(waitReason(job), job.since), ...pausedMark(job) } : card(words),
+    );
   }
   return {
     columns: stepsInOrder([...columns.keys()], flows, used).map((step) => {
