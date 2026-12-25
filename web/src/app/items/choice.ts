@@ -36,15 +36,17 @@ export type SortField = (typeof sortFields)[number];
 const own = ['q', 'step', 'user', 'priority', 'mine', 'sort', 'dir', 'page'];
 
 export function readChoice(query: ParamMap): Choice {
+  // The own items are a choice among the users.
+  const mine = query.get('mine') === '1';
   const priority = query.get('priority');
   const sort = query.get('sort') as SortField;
   const page = Number(query.get('page'));
   return {
     q: query.get('q') ?? '',
     step: query.get('step') ?? '',
-    user: query.get('user') ?? '',
+    user: mine ? '' : (query.get('user') ?? ''),
     priority: priority === 'high' || priority === 'normal' || priority === 'low' ? priority : '',
-    mine: query.get('mine') === '1',
+    mine,
     sort: sortFields.includes(sort) ? sort : null,
     order: query.get('dir') === 'desc' ? -1 : 1,
     page: Number.isInteger(page) && page > 0 ? page : 1,
