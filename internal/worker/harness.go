@@ -39,7 +39,9 @@ type agentSession interface {
 	limit(failed bool, errorOutput string) (time.Time, bool)
 }
 
-// codingAgents are the agents a worker can run, by the name of their harness.
+// codingAgents are the registered kinds of harness, by the name worker.yaml and
+// a job give them. A kind is registered by its entry here; worker.yaml is
+// refused when it names another.
 var codingAgents = map[string]codingAgent{harnessClaude: claudeCode{}}
 
 // sessionStart is what a session is started with.
