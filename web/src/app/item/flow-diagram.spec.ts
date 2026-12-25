@@ -20,6 +20,16 @@ let fixture: ComponentFixture<App>;
 let element: HTMLElement;
 let wide: boolean;
 let resized: () => void;
+/** What watches a size: jsdom lays nothing out, so a change is reported by hand. */
+let observers: { callback: () => void; watched: Set<Element> }[];
+
+function resize(target: Element): void {
+  for (const { callback, watched } of observers) {
+    if (watched.has(target)) {
+      callback();
+    }
+  }
+}
 
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
@@ -90,12 +100,23 @@ describe('the diagram of an item', () => {
     vi.useFakeTimers({ now: Date.parse('2026-12-22T11:00:00Z') });
     wide = true;
     // jsdom has none, and the graph library watches the size of its nodes.
+    observers = [];
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        observe(): void {}
-        unobserve(): void {}
-        disconnect(): void {}
+        private readonly watched = new Set<Element>();
+        constructor(callback: () => void) {
+          observers.push({ callback, watched: this.watched });
+        }
+        observe(target: Element): void {
+          this.watched.add(target);
+        }
+        unobserve(target: Element): void {
+          this.watched.delete(target);
+        }
+        disconnect(): void {
+          this.watched.clear();
+        }
       },
     );
     window.matchMedia = (query: string) =>
@@ -141,6 +162,24 @@ describe('the diagram of an item', () => {
     await open('Timeline');
     expect(diagramElement()).toBeNull();
     expect(timelinePanel().hidden).toBe(false);
+  });
+
+  it('takes the height of the page only while the diagram is shown', async () => {
+    await render();
+    const page = element.querySelector('app-item')!;
+    expect(page.classList.contains('fills')).toBe(false);
+
+    await open('Flow');
+    expect(page.classList.contains('fills')).toBe(true);
+
+    await open('Timeline');
+    expect(page.classList.contains('fills')).toBe(false);
+
+    await open('Flow');
+    wide = false;
+    resized();
+    await settle();
+    expect(page.classList.contains('fills')).toBe(false);
   });
 
   it('starts with the timeline again for another item', async () => {
@@ -304,13 +343,16 @@ describe('the diagram of an item', () => {
       return { ...position, scale };
     };
 
+    let size: { width: number; height: number };
+
     /** jsdom lays nothing out: the size of the viewport is given by hand. */
     async function laidOut(): Promise<HxFlow> {
+      size = { width: 600, height: 300 };
       await render();
       await open('Flow');
       const viewport = element.querySelector<HTMLElement>('.hx-flow-viewport')!;
-      Object.defineProperty(viewport, 'clientWidth', { value: 600 });
-      Object.defineProperty(viewport, 'clientHeight', { value: 300 });
+      Object.defineProperty(viewport, 'clientWidth', { get: () => size.width });
+      Object.defineProperty(viewport, 'clientHeight', { get: () => size.height });
       viewport.style.position = 'absolute';
       const flow = fixture.debugElement.query(By.directive(HxFlow)).componentInstance as HxFlow;
       flow.fit();
@@ -325,6 +367,35 @@ describe('the diagram of an item', () => {
         .querySelector('app-flow-diagram hx-flow')!
         .dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
     };
+
+    const frame = () => element.querySelector('app-flow-diagram hx-flow')!;
+
+    it.each([
+      ['height', { width: 600, height: 900 }],
+      ['width', { width: 300, height: 300 }],
+    ])('fits anew when its %s changes', async (_, changed) => {
+      await laidOut();
+      const before = view();
+
+      size = changed;
+      resize(frame());
+
+      expect(view()).not.toEqual(before);
+    });
+
+    it('keeps zoom and position when its size changes, once the person zoomed or moved', async () => {
+      await laidOut();
+      const first = view();
+      size = { width: 900, height: 900 };
+      resize(frame());
+      expect(view()).not.toEqual(first);
+      zoom();
+
+      size = { width: 300, height: 600 };
+      resize(frame());
+
+      expect(view()).toEqual({ x: -20, y: 7, scale: 1.5 });
+    });
 
     it('keeps zoom and position through a live event, also one that adds a step', async () => {
       await laidOut();
