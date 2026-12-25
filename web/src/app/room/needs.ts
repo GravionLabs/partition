@@ -1,7 +1,12 @@
-import type { ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
-import { dollars, number } from './format';
-import { plainReason } from './reason';
-import { itemRow, poimenLink, type Row, silent } from './view';
+import type {
+  ReadState,
+  ReadTask,
+  ReadWaitingJob,
+  ReadWorker,
+} from "../data/read";
+import { dollars, number } from "./format";
+import { plainReason } from "./reason";
+import { itemRow, poimenLink, type Row, silent } from "./view";
 
 /** What the kinds are built from. */
 interface Source {
@@ -14,16 +19,16 @@ interface Kind {
   /** Names the kind in each of its rows. */
   tag: string;
   /** What waits of this kind. A row of the instance has the repository "". */
-  rows(source: Source): Omit<Row, 'tag'>[];
+  rows(source: Source): Omit<Row, "tag">[];
 }
 
 /** A job no worker can take, whether it is silent or not, whatever brings it back. */
-const takenByNone = ['paused', 'daily_cost_limit', 'no_worker'];
+const takenByNone = ["paused", "daily_cost_limit", "no_worker"];
 
 /** Whether a job waits that the worker could take, judged by what the state says of both. */
 function couldTake(worker: ReadWorker, job: ReadWaitingJob): boolean {
   return (
-    !takenByNone.includes(job.reason ?? '') &&
+    !takenByNone.includes(job.reason ?? "") &&
     job.user === worker.user &&
     (worker.limit ?? worker.slots) > 0 &&
     (job.needs ?? []).every((tag) => worker.tags.includes(tag))
@@ -33,13 +38,28 @@ function couldTake(worker: ReadWorker, job: ReadWaitingJob): boolean {
 /** The sessions that wait for a worker, those of tasks too. */
 const waitingJobs = (state: ReadState) => [
   ...state.waiting_jobs,
-  ...(state.tasks ?? []).flatMap((t: ReadTask) => (t.waiting ? [t.waiting] : [])),
+  ...(state.tasks ?? []).flatMap((t: ReadTask) =>
+    t.waiting ? [t.waiting] : [],
+  ),
 ];
 
 const workerName = (w: ReadWorker) => `${w.user} / ${w.name}`;
 
 /** The page of a worker, which is one of the settings. */
-export const workerPage = (w: ReadWorker) => ['/settings', 'workers', w.user, w.name, 'schedule'];
+export const workerPage = (w: ReadWorker) => [
+  "/settings",
+  "workers",
+  w.user,
+  w.name,
+  "schedule",
+];
+
+/** The page of the tasks, opened at one of them. */
+export const taskPage = (t: ReadTask) => [
+  "/tasks",
+  ...t.repo.split("/"),
+  String(t.number),
+];
 
 /** A row of what is no item and so has no number of an issue. */
 const entry = (key: string, repo: string, title: string, line: string) => ({
@@ -63,16 +83,16 @@ function oldestFirst<T extends { since?: string }>(rows: T[]): T[] {
  */
 const kinds: Kind[] = [
   {
-    tag: 'Handover',
+    tag: "Handover",
     rows: ({ state }) =>
       state.items
-        .filter((i) => i.step === 'handover' && !i.inactive)
+        .filter((i) => i.step === "handover" && !i.inactive)
         .map((i) => ({
           ...itemRow(
             i,
             i,
             `${i.repo}#${i.number}`,
-            plainReason(i.handover_reason || 'No reason was recorded.'),
+            plainReason(i.handover_reason || "No reason was recorded."),
             i.handover_since,
           ),
           poimen: poimenLink(i),
@@ -80,7 +100,7 @@ const kinds: Kind[] = [
         })),
   },
   {
-    tag: 'Release',
+    tag: "Release",
     rows: ({ state }) =>
       (state.releases ?? [])
         .filter((r) => r.open && r.needs_person)
@@ -88,51 +108,55 @@ const kinds: Kind[] = [
           ...entry(
             `release ${r.repo}#${r.number}`,
             r.repo,
-            r.candidate?.version ? `Release ${r.candidate.version}` : 'Release',
-            r.waiting || 'Waits for a person.',
+            r.candidate?.version ? `Release ${r.candidate.version}` : "Release",
+            r.waiting || "Waits for a person.",
           ),
           // Merging the release pull request approves it; a release in fixing
           // waits for its fault issues. Else its run or its candidate says most.
           href:
-            r.step === 'approval'
+            r.step === "approval"
               ? `https://github.com/${r.repo}/pulls`
-              : r.step === 'fixing'
+              : r.step === "fixing"
                 ? `https://github.com/${r.repo}/issues`
-                : r.run_url || r.candidate?.url || `https://github.com/${r.repo}`,
+                : r.run_url ||
+                  r.candidate?.url ||
+                  `https://github.com/${r.repo}`,
         })),
   },
   {
-    tag: 'Failed task',
+    tag: "Failed task",
     rows: ({ state }) =>
       (state.tasks ?? [])
-        .filter((t) => t.step === 'failed')
+        .filter((t) => t.step === "failed")
         .map((t) => ({
           ...entry(
             `task ${t.repo}#${t.number}`,
             t.repo,
             `Task ${t.number}: ${t.kind}`,
-            `${t.reason || 'No reason was recorded.'} \`partition task show '${t.repo}#task-${t.number}'\` says more.`,
+            t.reason || "No reason was recorded.",
           ),
-          // A task has no page and its number is none of an issue.
-          href: `https://github.com/${t.repo}`,
+          route: taskPage(t),
         })),
   },
   {
-    tag: 'Silent worker',
+    tag: "Silent worker",
     rows: ({ state, now }) => {
       const jobs = waitingJobs(state);
       return state.workers.flatMap((w) => {
-        const waiting = silent(w, now) ? jobs.filter((j) => couldTake(w, j)).length : 0;
+        const waiting = silent(w, now)
+          ? jobs.filter((j) => couldTake(w, j)).length
+          : 0;
         if (!waiting) {
           return [];
         }
-        const what = waiting === 1 ? '1 job waits' : `${number(waiting)} jobs wait`;
+        const what =
+          waiting === 1 ? "1 job waits" : `${number(waiting)} jobs wait`;
         return {
           ...entry(
             `silent ${w.user}/${w.name}`,
-            '',
+            "",
             workerName(w),
-            `${w.last_seen ? 'No heartbeat' : 'Never seen'}, while ${what} that it could take.`,
+            `${w.last_seen ? "No heartbeat" : "Never seen"}, while ${what} that it could take.`,
           ),
           since: w.last_seen,
           route: workerPage(w),
@@ -141,36 +165,38 @@ const kinds: Kind[] = [
     },
   },
   {
-    tag: 'Cost limit',
+    tag: "Cost limit",
     rows: ({ state }) => {
       const limit = state.cost_limit;
-      if (limit?.state !== 'reached') {
+      if (limit?.state !== "reached") {
         return [];
       }
       return [
         {
           ...entry(
-            'cost limit',
-            '',
-            'The cost limit of the day is reached',
+            "cost limit",
+            "",
+            "The cost limit of the day is reached",
             `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${limit.day} (${limit.time_zone}). No new session starts.`,
           ),
-          route: ['/settings', 'cost-limit'],
+          route: ["/settings", "cost-limit"],
         },
       ];
     },
   },
   {
-    tag: 'Refused setting',
+    tag: "Refused setting",
     rows: ({ state }) =>
       state.workers
         .filter((w) => w.refused_settings?.length)
         .map((w) => ({
           ...entry(
             `refused ${w.user}/${w.name}`,
-            '',
+            "",
             workerName(w),
-            w.refused_settings!.map((s) => `\`${s.key}\`: ${s.reason}`).join('; '),
+            w
+              .refused_settings!.map((s) => `\`${s.key}\`: ${s.reason}`)
+              .join("; "),
           ),
           route: workerPage(w),
         })),
@@ -180,9 +206,8 @@ const kinds: Kind[] = [
 /** What waits for a person; `repo` narrows the rows of repositories, "" is every one. */
 export function needsYou(state: ReadState, repo: string, now: number): Row[] {
   return kinds.flatMap(({ tag, rows }) =>
-    oldestFirst(rows({ state, now }).filter((r) => !repo || !r.repo || r.repo === repo)).map(
-      (r) => ({ ...r, tag }),
-    ),
+    oldestFirst(
+      rows({ state, now }).filter((r) => !repo || !r.repo || r.repo === repo),
+    ).map((r) => ({ ...r, tag })),
   );
 }
-

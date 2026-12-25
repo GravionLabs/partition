@@ -273,7 +273,7 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "workers", "workers-narrow", "settings", "item-handed-over", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}

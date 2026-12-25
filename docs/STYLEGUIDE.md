@@ -35,13 +35,16 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 
 ### Work
 
-| State     | Color (`severity`) | Icon          | Text      |
-| :-------- | :----------------- | :------------ | :-------- |
-| Running   | `info`             | `pi pi-play`  | Running   |
-| Waiting   | `secondary`        | `pi pi-clock` | Waiting   |
-| Needs you | `warn`             | `pi pi-user`  | Needs you |
-| Paused    | `warn`             | `pi pi-pause` | Paused    |
-| Done      | `success`          | `pi pi-check` | Done      |
+| State     | Color (`severity`) | Icon                | Text      |
+| :-------- | :----------------- | :------------------ | :-------- |
+| Running   | `info`             | `pi pi-play`        | Running   |
+| Waiting   | `secondary`        | `pi pi-clock`       | Waiting   |
+| Needs you | `warn`             | `pi pi-user`        | Needs you |
+| Paused    | `warn`             | `pi pi-pause`       | Paused    |
+| Done      | `success`          | `pi pi-check`       | Done      |
+| Dropped   | `secondary`        | `pi pi-stop-circle` | Dropped   |
+
+A task that failed has the tag "Failed" of the outcome of a session.
 
 ### Outcome of a session
 

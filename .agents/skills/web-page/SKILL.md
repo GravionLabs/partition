@@ -45,7 +45,7 @@ The script builds the image of a demo with invented data from this tree, starts 
 
 The list of pages is in `TestTakeScreenshots` in `deploy/screenshots_test.go`, the list the test of the script expects in `deploy/demo_test.go`. A new page is added to both, and its picture waits for its data.
 
-Only the control room, the board and the list of items are taken at 400 pixels. For another page, either add an entry with `narrowWidth` to the list for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
+Only the control room, the board, the list of items, the workers and the tasks are taken at 400 pixels. For another page, either add an entry with `narrowWidth` to the list for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
 
 ## 4. Look, compare, show
 

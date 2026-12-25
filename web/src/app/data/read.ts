@@ -172,6 +172,16 @@ export interface ReadTask {
   /** Its session that waits or runs. */
   waiting?: ReadWaitingJob;
   lease?: ReadLease;
+  requested_at?: string;
+  /** Only for a task that has ended. */
+  ended_at?: string;
+  /** Issues and pull requests of its repository that the log names as written by it. */
+  wrote?: ReadWritten[];
+}
+
+export interface ReadWritten {
+  type: 'issue' | 'pull';
+  number: number;
 }
 
 export interface ReadRelease {

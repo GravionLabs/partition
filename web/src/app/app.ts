@@ -217,6 +217,12 @@ export class App {
           routerLink: '/items',
         },
         {
+          label: 'Tasks',
+          icon: 'pi pi-bolt',
+          path: 'tasks',
+          routerLink: '/tasks',
+        },
+        {
           label: 'Workers',
           icon: 'pi pi-server',
           path: 'workers',
