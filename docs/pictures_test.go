@@ -1,0 +1,105 @@
+package docs_test
+
+import (
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// publishedPictures is where the website publishes the pictures of the web app.
+const publishedPictures = "https://gravionlabs.github.io/partition/pictures/"
+
+// takenPictures lists the files scripts/screenshots.sh takes, from the list of
+// picturePages.
+func takenPictures(t *testing.T) []string {
+	t.Helper()
+	_, list, found := strings.Cut(read(t, "../deploy/screenshots_test.go"), "var picturePages = ")
+	_, list, _ = strings.Cut(list, "}{\n")
+	list, _, _ = strings.Cut(list, "\n}\n")
+	var files []string
+	for _, m := range regexp.MustCompile(`(?s)\t\{"([a-z-]+)",.*?(true|false)\}`).FindAllStringSubmatch(list, -1) {
+		for _, theme := range []string{"light", "dark"} {
+			files = append(files, m[1]+"-"+theme+".png")
+			if m[2] == "true" {
+				files = append(files, m[1]+"-narrow-"+theme+".png")
+			}
+		}
+	}
+	// TestPicturesOfNamedPages of deploy counts 40.
+	if !found || len(files) < 40 {
+		t.Fatalf("%d pictures in picturePages: %v", len(files), files)
+	}
+	return files
+}
+
+// committedPictures returns the files of a list of tracked files that are
+// pictures of the web app.
+func committedPictures(tracked, taken []string) []string {
+	var out []string
+	for _, file := range tracked {
+		name := file[strings.LastIndex(file, "/")+1:]
+		// docs/web-app/ holds the mock-up of the app, drawn pictures that have
+		// some of the names.
+		if strings.HasPrefix(file, "docs/images/") || !strings.HasPrefix(file, "docs/web-app/") && slices.Contains(taken, name) {
+			out = append(out, file)
+		}
+	}
+	return out
+}
+
+func TestNoPictureOfTheWebAppIsCommitted(t *testing.T) {
+	t.Parallel()
+	taken := takenPictures(t)
+	out, err := exec.Command("git", "-C", "..", "ls-files", "-z").Output()
+	if err != nil {
+		t.Skipf("no list of the tracked files: %v", err)
+	}
+	if got := committedPictures(strings.Split(string(out), "\x00"), taken); len(got) != 0 {
+		t.Errorf("committed pictures, which a release takes: %v", got)
+	}
+	added := []string{"docs/images/any.png", "site/public/board-light.png", "docs/web-app/board-light.png"}
+	if got := committedPictures(added, taken); !slices.Equal(got, added[:2]) {
+		t.Errorf("of %v found %v", added, got)
+	}
+	if !strings.Contains(read(t, "../.gitignore"), "\n/docs/images/\n") {
+		t.Error("git does not ignore docs/images/")
+	}
+}
+
+// Every picture a document or the start page shows is one of the website that a
+// release takes, with a text.
+func TestThePicturesOfTheDocumentsAreThoseOfTheWebsite(t *testing.T) {
+	t.Parallel()
+	taken := takenPictures(t)
+	paths := []string{"../README.md", "../site/src/components/ControlRoom.astro"}
+	for _, path := range filesBelow(t, ".") {
+		if strings.HasSuffix(path, ".md") && !strings.HasPrefix(path, "study-1") {
+			paths = append(paths, path)
+		}
+	}
+	link := regexp.MustCompile(regexp.QuoteMeta(publishedPictures) + `([a-z0-9-]+\.png)|picture\('([a-z0-9-]+\.png)'`)
+	image := regexp.MustCompile(`!\[([^\]]*)\]\(` + regexp.QuoteMeta(publishedPictures))
+	links := 0
+	for _, path := range paths {
+		text := read(t, path)
+		for _, m := range link.FindAllStringSubmatch(text, -1) {
+			links++
+			if name := m[1] + m[2]; !slices.Contains(taken, name) {
+				t.Errorf("%s: %s is no picture of picturePages", path, name)
+			}
+		}
+		for _, m := range image.FindAllStringSubmatch(text, -1) {
+			if len(m[1]) <= 20 {
+				t.Errorf("%s: a picture with the text %q", path, m[1])
+			}
+		}
+		if strings.Contains(text, "](images/") {
+			t.Errorf("%s links a committed picture", path)
+		}
+	}
+	if links < 20 {
+		t.Fatalf("only %d links found", links)
+	}
+}
