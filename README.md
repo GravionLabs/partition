@@ -413,7 +413,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -455,7 +455,7 @@ flowchart TD
 ```
 
 - **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
-- **Issue.** In a repository with `proposals: true` partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not [marked as ready](GLOSSARY.md#ready-mark). A person marks it as ready or closes it.
+- **Issue.** In a repository with `--proposals` on partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not [marked as ready](GLOSSARY.md#ready-mark). A person marks it as ready or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person marks as ready too.
 - **Learn.** A person starts a session with [`partition task start learn`](docs/running.md#learn-from-findings). It turns review findings that come back into [proposals](docs/flow.md#learning-from-findings), issues that are not [marked as ready](GLOSSARY.md#ready-mark). Only what a person accepted reaches a prompt or a rule. That accepted lessons reach later sessions by themselves is planned ([#153](https://github.com/GravionLabs/partition/issues/153)).
 

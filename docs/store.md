@@ -123,7 +123,7 @@ A limit of the slots of a worker is, like a pause, two events of the dispatcher 
 
 ## Settings
 
-A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). It has a scope, the instance, a repository or a worker of a user, a name and a JSON value. Five keys of `partition.yaml` have moved here, `repos`, `github.accept_label`, `github.skip_labels`, `daily_cost_limit` and `workers`; a file that still has one is refused ([configuration.md](configuration.md#settings-in-the-store)).
+A setting that changes in operation is kept in the store ([ADR 0010](adr/0010-which-settings-live-in-the-file-and-which-in-the-store.md)). It has a scope, the instance, a repository or a worker of a user, a name and a JSON value. Five keys of `partition.yaml` have moved here, those of the repositories, the accept label, the skip labels, the daily cost limit and the workers; a file that still has one is refused ([configuration.md](configuration.md#settings-in-the-store)).
 
 `SetSetting` writes the value and the event `setting.changed` in one transaction. The event is of the dispatcher and of no item, with `repo` (a repository), or `user` and `worker` (a worker), or neither (the instance), then `name`, `old` (left out when there was no value), `new` and `by`, the user who made the change. The time is that of the event. The key is `setting/<position of the setting event before>`.
 

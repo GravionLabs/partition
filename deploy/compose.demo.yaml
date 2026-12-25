@@ -207,7 +207,7 @@ services:
       - --config=/demo/config/partition.yaml
       - --cert=/demo/tls/dispatcher.crt
       - --key=/demo/tls/dispatcher.key
-      - --web-listen=dispatcher:8444
+      - --web-listen=dispatcher:8446
       - --web-cert=/demo/tls/dispatcher.crt
       - --web-key=/demo/tls/dispatcher.key
     environment: *database

@@ -118,8 +118,8 @@ func (s *Store) LastReleaseMerge(ctx context.Context, repo, typ string) (json.Ra
 	return payload, nil
 }
 
-// HasReleaseSection reports whether the dispatcher that started last has a
-// release section for the repository. The repository is compared without case.
+// HasReleaseSection reports whether the last recorded start of the dispatcher
+// names a release section for the repository. The repository is compared without case.
 func (s *Store) HasReleaseSection(ctx context.Context, repo string) (bool, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
