@@ -276,9 +276,17 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
 
-Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
 _Avoid_: summary issue, refinement issue
+
+### Answer
+
+An answer is a comment in a collecting issue, of an author with write access, that holds more than release lines; a `refine-answers` task works it into the proposed texts.
+
+Names: command line none; protocol `refine.commented`, `refine.answered` and the result shape `refine_answers`; labels none; web app none.
+
+_Avoid_: reply, feedback
 
 ### Refine run
 

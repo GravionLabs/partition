@@ -290,7 +290,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `tasks` | map | none | what changes for the sessions of a kind of [task](#tasks) |
 | `tasks.<kind>` | section | none | the sessions of a kind of [task](#tasks), only to change the built-in defaults; an unknown kind is refused |
 | `tasks.<kind>.prompt` | string | built-in | a prompt file, with `{repo}`, `{item}`, `{base}`, `{ref}` (the branch of the session) and `{input}`; that of `sync` is the prompt of the session that resolves, its review keeps the built-in one, and that of `project-review` the prompt of the session that reviews, its check keeps the built-in one |
-| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
+| `tasks.<kind>.tier` | string | `standard`; `strong` for `learn`, `observe`, `plan`, `project-review`, `red-base`, `refine-answers`, `refine`, `sync` | the tier; the review of `sync` always has the strong tier |
 | `tasks.<kind>.harness` | string | `claude` | the harness; the review of `sync` takes that of the kind |
 | `tasks.<kind>.budget` | integer | `3` | the sessions of a task that count; `project-review` has `5` |
 | `tasks.<kind>.run_cost_usd` | number | `5`; `25` for `project-review` | of `observe` and `project-review` only: the known cost of one run in a repository past which a start needs `--allow-cost` |
@@ -401,7 +401,7 @@ tasks:
     budget: 2
 ```
 
-The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine` and `sync` have the strong tier by default. The kind [`project-review`](flow.md#reviewing-a-project) has a budget of 5, as its report may go back once.
+The kinds `red-base`, `plan`, `observe`, `learn`, `project-review`, `refine`, `refine-answers` and `sync` have the strong tier by default. The kind [`project-review`](flow.md#reviewing-a-project) has a budget of 5, as its report may go back once.
 
 The kind [`learn`](flow.md#learning-from-findings) needs no setting: it writes its proposals for every repository, with or without `--proposals`, when the `github` section is there.
 

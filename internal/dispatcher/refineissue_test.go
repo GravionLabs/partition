@@ -419,7 +419,7 @@ func TestQuestionsThatDoNotFitIntoTheBodyStandInComments(t *testing.T) {
 		run.issues = append(run.issues, RefineTaken{Number: n})
 		entries = append(entries, refineEntry{number: n, result: r, now: events.RefinedIssue{Open: true}})
 	}
-	body, questions, more := refinementBody("<!-- m -->", run, entries, map[int]refineShowRecord{})
+	body, questions, more := refinementBody("<!-- m -->", run, entries, refineShown{versions: map[int]refineShowRecord{}})
 	all := body + strings.Join(more, "")
 	if questions != 300 || length(body) > githubLimit || len(more) == 0 || !strings.Contains(body, "stand in comments below") {
 		t.Fatalf("%d questions, %d characters, %d comments", questions, length(body), len(more))
@@ -458,7 +458,7 @@ func TestAnOverflowingBodyKeepsEveryQuestionWhenItIsRewritten(t *testing.T) {
 		entries = append(entries, refineEntry{number: n, result: r, now: events.RefinedIssue{Title: "t", Body: "b", Open: true}})
 	}
 	render := func() (string, []string) {
-		body, _, more := refinementBody("<!-- m -->", run, entries, map[int]refineShowRecord{})
+		body, _, more := refinementBody("<!-- m -->", run, entries, refineShown{versions: map[int]refineShowRecord{}})
 		if length(body) > githubLimit {
 			t.Errorf("%d characters", length(body))
 		}
