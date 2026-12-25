@@ -319,6 +319,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Held:         held, SeenProposal: reactor.SeenProposal,
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
+			OpenIssues:            openIssues(gh),
 			Installation:          installations(gh),
 			WorkerListener:        workerListener(pair, *listen),
 			BackupWarnAfter:       backupWarnAfter,
@@ -493,6 +494,15 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stdout, "Stopped. Open leases expire unless their workers report again.")
 	return 0
+}
+
+// openIssues is how the dispatcher reads the open issues, the same with either
+// reader; nil without a GitHub App.
+func openIssues(gh *githubSettings) dispatcher.OpenIssueReader {
+	if gh == nil {
+		return nil
+	}
+	return gh.client
 }
 
 // reachableRepositories is how the dispatcher lists the repositories of the
