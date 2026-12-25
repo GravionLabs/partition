@@ -557,57 +557,7 @@ The loop waits on `LISTEN partition_events` and sweeps every 30 s in case a noti
 - **The comment of a report** is a `tracker.write` of the kind `publish_report` of the [report flow](#the-report-flow). Once it is written, `tracker.write_done` and `item.report_published` are appended in one transaction. Like a close it is also tried again without an event of its item: at once after a restart, else 1 minute after a failure, doubling up to 1 hour.
 - **The close of an issue follows from a merge, not from a flow**, but for the one of a report. In a repository with `--close-issues` on ([configuration.md](configuration.md)) an `item.merge_done` with a commit, so a merge call of the dispatcher that succeeded, comes in one transaction with a `tracker.write` of the kind `close`. A pull request found merged names no commit and closes nothing: a person may have merged it. That also holds for a merge call that failed although GitHub merged. The exception is a pull request whose merge was refused for its workflow files since the last acceptance or withdrawal of the issue: the dispatcher left that merge to a person, so the event that ends the item as `merged` brings the `close` in the same transaction. A merged item may get no further event, so an open close is also tried again without one: at once after a restart, else 1 minute after a failure, doubling up to 1 hour. After a close that is done the reader reads the repository at once ([github-app.md](github-app.md)). The `item.withdrawn` that follows changes nothing for a merged item.
 
-Events the loop writes, all with the source `dispatcher`:
-
-| Type | Key |
-| :-- | :-- |
-| events of a decision, e.g. `item.step_changed` | `flow/<repo>#<n>/<position>/<key of the flow>` |
-| `item.merge_requested` | `merge/<repo>#<n>/<position>` |
-| `item.merge_done`, `item.merge_refused`, `item.merge_failed` | `merged/`, `refused/`, `failed/` and the key of the request |
-| `item.pull_read_requested` | `read/<repo>#<n>/<position>` |
-| `item.pull_read` | `answer/` and the key of the request |
-| `release.read_requested` | `base/<repo>#release-<n>/<position>` |
-| `release.base_read` | `baseanswer/` and the key of the request |
-| `release.start_requested` | `start/<repo>#release-<n>/<position>` |
-| `release.run_started` | `startanswer/` and the key of the request |
-| `release.run_requested` | `run/<repo>#release-<n>/<position>` |
-| `release.run_read` | `runanswer/` and the key of the request |
-| `release.test_requested` | `test/<repo>#release-<n>/<position>` |
-| `release.test_started` | `testanswer/` and the key of the request |
-| `release.test_ended` | `testended/<repo>#task-<n>` |
-| `release.faults_write_requested`, `release.faults_written` | `faults-write/<repo>#release-<n>/<position>`; `faultswriteanswer/` and that key |
-| `release.fault_recorded` | `fault/<repo>#release-<n>/<candidate>/<number of the fault>` |
-| `release.faults_read_requested`, `release.faults_read` | `faults-read/<repo>#release-<n>/<position>`; `faultsreadanswer/` and that key |
-| `release.release_run_requested`, `release.release_run_read` | `release-run/<repo>#release-<n>/<position>`; `releaserunanswer/` and that key |
-| `release.stop_requested`, written by `partition release stop` | `release-stop/<repo>#release-<n>/<processed position>` |
-| `task.dropped` | `task-drop/<repo>#task-<n>` |
-| `item.reverted`, written by [`partition item revert`](running.md#take-a-merge-back) | `reverted/<repo>#<n>/<number of the revert>` |
-| `plan.started`, `plan.closed` | `plan-started/` and the key of the request; `plan-closed/` and that key |
-| `report.accepted`, `report.entry_refused` | `report/<repo>#task-<n>/<position>`; `report-refused/<repo>#task-<n>/<position>/<entry>` |
-| `rules.accepted`, `rules.proposal_refused` | `rules/<repo>#task-<n>/<position>`; `rule-refused/<repo>#task-<n>/<position>/<entry>` |
-| `proposal.written`, `proposal.skipped` | `proposal/<repo>/<entry>` |
-| `proposal.state` | `proposal-state/<repo>#<issue>/<time>/<open>` |
-| `release.sync_stopped` | `sync-stopped/<repo>#<pull>/<position of the last `release.clean`, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` |
-| `release.sync_checked` | `sync-checked/<repo>#task-<n>` |
-| `release.sync_commented` | `commented/` and the key of the `release.sync_stopped` |
-| `release.continue_requested`, written by `partition release continue` | `release-continue/<repo>#release-<n>/<position>` |
-| `release.approve_requested`, written by `partition release approve` | `release-approve/<repo>#release-<n>/<position>` |
-| `release.open_requested`, `release.opened` | `release-open/<repo>#release-<n>/<position>`; `openanswer/` and that key |
-| `release.pull_requested`, `release.pull_read` | `release-pull/<repo>#release-<n>/<position>`; `pullanswer/` and that key |
-| `release.merge_requested`, `release.merge_answered` | `release-merge/<repo>#release-<n>/<position>`; `mergeanswer/` and that key |
-| `item.merge_held`, a merge action during a pause | `merge/<repo>#<n>/<position>` |
-| `item.merge_requested` of a held merge, once the pause ends | `released/merge/<repo>#<n>/<position>` |
-| `dispatch.paused`, `dispatch.unpaused` | `pause/<repo>/<position of the pause event before>` |
-| `item.resumed`, written by `partition item resume` | `resume/<repo>#<n>/<processed position>`, so once per handover |
-| `item.taken_over`, written by `partition item take` and the [web listener](read.md#take-an-item-over) | `take/<repo>#<n>/<processed position>` |
-| `job.dropped` | `dropped/<job>` |
-| `item.claimed`, `item.claim_refused`, `item.claim_released` | `claim/<repo>#<n>/<position>/<index of the action>` |
-| `timer.set` | `timer/<repo>#<n>/<name>/<time>` |
-| `item.report_published` | `published/<key of the write>` |
-| `timer.fired` | `fired/<repo>#<n>/<name>/<time>` |
-| `tracker.write` | `write/<repo>#<n>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close` |
-| `tracker.write_done` | `done/<key of the write>` |
-| `tracker.write_failed` | `failed/<key of the write>/<position of the last handled event>`, 0 for a close tried again without one |
+The loop writes its events with the source `dispatcher`; the [reference of events](events.md#merges-and-writes) lists their types and keys.
 
 The tracker adapter of GitHub adds the label `agent:handover` and one comment with the reason, removes the label when the item is given back and closes the issue of a merged item ([github-app.md](github-app.md)); an issue has no status, so `mirror` writes nothing there.
 

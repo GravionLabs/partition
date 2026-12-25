@@ -70,8 +70,8 @@ Source `dispatcher`.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `item.resumed` | `dispatcher` | `resume/<item>/<position>` | `by`, `owner`, `via` | [`partition item resume`](running.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; the reactor, take-over |
-| `item.taken_over` | `dispatcher` | `take/<item>/<position>` | `by`, `owner`, `via` | [`partition item take`](running.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
+| `item.resumed` | `dispatcher` | `resume/<item>/<processed position>`, so once per handover | `by`, `owner`, `via` | [`partition item resume`](running.md#give-a-handed-over-item-back) and `POST /v1/give-back` | flow `default` from v3; the reactor, take-over |
+| `item.taken_over` | `dispatcher` | `take/<item>/<processed position>` | `by`, `owner`, `via` | [`partition item take`](running.md#take-an-item-over) and `POST /v1/take-over` | flow `default` from v7; the reactor, take-over |
 | `item.reverted` | `dispatcher` | `reverted/<item>/<revert pull request>` | `pull`, `commit`, `revert_pull`, `reason`, `by` | [`partition item revert`](github-app.md#taking-a-merge-back) | the reactor, releases, report |
 | `item.claimed` | `dispatcher` | `claim/<item>/<position>/<index>` | `request`, `name`, `until`, `by` | the reactor, when a flow claims a name | flow `default` from v5 |
 | `item.claim_refused` | `dispatcher` | `claim/<item>/<position>/<index>` | as `item.claimed`, `by` the item that holds it | the reactor | flow `default` from v5 |
@@ -92,11 +92,11 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | `item.merge_failed` | `dispatcher` | `failed/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: the merge could not be tried | flow `default`; the reactor |
 | `item.pull_read_requested` | `dispatcher` | `read/<item>/<position>` | `request`, `pull`, `head` | the reactor, when a flow asks for the state of a pull request | the reactor |
 | `item.pull_read` | `dispatcher` | `answer/<key of the request>` | `request`, `pull`, `head`, `conflict`, `error` | the reactor | flow `default` from v2; report |
-| `tracker.write` | `dispatcher` | the id of the write | `id`, `action` (`kind` and what the write needs, such as `reason`) | the reactor, when a flow or a close asks for a write on the tracker | the reactor, notifications, proposals, report |
+| `tracker.write` | `dispatcher` | the id of the write: `write/<item>/<position>/<index of the action>`; of a close `write/<key of the merge request>/close`, after the merge of a person `write/<key of the refusal>/close`; of removing the mark of a closed issue `write/closed/<item>/<position>` | `id`, `action` (`kind` and what the write needs, such as `reason`) | the reactor, when a flow or a close asks for a write on the tracker | the reactor, notifications, proposals, report |
 | `tracker.write_done` | `dispatcher` | `done/<id>` | `id`, `kind`, `dropped` | the reactor; `partition item revert` drops a close | the reactor |
-| `tracker.write_failed` | `dispatcher` | `failed/<id>/<position>` | `id`, `kind`, `error` | the reactor | the reactor, read side |
+| `tracker.write_failed` | `dispatcher` | `failed/<id>/<position of the last handled event>`, 0 for a close tried again without one | `id`, `kind`, `error` | the reactor | the reactor, read side |
 | `timer.set` | `dispatcher` | `timer/<item>/<name>/<time>` | `name`, `at`, `fired_key` | the reactor, when a flow sets a timer | the reactor |
-| `timer.fired` | `dispatcher` | the `fired_key` of `timer.set` | `name`, `at` | the reactor, once the time has passed | flows `default`, `release` |
+| `timer.fired` | `dispatcher` | `fired/<item>/<name>/<time>`, the `fired_key` of `timer.set` | `name`, `at` | the reactor, once the time has passed | flows `default`, `release` |
 
 ## Releases
 
@@ -105,7 +105,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `release.requested` | `dispatcher` | `release/<repo>/<number>` | none | `partition release start` | flow `release`; report |
-| `release.stop_requested` | `dispatcher` | `release-stop/<item>/<position>` | none | `partition release stop` | flow `release`; the reactor |
+| `release.stop_requested` | `dispatcher` | `release-stop/<item>/<processed position>` | none | `partition release stop` | flow `release`; the reactor |
 | `release.continue_requested` | `dispatcher` | `release-continue/<item>/<position>` | none | `partition release continue` | flow `release` |
 | `release.approve_requested` | `dispatcher` | `release-approve/<item>/<position>` | `user`, `commit` | `partition release approve` | flow `release`; the reactor |
 | `release.read_requested` | `dispatcher` | `base/<item>/<position>` | `request` | the reactor, when flow `release` asks for it | the reactor |
@@ -130,7 +130,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.merge_answered` | `dispatcher` | `mergeanswer/<key of the request>` | `request`, `pull`, `head`, `merged`, `closed`, `checks`, `changed`, `contained`, `workflows`, `refused`, `error`, `merge_commit`, `merged_at` | the reactor, with the outcome | flow `release` |
 | `release.release_run_requested` | `dispatcher` | `release-run/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.release_run_read` | `dispatcher` | `releaserunanswer/<key of the request>` | `request`, `run`, `status`, `conclusion`, `job`, `version`, `url`, `error` | the reactor, with the outcome | flow `release` |
-| `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position>` for the budget, else a key of the task | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor |
+| `release.sync_stopped` | `dispatcher` | `sync-stopped/<repo>#<pr>/<position of the last release.clean, 0 without one>` past the budget, `sync-left/<repo>#task-<n>` or `sync-lost/<repo>#task-<n>` | `repo`, `pull`, `reason`, `budget`, `task`, `proposed`, `why` | the reactor: a conflicting release pull request needs a person | the reactor |
 | `release.sync_commented` | `dispatcher` | `commented/<key of release.sync_stopped>` | none | the reactor, after the comment on the pull request | the reactor |
 | `release.sync_checked` | `dispatcher` | `sync-checked/<task>` | none | the reactor, once it has judged an ended sync task | the reactor |
 
@@ -177,8 +177,8 @@ Source `dispatcher`, events of no item.
 | `worker.removed` | `dispatcher` | as `worker.added` | as `worker.added` | as `worker.added`, for a removal | read side |
 | `worker.slots_limited` | `dispatcher` | `slots/<worker id>/<position>` | `user`, `worker`, `worker_id`, `limit`, `until`, `by`, `via` | [`partition slots`](running.md#limit-the-slots-of-a-worker) and `POST /v1/slots` | the store, read side |
 | `worker.slots_unlimited` | `dispatcher` | `slots/<worker id>/<position>` | as `worker.slots_limited` | a person who removes a limit: [`partition slots`](running.md#limit-the-slots-of-a-worker) or `POST /v1/slots` | the store, read side |
-| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position>` | `repo`, `reason`, `by`, `via` | [`partition pause`](running.md) and `POST /v1/pause` | the store, read side, report |
-| `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, read side, report |
+| `dispatch.paused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `reason`, `by`, `via` | [`partition pause`](running.md) and `POST /v1/pause` | the store, read side, report |
+| `dispatch.unpaused` | `dispatcher` | `pause/<repo>/<position of the pause event before>` | `repo`, `by`, `via` | `partition unpause` and `POST /v1/unpause` | the store, read side, report |
 | `priority.changed` | `dispatcher` | `priority/<repo>/<number>/<position>` | `repo`, `number`, `old`, `new`, `by`, `via`, `reason` | [`partition priority`](running.md#priority-of-an-issue), `POST /v1/priority`, and the end of a priority at a merge or close | the store, read side |
 | `setting.changed` | `dispatcher` | `setting/<position>` | `repo`, `user`, `worker`, `name`, `old`, `new`, `removed`, `by` | a change of a [setting](store.md#settings) | the store, workers' settings, read side |
 
