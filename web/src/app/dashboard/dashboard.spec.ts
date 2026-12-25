@@ -65,7 +65,8 @@ async function render(path = '/dashboard'): Promise<void> {
   const fixture = TestBed.createComponent(App);
   element = fixture.nativeElement as HTMLElement;
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  // The code of the page is loaded before the navigation ends.
+  await TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
   await settle(1);
 }
@@ -184,8 +185,8 @@ describe('the dashboard', () => {
       (a.textContent + (a.getAttribute('title') ?? '')).includes('Dashboard'),
     )!;
     link.click();
-    await settle(1);
-    expect(page()).not.toBeNull();
+    // The code of the page is loaded first.
+    await vi.waitFor(() => expect(page()).not.toBeNull());
   });
 
   it('takes period and repository from the address', async () => {
