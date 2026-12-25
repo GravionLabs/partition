@@ -510,6 +510,12 @@ describe('ItemPage', () => {
     ['/workers', 'Workers', '/workers'],
     ['/releases?repo=acme%2Fshop', 'Releases', '/releases?repo=acme%2Fshop'],
     ['/items/acme/shop/41', '#41', '/items/acme/shop/41'],
+    [
+      '/settings/repositories/acme/shop/settings',
+      'Settings',
+      '/settings/repositories/acme/shop/settings',
+    ],
+    ['/settings/workers/alice/mac/schedule', 'Settings', '/settings/workers/alice/mac/schedule'],
   ])('leads back from %s to %s', async (from, label, href) => {
     await render(from);
     await TestBed.inject(Router).navigateByUrl('/items/acme/shop/42');
