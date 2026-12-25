@@ -51,6 +51,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
+| `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
 | `docs/images/`         | pictures of the web app, shown on the site   |
 | `docs/configuration.md` | `partition.yaml`; its table of keys is written by hand and tested, as that of `docs/worker.md` |
 | `docs/environment.md`  | every `PARTITION_` variable and who reads it, written by hand and tested |
