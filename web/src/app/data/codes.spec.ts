@@ -1,7 +1,8 @@
 // Holds the sentences of the app to the codes of the dispatcher: why a job waits, why a merge is
-// refused, why an item was handed over and why a write is refused. A new code of the Go side without a sentence fails here.
+// refused, why an item was handed over, why an issue is not accepted and why a write is refused. A new code of the Go side without a sentence fails here.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { intakeSentences } from "../intake/intake";
 import { giveBackRefusals } from "../item/give-back";
 import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
@@ -328,6 +329,13 @@ describe("the codes of the dispatcher", () => {
       .filter((file) => read(file).includes("protocol.Refused"))
       .map((file) => file.split("/").pop()!);
     expect(refusing.filter((file) => !files.has(file))).toEqual([]);
+  });
+
+  it("has a sentence for every code of the intake, and no other sentence", () => {
+    const codes = [...constants("internal/store", "Intake\\w+").values()];
+    // Found, or the comparison would hold nothing.
+    expect(codes).toContain("no_mark");
+    expect(Object.keys(intakeSentences).sort()).toEqual(codes.sort());
   });
 
   it("has a sentence for every kind of task of internal/flow", () => {

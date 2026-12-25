@@ -176,6 +176,8 @@ describe('App', () => {
       ['/board', 'Board'],
       ['/board?repo=acme%2Fshop', 'Board'],
       ['/releases', 'Releases'],
+      ['/intake', 'Intake'],
+      ['/intake?repo=acme%2Fshop', 'Intake'],
       ['/flows', 'Flows'],
       ['/flows/default/10', 'Flows'],
       ['/workers', 'Workers'],
@@ -333,7 +335,7 @@ describe('App', () => {
     expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
     expect(
       files.filter((file) =>
-        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page|flows-page|flow-page)\.ts$/.test(file),
+        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page|intake-page|flows-page|flow-page)\.ts$/.test(file),
       ),
     ).toEqual([]);
   });
@@ -342,6 +344,7 @@ describe('App', () => {
     ['/board', 'app-board'],
     ['/dashboard', 'app-dashboard-page'],
     ['/items', 'app-items-page'],
+    ['/intake', 'app-intake-page'],
     ['/flows', 'app-flows-page'],
     ['/flows/default', 'app-flow-page'],
     ['/settings', 'app-settings-page'],
