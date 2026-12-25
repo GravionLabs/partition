@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { ReadLease, ReadWorker } from '../data/read';
+import { number } from './format';
 import { Ago } from './ago';
 import { issue, silent } from './view';
 
@@ -73,7 +74,10 @@ import { issue, silent } from './view';
                 <i [class.on]="slot"></i>
               }
             </div>
-            <p>{{ w.used }} of {{ w.slots }} slots in use · user {{ w.user }}</p>
+            <p>
+              {{ number(w.used) }} of {{ number(w.slots) }} slots in use · user
+              {{ w.user }}
+            </p>
             <p>Tags: {{ w.tags.join(', ') || 'none' }}</p>
             @if (sessions()) {
               @let held = heldBy(w);
@@ -90,8 +94,8 @@ import { issue, silent } from './view';
               }
               @if (held.outside) {
                 <p>
-                  {{ held.outside }} {{ held.outside === 1 ? 'session' : 'sessions' }} outside this
-                  filter
+                  {{ number(held.outside) }}
+                  {{ held.outside === 1 ? 'session' : 'sessions' }} outside this filter
                 </p>
               } @else if (!held.shown.length) {
                 <p>No session.</p>
@@ -121,6 +125,7 @@ import { issue, silent } from './view';
   `,
 })
 export class Workers {
+  protected readonly number = number;
   readonly workers = input.required<ReadWorker[]>();
   readonly now = input.required<number>();
   /** The sessions of all workers; without them none is listed. */

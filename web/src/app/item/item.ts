@@ -5,6 +5,7 @@ import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { plainReason, Prose } from '../room/reason';
+import { dollars, number } from '../room/format';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
 import { GiveBack } from './give-back';
@@ -118,9 +119,9 @@ const outcomes: Record<Session['outcome'], string> = {
           }
           <span>step {{ item.step }}</span>
           <span
-            >{{ item.sessions_used }}
+            >{{ number(item.sessions_used) }}
             @if (item.budget) {
-              of {{ item.budget }}
+              of {{ number(item.budget) }}
             }
             sessions used{{ item.flow.name === 'default' ? ', reviews not counted' : '' }}</span
           >
@@ -297,6 +298,8 @@ export class ItemPage {
     return `https://github.com/${this.ref().repo}/pull/${pull}`;
   }
 
+  protected readonly number = number;
+
   protected when(time: string): string {
     return exact(Date.parse(time));
   }
@@ -312,13 +315,13 @@ export class ItemPage {
     const count = session.findings.length;
     return [
       session.durationMs !== undefined && span(0, session.durationMs),
-      session.costUsd !== undefined && `$${session.costUsd.toFixed(2)}`,
+      session.costUsd !== undefined && dollars(session.costUsd),
       session.verdict === 'approve' && 'approved',
       session.verdict === 'changes' && !count && 'changes asked for',
-      count && `${count} ${count === 1 ? 'finding' : 'findings'}`,
+      count && `${number(count)} ${count === 1 ? 'finding' : 'findings'}`,
       session.pull && `pull request #${session.pull}`,
       session.tools &&
-        `${session.tools} tool ${session.tools === 1 ? 'call' : 'calls'}, last ${session.lastTool}`,
+        `${number(session.tools)} tool ${session.tools === 1 ? 'call' : 'calls'}, last ${session.lastTool}`,
       session.refused && 'the result came too late and was not taken',
     ]
       .filter(Boolean)

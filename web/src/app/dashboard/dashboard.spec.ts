@@ -307,6 +307,24 @@ describe('the dashboard', () => {
     expect(chart.data.datasets[0]['data']).toEqual([1.53]);
   });
 
+  it('writes days, amounts and figures as the locale of the browser does', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
+    await render();
+
+    // Intl separates the sign with a space that does not break.
+    const plain = (text: string) => text.replace(/\s/g, ' ');
+    expect(plain(cards().at(-1)!)).toBe(
+      'Known cost | 3,50 $ | Down 1,50 $ from 5,00 $ in the 7 days before.',
+    );
+    const [, cost, times] = [...page().querySelectorAll('app-trend-chart table')];
+    expect(plain(clean(cost.querySelector('tbody tr')!))).toContain('21. Dez.');
+    expect(plain(clean(cost.querySelector('tbody td')!))).toBe('1,50 $');
+    expect(clean(times.querySelector('tbody td')!)).toBe('1,5');
+    const chart = charts.find((c) => c.data.datasets[0]['label'] === 'Known cost')!;
+    expect(chart.options).toMatchObject({ locale: 'de-DE' });
+    vi.restoreAllMocks();
+  });
+
   it('charts each day, with units and the values as a table', async () => {
     await render();
     const headings = [...page().querySelectorAll('app-trend-chart h2')].map(clean);
