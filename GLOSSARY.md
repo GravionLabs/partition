@@ -128,6 +128,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Place
+
+A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
+
+Names: command line none; protocol `place`; labels none; web app "Place" in **Waiting** of the control room.
+
+_Avoid_: position (that of an event in the stream), rank, queue number
+
 ### Policy
 
 A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.

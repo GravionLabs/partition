@@ -86,7 +86,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	}
 	reader := store.Reader{User: demo.User, All: true}
 	users := map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User}
-	state, err := s.ReadState(ctx, reader, users)
+	state, err := s.ReadState(ctx, reader, users, store.InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}

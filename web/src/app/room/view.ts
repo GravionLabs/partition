@@ -18,6 +18,8 @@ export interface Row {
   /** The kind of a row that waits for a person. */
   tag?: string;
   since?: string;
+  /** The place of its waiting job in the order jobs start. */
+  place?: number;
   /** The page of the item. */
   route?: string[];
   /** For what has no page in the app: its place on GitHub. */
@@ -158,28 +160,37 @@ export function room(state: ReadState, repo: string): Room {
   const bySince = <T extends { since: string }>(list: T[]) =>
     [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
 
+  const jobs = bySince(state.waiting_jobs.filter(shown));
+  const jobRow = (j: ReadWaitingJob): Row => ({
+    ...row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
+    place: j.place,
+  });
+  // The jobs with a place, in the order they start in; the places of several
+  // users are alike, and then the oldest is first.
+  const placed = jobs.filter((j) => j.place).sort((a, b) => a.place! - b.place!);
+  // Everything else keeps the order by priority and age.
+  const rest = byPriority([
+    ...jobs.filter((j) => !j.place).map(jobRow),
+    ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
+      ...row(
+        b,
+        `blocked-${b.repo}#${b.number}`,
+        `Blocked by ${b.blockers.join(', ')}.`,
+        undefined,
+        b.title,
+      ),
+      ...priorityOf(b),
+      change: b,
+      route: undefined,
+      href: issue(b.repo, b.number),
+    })),
+  ]);
+
   return {
     running: bySince(state.leases.filter(shown)).map((l) =>
       row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
     ),
-    waiting: byPriority([
-      ...bySince(state.waiting_jobs.filter(shown)).map((j) =>
-        row(j, j.job, `${j.role}: ${waitReason(j)}`, j.since),
-      ),
-      ...(state.blocked_issues ?? []).filter(shown).map((b) => ({
-        ...row(
-          b,
-          `blocked-${b.repo}#${b.number}`,
-          `Blocked by ${b.blockers.join(', ')}.`,
-          undefined,
-          b.title,
-        ),
-        ...priorityOf(b),
-        change: b,
-        route: undefined,
-        href: issue(b.repo, b.number),
-      })),
-    ]),
+    waiting: [...placed.map(jobRow), ...rest],
   };
 }
 

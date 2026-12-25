@@ -119,7 +119,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	// One answer sees one state of the repositories.
 	set := s.repositories()
 	users := set.Users()
-	state, err := s.store.ReadState(r.Context(), reader, users)
+	state, err := s.store.ReadState(r.Context(), reader, users, InWork())
 	if err != nil {
 		s.internal(w, r, err)
 		return
@@ -360,7 +360,12 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 }
 
 func readWaitingJob(j store.WaitingJob) protocol.ReadWaitingJob {
+	overlaps := ""
+	if j.Overlaps != nil {
+		overlaps = j.Overlaps.String()
+	}
 	return protocol.ReadWaitingJob{
+		Place: j.Place, Overlaps: overlaps,
 		Job: jobPrefix + strconv.FormatInt(j.JobID, 10), Repo: j.Item.Repo, Number: j.Item.Number,
 		User: j.User, Role: j.Role, Since: j.Since.UTC(), Needs: append([]string{}, j.Needs...), Reason: j.Reason,
 	}

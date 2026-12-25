@@ -418,6 +418,14 @@ A waiting job names the tags it `needs` and a `reason`, the first of these that 
 
 The reason is judged by the rules of the claim on what each worker last reported. A worker that restricts its pulls to some repositories says so only when it pulls, so that is not part of it. Overlapping `Touches:` only change the order of the jobs and are no reason.
 
+## Places of the waiting jobs
+
+A waiting job has a `place`, from 1, when all it waits for is a free slot: its turn among such jobs of its user. It is the order in which successive claims of a worker that can take every one of them would take them, by the rules of [the order of the jobs](running.md#priority-of-an-issue) and of overlapping `Touches:`, as long as nothing else starts, ends or arrives. So it is no promise: a worker without the tags of place 1 takes a later one, and so does one whose pulls are restricted to some repositories.
+
+A job has no `place` when it waits for more than a slot: with the `reason` `paused`, `daily_cost_limit`, `no_worker`, `no_worker_seen`, `no_worker_with_tags` or `accounts_at_limit`, also with `no_free_slot` when no worker with the tags could run it with a free one, and while a session of its own item runs. Places are counted over all jobs of a user, those of [tasks](#tasks) included, so the places of `waiting_jobs` alone can have gaps.
+
+`overlaps` names, as `owner/repo#n`, the item whose overlap put a later job before this one: an item in work or one at an earlier place, the one it shares most with. It is absent when the overlap moves nothing, and when the reader may not see that item. A dispatcher of an older version of partition sends neither field.
+
 ## Cost of the day
 
 With [`daily_cost_limit`](configuration.md#daily-cost-limit) the state has `cost_limit`; without the setting, and from a dispatcher of an older version of partition, it has none. It names the `day` and its `time_zone`, `limit_usd`, `spent_usd` and the `state`: `below`, `near` from 80 % of the limit on, or `reached`. The figure is of every session that ended in the day, of all users and repositories, so every reader sees the same one; with a subscription it is not a bill. `spent_usd` is the sum of the known costs, so a lower bound. `sessions_without_cost` counts the ended sessions whose cost is not known, and `without_cost` names their items, `owner/repo#n` or `owner/repo#task-n`, once per session and only of the repositories of the reader's user, with `--all` every one. No event says that the state changed: read it again.

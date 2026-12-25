@@ -308,7 +308,7 @@ func TestTheReadSideListsNoTask(t *testing.T) {
 	e.enqueueRef(issue)
 
 	reader := Reader{User: "owner", UserID: w.UserID, All: true}
-	state, err := e.store.ReadState(e.ctx, reader, nil)
+	state, err := e.store.ReadState(e.ctx, reader, nil, InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}

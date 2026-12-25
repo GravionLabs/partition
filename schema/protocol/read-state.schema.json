@@ -269,6 +269,13 @@
           },
           "reason": {
             "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
+          },
+          "place": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "overlaps": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -501,6 +508,13 @@
                   "slot_limit",
                   "queued"
                 ]
+              },
+              "place": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "overlaps": {
+                "type": "string"
               }
             },
             "additionalProperties": false

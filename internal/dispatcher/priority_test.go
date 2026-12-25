@@ -65,7 +65,7 @@ func TestTheStateHasThePriorityAndWhatRaisesIt(t *testing.T) {
 	if _, err := e.store.SetPriority(e.ctx, store.ItemRef{Repo: repo, Number: 7}, store.PriorityHigh, "owner"); err != nil {
 		t.Fatal(err)
 	}
-	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, InWork())
 	if err != nil {
 		t.Fatal(err)
 	}
