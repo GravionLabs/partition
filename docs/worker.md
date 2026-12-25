@@ -161,6 +161,31 @@ Two workers on one machine need `repositories` folders of their own, also with p
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
+### What the worker runs in the clone
+
+The worktrees of a repository share one clone, so a session can write its hooks directory and its config, also through `include.path`. The git commands of the worker, also those of [`partition worker kept`](#kept-branches), execute nothing the clone names. They run with the settings of you, the system and global config and the environment of the worker, over those of the clone:
+
+| What the clone names | What the worker does |
+| :-- | :-- |
+| hooks in its hooks directory, `core.hooksPath` | runs the hooks of your `core.hooksPath` when it is absolute or begins with `~`, else none. A hook you installed into the clone itself, such as one of `git lfs install`, does not run for the worker either |
+| hooks of the config (`hook.<name>.command`) | switches off every event you have no hook for, and the hooks the clone names |
+| `core.fsmonitor`, `core.sshCommand`, `core.askPass`, `core.gitProxy`, `core.alternateRefsCommand` | takes yours, else none, for ssh `GIT_SSH` or `ssh` |
+| `credential.helper`, also for a URL | drops every helper and names yours again |
+| `remote.origin.uploadpack` | fetches with yours, else `git-upload-pack`, and fetches nothing lazily into a partial clone |
+| `ext::` URLs | never allows the `ext` transport, also when your config does |
+| other transports, as `<name>::` URLs or `remote.origin.vcs`, and aliases as their helper (`alias.remote-<name>`) | allows only `file`, `git`, `http`, `https` and `ssh`, plus those your config allows (`protocol.<name>.allow`) and without those it forbids, or what `GIT_ALLOW_PROTOCOL` of your environment lists. So a remote helper of your own needs `protocol.<name>.allow`. For each allowed transport it takes your alias `remote-<name>`, else one that fails |
+| a group of remotes named `origin` | does not fetch; the job fails |
+| `filter.<name>.smudge`, `.clean`, `.process` | applies your filter of that name, else none |
+| `gc.recentObjectsHook` | leaves the automatic maintenance out |
+
+A filter that only the clone names is not applied when the worktree is made: the files are checked out as they are stored. When the clone names a `filter.<name>.process` for a filter of yours that has none, your filter of that name is not applied either. For that the worktree is made without a checkout and its files are checked out inside it, where a conditional include shows; your `post-checkout` hook runs after it as before.
+
+Most of this holds by a fixed option or variable, also while a session of the same clone writes to it. A filter, a hook of the config for an event you have a hook for, `gc.recentObjectsHook`, `core.alternateRefsCommand`, a group of remotes and the promisor of a partial clone are read from the config before each git command: a session that writes one between that and the command is not held back. A program of yours, such as a filter or credential helper, reads the clone as it always does.
+
+At the end of each job the worker logs once, with the job and the lease, the names of the hooks and keys of these kinds that changed in the clone since its start, never a value (`the clone changed during the job`). Nothing is removed or reset.
+
+**A later session is not protected**: its own git commands run the hooks and settings of the clone ([what that opens](security.md#session)).
+
 ## Kept branches
 
 What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`; the worker never removes them.

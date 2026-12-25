@@ -282,12 +282,17 @@ describe('Notifications', () => {
     await render(state(10, { items: [item(1)] }));
     await switchOn();
     visibility = 'hidden';
-    dispatcher.snapshot = state(11, {
-      read_at: '2026-12-22T10:00:02Z',
-      items: [handover(1)],
-    });
+    // As on a network, the read the event asks for takes its time.
+    let answer!: (response: Response) => void;
+    dispatcher.states.push(new Promise<Response>((resolve) => (answer = resolve)));
 
     dispatcher.stream.send(event(11, 'item.step_changed', { to: 'handover' }, 1));
+    await settle();
+    // The state the event changed has no reason yet and tells nothing.
+    expect(shown()).toEqual([]);
+
+    const later = state(11, { read_at: '2026-12-22T10:00:02Z', items: [handover(1)] });
+    answer(Dispatcher.answer(later));
     await settle();
 
     expect(shown()).toEqual([['Handover: Item 1', 'acme/shop#1 · Checks are red.']]);
