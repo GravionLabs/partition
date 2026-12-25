@@ -190,7 +190,7 @@ func TestAReportOverThousandsOfEventsAnswersInSeconds(t *testing.T) {
 		w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"}))
 	}
 	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
-	const others, batch = 50000, 5000
+	const others, batch = 50000, 1000
 	for first := 1; first <= others; first += batch {
 		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
 			_, err := tx.Exec(ctx, `INSERT INTO events (source, key, type, item_repo, item_number, payload, created_at)
