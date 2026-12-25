@@ -1,4 +1,4 @@
-import { bytes, decimal, dollars, number, percent, sameZone, shortDay } from './format';
+import { bytes, decimal, dollars, fullDay, number, percent, sameZone, shortDay } from './format';
 import { day, exact, span, timeOfDay, wallClock } from './time';
 
 /** A browser with these languages, in this time zone. */
@@ -32,6 +32,10 @@ describe.each([
 
   it('writes a time of day', () => {
     expect(timeOfDay(evening)).toBe('17:17');
+  });
+
+  it('writes a day with its year', () => {
+    expect(fullDay('2026-12-22')).toBe('22.12.2026');
   });
 
   it('writes a day of a chart', () => {
@@ -79,6 +83,7 @@ describe.each([
 
     browser(languages, 'America/New_York');
     expect(shortDay('2026-12-25')).toBe('25.12.');
+    expect(fullDay('2027-01-01')).toBe('01.01.2027');
   });
 });
 

@@ -49,15 +49,19 @@ export function dateParts(
   return (type) => parts.find((p) => p.type === type)?.value ?? '';
 }
 
-/** "21.12." of a day written as `YYYY-MM-DD`, whatever the zone of the browser. */
-export function shortDay(day: string): string {
+/** "21.12.2026" of a day written as `YYYY-MM-DD`, whatever the zone of the browser. */
+export function fullDay(day: string): string {
   const part = dateParts(Date.parse(day), {
+    year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     timeZone: 'UTC',
   });
-  return `${part('day')}.${part('month')}.`;
+  return `${part('day')}.${part('month')}.${part('year')}`;
 }
+
+/** "21.12." of such a day, without the year. */
+export const shortDay = (day: string) => fullDay(day).slice(0, -4);
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 

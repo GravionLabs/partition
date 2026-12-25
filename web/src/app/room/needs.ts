@@ -4,7 +4,7 @@ import type {
   ReadWaitingJob,
   ReadWorker,
 } from "../data/read";
-import { dollars, number } from "./format";
+import { dollars, fullDay, number } from "./format";
 import { handover } from "./reason";
 import { unreadableKey, unreadableWords } from "./unreadable";
 import { itemRow, poimenLink, type Row, silent } from "./view";
@@ -213,7 +213,7 @@ const kinds: Kind[] = [
             "cost limit",
             "",
             "The cost limit of the day is reached",
-            `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${limit.day} (${limit.time_zone}). No new session starts.`,
+            `At least ${dollars(limit.spent_usd)} of ${dollars(limit.limit_usd)} on ${fullDay(limit.day)} (${limit.time_zone}). No new session starts.`,
           ),
           route: ["/settings", "cost-limit"],
         },

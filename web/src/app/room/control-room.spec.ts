@@ -746,7 +746,7 @@ describe('ControlRoom', () => {
       expect(costBlock()).toContain(`$${spent.toFixed(2)} of $10.00`);
       expect(costBlock()).toContain(words);
       expect(costBlock()).toContain(sessions);
-      expect(costBlock()).toContain('All repositories, 2026-12-22 in Europe/Berlin');
+      expect(costBlock()).toContain('All repositories, 22.12.2026 in Europe/Berlin');
       expect(
         element.querySelector('app-day-cost [role="progressbar"]')!.getAttribute('aria-valuenow'),
       ).toBe(share);
