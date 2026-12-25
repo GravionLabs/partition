@@ -72,6 +72,7 @@ const pages: Record<string, string> = {
   board: "Board",
   items: "Items",
   workers: "Workers",
+  releases: "Releases",
   dashboard: "Dashboard",
   settings: "Settings",
 };

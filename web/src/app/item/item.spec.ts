@@ -508,6 +508,7 @@ describe('ItemPage', () => {
     ['/board?repo=acme%2Fshop', 'Board', '/board?repo=acme%2Fshop'],
     ['/items?q=basket', 'Items', '/items?q=basket'],
     ['/workers', 'Workers', '/workers'],
+    ['/releases?repo=acme%2Fshop', 'Releases', '/releases?repo=acme%2Fshop'],
     ['/items/acme/shop/41', '#41', '/items/acme/shop/41'],
   ])('leads back from %s to %s', async (from, label, href) => {
     await render(from);
