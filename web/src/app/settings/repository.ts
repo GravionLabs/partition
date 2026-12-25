@@ -144,12 +144,13 @@ export function describeRepository(r: Repository | null): string[] {
   }
   const skip = r.skip_labels;
   const on = switchedOn(r);
+  const ended = r.old_labels_ended;
   const lines = [
     r.on ? 'Switched on' : 'Switched off',
     `User ${r.user}`,
     `Base ${r.base}`,
     `Accept label ${r.accept_label === null ? 'of the instance' : inForce(r.accept_label, r.old_labels_ended)}`,
-    `Skip labels ${skip === null ? 'of the instance' : skip.join(', ') || 'none'}`,
+    `Skip labels ${skip === null ? 'of the instance' : skip.map((l) => inForce(l, ended)).join(', ') || 'none'}`,
     `Switched on for it: ${on.join(', ') || 'nothing'}`,
   ];
   if (r.plan_label !== null) {
@@ -218,7 +219,9 @@ export function ownLabels(r: Repository): string[] {
     own.push(`Accept ${inForce(r.accept_label, r.old_labels_ended)}`);
   }
   if (r.skip_labels !== null) {
-    own.push(`Skip ${r.skip_labels.join(', ') || 'none'}`);
+    own.push(
+      `Skip ${r.skip_labels.map((l) => inForce(l, r.old_labels_ended)).join(', ') || 'none'}`,
+    );
   }
   if (r.plan_label !== null) {
     own.push(`Plan ${inForce(r.plan_label, r.old_labels_ended)}`);

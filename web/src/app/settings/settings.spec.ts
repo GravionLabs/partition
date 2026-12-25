@@ -1366,6 +1366,17 @@ describe('the repositories on the page', () => {
     expect(flip().checked).toBe(false);
   });
 
+  it('shows the label names in force in the dialog', async () => {
+    dispatcher.settings = [
+      shop({ accept_label: 'agent:auto', plan_issues: true }),
+      ...dispatcher.settings.filter((s) => s.repo !== 'acme/shop'),
+    ];
+    await openShop();
+    expect(text(labelsForm())).toContain(
+      'In force: Accept label: partition:auto or agent:auto. Plan label: partition:plan or agent:plan.',
+    );
+  });
+
   it('keeps what someone else changed and asks again', async () => {
     await openShop();
     await type(box('accept_label'), 'go');

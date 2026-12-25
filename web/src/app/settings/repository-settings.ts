@@ -203,7 +203,9 @@ import { type Refusal, SettingSave } from './setting-save';
               (input)="labels.edit({ planLabel: $any($event.target).value })"
             />
           </hx-field>
-          <p class="why">{{ labelsInForce() }}</p>
+          @if (labelsInForce(); as names) {
+            <p class="why">{{ names }}</p>
+          }
           @if (labels.errors()['']; as message) {
             <p class="error" role="alert">{{ message }}</p>
           }
@@ -399,17 +401,21 @@ export class RepositorySettings {
   protected readonly repo = computed(() => this.setting().repo!);
   protected readonly value = computed(() => this.setting().value as Repository);
   protected readonly lines = computed(() => describeRepository(this.value()));
-  /** The names that count now; the accept label of the instance is shown to an admin only. */
+  /**
+   * The names that count now, empty when there is none to name: the accept label of the instance is
+   * shown to an admin only.
+   */
   protected readonly labelsInForce = computed(() => {
     const { accept_label, plan_issues, plan_label, old_labels_ended } = this.value();
     const accept = accept_label ?? this.instanceAccept();
-    const lines = [
-      `Accept label: ${accept === null ? 'that of the instance' : inForce(accept, old_labels_ended)}.`,
-    ];
+    const lines: string[] = [];
+    if (accept !== null) {
+      lines.push(`Accept label: ${inForce(accept, old_labels_ended)}.`);
+    }
     if (plan_issues) {
       lines.push(`Plan label: ${inForce(plan_label ?? 'partition:plan', old_labels_ended)}.`);
     }
-    return `In force: ${lines.join(' ')}`;
+    return lines.length ? `In force: ${lines.join(' ')}` : '';
   });
   protected readonly missingText = computed(() => missing(this.repo(), this.value().user));
   protected readonly switchError = signal('');
