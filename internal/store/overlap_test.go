@@ -132,12 +132,26 @@ func TestTheLeastOverlapIsTakenAndNoSlotStaysEmpty(t *testing.T) {
 	}
 }
 
-func TestAfterAnHourTheAgeCountsAndNotTheOverlap(t *testing.T) {
+func TestTheOverlapCountsAlsoAfterAnHour(t *testing.T) {
 	e := newEnv(t)
 	w := e.worker("owner", "mac", []string{repo}, claude(20))
 	busy(e, w, 100, "fix", "a.go")
-	touching(e, 1, 0, 61*time.Minute, "a.go")
-	touching(e, 2, 0, 70*time.Minute, "a.go")
+	touching(e, 1, 0, 5*time.Hour, "a.go")
+	touching(e, 2, 0, 2*time.Hour, "b.go")
+	// With equal overlap the ones that waited for an hour go first, by age.
+	touching(e, 3, 0, 3*time.Hour, "c.go")
+	touching(e, 4, 9, time.Minute, "d.go")
+	if got, want := taken(e, w, work), []int{3, 2, 4, 1}; !slices.Equal(got, want) {
+		t.Errorf("items in the order %v, want %v", got, want)
+	}
+}
+
+func TestAfterSixHoursTheAgeCountsAndNotTheOverlap(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(20))
+	busy(e, w, 100, "fix", "a.go")
+	touching(e, 1, 0, 361*time.Minute, "a.go")
+	touching(e, 2, 0, 370*time.Minute, "a.go")
 	touching(e, 3, 9, time.Minute, "b.go")
 	// A review or a fix keeps its place before every new item.
 	queued(e, 4, 2, 0, 0)

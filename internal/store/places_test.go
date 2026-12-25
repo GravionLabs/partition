@@ -63,9 +63,9 @@ func TestThePlacesAreTheOrderOfSuccessiveClaims(t *testing.T) {
 	readyToStart(e, 3, 4, time.Minute, "docs/a.md")
 	readyToStart(e, 4, 3, time.Minute, "web/x.ts")
 	readyToStart(e, 5, 0, time.Minute)
-	// Old jobs go by age, whatever they overlap.
-	readyToStart(e, 6, 0, 2*time.Hour, "internal/store/jobs.go")
-	readyToStart(e, 7, 0, 3*time.Hour, "docs/a.md")
+	// Jobs that waited for six hours go by age, whatever they overlap.
+	readyToStart(e, 6, 0, 7*time.Hour, "internal/store/jobs.go")
+	readyToStart(e, 7, 0, 8*time.Hour, "docs/a.md")
 	readyToStart(e, 8, 0, time.Minute, "schema/")
 	e.priority(issueRef(8), PriorityHigh)
 	readyToStart(e, 9, 20, 4*time.Hour, "deploy/")
