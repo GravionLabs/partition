@@ -177,7 +177,7 @@ partition worker kept remove --config worker.yaml <job>-<lease>
 partition worker kept remove --config worker.yaml --older-than 720h
 ```
 
-Both commands read `worker.yaml` and the clones; they need neither a token nor a dispatcher, and a worker may run meanwhile. They look in every clone at the paths of the file and at those recorded in [`<config file>.paths`](#paths), and at a clone that both name once. They know only the names partition gives, `partition/kept/job-<n>-lease-<n>` with its `-2` and so on, and the worktree `partition-job-<n>-lease-<n>`; anything else is neither listed nor removed.
+Both commands read `worker.yaml` and the clones; they need neither a token nor a dispatcher, and a worker may run meanwhile. They look in every clone at the paths of the file and at those recorded in [`<config file>.paths`](#paths), and at a clone that both name once; a linked worktree beside a clone at these paths counts as part of that clone, not as one of its own. They know only the names partition gives, `partition/kept/job-<n>-lease-<n>` with its `-2` and so on, and the worktree `partition-job-<n>-lease-<n>`; anything else is neither listed nor removed.
 
 **`list`** shows each kept branch with its `<job>-<lease>`, repository and the age of its last commit, and, when its worktree still exists, the path and size of the worktree. A kept worktree whose commits a remote already had has no branch and is listed with `-`. A worktree whose session still runs is marked `in use` when a kept branch has its name, and is not listed otherwise.
 

@@ -158,11 +158,9 @@ func TestWorkerKeptRemoveAsksAndRemovesOne(t *testing.T) {
 	inOrder(t, errs, `nothing is kept under the name "job-9-lease-9"`)
 }
 
-func TestWorkerKeptRemoveOlderThan(t *testing.T) {
-	m := newKeptMachine(t)
-	old := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")
-	busy := m.keep("job-3-lease-4", "2020-01-02T00:00:00Z")
-	young := m.keep("job-5-lease-6", "2099-01-02T00:00:00Z")
+// sleeper returns the marker of a process that lives as long as the test.
+func sleeper(t *testing.T) []byte {
+	t.Helper()
 	process := exec.Command("sleep", "60")
 	if err := process.Start(); err != nil {
 		t.Fatal(err)
@@ -171,8 +169,47 @@ func TestWorkerKeptRemoveOlderThan(t *testing.T) {
 		_ = process.Process.Kill()
 		_ = process.Wait()
 	})
-	marker := `{"pid":` + strconv.Itoa(process.Process.Pid) + `}`
-	if err := os.WriteFile(busy+".cleanup", []byte(marker), 0o600); err != nil {
+	return []byte(`{"pid":` + strconv.Itoa(process.Process.Pid) + `}`)
+}
+
+func TestWorkerKeptBesideALinkedWorktree(t *testing.T) {
+	m := newKeptMachine(t)
+	// It sorts before the clone.
+	m.git(m.clone, "worktree", "add", "-q", "--detach", filepath.Join(filepath.Dir(m.clone), "hotfix"), "origin/main")
+	// A session being prepared: kept branch and marker, no worktree yet.
+	m.git(m.clone, "branch", "partition/kept/job-5-lease-6")
+	if err := os.Mkdir(filepath.Join(m.clone, ".worktrees"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(m.clone, ".worktrees", "partition-job-5-lease-6.cleanup")
+	if err := os.WriteFile(marker, sleeper(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	text, _ := m.kept("", 0, "list", "--json")
+	inOrder(t, text, `"repo":"owner/repo"`, `"clone":"`+m.clone+`"`)
+	_, errs := m.kept("", 1, "remove", "job-5-lease-6", "--yes")
+	inOrder(t, errs, "job-5-lease-6 of owner/repo is not removed", "names a live process")
+	if got := m.branches(); got != "partition/kept/job-5-lease-6" {
+		t.Errorf("branches: %q", got)
+	}
+}
+
+func TestWorkerKeptCountsTheCommitsOfHead(t *testing.T) {
+	m := newKeptMachine(t)
+	path := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")
+	m.git(path, "commit", "-q", "--allow-empty", "-m", "above the kept branch")
+
+	out, _ := m.kept("n\n", 1, "remove", "job-1-lease-2")
+	inOrder(t, out, "commits no remote has: 2\n", "Nothing was removed.")
+}
+
+func TestWorkerKeptRemoveOlderThan(t *testing.T) {
+	m := newKeptMachine(t)
+	old := m.keep("job-1-lease-2", "2020-01-02T00:00:00Z")
+	busy := m.keep("job-3-lease-4", "2020-01-02T00:00:00Z")
+	young := m.keep("job-5-lease-6", "2099-01-02T00:00:00Z")
+	if err := os.WriteFile(busy+".cleanup", sleeper(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

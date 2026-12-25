@@ -132,31 +132,47 @@ func ListKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
 	dirs = slices.Compact(dirs)
 
 	r := gitRepositories()
-	seen := map[string]bool{}
-	var out []Kept
+	// Two paths may lead to one repository, as may a linked worktree a person
+	// made beside its clone.
+	var repos []string
+	folders := map[string][]keptFolder{}
 	for _, p := range all {
 		for _, clone := range existingClones(p.Repositories) {
-			// Two paths may lead to one repository.
-			common, err := r.in(ctx, clone, "rev-parse", "--git-common-dir")
-			if err == nil {
-				if !filepath.IsAbs(common) {
-					common = filepath.Join(clone, common)
-				}
-				common, err = filepath.EvalSymlinks(common)
-			}
-			if err == nil {
-				if seen[common] {
-					continue
-				}
-				seen[common] = true
-				var found []Kept
-				found, err = r.keptIn(ctx, clone, repoOf(p.Repositories, clone), dirs, sizes)
-				out = append(out, found...)
-			}
+			common, linked, err := r.commonDir(ctx, clone)
 			if err != nil {
 				failed = append(failed, fmt.Errorf("clone %s not read: %w", clone, err))
+				continue
+			}
+			if folders[common] == nil {
+				repos = append(repos, common)
+			}
+			folders[common] = append(folders[common], keptFolder{clone, p.Repositories, linked})
+		}
+	}
+	var out []Kept
+	for _, common := range repos {
+		of := folders[common]
+		// The main worktree is the clone, when it is at the paths.
+		slices.SortStableFunc(of, func(a, b keptFolder) int {
+			switch {
+			case a.linked == b.linked:
+				return 0
+			case a.linked:
+				return 1
+			}
+			return -1
+		})
+		var markerDirs []string
+		for _, f := range of {
+			for _, dir := range dirs {
+				markerDirs = append(markerDirs, filepath.Join(f.path, dir))
 			}
 		}
+		found, err := r.keptIn(ctx, of[0].path, repoOf(of[0].pattern, of[0].path), markerDirs, sizes)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("clone %s not read: %w", of[0].path, err))
+		}
+		out = append(out, found...)
 	}
 	slices.SortFunc(out, func(a, b Kept) int {
 		if c := strings.Compare(a.Repo, b.Repo); c != 0 {
@@ -165,6 +181,35 @@ func ListKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out, errors.Join(failed...)
+}
+
+// keptFolder is a folder at the paths of a pattern that leads to a repository.
+type keptFolder struct {
+	path, pattern string
+	// linked is set for a linked worktree.
+	linked bool
+}
+
+// commonDir returns the common git directory of the worktree at path and
+// whether it is a linked worktree.
+func (r *repositories) commonDir(ctx context.Context, path string) (common string, linked bool, err error) {
+	out, err := r.in(ctx, path, "rev-parse", "--git-dir", "--git-common-dir")
+	if err != nil {
+		return "", false, err
+	}
+	dirs := strings.Split(out, "\n")
+	if len(dirs) != 2 {
+		return "", false, fmt.Errorf("unexpected answer about the worktree %s", path)
+	}
+	for i, dir := range dirs {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(path, dir)
+		}
+		if dirs[i], err = filepath.EvalSymlinks(dir); err != nil {
+			return "", false, err
+		}
+	}
+	return dirs[1], dirs[0] != dirs[1], nil
 }
 
 // repoOf is owner/repo of the clone at a path of pattern.
@@ -186,7 +231,7 @@ func repoOf(pattern, clone string) string {
 	return m[re.SubexpIndex("owner")] + "/" + m[re.SubexpIndex("repo")]
 }
 
-func (r *repositories) keptIn(ctx context.Context, clone, repo string, dirs []string, sizes bool) ([]Kept, error) {
+func (r *repositories) keptIn(ctx context.Context, clone, repo string, markerDirs []string, sizes bool) ([]Kept, error) {
 	refs, err := r.in(ctx, clone, "for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)",
 		"refs/heads/"+strings.TrimSuffix(keptPrefix, "/"))
 	if err != nil {
@@ -234,8 +279,8 @@ func (r *repositories) keptIn(ctx context.Context, clone, repo string, dirs []st
 
 	var out []Kept
 	for name, k := range found {
-		for _, dir := range dirs {
-			k.markers = append(k.markers, filepath.Join(clone, dir, worktreePrefix+name)+markerSuffix)
+		for _, dir := range markerDirs {
+			k.markers = append(k.markers, filepath.Join(dir, worktreePrefix+name)+markerSuffix)
 		}
 		if k.entry != nil {
 			k.markers = append(k.markers, k.entry.path+markerSuffix)
