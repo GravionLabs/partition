@@ -304,7 +304,7 @@ func (t Task) begin(item Item, ev Event, policy Policy) Decision {
 		base, branch = request.Base, request.Ref
 	}
 	job := Job{
-		Role: t.Kind,
+		Role: t.Kind, PromptVersion: policy.PromptVersions[t.Kind],
 		Prompt: strings.NewReplacer("{repo}", item.Repo, "{item}", name, "{base}", base, "{ref}", branch, "{input}", request.Input).
 			Replace(prompt),
 		// Origin has no such branch, so the worktree starts at the head of the

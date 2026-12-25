@@ -4,6 +4,7 @@ import type {
   ReadEvent,
   ReadEventData,
   ReadFlows,
+  ReadPrompts,
   ReadReachable,
   ReadSetting,
   ReadState,
@@ -200,6 +201,15 @@ export class Dispatcher {
   settings: ReadSetting[] = [];
   /** Answers of GET /v1/settings that come before the usual one, in order. */
   readonly settingsReads: Answer[] = [];
+  /** The prompts GET /v1/prompts answers now, and whether the person may change them. */
+  prompts: ReadPrompts = {
+    version: 1,
+    may_change: false,
+    required_role: 'partition-prompt-editor',
+    prompts: [],
+  };
+  /** Answers of POST /v1/prompts, in order; without one the change is done. */
+  readonly promptChanges: Answer[] = [];
   /** What GET /v1/github/repositories answers now. */
   reachable = reachable([]);
   /** Answers of GET /v1/github/repositories that come before the usual one, in order. */
@@ -385,6 +395,27 @@ export class Dispatcher {
       };
       this.settings = [...this.settings.filter(others), setting];
       return json({ version: 1, setting });
+    }
+    if (url.pathname === '/v1/prompts') {
+      if (init.method !== 'POST') {
+        const role = url.searchParams.get('role');
+        return json({
+          ...this.prompts,
+          prompts: this.prompts.prompts.filter((p) => !role || p.role === role),
+        });
+      }
+      const answer = this.promptChanges.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      const { role } = JSON.parse(String(init.body));
+      return (
+        answer ??
+        json({
+          version: 1,
+          prompt: this.prompts.prompts.find((p) => p.role === role),
+        })
+      );
     }
     if (url.pathname === '/v1/totals') {
       const until = Date.parse(url.searchParams.get('until') ?? '');

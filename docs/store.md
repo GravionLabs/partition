@@ -162,6 +162,8 @@ Migration `0014` adds the table and an index of these events. It is compatible f
 
 The settings of workers are the setting `worker_defaults` of the instance and the setting `worker` of one worker. `WorkerSettings` reads both in one statement with their revision: the position of the last `setting.changed` event of either, also of a removal, 0 without one. A worker says at each registration which revision it applies; the columns `applied_settings`, `max_slots` and `refused_settings` of `workers` (migration `0016`) keep that, NULL for a worker that does not follow settings. Migration `0016` is compatible from release 0.4.0: a version before reads none of them.
 
+A [stored prompt](read.md#read-and-change-prompts) is the setting `prompt:<role>` of the instance, its value the text or `null` after a removal. The events of its changes are its versions, and the version of a prompt is the position of its event. `PromptVersionsTx` reads those in force for a decision. A job made from one has `prompt_version` in its arguments and in its `job.leased` event. It needs no migration; a version before ignores these rows.
+
 The [last good backup](read.md#backups) of the state is the newest `backup.finished` with the result `done`, found by the partial index `events_backups` (migration `0017`, compatible from release 0.4.0).
 
 ## Issues and tasks

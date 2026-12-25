@@ -174,6 +174,10 @@ type Policy struct {
 	// PromptsAtJob has a role without a prompt in Prompts take the default of
 	// the running version when its job is made.
 	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
+	// PromptVersions is the version of each role whose prompt in Prompts a
+	// person stored. The dispatcher sets it for a decision; it is in no stored
+	// policy.
+	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
 	// MergeMethod is merge, squash or rebase; empty is squash.
 	MergeMethod string `json:"merge_method,omitempty"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
@@ -243,6 +247,9 @@ type Job struct {
 	// Priority orders the jobs a worker may take, from PriorityFirst to
 	// PriorityLast; zero is PriorityFirst.
 	Priority int `json:"priority,omitempty"`
+	// PromptVersion is the version of the stored prompt Prompt was made from;
+	// zero for a default or a file.
+	PromptVersion int64 `json:"prompt_version,omitempty"`
 }
 
 // Bounds of Job.Priority.

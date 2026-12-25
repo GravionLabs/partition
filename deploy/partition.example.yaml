@@ -63,6 +63,7 @@ github:
 #   roles_claim: realm_access.roles
 #   admin_role: partition-admin
 #   operator_role: partition-operator
+#   prompt_editor_role: partition-prompt-editor   # changes prompts
 
 # A short message when an item is handed over or a worker falls silent; off
 # without this section. The file, mode 0600, holds one https address, which may

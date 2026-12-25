@@ -37,6 +37,8 @@ type SessionArgs struct {
 	Paths []string `json:"paths,omitempty"`
 	// Cause is JobSpec.Cause.
 	Cause int64 `json:"cause,omitempty"`
+	// PromptVersion is JobSpec.PromptVersion.
+	PromptVersion int64 `json:"prompt_version,omitempty"`
 }
 
 // Kind implements river.JobArgs.
@@ -60,6 +62,9 @@ type JobSpec struct {
 	// Cause is the position of the event the flow decided on when it asked for
 	// the job; zero when it is not known.
 	Cause int64
+	// PromptVersion is the version of the stored prompt the session got; zero
+	// for a default or a file. It is no part of the session a worker gets.
+	PromptVersion int64
 }
 
 // waitingLongest is the time in the queue from which on a job goes before every
@@ -85,6 +90,7 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	res, err := s.river.InsertTx(ctx, tx, SessionArgs{
 		User: spec.User, Repo: spec.Item.Repo, Number: spec.Item.Number, ItemKind: spec.Item.Kind, Needs: needs, Session: session,
 		Waiting: spec.Waiting, Paths: spec.Paths, Cause: spec.Cause,
+		PromptVersion: spec.PromptVersion,
 	}, &river.InsertOpts{Priority: spec.Priority})
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
@@ -460,10 +466,14 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 			return nil, err
 		}
 	}
-	payload, err := json.Marshal(map[string]any{
+	leased := map[string]any{
 		"job": jobID, "lease": job.LeaseRef.LeaseID, "fencing_token": job.LeaseRef.FencingToken,
 		"user": userName, "worker": worker, "expires_at": expires,
-	})
+	}
+	if args.PromptVersion != 0 {
+		leased["prompt_version"] = args.PromptVersion
+	}
+	payload, err := json.Marshal(leased)
 	if err != nil {
 		return nil, err
 	}

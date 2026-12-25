@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -824,6 +825,26 @@ func refuseWrites(kind store.Kind, f flow.Flow, d flow.Decision) error {
 	return nil
 }
 
+// withStoredPrompts is the policy with the prompts a person stored in place of
+// its own. The policy of the item stays as it is stored, so removing a prompt
+// brings back that of the configuration or the default.
+func (r *Reactor) withStoredPrompts(ctx context.Context, tx store.Tx, policy flow.Policy) (flow.Policy, error) {
+	stored, err := r.store.PromptVersionsTx(ctx, tx)
+	if err != nil || len(stored) == 0 {
+		return policy, err
+	}
+	prompts := maps.Clone(policy.Prompts)
+	if prompts == nil {
+		prompts = map[string]string{}
+	}
+	versions := map[string]int64{}
+	for role, v := range stored {
+		prompts[role], versions[role] = *v.Text, v.Version
+	}
+	policy.Prompts, policy.PromptVersions = prompts, versions
+	return policy, nil
+}
+
 // decide calls the flow, checks its decision and stores it in tx: the item's
 // step, state and sessions, the jobs, the flow's events and the actions.
 func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy flow.Policy, item *store.Item, ev *store.Event) error {
@@ -837,6 +858,10 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		payload = json.RawMessage(`{}`)
 	}
 	paused, err := r.store.PausedTx(ctx, tx, item.Ref.Repo, ev.Time)
+	if err != nil {
+		return err
+	}
+	policy, err = r.withStoredPrompts(ctx, tx, policy)
 	if err != nil {
 		return err
 	}
@@ -899,8 +924,9 @@ func (r *Reactor) decide(ctx context.Context, tx store.Tx, f flow.Flow, policy f
 		}
 		id, err := r.store.EnqueueJob(ctx, tx, store.JobSpec{
 			User: job.User, Item: item.Ref, Needs: job.RequiredTags, Priority: job.Priority, Waiting: accepted.Waiting,
-			Paths: accepted.Paths,
-			Cause: ev.Position,
+			Paths:         accepted.Paths,
+			Cause:         ev.Position,
+			PromptVersion: job.PromptVersion,
 			Session: protocol.Session{
 				Role: job.Role, Prompt: job.Prompt, Ref: job.Ref, Base: job.Base, Tier: job.Tier,
 				Harness: job.Harness, Model: job.Model, ResultSchema: job.ResultSchema,

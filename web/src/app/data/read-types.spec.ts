@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   'read-findings.schema.json': 'ReadFindings',
   'read-flows.schema.json': 'ReadFlows',
   'read-item-events.schema.json': 'ReadItemEvents',
+  'read-prompts.schema.json': 'ReadPrompts',
   'read-repositories.schema.json': 'ReadReachable',
   'read-state.schema.json': 'ReadState',
   'read-totals.schema.json': 'ReadTotals',

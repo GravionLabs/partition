@@ -54,6 +54,8 @@ type ReadRepositories interface {
 	ReleaseRepositories() []string
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
+	// PromptFiles are the prompts of partition.yaml for the roles of flows.
+	PromptFiles(flows *flow.Registry) map[string]config.RolePrompts
 	// Rhythms are those of a kind of task, as of ReactorRepositories.
 	Rhythms(kind string) []config.RepoRhythm
 }
@@ -126,3 +128,6 @@ func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }
 
 // RouteStarts are none: Options name no routes.
 func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }
+
+// PromptFiles are none: Options name no prompts.
+func (f *fixedRead) PromptFiles(*flow.Registry) map[string]config.RolePrompts { return nil }
