@@ -3,15 +3,18 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
   signal,
+  type Signal,
   untracked,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, RouterLink } from "@angular/router";
 import {
+  HxButton,
   HxPageHeader,
   HxStatCard,
   HxTag,
@@ -25,9 +28,12 @@ import { plainReason, Prose } from "../room/reason";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
+import { diagram } from "./diagram";
+import { FlowDiagram } from "./flow-diagram";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
+import { ItemFlow } from "./item-flow";
 import { PriorityChoice } from "./priority";
 import { summary } from "./summary";
 import {
@@ -56,6 +62,23 @@ const tags = {
   approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
 } satisfies Record<string, Tag>;
 
+/** From this width on the page draws the diagram; below, the bar. */
+export const wideFrom = "(min-width: 48rem)";
+
+/** Whether the page is wide enough for the diagram; call it in an injection context. */
+function injectWide(): Signal<boolean> {
+  const query = globalThis.matchMedia?.(wideFrom);
+  const wide = signal(!!query?.matches);
+  if (query) {
+    const changed = () => wide.set(query.matches);
+    query.addEventListener("change", changed);
+    inject(DestroyRef).onDestroy(() =>
+      query.removeEventListener("change", changed),
+    );
+  }
+  return wide;
+}
+
 /** The address of an entry, or of an event folded into one. */
 const address = /^(job|event)-\d+$/;
 
@@ -64,8 +87,10 @@ const address = /^(job|event)-\d+$/;
   selector: "app-item",
   imports: [
     Ago,
+    FlowDiagram,
     GiveBack,
     HandOver,
+    HxButton,
     HxPageHeader,
     HxStatCard,
     HxTag,
@@ -73,7 +98,7 @@ const address = /^(job|event)-\d+$/;
     Prose,
     RouterLink,
   ],
-  providers: [ItemEvents],
+  providers: [ItemEvents, ItemFlow],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -263,7 +288,28 @@ const address = /^(job|event)-\d+$/;
             </span>
           </p>
         }
-      } @else if (bar().length) {
+      }
+      @if (drawn(); as drawn) {
+        <app-flow-diagram
+          [flow]="drawn.flow"
+          [current]="drawn.current"
+          [events]="history.events()"
+          (chosen)="choose($event)"
+        />
+        <p class="more" role="status">
+          @if (chosen(); as step) {
+            {{ marks(step) }}
+            <button
+              hx-button
+              type="button"
+              variant="text"
+              (click)="chosen.set('')"
+            >
+              Clear
+            </button>
+          }
+        </p>
+      } @else if (item()?.step !== "handover" && bar().length) {
         <ol class="steps" aria-label="Steps">
           @for (step of bar(); track step.name) {
             <li
@@ -305,7 +351,10 @@ const address = /^(job|event)-\d+$/;
               <li
                 [attr.data-entry]="entry.id"
                 [attr.data-step]="entry.step || null"
-                [class.target]="entry.id === fragment()"
+                [class.target]="
+                  entry.id === fragment() ||
+                  (entry.kind === 'session' && entry.step === marked())
+                "
                 tabindex="-1"
               >
                 <p class="when">
@@ -482,6 +531,27 @@ export class ItemPage {
       ? steps(item.flow.name, item.step, this.history.events())
       : [];
   });
+  /** The diagram of the way, on a wide page and for a flow the dispatcher describes. */
+  protected readonly drawn = computed(() => {
+    const item = this.item();
+    const flow = this.flows.description();
+    // Before the whole history is read it would claim too little.
+    return this.wide() &&
+      item &&
+      flow &&
+      this.history.status() === "ready" &&
+      diagram(flow, item.step, this.history.events())
+      ? { flow, current: item.step }
+      : undefined;
+  });
+  /** The step a person chose in the diagram. */
+  protected readonly chosen = signal("");
+  /** Its sessions are marked only while the diagram is there. */
+  protected readonly marked = computed(() =>
+    this.drawn() ? this.chosen() || null : null,
+  );
+  private readonly wide = injectWide();
+  private readonly flows = inject(ItemFlow);
   protected readonly byPerson = computed(
     () => !!mergedByPerson(this.history.events()),
   );
@@ -503,7 +573,16 @@ export class ItemPage {
     inject(Me).outdate();
     effect(() => {
       const { repo, number } = this.ref();
-      untracked(() => this.history.open(repo, number));
+      untracked(() => {
+        this.chosen.set("");
+        this.history.open(repo, number);
+      });
+    });
+    effect(() => {
+      const flow = this.item()?.flow;
+      if (flow) {
+        untracked(() => this.flows.want(flow.name, flow.version));
+      }
     });
     // Once the whole history is there, the entry of the address is shown.
     afterRenderEffect(() => {
@@ -568,6 +647,28 @@ export class ItemPage {
     found.scrollIntoView?.({ block: "center" });
     found.focus({ preventScroll: true });
     return true;
+  }
+
+  /** Shows the sessions of a step: they are marked, and the newest is brought into view. */
+  protected choose(step: string): void {
+    this.chosen.set(step);
+    const newest = this.sessionsOf(step)[0];
+    if (newest) {
+      this.show(newest.id);
+    }
+  }
+
+  protected marks(step: string): string {
+    const n = this.sessionsOf(step).length;
+    return n
+      ? `${number(n)} ${n === 1 ? "session" : "sessions"} of the step ${step} marked in the timeline.`
+      : `No session ran in the step ${step}.`;
+  }
+
+  private sessionsOf(step: string): Entry[] {
+    return this.entries().filter(
+      (e) => e.kind === "session" && e.step === step,
+    );
   }
 
   protected tag({ outcome, verdict }: Session): Tag {

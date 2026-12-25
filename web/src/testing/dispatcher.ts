@@ -3,6 +3,7 @@ import { Renewal, Session, Start } from '../app/auth/session';
 import type {
   ReadEvent,
   ReadEventData,
+  ReadFlows,
   ReadReachable,
   ReadSetting,
   ReadState,
@@ -186,6 +187,10 @@ export class Dispatcher {
   /** Answers that come before the usual ones, in order. */
   readonly states: Answer[] = [];
   readonly events: Answer[] = [];
+  /** What GET /v1/flows answers. */
+  flows: ReadFlows = { version: 1, flows: [], routes: [] };
+  /** Answers of GET /v1/flows that come before the usual one, in order. */
+  readonly flowReads: Answer[] = [];
   /** The parts of the events of an item, by the `after` they are asked with. */
   itemParts: Record<string, Answer> = {};
   findings: unknown = { version: 1, reviews: [] };
@@ -240,6 +245,13 @@ export class Dispatcher {
         throw part;
       }
       return part ? (await part).clone() : json({ error: 'no such item' }, 404);
+    }
+    if (url.pathname === '/v1/flows') {
+      const answer = this.flowReads.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer ?? json(this.flows);
     }
     if (url.pathname === '/v1/findings') {
       return json(this.findings);
