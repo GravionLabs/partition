@@ -63,6 +63,7 @@ const CONTROL_ROOM = 'control-room';
       display: none;
     }
     .search {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -81,7 +82,7 @@ const CONTROL_ROOM = 'control-room';
       .search hx-kbd {
         display: none;
       }
-      /* Out of sight, not out of the page: the word is the name of the button. */
+      /* Out of sight, but still the name of the button. */
       .search span {
         position: absolute;
         width: 1px;

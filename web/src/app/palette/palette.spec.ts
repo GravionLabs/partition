@@ -174,7 +174,9 @@ describe('the palette and the shortcuts', () => {
       await render();
 
       const button = element.querySelector<HTMLButtonElement>('hx-topbar button.search')!;
-      expect(button.querySelector('span:not([aria-hidden])')!.textContent).toBe('Search');
+      // Its name is its visible text; the keys are hidden from the name.
+      expect(button.hasAttribute('aria-label')).toBe(false);
+      expect(button.querySelector('span')!.textContent).toBe('Search');
       expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+K');
       button.click();
       await settle();
