@@ -13,6 +13,25 @@
     "leases"
   ],
   "properties": {
+    "rhythms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "kind", "every_weeks", "at", "time_zone", "next_due"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "kind": { "type": "string", "minLength": 1 },
+          "every_weeks": { "type": "integer", "minimum": 1, "maximum": 26 },
+          "at": { "type": "string" },
+          "time_zone": { "type": "string" },
+          "next_due": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "code": { "enum": ["paused", "task_open", "daily_cost_limit", "cost_limit", "waiting", "github_unread", "refused"] },
+          "reason": { "type": "string" },
+          "skipped": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
     "version": {
       "const": 1
     },

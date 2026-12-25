@@ -108,7 +108,27 @@
         "refine_limit": { "anyOf": [{ "type": "null" }, { "type": "integer", "minimum": 1, "maximum": 50 }] },
         "old_labels_ended": { "type": "boolean" },
         "proposals": { "type": "boolean" },
-        "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] }
+        "release": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/release" }] },
+        "rhythms": {
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "properties": { "project-review": { "$ref": "#/$defs/rhythm" } },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "rhythm": {
+      "type": "object",
+      "required": ["every_weeks", "at", "time_zone"],
+      "properties": {
+        "every_weeks": { "type": "integer", "maximum": 2147483647 },
+        "at": { "$ref": "#/$defs/text" },
+        "time_zone": { "$ref": "#/$defs/text" }
       },
       "additionalProperties": false
     },

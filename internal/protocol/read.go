@@ -505,6 +505,37 @@ type ReadState struct {
 	// Releases are, of each repository, the open release and the last ended
 	// one (ADR 0008). A dispatcher of an older release sends none.
 	Releases []ReadRelease `json:"releases,omitzero"`
+	// Rhythms are those of the reader's repositories. A dispatcher of an older
+	// release sends none, and none without a rhythm.
+	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+}
+
+// Why no task of a rhythm starts.
+const (
+	RhythmPaused     = "paused"
+	RhythmOpen       = "task_open"
+	RhythmDailyLimit = "daily_cost_limit"
+	RhythmCostLimit  = "cost_limit"
+	RhythmWaiting    = "waiting"
+	RhythmUnread     = "github_unread"
+	RhythmRefused    = "refused"
+)
+
+// ReadRhythm is the rhythm of a kind of task in a repository.
+type ReadRhythm struct {
+	Repo       string `json:"repo"`
+	Kind       string `json:"kind"`
+	EveryWeeks int    `json:"every_weeks"`
+	At         string `json:"at"`
+	TimeZone   string `json:"time_zone"`
+	// NextDue is when the next task is due; in the past while it does not
+	// start.
+	NextDue time.Time `json:"next_due"`
+	// Code, one of the Rhythm codes, and Reason say why none starts.
+	Code   string `json:"code,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Skipped says why the last due start was left out.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // ReadRelease is a release of the state.

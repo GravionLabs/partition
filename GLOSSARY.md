@@ -256,6 +256,14 @@ Names: command line `task start project-review`; protocol `project_review`; labe
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
 
+### Rhythm
+
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+
+Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+
+_Avoid_: schedule (which is that of the slots of a worker), timer, cron
+
 ### Refinement
 
 A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.

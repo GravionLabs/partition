@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HxButton, HxCheckbox, HxField, HxInput, HxSwitch } from '@gravionlabs/helix-ui';
-import type { ReadSetting } from '../data/read';
+import type { ReadRhythm, ReadSetting } from '../data/read';
 import { Ago } from '../room/ago';
 import {
   consequences,
@@ -19,6 +19,7 @@ import {
   type Repository,
   repositoryDraft,
   repositoryField,
+  rhythmStatus,
   type Section,
   sectionChanges,
   sectionField,
@@ -347,6 +348,62 @@ import { type Refusal, SettingSave } from './setting-save';
           <button hx-button type="submit" [loading]="sending()">Save release</button>
         </form>
       </section>
+      <section>
+        <h3>Review rhythm</h3>
+        <form
+          [attr.aria-label]="'Review rhythm of ' + repo()"
+          novalidate
+          (submit)="$event.preventDefault(); submit('rhythm')"
+        >
+          @if (rhythmForm.stale()) {
+            <ng-container [ngTemplateOutlet]="stale" />
+          }
+          <hx-field
+            label="Project review every so many weeks"
+            hint="1 to 26; empty is no rhythm"
+            [error]="rhythmForm.errors()['every_weeks']"
+          >
+            <input
+              hx-input
+              type="number"
+              min="1"
+              max="26"
+              name="every_weeks"
+              [value]="rhythmForm.draft().reviewEvery"
+              (input)="rhythmForm.edit({ reviewEvery: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field label="Time of day" hint="Such as 02:00" [error]="rhythmForm.errors()['at']">
+            <input
+              hx-input
+              name="at"
+              autocomplete="off"
+              [value]="rhythmForm.draft().reviewAt"
+              (input)="rhythmForm.edit({ reviewAt: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field
+            label="Time zone"
+            hint="Such as Europe/Berlin"
+            [error]="rhythmForm.errors()['time_zone']"
+          >
+            <input
+              hx-input
+              name="time_zone"
+              autocomplete="off"
+              [value]="rhythmForm.draft().reviewZone"
+              (input)="rhythmForm.edit({ reviewZone: $any($event.target).value })"
+            />
+          </hx-field>
+          @if (rhythmForm.errors()['']; as message) {
+            <p class="error" role="alert">{{ message }}</p>
+          }
+          @for (line of rhythmLines(); track $index) {
+            <p class="why">{{ line }}</p>
+          }
+          <button hx-button type="submit" [loading]="sending()">Save rhythm</button>
+        </form>
+      </section>
       @if (admin()) {
         <section>
           <h3>Remove</h3>
@@ -394,6 +451,9 @@ import { type Refusal, SettingSave } from './setting-save';
           <li>{{ line }}</li>
         }
       </ul>
+      @for (line of rhythmLines(); track $index) {
+        <p class="why">{{ line }}</p>
+      }
       <p class="why">Read-only: your account has neither the operator nor the admin role.</p>
     }
 
@@ -416,6 +476,8 @@ export class RepositorySettings {
   /** The accept label of the instance; null when the person is not shown it. */
   readonly instanceAccept = input.required<string | null>();
   readonly now = input.required<number>();
+  /** When the dispatcher starts the next review; none without a rhythm that holds. */
+  readonly rhythm = input<ReadRhythm>();
   readonly answered = output<ReadSetting>();
 
   protected readonly switches = switches;
@@ -429,6 +491,7 @@ export class RepositorySettings {
   protected readonly repo = computed(() => this.setting().repo!);
   protected readonly value = computed(() => this.setting().value as Repository);
   protected readonly lines = computed(() => describeRepository(this.value()));
+  protected readonly rhythmLines = computed(() => rhythmStatus(this.rhythm()));
   /**
    * The names that count now, empty when there is none to name: the accept label of the instance is
    * shown to an admin only.
@@ -460,11 +523,13 @@ export class RepositorySettings {
   protected readonly labels = this.form();
   protected readonly switched = this.form();
   protected readonly release = this.form();
+  protected readonly rhythmForm = this.form();
   private readonly forms = {
     branch: this.branch,
     labels: this.labels,
     switched: this.switched,
     release: this.release,
+    rhythm: this.rhythmForm,
   };
 
   /** Whether something is typed that is neither saved nor on its way. */
