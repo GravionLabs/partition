@@ -1,8 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
+  ElementRef,
+  inject,
   input,
   model,
   output,
@@ -16,15 +20,19 @@ import { diagram } from './diagram';
 /** The keys by which `hx-flow` moves and zooms. */
 const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-']);
 
-/** The way of an item through its flow, as a diagram. */
+/**
+ * The way of an item through its flow, as a diagram. It takes the height that is left to it, and
+ * fits the flow anew when its size changes, unless the person zoomed or moved the view.
+ */
 @Component({
   selector: 'app-flow-diagram',
   imports: [HxFlow, HxSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
-      display: block;
-      margin: var(--h-space-4) 0;
+      display: flex;
+      flex-direction: column;
+      margin-top: var(--h-space-4);
     }
     label {
       display: flex;
@@ -32,8 +40,9 @@ const moves = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '
       gap: var(--h-space-2);
       margin-bottom: var(--h-space-2);
     }
+    /* Without a height to take, or in a low window, it has its least height. */
     .frame {
-      height: 32rem;
+      flex: 1 0 20rem;
       border: 1px solid var(--h-content-border-color);
       border-radius: var(--h-border-radius-md);
     }
@@ -86,6 +95,7 @@ export class FlowDiagram {
   protected touched = false;
 
   private readonly graph = viewChild.required(HxFlow);
+  private readonly frame = viewChild.required(HxFlow, { read: ElementRef<HTMLElement> });
 
   constructor() {
     // hx-flow fits the view anew when a step is added, as one the item just met is. It does so
@@ -102,6 +112,15 @@ export class FlowDiagram {
         }
       };
     });
+    // hx-flow itself fits no new size.
+    let observer: ResizeObserver | undefined;
+    afterNextRender(() => {
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => this.graph().fit(false));
+        observer.observe(this.frame().nativeElement);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => observer?.disconnect());
   }
 
   protected showAll(all: boolean): void {
