@@ -13,6 +13,7 @@ export class StateStore {
   private readonly _view = signal<View>('loading');
   private readonly _sub = signal<string | null>(null);
   private readonly _state = signal<ReadState | null>(null);
+  private readonly _read = signal<ReadState | null>(null);
   private readonly _position = signal(0);
   private readonly _connection = signal<Connection>('connecting');
   private readonly _generation = signal(0);
@@ -24,6 +25,8 @@ export class StateStore {
   /** The id of an account that is linked to no user. */
   readonly sub = this._sub.asReadonly();
   readonly state = this._state.asReadonly();
+  /** The last state that was read, without what events changed since. */
+  readonly read = this._read.asReadonly();
   /** The last stream position the shown state contains. */
   readonly position = this._position.asReadonly();
   readonly connection = this._connection.asReadonly();
@@ -73,6 +76,7 @@ export class StateStore {
       this._skew.set(readAt - Date.now());
       this._stateAt.set(readAt);
     }
+    this._read.set(state);
     this._state.set(state);
     this._position.set(state.position);
     this.show('ready');
