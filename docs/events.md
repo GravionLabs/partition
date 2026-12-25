@@ -194,6 +194,9 @@ Source `dispatcher`, events of no item unless the key names one.
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
 | `dependency.reported` | `dispatcher` | `dependency/<repo>#<pr>/<news>/<head>` | `repo`, `pull`, `head`, `news`, `issue` | the reactor ([dependency updates](github-app.md#dependency-updates)) | the reactor |
 | `dependency.alerts_read` | `dispatcher` | `<repo>#0/<time>` | `repo`, `at` | the reactor, before it reads the [dependency alerts](github-app.md#dependency-alerts) | the reactor |
+| `code_scanning.read` | `dispatcher` | `<repo>#0/<time>` | `repo`, `at` | the reactor, before it reads the [code scanning alerts](github-app.md#code-scanning-alerts) | the reactor |
+| `code_scanning.due` | `dispatcher` | `code-scanning/<repo>@<batch>` | `repo`, `batch`, `alerts`, `at` | the reactor, before it writes their issue | the reactor |
+| `code_scanning.reported` | `dispatcher` | `code-scanning/<repo>#<issue>` | `repo`, `issue`, `batch`, `alerts`, `at` | the reactor | the reactor |
 | `dependency.alerts_reported` | `dispatcher` | `dependency-alerts/<repo>#<issue>` | `repo`, `issue`, `alerts` | the reactor | the reactor |
 
 ## The instance, its users and workers
@@ -228,3 +231,4 @@ These wake no flow.
 | `github.calls` | `dispatcher` | `github_calls/<time>` | `since`, `calls` (`route`, `token`, `calls`, `not_modified`) | the dispatcher: the calls to GitHub it counted | report |
 | `demo.loaded` | `demo` | `loaded` | empty object | [the demo](running.md), once its data is in | the demo |
 | `demo.blocked` | `demo` | `blocked/<repo>#<n>` | the issue that waits for blockers | the demo | the demo |
+| `demo.intake` | `demo` | `intake/<repo>#<n>` | an issue of the [intake](read.md#intake), with its reason | the demo | the demo |

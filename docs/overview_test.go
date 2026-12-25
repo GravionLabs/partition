@@ -156,7 +156,7 @@ func TestClassDiagramHasTheSeams(t *testing.T) {
 	t.Parallel()
 	seams := map[string][]string{"Log": interfaceMethods(t, "../internal/events")["Log"]}
 	declared := interfaceMethods(t, "../internal/dispatcher")
-	for _, name := range []string{"Tracker", "IssueTracker", "CodeHost", "PlanTracker", "ProposalTracker", "DependencyTracker", "ReleaseHost", "SyncHost"} {
+	for _, name := range []string{"Tracker", "IssueTracker", "CodeHost", "PlanTracker", "ProposalTracker", "DependencyTracker", "CodeScanningTracker", "ReleaseHost", "SyncHost"} {
 		seams[name] = declared[name]
 	}
 	for name, methods := range seams {

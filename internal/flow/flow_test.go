@@ -206,7 +206,7 @@ func TestTheRegistryKeepsEveryVersion(t *testing.T) {
 	if _, err := flow.NewRegistry(named{"a", 0}); err == nil {
 		t.Error("version 0 is accepted")
 	}
-	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 11 {
+	if f, ok := flow.Builtin().Latest("default"); !ok || f.Version() != 12 {
 		t.Errorf("the builtin default flow: %v %v", f, ok)
 	}
 	if f, ok := flow.Builtin().Latest("draft"); !ok || f.Version() != 1 {
@@ -860,7 +860,7 @@ func TestAPolicyWithoutAPromptHandsOver(t *testing.T) {
 // With review off no decision merges or starts a review or fix session,
 // whatever step the item is in.
 func TestReviewOffNeverMergesOrReviews(t *testing.T) {
-	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}, flow.DefaultV11{}} {
+	for _, f := range []flow.Flow{flow.Default{}, flow.DefaultV2{}, flow.DefaultV3{}, flow.DefaultV4{}, flow.DefaultV5{}, flow.DefaultV6{}, flow.DefaultV7{}, flow.DefaultV8{}, flow.DefaultV9{}, flow.DefaultV10{}, flow.DefaultV11{}, flow.DefaultV12{}} {
 		t.Run("v"+strconv.Itoa(f.Version()), func(t *testing.T) { reviewOff(t, f) })
 	}
 }

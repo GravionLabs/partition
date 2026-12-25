@@ -21,6 +21,7 @@
     "steps_off": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "the optional steps of the flow that are switched off" },
     "reproduction": { "enum": ["required"], "description": "the implement session shows that its test fails without the fix; absent asks for nothing" },
     "repeat_review": { "enum": ["changes"], "description": "the review after a fix looks at the findings and what changed since; absent is a full review" },
+    "pictures": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "the paths whose change needs pictures linked in the pull request; absent asks for none" },
     "roles": {
       "type": "object",
       "description": "per role, what replaces the tier and harness",
