@@ -17,7 +17,7 @@ import {
   type HxTopbarActionConfig,
 } from '@gravionlabs/helix-app/web';
 import { Session } from './auth/session';
-import { DashboardStore } from './data/dashboard.store';
+import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 import { PageLoad } from './page-load';
@@ -106,6 +106,11 @@ const CONTROL_ROOM = 'control-room';
     </span>
     <ng-template #connection>{{ connectionWords() }}</ng-template>
     <ng-template #person>
+      <span role="status">
+        @if (!lost() && store.stale()) {
+          Not up to date
+        }
+      </span>
       <span class="person" [title]="session.name()">{{ session.name() }}</span>
       <button
         type="button"
@@ -117,7 +122,7 @@ const CONTROL_ROOM = 'control-room';
         <i class="pi pi-sign-out" aria-hidden="true"></i>
       </button>
     </ng-template>
-    @if (dashboard.view() === 'ready') {
+    @if (store.view() === 'ready') {
       <hx-web-layout
         appTitle="partition"
         brandIcon="favicon.svg"
@@ -148,35 +153,35 @@ const CONTROL_ROOM = 'control-room';
 })
 export class App {
   protected readonly session = inject(Session);
-  protected readonly dashboard = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
   private readonly connectionNote = viewChild.required<TemplateRef<unknown>>('connection');
   private readonly now = injectNow();
-  protected readonly lost = computed(() => this.dashboard.connection() === 'lost');
+  protected readonly lost = computed(() => this.store.connection() === 'lost');
   protected readonly connectionWords = computed(() => {
-    switch (this.dashboard.connection()) {
+    switch (this.store.connection()) {
       case 'live':
         return 'Live';
       case 'connecting':
         return 'Reconnecting';
       case 'lost':
-        return `Connection lost, state from ${relative(this.dashboard.stateAt(), this.now())}`;
+        return `Connection lost, state from ${relative(this.store.stateAt(), this.now())}`;
     }
   });
   /** The slots in use of all workers the state names. */
   protected readonly slots = computed(() => {
-    const workers = this.dashboard.state()?.workers ?? [];
+    const workers = this.store.state()?.workers ?? [];
     const sum = (of: (w: (typeof workers)[number]) => number) =>
       workers.reduce((total, w) => total + of(w), 0);
     return `${sum((w) => w.used)} of ${sum((w) => w.slots)} slots in use`;
   });
   protected readonly versions = computed<HxStatusBarVersion[]>(() => {
-    const version = this.dashboard.state()?.dispatcher_version;
+    const version = this.store.state()?.dispatcher_version;
     return version ? [{ label: 'dispatcher', value: version }] : [];
   });
   /** The warning about workers that run another version than the dispatcher; none without one. */
   protected readonly differing = computed(() => {
-    const workers = this.dashboard.state()?.workers ?? [];
+    const workers = this.store.state()?.workers ?? [];
     const found = workers.filter((w) => w.version_differs);
     if (!found.length) {
       return null;
@@ -233,8 +238,8 @@ export class App {
   private readonly filter = injectRepoFilter();
   /** The number of entries of "Needs you", as the control room shows it. */
   private readonly waiting = computed(() => {
-    const state = this.dashboard.state();
-    return state && this.dashboard.view() === 'ready'
+    const state = this.store.state();
+    return state && this.store.view() === 'ready'
       ? needsYou(state, this.filter.repo(), this.now()).length
       : 0;
   });

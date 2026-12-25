@@ -14,7 +14,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect } from '@gravionlabs/helix-ui';
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
 import type { ReadPause, ReadSetting } from '../data/read';
@@ -46,7 +46,6 @@ const named = (repo?: string) => repo || 'the instance';
 @Component({
   selector: 'app-pause',
   imports: [HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect],
-  providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -198,7 +197,7 @@ const named = (repo?: string) => repo || 'the instance';
 export class Pause {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   private readonly me = inject(Me);
   private readonly router = inject(Router);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');

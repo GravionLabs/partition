@@ -9,7 +9,7 @@ export type Connection = 'connecting' | 'live' | 'lost';
 
 /** The state of the dispatcher as the app shows it; the pages only read it. */
 @Injectable({ providedIn: 'root' })
-export class DashboardStore {
+export class StateStore {
   private readonly _view = signal<View>('loading');
   private readonly _sub = signal<string | null>(null);
   private readonly _state = signal<ReadState | null>(null);
@@ -18,6 +18,7 @@ export class DashboardStore {
   private readonly _generation = signal(0);
   private readonly _stateAt = signal(0);
   private readonly _skew = signal(0);
+  private readonly _stale = signal(false);
 
   readonly view = this._view.asReadonly();
   /** The id of an account that is linked to no user. */
@@ -26,6 +27,8 @@ export class DashboardStore {
   /** The last stream position the shown state contains. */
   readonly position = this._position.asReadonly();
   readonly connection = this._connection.asReadonly();
+  /** The last read of the state failed, so the shown one may be old. */
+  readonly stale = this._stale.asReadonly();
   /** Counts the times the stream started anew: what was built from its events is stale. */
   readonly generation = this._generation.asReadonly();
 
@@ -54,6 +57,10 @@ export class DashboardStore {
 
   connected(connection: Connection): void {
     this._connection.set(connection);
+  }
+
+  readFailed(failed: boolean): void {
+    this._stale.set(failed);
   }
 
   /** Takes a state that was read; false for one older than what is shown. */

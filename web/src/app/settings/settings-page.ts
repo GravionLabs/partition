@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -25,7 +26,8 @@ import { HxButton, HxDialog, HxField } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Additions } from './additions';
 import { Api } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { changes, isAdmin, isOperator, Me, operates } from '../data/me';
+import { StateStore } from '../data/state.store';
 import type { ReadMe, ReadSetting, ReadWorker } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow } from '../room/page';
@@ -106,13 +108,13 @@ interface WorkerCard extends Card {
 }
 
 /** Which role the limit of a worker lacks (docs/read.md, "Limit the slots of a worker"). */
-function limitWhy(roles: string[], own: boolean): string {
-  const operator = roles.includes('operator');
-  const admin = roles.includes('admin');
-  if (operator && (own || admin)) {
+function limitWhy(me: ReadMe, user: string): string {
+  if (operates(me, user)) {
     return '';
   }
-  if (own) {
+  const operator = isOperator(me);
+  const admin = isAdmin(me);
+  if (user === me.user) {
     return admin
       ? 'Read-only: the operator role is missing; the admin role alone sets no limit.'
       : 'Read-only: the operator role is missing.';
@@ -482,11 +484,16 @@ export class SettingsPage {
   protected readonly actionsItem = actionsItem;
   protected readonly workers = viewChild.required(Workers);
   private readonly api = inject(Api);
-  protected readonly store = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   protected readonly now = injectNow();
   protected readonly fixedLabels = fixedLabels;
   protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  private readonly me = signal<ReadMe | null>(null);
+  private readonly me = inject(Me);
+  /** Who the person is; a refusal of a write elsewhere does not take the settings away. */
+  private readonly person = linkedSignal<ReadMe | null, ReadMe | null>({
+    source: this.me.me,
+    computation: (me, previous) => me ?? previous?.value ?? null,
+  });
   private readonly settings = signal<ReadSetting[] | null>(null);
   protected readonly failed = signal(false);
   private reading = false;
@@ -543,13 +550,13 @@ export class SettingsPage {
   });
 
   protected readonly cards = computed(() => {
-    const me = this.me();
+    const me = this.person();
     const settings = this.settings();
     if (!me || !settings) {
       return null;
     }
-    const admin = me.roles.includes('admin');
-    const hasRole = admin || me.roles.includes('operator');
+    const admin = isAdmin(me);
+    const hasRole = admin || isOperator(me);
     const of = new Map(settings.map((s) => [keyOf(s), s]));
     const card = (name: ReadSetting['name'], user?: string, worker?: string): Card => {
       const id = keyOf({ name, user, worker });
@@ -560,7 +567,7 @@ export class SettingsPage {
         revision: 0,
         value: null,
       };
-      const mayChange = hasRole && (admin || user === me.user);
+      const mayChange = changes(me, user);
       return {
         id,
         page: workerPage(user ?? '', worker ?? ''),
@@ -618,7 +625,7 @@ export class SettingsPage {
           .filter((s) => s.name === 'repository' && s.repo && s.value)
           .filter((s) => admin || (s.value as Repository).user === me.user)
           .sort((a, b) => a.repo!.localeCompare(b.repo!)),
-        (value) => hasRole && (admin || value.user === me.user),
+        (value) => changes(me, value.user),
       ),
       cost: admin ? card('daily_cost_limit') : null,
       schedules: [...workers.keys()].sort().map((key): WorkerCard => {
@@ -630,7 +637,7 @@ export class SettingsPage {
           user,
           name,
           worker,
-          limitWhy: limitWhy(me.roles, user === me.user),
+          limitWhy: limitWhy(me, user),
           next: worker ? nowAndNext(worker, schedule.setting.value as Schedule | null) : [],
           values: card('worker', user, name).setting,
         };
@@ -960,14 +967,13 @@ export class SettingsPage {
     try {
       const signal = AbortSignal.timeout(10_000);
       // Who the person is may change with their roles, so it is read each time.
-      const [me, settings] = await Promise.all([
-        this.api.get('/v1/me', signal),
+      const [, settings] = await Promise.all([
+        this.me.load(signal),
         this.api.get('/v1/settings', signal),
       ]);
-      if (!me.ok || !settings.ok) {
-        throw new Error(`status ${me.status}, ${settings.status}`);
+      if (!settings.ok) {
+        throw new Error(`status ${settings.status}`);
       }
-      this.me.set((await me.json()) as ReadMe);
       const read = ((await settings.json()) as { settings: ReadSetting[] }).settings;
       // A repository that is not listed any more is not the person's to see, and the schedule of
       // a removed worker is gone.
