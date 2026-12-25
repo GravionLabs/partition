@@ -173,7 +173,10 @@ describe('the palette and the shortcuts', () => {
     it('is offered in the top bar', async () => {
       await render();
 
-      const button = element.querySelector<HTMLButtonElement>('hx-topbar [aria-label="Search"]')!;
+      const button = element.querySelector<HTMLButtonElement>('hx-topbar button.search')!;
+      // No name of its own: the text on the button names it (WCAG 2.5.3).
+      expect(button.hasAttribute('aria-label')).toBe(false);
+      expect(button.textContent).toContain('Search');
       expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+K');
       button.click();
       await settle();

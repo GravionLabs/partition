@@ -63,6 +63,7 @@ const CONTROL_ROOM = 'control-room';
       display: none;
     }
     .search {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -77,8 +78,16 @@ const CONTROL_ROOM = 'control-room';
       border-radius: var(--h-border-radius-md);
       cursor: pointer;
     }
+    /* A narrow window shows the icon; the word stays as the name of the button. */
     @media (width < 600px) {
-      .search span,
+      .search span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       .search hx-kbd {
         display: none;
       }
@@ -159,14 +168,14 @@ const CONTROL_ROOM = 'control-room';
       <button
         type="button"
         class="search"
-        aria-label="Search"
         aria-haspopup="dialog"
         [attr.aria-keyshortcuts]="searchShortcut.aria"
         (click)="palette()?.open()"
       >
         <i class="pi pi-search" aria-hidden="true"></i>
-        <span>Search</span>
-        <hx-kbd size="sm" [keys]="searchShortcut.keys" aria-hidden="true" />
+        <!-- The name is the text of the button, so that it holds all a reader sees. -->
+        <span>Search </span>
+        <hx-kbd size="sm" [keys]="searchShortcut.keys" />
       </button>
     </ng-template>
     <ng-template #connection>{{ connectionWords() }}</ng-template>
