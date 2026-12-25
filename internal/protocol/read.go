@@ -658,6 +658,26 @@ type ReadTask struct {
 	// Waiting and Lease are its session that waits or runs.
 	Waiting *ReadWaitingJob `json:"waiting,omitempty"`
 	Lease   *ReadLease      `json:"lease,omitempty"`
+	// RequestedAt is when the task was requested and EndedAt when it ended,
+	// only for one that has. A dispatcher of an older release sends neither.
+	RequestedAt *time.Time `json:"requested_at,omitempty"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	// Wrote are the issues and pull requests of the task's repository that the
+	// log names as written by it; absent without one, which also holds for the
+	// kinds the log names none for. A dispatcher of an older release sends none.
+	Wrote []ReadWritten `json:"wrote,omitempty"`
+}
+
+// The types of a ReadWritten.
+const (
+	WrittenIssue = "issue"
+	WrittenPull  = "pull"
+)
+
+// ReadWritten is an issue or pull request a task wrote.
+type ReadWritten struct {
+	Type   string `json:"type"`
+	Number int    `json:"number"`
 }
 
 // ReadBlockedIssue is an issue with the accept label that only open blockers

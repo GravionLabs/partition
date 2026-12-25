@@ -8,6 +8,7 @@ import { priorityRefusals } from "../item/priority";
 import { pauseRefusals } from "../pause/pause";
 import { handoverSentences, mergeRefusals } from "../room/reason";
 import { waitReason } from "../room/view";
+import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
 import { notListed } from "../settings/repository-add-form";
 import { refusals as settingRefusals } from "../settings/setting-save";
@@ -327,5 +328,17 @@ describe("the codes of the dispatcher", () => {
       .filter((file) => read(file).includes("protocol.Refused"))
       .map((file) => file.split("/").pop()!);
     expect(refusing.filter((file) => !files.has(file))).toEqual([]);
+  });
+
+  it("has a sentence for every kind of task of internal/flow", () => {
+    const kinds = goFiles("internal/flow").flatMap((file) =>
+      [
+        ...read(file).matchAll(/^\s*(?:const\s+)?Kind\w+\s*=\s*"([\w-]+)"/gm),
+      ].map(([, k]) => k),
+    );
+    expect(kinds).toContain("red-base");
+    expect(kinds.filter((kind) => !Object.hasOwn(kindSentences, kind))).toEqual(
+      [],
+    );
   });
 });

@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -170,6 +171,17 @@ type TaskState struct {
 	// Waiting and Lease are nil without such a session.
 	Waiting *WaitingJob
 	Lease   *LiveLease
+	// RequestedAt is nil without a request in the log, EndedAt for a task that
+	// has not ended.
+	RequestedAt, EndedAt *time.Time
+	Wrote                []Written
+}
+
+// Written is an issue or pull request a task wrote.
+type Written struct {
+	// Type is "issue" or "pull".
+	Type   string
+	Number int
 }
 
 // WorkerState is a worker that is not revoked.
@@ -681,7 +693,15 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 				ORDER BY e.position DESC LIMIT 1), ''),
 			i.sessions_used,
 			CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
-			i.flow_name, i.flow_version
+			i.flow_name, i.flow_version,
+			(SELECT e.created_at FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+					AND e.type = 'task.requested'
+				ORDER BY e.position LIMIT 1),
+			CASE WHEN i.step IN ('done', 'failed', 'dropped') THEN (SELECT e.created_at FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+					AND e.type = 'item.step_changed'
+				ORDER BY e.position DESC LIMIT 1) END
 		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 		WHERE i.kind = 'task' AND `+itemVisible+`
 		ORDER BY i.number`, reader.All, reader.User, users, SourceDispatcher)
@@ -691,7 +711,7 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	tasks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskState, error) {
 		var t TaskState
 		err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Ref.Kind, &t.User, &t.Step, &t.Reason, &t.SessionsUsed,
-			&t.Budget, &t.FlowName, &t.FlowVersion)
+			&t.Budget, &t.FlowName, &t.FlowVersion, &t.RequestedAt, &t.EndedAt)
 		return t, err
 	})
 	if err != nil || len(tasks) == 0 {
@@ -700,6 +720,10 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	byNumber := map[int]*TaskState{}
 	for i := range tasks {
 		byNumber[tasks[i].Ref.Number] = &tasks[i]
+	}
+
+	if err := readWrittenTx(ctx, tx, byNumber); err != nil {
+		return nil, err
 	}
 
 	// A session is shown to whom an item's session would be shown.
@@ -752,6 +776,60 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 		}
 	}
 	return tasks, nil
+}
+
+// readWrittenTx adds to the tasks, by their number, the issues and pull
+// requests the log names as written by them (docs/read.md, "Tasks"). All are of
+// the repository of their task, so who sees the task sees them. A plan, refine
+// or candidate task that is not done wrote nothing.
+func readWrittenTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) error {
+	numbers := slices.Collect(maps.Keys(tasks))
+	// Task numbers are one sequence, so a number names one task.
+	rows, err := tx.Query(ctx, `
+		WITH t AS (SELECT repo, kind, number, step, flow_name FROM items WHERE kind = 'task' AND number = ANY($1))
+		SELECT t.number, 'issue' AS type, (e.payload->>'issue')::integer AS written
+		FROM events e JOIN t ON t.number = substring(e.payload->>'entry' from '^task-([0-9]+)/')::integer
+			AND lower(t.repo) = lower(e.payload->>'repo')
+		WHERE e.source = $2 AND e.type = 'proposal.written'
+		UNION
+		SELECT t.number, 'issue', (e.payload->'plan'->>'issue')::integer
+		FROM events e JOIN t ON t.number = (e.payload->'task'->>'Number')::integer
+			AND lower(t.repo) = lower(e.payload->'task'->>'Repo')
+		WHERE e.source = $2 AND e.type = 'plan.started' AND t.step = 'done'
+		UNION
+		SELECT t.number, 'issue', (e.payload->>'issue')::integer
+		FROM events e JOIN t ON lower(e.payload->>'task') = lower(t.repo) || '#task-' || t.number
+		WHERE e.source = $2 AND e.type = 'refine.ended' AND t.step = 'done'
+		UNION
+		SELECT t.number, 'pull', (e.payload->'result'->>'number')::integer
+		FROM t JOIN events e ON e.item_repo = t.repo AND e.item_kind = t.kind AND e.item_number = t.number
+		WHERE t.flow_name = 'sync' AND e.type = $3 AND e.payload->>'outcome' = 'succeeded'
+			AND jsonb_typeof(e.payload->'result'->'number') = 'number'
+		UNION
+		SELECT t.number, 'issue', (f.payload->>'issue')::integer
+		FROM t
+		JOIN events r ON r.item_repo = t.repo AND r.item_kind = t.kind AND r.item_number = t.number
+			AND r.source = $2 AND r.type = 'task.requested'
+		-- The cause of a test is release-<release>/<candidate>/<attempt>.
+		JOIN events f ON f.item_repo = t.repo AND f.item_kind = 'release'
+			AND f.item_number = substring(r.payload->>'cause' from '^release-([0-9]+)/')::integer
+			AND f.payload->>'candidate' = split_part(r.payload->>'cause', '/', 2)
+		WHERE t.flow_name = 'candidate' AND t.step = 'done' AND f.source = $2 AND f.type = 'release.fault_recorded'
+		ORDER BY 1, 2, 3`, numbers, SourceDispatcher, EventJobResult)
+	if err != nil {
+		return err
+	}
+	var number int
+	var typ string
+	// Nil for a record that names none.
+	var written *int
+	_, err = pgx.ForEachRow(rows, []any{&number, &typ, &written}, func() error {
+		if t := tasks[number]; t != nil && written != nil && *written > 0 {
+			t.Wrote = append(t.Wrote, Written{Type: typ, Number: *written})
+		}
+		return nil
+	})
+	return err
 }
 
 // ReadReviews returns the results of the succeeded sessions of the role for one

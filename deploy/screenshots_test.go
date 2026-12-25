@@ -123,6 +123,7 @@ const (
 	flowsData = `document.querySelector('app-flow-page hx-flow [data-node-id]') !== null && document.querySelector('app-flow-page .route') !== null`
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
+	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
 )
 
 // picturePages are the pages scripts/screenshots.sh takes; it names them too. A
@@ -137,6 +138,7 @@ var picturePages = []struct {
 	{"releases", "/releases", releasesData, true},
 	{"flows", "/flows/default", flowsData, true},
 	{"workers", "/workers", workersData, true},
+	{"tasks", "/tasks", tasksData, true},
 	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
 	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},
 	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData, false},
