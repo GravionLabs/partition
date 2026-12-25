@@ -21,6 +21,8 @@ export interface Row {
   href?: string;
   /** Opens the handed-over item in poimen. */
   poimen?: string;
+  /** The handed-over item, to give it back from its row. */
+  handedOver?: ReadItem;
   /** Absent for a normal one. */
   priority?: 'high' | 'low';
   /** The high issue that raises it. */
@@ -142,6 +144,7 @@ export function room(state: ReadState, repo: string): Room {
             i.handover_since,
           ),
           poimen: poimenLink(i),
+          handedOver: i,
         })),
     ),
     running: bySince(state.leases.filter(shown)).map((l) =>

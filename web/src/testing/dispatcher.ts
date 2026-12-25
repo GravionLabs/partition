@@ -207,6 +207,8 @@ export class Dispatcher {
   readonly priorities: Answer[] = [];
   /** Answers of POST /v1/take-over, in order; without one the take-over is done. */
   readonly takeOvers: Answer[] = [];
+  /** Answers of POST /v1/give-back, in order; without one the give-back is done. */
+  readonly giveBacks: Answer[] = [];
   readonly streams: Stream[] = [];
   /** Every request with its token. */
   readonly requests: { url: URL; authorization: string; init: RequestInit }[] = [];
@@ -247,6 +249,20 @@ export class Dispatcher {
         throw answer;
       }
       return answer ?? json({ version: 1, ...JSON.parse(String(init.body)), step: 'handover' });
+    }
+    if (url.pathname === '/v1/give-back') {
+      const answer = this.giveBacks.shift();
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      if (answer) {
+        // As fetch does, an answer that is still out fails when the request is aborted.
+        const aborted = new Promise<never>((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        );
+        return Promise.race([answer, aborted]);
+      }
+      return json({ version: 1, ...JSON.parse(String(init.body)) });
     }
     if (url.pathname === '/v1/slots') {
       const answer = this.slots.shift();
