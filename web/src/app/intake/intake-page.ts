@@ -76,9 +76,14 @@ export const intakeEvery = 30_000;
     }
   `,
   template: `
-    <hx-page-header title="Intake" subtitle="What waits to be accepted?" />
+    <hx-page-header title="Intake" subtitle="What waits to be accepted?">
+      <div hxPageActions class="page-actions">
+        @if (store.state()) {
+          <app-repo-filter [repo]="filter.repo()" [repos]="repoNames()" />
+        }
+      </div>
+    </hx-page-header>
     @if (store.state()) {
-      <app-repo-filter [repo]="filter.repo()" [repos]="repoNames()" />
       @if (polled.value() === 'missing') {
         <p role="alert">
           This dispatcher has no intake list: it runs an older version of partition.
