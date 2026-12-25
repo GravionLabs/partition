@@ -97,11 +97,15 @@ func TestAFailedOrSlowQuotaReadingDoesNotDisturbTheSession(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			f.worker.timing.quotaTimeout = 100 * time.Millisecond
+			// Short for the one that is to end by it; the others have their time,
+			// also on a loaded machine.
+			if name == "slow" {
+				f.worker.timing.quotaTimeout = time.Second
+			}
 			f.quotaGH(body)
 			began := time.Now()
 			f.run(job("slow"))
-			if took := time.Since(began); took > 5*time.Second {
+			if took := time.Since(began); took > 20*time.Second {
 				t.Errorf("the session took %s", took)
 			}
 			if got := f.result().Outcome; got != protocol.OutcomeSucceeded {

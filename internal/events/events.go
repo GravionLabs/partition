@@ -528,6 +528,16 @@ func RefineLabelKey(repo string, issue int, labelEvent int64) string {
 	return subject(repo, issue) + RefineLabeled + "/" + strconv.FormatInt(labelEvent, 10)
 }
 
+// SecretScanningAlerts is what a read of the secret scanning alerts of a
+// repository answers. An alert is its number and nothing else: no secret, no
+// type and no place of it goes further than the read.
+type SecretScanningAlerts struct {
+	// Open are the numbers of the open alerts.
+	Open []int
+	// Missing says what the app lacks to read them; the other field is empty.
+	Missing string
+}
+
 // CodeScanningAlert is an open code scanning alert. Rule, Path and Line say
 // where a flaw is: they go into no public place.
 type CodeScanningAlert struct {

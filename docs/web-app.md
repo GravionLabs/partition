@@ -273,7 +273,7 @@ Every entry, and every event in its details, has a **Link** with its address (`#
 
 The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](running.md#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
-The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
+The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible or [notifications](#notifications-of-the-browser) are on, reads the state again every 15 s. **Sign out** is in the panel that [your name in the top bar](running.md#help-in-the-web-app) opens; it also ends the session at Keycloak.
 
 The texts of the app are US English. Dates, times and numbers follow the language of your browser, with the 12 or 24 hours it has, and are shown in your time zone. Amounts are US dollars, with the sign your language uses for them; a form still takes an amount written with a point.
 
@@ -430,7 +430,7 @@ The period (`?days=30`) and the repository filter are part of the address. `/tas
 | Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
 | Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
 | Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
-| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
+| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer within 15 seconds | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
 
 **Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
 

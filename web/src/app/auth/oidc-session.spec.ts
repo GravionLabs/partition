@@ -1,9 +1,10 @@
+import { Docs } from '../data/docs';
 import { HttpBackend } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { issuer, Provider } from '../../testing/provider';
 import { BROWSER } from './browser';
-import { returnKey } from './oidc-session';
+import { returnKey, signInWithin } from './oidc-session';
 import { Session } from './session';
 import { provideSignIn } from './sign-in';
 
@@ -98,6 +99,20 @@ describe('OidcSession', () => {
     expect(started).toBe('signedIn');
     expect(await session.token()).toBe('access-1');
     expect(session.name()).toBe('Alice Doe');
+  });
+
+  it('takes the address of the documentation from /config.json', async () => {
+    provider.docsURL = 'https://docs.example/p';
+
+    await signIn(provider);
+
+    expect(TestBed.inject(Docs).url('worker')).toBe('https://docs.example/p/worker');
+  });
+
+  it('has no links into the documentation without the address', async () => {
+    await signIn(provider);
+
+    expect(TestBed.inject(Docs).url()).toBe('');
   });
 
   it('keeps no token in the storage of the browser', async () => {
@@ -215,6 +230,47 @@ describe('OidcSession', () => {
     provider.away = false;
 
     expect(await session.start()).toBe('signedIn');
+  });
+
+  describe('when a request gets no answer', () => {
+    // The limit runs on an interval; everything else keeps its real time.
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+    afterEach(() => void vi.useRealTimers());
+
+    /** Starts, and lets the limit pass once the request to `path` is out. */
+    async function startInVain(session: Session, path: string) {
+      const asked = provider.requests.length;
+      provider.silent = path;
+      let ended = false;
+      const started = session.start().finally(() => (ended = true));
+      await vi.waitFor(() =>
+        expect(provider.requests.slice(asked).some((r) => r.endsWith(path))).toBe(true),
+      );
+      vi.advanceTimersByTime(signInWithin - 2_000);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(ended).toBe(false);
+      vi.advanceTimersByTime(2_000);
+      provider.silent = null;
+      return started;
+    }
+
+    it('says that the provider cannot be reached', async () => {
+      const session = load(provider, new Tab(`${origin}/`));
+
+      expect(await startInVain(session, '/openid-configuration')).toBe('unreachable');
+    });
+
+    it('ends the exchange of the code, and finishes the sign-in with the next try', async () => {
+      const tab = new Tab(`${origin}/items`);
+      await load(provider, tab).start();
+      await vi.waitFor(() => expect(tab.assigned).toHaveLength(1));
+      tab.address = provider.accept(tab.left);
+      const session = load(provider, tab);
+
+      expect(await startInVain(session, '/token')).toBe('unreachable');
+      expect(await session.start()).toBe('signedIn');
+      expect(TestBed.inject(Router).url).toBe('/items');
+    });
   });
 
   it('signs out at the provider', async () => {

@@ -61,8 +61,6 @@ export const fileKeys = [
   'dispatcher_fingerprint',
 ];
 
-export const workerDocs = 'https://gravionlabs.github.io/partition/worker#configuration';
-
 /** What the fields hold; `''` is not set. */
 export type WorkerDraft = Record<WorkerKey, string>;
 

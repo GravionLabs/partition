@@ -4,7 +4,7 @@
 
 It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
 
-What the worker needs from a coding agent is an interface in [`internal/worker`](../internal/worker/harness.go): start a session with a prompt, a model and a directory, its events in the agent-events form, its usage, and whether the account is at its limit. Claude Code is the only implementation, in the files `claude*.go`; `harnesses[].harness` accepts no other name.
+What the worker needs from a coding agent is an [interface](#what-a-harness-has-to-provide). Claude Code is its only implementation beside a scripted one of the tests, so `harnesses[].harness` accepts `claude` and no other name.
 
 ## Start
 
@@ -84,7 +84,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | Key | Type | Default | Meaning |
 | :-- | :-- | :-- | :-- |
 | `name` | string | `worker` | sent with `register`, informational |
-| `tags` | list of strings | none | matched against the `needs:<tag>` labels |
+| `tags` | list of strings | none | matched against the `needs:<tag>` labels; `browser` also against the jobs of a policy with [pictures](flow.md#pictures-of-a-change) |
 | `slots` | integer | required | sessions at once |
 | `max_slots` | integer | none | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it |
 | `root` | string | none | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory; without it every such path is refused |
@@ -99,7 +99,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `time_limit` | duration | `1h` | a longer session is stopped and reported `failed`; the session is told the time ([a job](#a-job)); the protocol carries no limit per job |
 | `grace` | duration | `10m` | time running sessions get after SIGINT |
 | `harnesses` | list | required | the coding agents of the machine |
-| `harnesses[].harness` | string | required | only `claude` |
+| `harnesses[].harness` | string | required | a [registered kind](#what-a-harness-has-to-provide): `claude`; another is refused with the list of the known ones |
 | `harnesses[].accounts` | list of strings | required | exactly one: a job names none |
 | `harnesses[].command` | string | the harness name | the binary |
 | `harnesses[].args` | list of strings | none | added to every session, for example the permission mode |
@@ -112,6 +112,24 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
 
 `slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots`, `root` and `inherit` are only in the file.
+
+## What a harness has to provide
+
+A [harness](../GLOSSARY.md#harness) is registered as a kind in `codingAgents` of [`internal/worker`](../internal/worker/harness.go): a name, which `worker.yaml` and a job give it, and an implementation of the interface there. A new kind is a change of the code; no key of a file registers one.
+
+The kind provides:
+
+- **A check of its configuration.** It refuses an entry of `harnesses` the agent cannot run, when the file is loaded.
+- **A session.** It is started with the entry of `harnesses`, the tier of the job, the model (empty leaves it to the agent), the worktree, a temporary directory the agent may write to, the prompt and the instructions of the worker.
+
+The session provides:
+
+- **The command** to run, with its arguments, directory and input. The worker sets the [environment](#environment-of-a-session), starts it in a process group of its own and stops it.
+- **The events** of each line of its standard output, in the [agent-events](../schema/agent-events/) form: `step.started` and `step.finished` for a tool call, paired by an id, `partition.text` for a text and `run.finished` for the end. A line it cannot read gives none. What it knows of its tools it applies itself: the input of a call holds [nothing that is never sent](#what-is-sent), and the output of a call counts as the content of a file unless the event says otherwise.
+- **The usage** of the session, as the [result](protocol.md#result) reports it.
+- **The account limit**: whether the account is at its limit and until when, from the output, the end of the standard error and whether the process failed.
+
+The agent itself has to follow the instructions and write its result as JSON to the file in `PARTITION_RESULT`; without it the session counts as failed.
 
 ## Environment of a session
 

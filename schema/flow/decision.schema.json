@@ -46,6 +46,7 @@
         "gates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" } },
         "method": { "enum": ["merge", "squash", "rebase"] },
         "pictures": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/name" }, "description": "on a merge, the paths whose change needs pictures linked in the pull request" },
+        "looked": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "on a merge with pictures, the pictures the approval names" },
         "sync": {
           "type": "object",
           "description": "set on the merge of the solution of a conflict of a release pull request",

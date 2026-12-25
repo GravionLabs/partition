@@ -198,6 +198,8 @@ Source `dispatcher`, events of no item unless the key names one.
 | `code_scanning.read` | `dispatcher` | `<repo>#0/<time>` | `repo`, `at` | the reactor, before it reads the [code scanning alerts](github-app.md#code-scanning-alerts) | the reactor |
 | `code_scanning.due` | `dispatcher` | `code-scanning/<repo>@<batch>` | `repo`, `batch`, `alerts`, `at` | the reactor, before it writes their issue | the reactor |
 | `code_scanning.reported` | `dispatcher` | `code-scanning/<repo>#<issue>` | `repo`, `issue`, `batch`, `alerts`, `at` | the reactor | the reactor |
+| `secret_scanning.read` | `dispatcher` | `<repo>#0/<time>` | `repo`, `at` | the reactor, before it reads the [secret scanning alerts](github-app.md#secret-scanning-alerts) | the reactor |
+| `secret_scanning.open` | `dispatcher` | `<repo>#0/open/<time>` | `repo`, `at`, `alerts`, `new` | the reactor, when the open alerts changed | the reactor, the notifier, the read side |
 | `dependency.alerts_reported` | `dispatcher` | `dependency-alerts/<repo>#<issue>` | `repo`, `issue`, `alerts` | the reactor | the reactor |
 
 ## The instance, its users and workers

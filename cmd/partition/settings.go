@@ -397,7 +397,12 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, r := range file.Repos {
 		if r.CodeScanning != nil {
-			if err := scanningRefusalOf(context.Background(), file, r.Repo); err != nil {
+			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.CodeScanningRefusal); err != nil {
+				return fail(err)
+			}
+		}
+		if r.SecretScanning {
+			if err := scanningRefusalOf(context.Background(), file, r.Repo, dispatcher.SecretScanningRefusal); err != nil {
 				return fail(err)
 			}
 		}

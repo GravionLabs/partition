@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { HxButton, HxTag } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
+import { HandoverHelp } from '../handover-help';
 import type { ReadItem } from '../data/read';
 import { mayGiveBack } from '../item/give-back';
 import { PriorityChoice } from '../item/priority';
@@ -18,7 +19,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HandoverHelp, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -77,6 +78,9 @@ import type { Row } from './view';
       margin-left: 4.75rem;
       padding-bottom: 0.5rem;
     }
+    app-handover-help {
+      margin-left: 4.75rem;
+    }
     .give-back {
       margin-left: 4.75rem;
       padding-bottom: 0.75rem;
@@ -99,6 +103,7 @@ import type { Row } from './view';
       }
       a.poimen,
       app-more,
+      app-handover-help,
       .give-back,
       app-priority {
         margin-left: 4rem;
@@ -156,6 +161,13 @@ import type { Row } from './view';
                 [text]="row.detail"
                 [label]="'more about ' + row.repo + ' #' + row.number"
                 [attr.data-key]="row.key + ' more'"
+              />
+            }
+            @if (row.handedOver) {
+              <app-handover-help
+                [code]="row.handedOver.handover_code"
+                [label]="'What can I do? ' + row.repo + ' #' + row.number"
+                [attr.data-key]="row.key + ' guide'"
               />
             }
             @if (row.poimen) {

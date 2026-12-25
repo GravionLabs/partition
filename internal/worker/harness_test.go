@@ -19,8 +19,14 @@ import (
 	"github.com/GravionLabs/partition/internal/protocol"
 )
 
+// scriptedKind is the kind of harness the tests register beside Claude Code.
+const scriptedKind = "scripted"
+
+func init() { codingAgents[scriptedKind] = scriptedAgent{} }
+
 // scriptedAgent is a coding agent of the tests that is not Claude Code: a shell
-// script that writes events in the agent-events form, one a line.
+// script that writes events in the agent-events form, one a line. Without a
+// script of its own it runs the command of the harness.
 type scriptedAgent struct {
 	script string
 	// started is what the last session was started with.
@@ -43,7 +49,10 @@ type scriptedSession struct {
 }
 
 func (s *scriptedSession) command() *exec.Cmd {
-	cmd := exec.Command("/bin/sh", "-c", s.script)
+	cmd := exec.Command(s.harness.Command)
+	if s.script != "" {
+		cmd = exec.Command("/bin/sh", "-c", s.script)
+	}
 	cmd.Dir = s.dir
 	cmd.Stdin = strings.NewReader(s.prompt)
 	return cmd
@@ -119,6 +128,48 @@ func TestTheLimitOfACodingAgentMarksTheAccount(t *testing.T) {
 	accounts := f.worker.limits.accounts(f.worker.config.Harnesses, time.Now())
 	if !accounts[0].AtLimit || accounts[0].ResetsAt.Year() != 2100 {
 		t.Errorf("accounts = %+v", accounts)
+	}
+}
+
+func TestWorkerYAMLAcceptsOnlyARegisteredKindOfHarness(t *testing.T) {
+	t.Parallel()
+	document := smallestDocument(t)
+	harness := document["harnesses"].([]any)[0].(map[string]any)
+	harness["harness"] = scriptedKind
+	c, err := loadDocument(t, document)
+	if err != nil || c.Harnesses[0].Harness != scriptedKind || c.Harnesses[0].Command != scriptedKind {
+		t.Fatalf("%v: %+v", err, c.Harnesses)
+	}
+	harness["harness"] = "other"
+	_, err = loadDocument(t, document)
+	want := `harness "other" is not a registered kind, known: claude, scripted`
+	if err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("error = %v, want %q", err, want)
+	}
+}
+
+// A harness of another kind that worker.yaml names runs a job, with nothing of
+// the worker replaced.
+func TestTheWorkerRunsTheHarnessThatWorkerYAMLNames(t *testing.T) {
+	f := newFixture(t)
+	command := filepath.Join(t.TempDir(), "agent")
+	script(t, command, `#!/bin/sh
+echo '{"Type":"step.started","Step":{"Name":"shell"},"Call":"c1"}'
+echo '{"branch":"b","head_commit":"0123456789012345678901234567890123456789","summary":"Done."}' > "$PARTITION_RESULT"
+`)
+	document := smallestDocument(t)
+	harness := document["harnesses"].([]any)[0].(map[string]any)
+	harness["harness"], harness["command"] = scriptedKind, command
+	c, err := loadDocument(t, document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.worker.config.Harnesses = c.Harnesses
+	j := job("p")
+	j.Session.Harness = scriptedKind
+	f.run(j)
+	if r := f.result(); r.Outcome != protocol.OutcomeSucceeded || r.Usage == nil || *r.Usage.Turns != 7 {
+		t.Errorf("result = %+v", r)
 	}
 }
 
