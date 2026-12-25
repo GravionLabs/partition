@@ -31,9 +31,11 @@ func (s Shown) hasLabel(name string) bool {
 	return slices.ContainsFunc(s.Labels, func(l string) bool { return strings.EqualFold(l, name) })
 }
 
-// SkipLabels returns the labels of the issue that keep it from being accepted.
+// SkipLabels returns the labels of the issue that keep it from being accepted:
+// the skip labels, and always that of a collecting issue.
 func (s Shown) SkipLabels(labels config.Labels) []string {
-	return slices.DeleteFunc(slices.Clone(labels.Skip), func(l string) bool { return !s.hasLabel(l) })
+	all := append(slices.Clone(labels.Skip), config.RefinementLabel)
+	return slices.DeleteFunc(all, func(l string) bool { return !s.hasLabel(l) })
 }
 
 // Marked says what SetReady wrote.

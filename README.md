@@ -484,6 +484,8 @@ partition is young: started by a person, by hand or as services of their account
 
 The design is in [ADR 0004](docs/adr/0004-events-dispatcher-workers-and-jobs.md). An earlier study (delivery as a declared `WORKFLOW.md`) ended with [ADR 0002](docs/adr/0002-stop-the-research-the-schema-criterion-is-met.md); its documents are in [docs/study-1/](docs/study-1/), its code at the tag `study-1`.
 
+Before the labels of a repository of GravionLabs are [changed over](docs/running.md#the-old-names-of-the-labels) to `partition:<action>`, a person corrects the documents outside partition that name `agent:auto`, such as ADR 0032 of GravionLabs/skills.
+
 ### Plan
 
 What users miss, and what the project itself has still open, is listed in one place, [not built yet](docs/running.md#not-built-yet).

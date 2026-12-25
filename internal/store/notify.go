@@ -18,6 +18,8 @@ type NotifyCase struct {
 	Reason  string
 	Item    ItemRef
 	Created time.Time
+	// Questions is that of a case of a collecting issue.
+	Questions int
 }
 
 // NotifyScan says what CollectNotifications looks for.
@@ -34,6 +36,9 @@ type NotifyScan struct {
 	// ReleaseConflict is that of a release pull request whose conflict a person
 	// has to look at, SyncStopped the type of the event that says so.
 	ReleaseConflict, SyncStopped string
+	// Refinement is that of a collecting issue of a refine run, RefineShown
+	// the type of the event that says it was written.
+	Refinement, RefineShown string
 }
 
 // CollectNotifications adds the new cases in one transaction, each once: the
@@ -73,6 +78,17 @@ func (s *Store) CollectNotifications(ctx context.Context, scan NotifyScan) error
 			ORDER BY s.position
 			ON CONFLICT (key) DO NOTHING`,
 			scan.ReleaseConflict, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.SyncStopped); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notify_cases (key, reason, repo, number, created_at)
+			SELECT 'refinement/' || e.position, $1, e.payload->>'repo', (e.payload->>'collecting')::integer, $2
+			FROM event_stream s JOIN events e ON e.position = s.event_position
+			WHERE s.position > $3 AND s.position <= $4 AND e.created_at >= $5 AND e.source = $6 AND e.type = $7
+				AND e.payload->>'first' = 'true'
+			ORDER BY s.position
+			ON CONFLICT (key) DO NOTHING`,
+			scan.Refinement, now, after, end, utc(scan.HandoverSince), SourceDispatcher, scan.RefineShown); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
@@ -130,14 +146,16 @@ func (s *Store) OpenNotifications(ctx context.Context) ([]NotifyCase, error) {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
-		SELECT key, reason, repo, number, created_at FROM notify_cases
-		WHERE done_at IS NULL ORDER BY created_at, key`)
+		SELECT c.key, c.reason, c.repo, c.number, c.created_at, coalesce((
+			SELECT (e.payload->>'questions')::integer FROM events e
+			WHERE e.position = CASE WHEN c.key LIKE 'refinement/%' THEN substr(c.key, length('refinement/') + 1)::bigint END), 0)
+		FROM notify_cases c WHERE c.done_at IS NULL ORDER BY c.created_at, c.key`)
 	if err != nil {
 		return nil, fmt.Errorf("store: open notifications: %w", err)
 	}
 	cases, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (NotifyCase, error) {
 		var c NotifyCase
-		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created)
+		err := row.Scan(&c.Key, &c.Reason, &c.Item.Repo, &c.Item.Number, &c.Created, &c.Questions)
 		return c, err
 	})
 	if err != nil {
