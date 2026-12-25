@@ -390,6 +390,14 @@ export interface ReadReportItem {
   cost_usd: number | null;
   sessions_without_cost: number;
   review_rounds: number;
+  /** When the item was merged, by partition or by hand, for a merge the period counts. */
+  merged_at: string | null;
+  /** The handovers in the period. */
+  handed_over_at: string[];
+  /** A merge of the item was taken back in the period. */
+  reverted: boolean;
+  conflicts: number;
+  lease_losses: number;
 }
 
 /** The rates of a report; a rate without data is null. */
