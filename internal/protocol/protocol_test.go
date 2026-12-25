@@ -464,3 +464,27 @@ func TestTheEffortOfAResultIsOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCommandTimeOfAResultIsOptional(t *testing.T) {
+	body := func(usage string) []byte {
+		return []byte(`{"protocol_version":1,"lease_id":"l","fencing_token":1,"outcome":"failed","summary":"x.","usage":` + usage + `}`)
+	}
+	var with ResultRequest
+	if err := Decode(body(`{"commands":3,"command_ms":0}`), &with); err != nil || with.Usage == nil ||
+		with.Usage.Commands == nil || *with.Usage.Commands != 3 || with.Usage.CommandMS == nil || *with.Usage.CommandMS != 0 {
+		t.Errorf("with: %v, %+v", err, with.Usage)
+	}
+	var without ResultRequest
+	if err := Decode(body(`{"duration_ms":5}`), &without); err != nil || without.Usage.Commands != nil || without.Usage.CommandMS != nil {
+		t.Errorf("without: %v, %+v", err, without.Usage)
+	}
+	// Unknown is left out, not written as 0.
+	if data := marshal(t, without); bytes.Contains(data, []byte("command")) {
+		t.Errorf("written: %s", data)
+	}
+	for _, usage := range []string{`{"commands":-1}`, `{"command_ms":-1}`, `{"commands":"3"}`, `{"command_ms":1.5}`} {
+		if err := Decode(body(usage), &ResultRequest{}); err == nil {
+			t.Errorf("%s: accepted", usage)
+		}
+	}
+}

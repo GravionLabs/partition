@@ -295,7 +295,7 @@ func TestResultCompletesTheJobWithItsEvent(t *testing.T) {
 	var resp protocol.ResultResponse
 	req := protocol.ResultRequest{Header: header, Lease: leaseOf(job), Outcome: protocol.OutcomeSucceeded,
 		Result: json.RawMessage(prResult), Summary: "Added it. The tests pass.",
-		Usage: &protocol.Usage{Turns: ptr(int64(4)), Models: []protocol.ModelUsage{{Model: "large", OutputTokens: ptr(int64(900))}}}}
+		Usage: &protocol.Usage{Turns: ptr(int64(4)), Commands: ptr(int64(2)), CommandMS: ptr(int64(1500)), Models: []protocol.ModelUsage{{Model: "large", OutputTokens: ptr(int64(900))}}}}
 	if status := e.call(protocol.PathResult, mac, req, &resp); status != http.StatusOK || resp.Status != protocol.StatusOK {
 		t.Fatalf("result: %d %+v", status, resp)
 	}
