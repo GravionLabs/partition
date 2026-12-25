@@ -38,11 +38,25 @@ export class Notifications {
   private readonly folds = injectFolds();
 
   private readonly chosen = signal(this.stored());
-  private readonly _problem = signal<NotifyProblem | null>(null);
-  readonly problem = this._problem.asReadonly();
+  /** Why the last attempt to switch on or to show one failed. */
+  private readonly failed = signal<NotifyProblem | null>(null);
   private readonly permission = signal(this.api?.permission);
   /** Chosen by the person, and the browser lets it happen. */
   readonly on = computed(() => this.chosen() && this.permission() === 'granted');
+  /** What to tell the person; it goes when the permission or the choice makes it untrue. */
+  readonly problem = computed<NotifyProblem | null>(() => {
+    const failed = this.failed();
+    if (this.on()) {
+      return null;
+    }
+    if (failed === 'unsupported') {
+      return failed;
+    }
+    if (this.permission() === 'denied') {
+      return this.chosen() || failed === 'denied' ? 'denied' : failed;
+    }
+    return failed === 'denied' ? null : failed;
+  });
 
   /** The key of the row a click asked for; the control room takes it. */
   readonly target = signal<string | null>(null);
@@ -51,12 +65,8 @@ export class Notifications {
   private known: Set<string> | null = null;
 
   constructor() {
-    if (this.chosen()) {
-      if (!this.api) {
-        this._problem.set('unsupported');
-      } else if (this.api.permission === 'denied') {
-        this._problem.set('denied');
-      }
+    if (this.chosen() && !this.api) {
+      this.failed.set('unsupported');
     }
     // Only states that were read: one an event changed lacks what the next read brings.
     effect(() => {
@@ -71,6 +81,10 @@ export class Notifications {
       if (event.key === notifyKey) {
         this.permission.set(this.api?.permission);
         this.chosen.set(event.newValue === 'on');
+        if (this.on()) {
+          // What failed here before is over, also when the other tab switches off again.
+          this.failed.set(null);
+        }
       }
     };
     window?.addEventListener('storage', changed);
@@ -79,21 +93,21 @@ export class Notifications {
 
   /** Asks the browser for its permission, so call it from a click only. */
   async enable(): Promise<void> {
-    this._problem.set(null);
+    this.failed.set(null);
     if (!this.api) {
-      this._problem.set('unsupported');
+      this.failed.set('unsupported');
       return;
     }
     let permission: NotificationPermission;
     try {
       permission = await this.api.requestPermission();
     } catch {
-      this._problem.set('unsupported');
+      this.failed.set('unsupported');
       return;
     }
     this.permission.set(permission);
     if (permission !== 'granted') {
-      this._problem.set(permission === 'denied' ? 'denied' : 'dismissed');
+      this.failed.set(permission === 'denied' ? 'denied' : 'dismissed');
       return;
     }
     // Some browsers have `Notification` and refuse its constructor: find out now.
@@ -107,16 +121,13 @@ export class Notifications {
   }
 
   disable(): void {
-    this._problem.set(null);
+    this.failed.set(null);
     this.choose(false);
   }
 
   private compare(state: ReadState): void {
     // The permission may have been taken back in the settings of the browser.
     this.permission.set(this.api?.permission);
-    if (this.chosen() && this.permission() === 'denied') {
-      this._problem.set('denied');
-    }
     const rows = waiting(state);
     const known = this.known;
     this.known = new Set(rows.map((r) => r.key));
@@ -170,7 +181,7 @@ export class Notifications {
   }
 
   private refused(): void {
-    this._problem.set('unsupported');
+    this.failed.set('unsupported');
     this.choose(false);
   }
 

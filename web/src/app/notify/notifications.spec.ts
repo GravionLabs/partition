@@ -485,6 +485,49 @@ describe('Notifications', () => {
     expect(toggle().checked).toBe(false);
   });
 
+  it('drops the message and is on again when the permission is given back', async () => {
+    await render(state(10));
+    await switchOn();
+    FakeNotification.permission = 'denied';
+    await read({});
+
+    FakeNotification.permission = 'granted';
+    await read({});
+
+    expect(problem()).toBe('');
+    expect(toggle().checked).toBe(true);
+  });
+
+  it('drops the message of a refused switch when the browser allows them after all', async () => {
+    FakeNotification.answer = 'denied';
+    await render(state(10));
+    await switchOn();
+
+    FakeNotification.permission = 'granted';
+    await read({});
+
+    expect(problem()).toBe('');
+    expect(toggle().checked).toBe(false);
+  });
+
+  it('drops the message when another tab of the browser switches them on', async () => {
+    FakeNotification.answer = 'default';
+    await render(state(10));
+    await switchOn();
+
+    FakeNotification.permission = 'granted';
+    window.dispatchEvent(new StorageEvent('storage', { key: notifyKey, newValue: 'on' }));
+    await settle();
+
+    expect(problem()).toBe('');
+    expect(toggle().checked).toBe(true);
+
+    window.dispatchEvent(new StorageEvent('storage', { key: notifyKey, newValue: 'off' }));
+    await settle();
+
+    expect(problem()).toBe('');
+  });
+
   it('says that a browser without notifications cannot show them', async () => {
     api = undefined;
     await render(state(10));
