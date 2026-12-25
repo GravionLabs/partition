@@ -224,7 +224,7 @@ describe('Notifications', () => {
         ],
       },
       'Failed task: Task 1: observe',
-      "acme/shop · the session failed partition task show 'acme/shop#task-1' says more.",
+      'acme/shop · the session failed',
     ],
     [
       'Silent worker',
