@@ -88,7 +88,7 @@ func TestOnlyAValidMarkAccepts(t *testing.T) {
 		"collecting issue of a refine run": func(f *fake) {
 			f.set("/issues/7", issueJSON(7, "open", body7, "ready", "Partition:Refinement"))
 		},
-		"no mark":  func(f *fake) { f.set("/issues/7/comments?per_page=100", []m{}) },
+		"no mark": func(f *fake) { f.set("/issues/7/comments?per_page=100", []m{}) },
 		"edited body": func(f *fake) {
 			f.set("/issues/7", issueJSON(7, "open", body7+"more", "ready"))
 		},
@@ -157,7 +157,7 @@ func TestAnAcceptanceIsWithdrawn(t *testing.T) {
 		"labeled as a collecting issue": func(f *fake) {
 			f.set("/issues/7", issueJSON(7, "open", body7, "ready", "partition:refinement"))
 		},
-		"deleted":       func(f *fake) { delete(f.bodies, "/repos/"+repo+"/issues/7") },
+		"deleted": func(f *fake) { delete(f.bodies, "/repos/"+repo+"/issues/7") },
 	}
 	for name, change := range tests {
 		t.Run(name, func(t *testing.T) {
