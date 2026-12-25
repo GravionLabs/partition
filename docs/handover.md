@@ -71,6 +71,13 @@ A reason may go on after a semicolon or colon with what a repair session found o
 - The reason says: `workflows run with the secrets of the repository`
 - What to do: check the workflow files and merge the pull request yourself, as above. Do not give the item back.
 
+### `protected_path`
+
+Only for items of the repository of partition itself on `default` v12 or later ([protected paths](flow.md#protected-paths)).
+
+- The reason says: `changes protected paths a person has to merge`
+- What to do: read the change of the paths the reason names and merge the pull request yourself. Giving the item back leads to the same handover while the pull request changes them. When the `Touches:` line should have named a path, change the issue and [mark it as ready](running.md#mark-an-issue-as-ready) anew: the item starts again with that line. Workflow files, `docs/adr/`, the list of protected paths and `scripts/verify.sh` you always merge yourself.
+
 ### `merge_refused`
 
 - The reason says: `the merge was refused`

@@ -123,10 +123,14 @@ type ReleaseSettings struct {
 	ReleaseWorkflow string `json:"release_workflow,omitempty"`
 	// Test says that a session tries the candidate.
 	Test bool `json:"test"`
-	// TestNeeds are the tags the worker that tries a candidate must have.
+	// TestNeeds are the tags the worker that tries a candidate must have, and
+	// the one that does the check after the release.
 	TestNeeds []string `json:"test_needs,omitempty"`
 	// Faults says who releases the issues of faults: propose.
 	Faults string `json:"faults"`
+	// Check is the file of the repository with the instructions of the check
+	// after a release; empty checks nothing. Only v2 of the flow reads it.
+	Check string `json:"release_check,omitempty"`
 }
 
 // ReleaseCommit is one commit of a base that a release may take.
@@ -275,8 +279,7 @@ type ReleaseState struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Release is the flow of a release, v1. It stays at version 1 while its parts
-// are built: no repository had a release section before.
+// Release is the flow of a release, v1. ReleaseV2 adds the check after it.
 type Release struct{}
 
 // Name implements Flow.

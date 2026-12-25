@@ -64,6 +64,8 @@ var shapes = map[string]string{
 		`and no other field than "summary"`,
 	protocol.ResultReportCheck: `{"checks": [{"finding": <number of the finding>, "confirmed": true or false, ` +
 		`"security": true or false, "note": "at most 200 characters"}]} with one entry per finding, and no other field than "summary"`,
+	protocol.ResultReleasePoints: `{"points": [{"point": "the point, at most 500 characters", "holds": true or false, ` +
+		`"saw": "what you saw, at most 2000 characters"}]} with at least one and at most 100 entries, and no other field than "summary"`,
 	protocol.ResultCandidateReport: `{"commit": "<full id of the tried commit>", "items": [{"item": <number of the item>, "criteria": ` +
 		`[{"criterion": <number in the given list>, "result": "works", "fails" or "untried", "done": "what was done"}]}], ` +
 		`"faults": [{"title": "...", "steps": "...", "expected": "...", "observed": "...", "item": <optional>, ` +

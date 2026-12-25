@@ -55,7 +55,8 @@ func TestOnlyASignedInPersonHasToolsThatChange(t *testing.T) {
 		t.Errorf("without a person %v", got)
 	}
 	// These are all of the tools: none adds a repository, approves a release,
-	// merges, marks an issue or gives it to the refinement (ADR 0014).
+	// merges, marks an issue or gives it to the refinement (ADR 0014), and none
+	// changes a prompt.
 	want := append(reading, "pause", "unpause", "set_slots", "give_back", "set_cost_limit", "set_schedule")
 	if got := toolNames(t, mcp.New(mcp.Options{Person: &signin.Session{}})); !slices.Equal(got, want) {
 		t.Errorf("with a person %v, want %v", got, want)

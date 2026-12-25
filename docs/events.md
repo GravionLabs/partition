@@ -128,8 +128,10 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.run_started` | `dispatcher` | `startanswer/<key of the request>` | `request`, `run`, `error` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.run_requested` | `dispatcher` | `run/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.run_read` | `dispatcher` | `runanswer/<key of the request>` | `request`, `status`, `conclusion`, `updated`, `candidate`, `error` | the reactor, with the outcome | flow `release`; the reactor |
+| `release.check_requested` | `dispatcher` | `check/<item>/<position>` | `request`, `name`, `commit` | the reactor, when flow `release` v2 asks for it | the reactor |
 | `release.test_requested` | `dispatcher` | `test/<item>/<position>` | `request`, `name`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.test_started` | `dispatcher` | `testanswer/<key of the request>` | `request`, `attempt`, `task`, `error` | the reactor, with the outcome | flow `release`; the reactor |
+| `release.check_started` | `dispatcher` | `checkanswer/check/<item>/<position>` | `request`, `task` | the reactor, when the task of the check is started | the reactor |
 | `release.test_ended` | `dispatcher` | `testended/<task>` | `attempt`, `task`, `step`, `reason`, `given`, `report` | the reactor, when the task of the test has ended | flow `release` |
 | `release.faults_write_requested` | `dispatcher` | `faults-write/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.faults_written` | `dispatcher` | `faultswriteanswer/<key of the request>` | `request`, `faults`, `error` | the reactor, with the outcome | flow `release`; the reactor |

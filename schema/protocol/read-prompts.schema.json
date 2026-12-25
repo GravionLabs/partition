@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-prompts.schema.json",
+  "title": "prompts of the roles",
+  "type": "object",
+  "required": ["version", "may_change", "required_role", "prompts"],
+  "properties": {
+    "version": { "const": 1 },
+    "may_change": { "type": "boolean" },
+    "required_role": { "type": "string", "minLength": 1 },
+    "prompts": { "type": "array", "items": { "$ref": "#/$defs/prompt" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "text": {
+      "type": "object",
+      "required": ["source", "text"],
+      "properties": {
+        "source": { "enum": ["default", "file", "stored"] },
+        "where": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "prompt": {
+      "type": "object",
+      "required": ["role", "placeholders", "source", "texts", "revision"],
+      "properties": {
+        "role": { "type": "string", "minLength": 1 },
+        "placeholders": { "type": "array", "items": { "type": "string" } },
+        "source": { "enum": ["default", "file", "stored"] },
+        "texts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "otherwise": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+        "revision": { "type": "integer", "minimum": 0 },
+        "by": { "type": "string" },
+        "at": { "type": "string", "format": "date-time" },
+        "versions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["version", "text", "by", "at"],
+            "properties": {
+              "version": { "type": "integer", "minimum": 1 },
+              "text": { "type": ["string", "null"] },
+              "by": { "type": "string" },
+              "at": { "type": "string", "format": "date-time" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
