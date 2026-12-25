@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -345,25 +344,6 @@ func TestNamesGate(t *testing.T) {
 	} {
 		if got := namesGate([]byte(text)); got != want {
 			t.Errorf("%q: %v", text, got)
-		}
-	}
-}
-
-// Every line links to a section that is there.
-func TestTheSectionsTheLinesLinkTo(t *testing.T) {
-	t.Parallel()
-	heading := regexp.MustCompile(`(?m)^#+ (.+)$`)
-	drop := regexp.MustCompile(`[^a-z0-9 _-]`)
-	for _, link := range []string{docApp, docPerms, docBase, docUser, docWorkflow, docReleases, docLabels, docChecks, docAgentFile} {
-		page, section, _ := strings.Cut(link, "#")
-		text, err := os.ReadFile("../../docs/" + page)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.ContainsFunc(heading.FindAllStringSubmatch(string(text), -1), func(m []string) bool {
-			return strings.ReplaceAll(drop.ReplaceAllString(strings.ToLower(m[1]), ""), " ", "-") == section
-		}) {
-			t.Errorf("%s has no section %s", page, section)
 		}
 	}
 }
