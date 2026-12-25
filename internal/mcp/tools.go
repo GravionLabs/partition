@@ -57,7 +57,7 @@ func (s *Server) allTools() []tool {
 	repo := text("only of this repository, as owner/repo")
 	return []tool{
 		newTool("state", "What needs a person, runs and waits",
-			"What needs a person (handed-over items, releases and failed tasks), what runs and what waits, each with the "+
+			"What needs a person (handed-over items, releases and failed tasks that are not overtaken, settled or dismissed), what runs and what waits, each with the "+
 				"reason where one is recorded, also the issues blocked by others, the repositories that cannot be read, pauses and the cost limit of the day. "+
 				"Merged, closed and withdrawn items are not listed.",
 			map[string]any{"repo": repo}, nil, s.stateTool),
@@ -207,7 +207,9 @@ func (s *Server) stateTool(ctx context.Context, data json.RawMessage) (*answer, 
 		}
 	}
 	for _, t := range state.Tasks {
-		if t.Step == flow.StepDone || t.Step == flow.StepDropped || !in(t.Repo) {
+		if t.Step == flow.StepDone || t.Step == flow.StepDropped || !in(t.Repo) ||
+			// A failed task that asks nothing anymore is over.
+			t.Step == flow.StepFailed && !t.AsksPerson() {
 			continue
 		}
 		e := map[string]any{"task": fmt.Sprintf("%s#task-%d", t.Repo, t.Number), "kind": t.Kind, "step": t.Step}

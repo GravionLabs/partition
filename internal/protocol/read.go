@@ -856,6 +856,12 @@ type ReadTask struct {
 	Settled     string `json:"settled,omitempty"`
 }
 
+// AsksPerson reports whether a failed task still asks something of a person
+// (docs/flow.md, "Failed tasks").
+func (t ReadTask) AsksPerson() bool {
+	return t.Step == "failed" && t.OvertakenBy == 0 && t.DismissedBy == "" && t.Settled == ""
+}
+
 // The values of ReadTask.Settled: the release pull request of the task is
 // merged or closed, or no longer conflicts.
 const (
