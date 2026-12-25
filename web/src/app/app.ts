@@ -1,8 +1,10 @@
 import {
+  afterEveryRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   TemplateRef,
   viewChild,
@@ -346,6 +348,14 @@ export class App {
   });
 
   constructor() {
+    // The dark mode button of Helix 23 has an icon alone and no input for its name. It is drawn
+    // anew when the width changes, so it is named after every render.
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    afterEveryRender(() => {
+      const button = host.querySelector('hx-dark-mode-action button');
+      button?.setAttribute('aria-label', 'Toggle dark mode');
+      button?.setAttribute('title', 'Toggle dark mode');
+    });
     const title = inject(Title);
     const page = inject(PageTitle).page;
     effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));

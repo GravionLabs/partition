@@ -154,6 +154,11 @@ func (b *Browser) call(method string, params map[string]any) (json.RawMessage, e
 // page is being replaced.
 func (b *Browser) Evaluate(script string) (any, error) {
 	b.t.Helper()
+	return b.evaluate(script, false)
+}
+
+func (b *Browser) evaluate(script string, await bool) (any, error) {
+	b.t.Helper()
 	var result struct {
 		Result struct {
 			Value any `json:"value"`
@@ -164,7 +169,9 @@ func (b *Browser) Evaluate(script string) (any, error) {
 			} `json:"exception"`
 		} `json:"exceptionDetails"`
 	}
-	answer, err := b.call("Runtime.evaluate", map[string]any{"expression": script, "returnByValue": true})
+	answer, err := b.call("Runtime.evaluate", map[string]any{
+		"expression": script, "returnByValue": true, "awaitPromise": await,
+	})
 	if err != nil {
 		return nil, err
 	}

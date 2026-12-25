@@ -63,7 +63,7 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
 			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
-			tests: []string{"internal/web", "internal/dispatcher", "cmd/partition", "deploy", "scripts"},
+			tests: []string{"internal/web", "internal/browsertest", "internal/dispatcher", "cmd/partition", "deploy", "scripts"},
 			not:   []string{"internal/store", "internal/flow"}},
 		{name: "a schema of the protocol", files: []string{"schema/protocol/read-state.schema.json"}, web: "all",
 			tests: []string{"schema", "internal/protocol"}},
