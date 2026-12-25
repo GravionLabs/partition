@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { giveBackRefusals } from '../item/give-back';
 import { refusals as takeOverRefusals } from '../item/hand-over';
 import { priorityRefusals } from '../item/priority';
+import { pauseRefusals } from '../pause/pause';
 import { mergeRefusals } from '../room/reason';
 import { waitReason } from '../room/view';
 import { limitRefusals } from '../settings/limit-form';
@@ -141,6 +142,12 @@ const writes: Record<string, Write> = {
     from: ['webwrites.go:giveBackHandler', 'webwrites.go:decodeBody', 'resume.go'],
     app: 'item/give-back.ts',
     sentences: giveBackRefusals,
+  },
+  // /v1/unpause is the same handler.
+  '/v1/pause': {
+    from: ['webwrites.go:pauseHandler', 'webwrites.go:decodeBody'],
+    app: 'pause/pause.ts',
+    sentences: pauseRefusals,
   },
   '/v1/priority': {
     from: ['webwrites.go:priorityHandler', 'webwrites.go:decodeBody'],

@@ -208,16 +208,16 @@ func (r *Reactor) scheduleRefines(ctx context.Context) error {
 	ctx, set := r.pin(ctx)
 	var failed error
 	for _, repo := range set.Repositories() {
-		if wait, ok := r.refineRetries[repo]; ok && r.now().Before(wait.at) {
+		if wait, ok := r.scheduleRetries[repo]; ok && r.now().Before(wait.at) {
 			continue
 		}
 		if err := r.scheduleRefine(ctx, set, repo); err != nil {
-			wait := min(max(2*r.refineRetries[repo].wait, closeRetry), closeRetryMax)
-			r.refineRetries[repo] = retry{at: r.now().Add(wait), wait: wait}
+			wait := min(max(2*r.scheduleRetries[repo].wait, closeRetry), closeRetryMax)
+			r.scheduleRetries[repo] = retry{at: r.now().Add(wait), wait: wait}
 			failed = errors.Join(failed, fmt.Errorf("the refine run of %s that is due: %w", repo, err))
 			continue
 		}
-		delete(r.refineRetries, repo)
+		delete(r.scheduleRetries, repo)
 	}
 	return failed
 }

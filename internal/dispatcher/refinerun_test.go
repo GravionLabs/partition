@@ -304,3 +304,10 @@ func TestARestartStartsNoRefineTaskTwiceAndAPauseAndTheCostLimitHold(t *testing.
 		t.Errorf("%d tasks, %d ended, %d ready", e.refineTasks(), e.events(EventRefineEnded), e.events(EventRefineReady))
 	}
 }
+
+func TestARefineRunDoesNotTakeACollectingIssue(t *testing.T) {
+	e := newRefineEnv(t, 0, labeled(1, "pbi", "partition:refinement"))
+	if done := e.start(1); len(done.Taken) != 0 || leftOut(done)[1] != "it is the collecting issue of a refine run" {
+		t.Errorf("%+v", done)
+	}
+}

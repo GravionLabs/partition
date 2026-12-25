@@ -7,6 +7,7 @@
 package dispatcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,8 +64,10 @@ type refineRecord struct {
 	Step    string `json:"step,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Verdict string `json:"verdict,omitempty"`
-	// Outcome is that of EventRefineClosed.
-	Outcome string `json:"outcome,omitempty"`
+	// Outcome and Reasons are those of EventRefineClosed; Reasons says for
+	// each issue of a run without a result why its task gave none.
+	Outcome string         `json:"outcome,omitempty"`
+	Reasons map[int]string `json:"reasons,omitempty"`
 	// By is what started a run that no person did, or what was skipped:
 	// refineByTime or refineByMark. Day is that of one by time, in the zone
 	// of refine_at; Through the time of the last label a skip by label covers.
@@ -291,6 +294,8 @@ func startRefine(ctx context.Context, s *store.Store, source RefineSource, file 
 		hash := protocol.TextSHA256(i.Title, i.Body)
 		var reason string
 		switch {
+		case has(config.RefinementLabel):
+			reason = "it is the collecting issue of a refine run"
 		case i.Pull:
 			reason = "it is a pull request"
 		case i.State != "open":
@@ -486,7 +491,10 @@ func (r *Reactor) advanceRefine(ctx context.Context, run *refineRun) error {
 				return appendRefine(ctx, r.store, EventRefineReady, run.key("refine-ready"), record)
 			}
 		}
-		record.Outcome = refineNothingLeft
+		record.Outcome, record.Reasons = refineNothingLeft, map[int]string{}
+		for n, e := range run.ended {
+			record.Reasons[n] = cmp.Or(e.Reason, e.Step)
+		}
 	}
 	return appendRefine(ctx, r.store, EventRefineClosed, run.key("refine-closed"), record)
 }
@@ -543,6 +551,13 @@ func ShowRefine(ctx context.Context, s *store.Store, file *config.File, repo str
 	state := "running"
 	if run.ready {
 		state = "ready to be shown"
+		log, err := readRefineShown(ctx, s, run.repo, run.number)
+		if err != nil {
+			return err
+		}
+		if log.last != nil {
+			state = "shown in #" + strconv.Itoa(log.last.Collecting)
+		}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Refine %s: %s\n", run.name(), state)

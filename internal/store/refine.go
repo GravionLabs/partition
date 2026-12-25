@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -30,4 +32,21 @@ func (s *Store) RefinedTexts(ctx context.Context, repo, flowName, requested, don
 		return nil
 	})
 	return texts, err
+}
+
+// RefineRunEvents returns the events of no item of the types that name the run
+// of the repository, in order.
+func (s *Store) RefineRunEvents(ctx context.Context, source, repo string, run int, types ...string) ([]Event, error) {
+	ctx, cancel := s.bound(ctx)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `
+		SELECT position, source, key, type, item_repo, item_number, item_kind, payload, created_at
+		FROM events
+		WHERE source = $1 AND type = ANY($2) AND item_repo IS NULL
+			AND lower(payload->>'repo') = lower($3) AND payload->>'run' = $4
+		ORDER BY position`, source, types, repo, strconv.Itoa(run))
+	if err != nil {
+		return nil, fmt.Errorf("store: refine run events: %w", err)
+	}
+	return pgx.CollectRows(rows, scanEvent)
 }

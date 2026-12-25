@@ -170,7 +170,7 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--plan-issues` | the [plan label](github-app.md#the-plan-label) on an open issue starts a [planning task](flow.md#planning-an-issue); default `false`. It needs the `github` section |
 | `--plan-label` | that label, default `partition:plan`, compared without case; an empty one, the accept label, and one without `--plan-issues` are refused |
 | `--refine-issues` | open issues with the refine label can be refined together in a [refine run](flow.md#refine-runs), started by a person or [by itself](flow.md#runs-that-start-by-themselves); default `false` |
-| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the label of a proposal, and one without `--refine-issues` are refused |
+| `--refine-label` | that label, default `partition:refine`, compared without case; an empty one, the accept label, a skip label, the plan label, the label of a proposal, `partition:refinement`, and one without `--refine-issues` are refused |
 | `--refine-limit` | the most issues of one run, 1 to 50, default 10; refused without `--refine-issues` |
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
@@ -189,7 +189,7 @@ partition settings labels --inherit accept-label --by alice     # the default ag
 partition settings labels                                       # print them
 ```
 
-The labels are compared without case. An empty accept label and one that is also a skip label are refused.
+The labels are compared without case. An empty accept label, one that is also a skip label and `partition:refinement`, the label of a [collecting issue](github-app.md#the-collecting-issue), are refused.
 
 ### The old names of the labels
 
@@ -211,7 +211,7 @@ A person ends the changeover of a repository, after which only the new names cou
 partition settings repo set acme/shop --old-labels-ended --by alice
 ```
 
-An open issue that still has only the old accept label is then withdrawn, so rename the labels first.
+An open issue that still has only the old accept label is then withdrawn, so rename the labels first. [`partition labels rename`](running.md#the-old-names-of-the-labels) renames them, and with `--end` ends the changeover after it has looked for such issues.
 
 In the file, `repositories` is a section per repository for what stays there. Without an entry the [faults](flow.md#faults-and-the-loop) of a release are only proposed:
 
@@ -524,6 +524,7 @@ No title, no finding, no text of a session and no name of a user or worker. The 
 | :-- | :-- |
 | `handover` | an item was handed over |
 | `release_conflict` | a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) needs a person; `number` is that of the pull request |
+| `refinement` | the [collecting issue](github-app.md#the-collecting-issue) of a refine run was written; `number` is that of the collecting issue and `questions` the number of open questions |
 | `worker_silent` | a worker that was not seen for 10 minutes holds a lease or has a job waiting for it; the item is that of the lease, else of the oldest such job |
 | `worker_back` | that worker is seen again |
 | `many` | more than 10 messages in 10 minutes: one message with `count`, their number, and no repository |

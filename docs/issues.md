@@ -4,7 +4,7 @@ This page is for the author of an issue: every label, every line and every mark 
 
 ## When an issue is taken
 
-An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label and no skip label, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
+An issue becomes an [item](../GLOSSARY.md#item) when its repository is switched on, it is open, has the accept label, no skip label and not the label `partition:refinement`, its [ready mark](github-app.md#the-ready-mark) holds for the text of its body, no issue that blocks it is open (the dependencies of GitHub, not a line of the text) and every [`Requires:`](#lines) line is met. A person marks it with `partition issue ready <owner/repo#n>`; `--check` says why an issue would not be accepted. An edit of the body, a skip label, a removed accept label or closing the issue takes it back ([flow.md](flow.md#the-default-flow)). The routes and tags are those of the labels at the acceptance: a label set later changes neither.
 
 ## Labels
 
@@ -17,6 +17,7 @@ Label names are compared without case, except the prefix `needs:`, which is writ
 | `needs-decision` | reads | as `interactive` | as `interactive` |
 | `partition:plan` | reads and removes | per repository `--plan-issues` switches it on, `--plan-label` names it | asks for a [plan](flow.md#planning-an-issue) of the issue as it is written; needs no accept label |
 | `partition:refine` | reads | per repository `--refine-issues` switches it on, `--refine-label` names it | collects the open PBIs and bugs of a [refine run](flow.md#refine-runs) that a person starts; setting it starts nothing, and the label stays |
+| `partition:refinement` | adds and reads | fixed | marks the [collecting issue](github-app.md#the-collecting-issue) of a refine run; an issue with it is never accepted |
 | `needs:<tag>` | reads | fixed prefix; the tags of a worker are in its [`worker.yaml`](worker.md) | only a worker with that tag takes the sessions of the item |
 | `flow:review` | reads | fixed | in the [report flow](flow.md#the-report-flow) the session reviews an application (role `review-app`) instead of researching a question |
 | `agent:handover` | adds and removes | fixed | the item was [handed over](handover.md) to a person |
@@ -52,6 +53,8 @@ partition recognizes what it wrote, and what a person accepted, by HTML comments
 | :-- | :-- | :-- |
 | `<!-- ready: sha256=<64 hex> -->` | comment on the issue, by a person or partition's app | the [ready mark](github-app.md#the-ready-mark): the text a person accepted |
 | `<!-- partition: closed by #<pr> -->` | comment on the issue | the [close](github-app.md#the-close) after a merge, written once |
+| `<!-- partition:refinement run=… of=… -->` | first line of a collecting issue, by partition's app | finds the [collecting issue](github-app.md#the-collecting-issue) again |
+| `<!-- partition:refinement-comment run=… -->` | first line of a comment of it, by partition's app | writes each comment once |
 | `<!-- partition: report -->` | comment on the issue | the [report](flow.md#the-report-flow) of the report flow, changed instead of repeated |
 | `<!-- partition:plan -->` | comment on the issue, by the planning session | the [plan](flow.md#planning-an-issue), replaced by a further run |
 | `<!-- partition: reverted by #<pr> -->` | comment on the issue | [`item revert`](github-app.md#taking-a-merge-back) gave the issue back |
@@ -119,7 +122,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Question | a route, as `flow:research` | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed | nobody: there is no pull request | built |
 | Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
 | Plan of an issue | `partition:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
-| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing | nobody | built |
+| Refinement of an issue | none; `partition task start refine`, or several in a run with `partition:refine`, per repository `--refine-issues`, and `partition refine start` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing; the dispatcher shows those of a run in a [collecting issue](github-app.md#the-collecting-issue) | nobody | built |
 | Change of documentation only | none yet | none | held to documentation and reviewed cheaper | | planned ([#382](https://github.com/GravionLabs/partition/issues/382), [Not built yet](running.md#not-built-yet)) |
 | Risky change | none yet | none | a second review by another model; a person approves the merge | a person | planned ([#143](https://github.com/GravionLabs/partition/issues/143), [#384](https://github.com/GravionLabs/partition/issues/384), [Not built yet](running.md#not-built-yet)) |
 
