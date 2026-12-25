@@ -96,9 +96,16 @@ func (e *scheduleEnv) to(days, hour, minute int) {
 // source does.
 func (e *scheduleEnv) label(number int) {
 	e.t.Helper()
+	e.labelAt(number, e.clock.Now())
+}
+
+// labelAt records now a refine label that was set at a time, as the GitHub
+// source does when it reads an old one.
+func (e *scheduleEnv) labelAt(number int, at time.Time) {
+	e.t.Helper()
 	e.labels++
 	payload, err := json.Marshal(events.RefineLabel{Repo: repo, Issue: number, Label: "partition:refine",
-		LabelEvent: e.labels, At: e.clock.Now()})
+		LabelEvent: e.labels, At: at})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -391,6 +398,9 @@ func TestALabelSetBeforeRunsStartAfterLabelsStartsNothingByItself(t *testing.T) 
 	e.wantShow("Next run: none by itself; refine_at is not set and refine_on_label is off.")
 	e.to(0, 10, 5)
 	e.change(onLabel)
+	// The reader records an old label only once refine_on_label is on.
+	e.to(0, 10, 6)
+	e.labelAt(3, start)
 	e.to(0, 11, 0)
 	if e.runs() != 0 {
 		t.Fatal("an old label started a run")

@@ -66,7 +66,7 @@ type refineRecord struct {
 	// Outcome is that of EventRefineClosed.
 	Outcome string `json:"outcome,omitempty"`
 	// By is what started a run that no person did, or what was skipped:
-	// refineByTime or refineByLabel. Day is that of one by time, in the zone
+	// refineByTime or refineByMark. Day is that of one by time, in the zone
 	// of refine_at; Through the time of the last label a skip by label covers.
 	// Reason says why it was skipped.
 	By      string     `json:"by,omitempty"`
