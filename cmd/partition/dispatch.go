@@ -281,11 +281,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var sync dispatcher.SyncHost
 	var refinements dispatcher.RefinementTracker
 	var marks dispatcher.MarkTracker
+	var writes dispatcher.IssueWriteHost
 	var refine dispatcher.RefineSource
 	var rhythms dispatcher.RhythmHost
 	if gh != nil {
 		rhythms = gh.client
-		marks, refine = gh.client, gh.client
+		marks, refine, writes = gh.client, gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		scanning = gh.client
@@ -300,6 +301,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
+		Writes:      writes,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -336,6 +338,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
 			Reader:                readerLoop,
+			Issues:                reactor,
 		})
 		if err != nil {
 			return nil, err

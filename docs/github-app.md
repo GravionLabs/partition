@@ -300,7 +300,7 @@ Another tool may write the mark too: every comment of that form by such a person
 
 ### A mark of the app
 
-The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does; no command or endpoint releases an issue.
+The dispatcher can mark an issue for a person who released its text ([ADR 0009](adr/0009-what-partition-may-change-about-itself.md)). A [release in a refine run](flow.md#releasing-the-issues-of-a-run) does, and so does `POST /v1/ready` of the web listener, with which a signed-in person [marks an issue as ready](read.md#hand-an-issue-over) ([ADR 0014](adr/0014-what-a-person-may-do-in-the-web-app.md)); its reason says that the web app was used. No command releases an issue with the app.
 
 A comment of a bot counts only when all of this holds, else it counts for nothing and an earlier mark still decides:
 
