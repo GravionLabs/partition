@@ -27,6 +27,10 @@ concurrency:
 
 jobs:
   verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [together-1, together-2, together-3, apart-1, apart-2, apart-3]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -44,4 +48,6 @@ jobs:
           package-manager-cache: false
       - name: Diagnosis
         shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
         run: bash scripts/diagnosis.sh
