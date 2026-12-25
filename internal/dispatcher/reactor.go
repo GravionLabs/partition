@@ -101,6 +101,9 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
+	// MissingPictures says why the pull request with these facts lacks the
+	// pictures the change of one of the paths needs, empty when it lacks none.
+	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -1704,6 +1707,17 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
+	}
+	// Before the question whether a person merges: a person sees the pictures too.
+	if len(m.Pictures) > 0 {
+		switch why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		case why != "":
+			o.Reason, o.Error = flow.RefusedNoPictures, why
+			return flow.EventMergeRefused, o
+		}
 	}
 	reason, why := flow.RefusedWorkflowFiles, ""
 	if m.Sync != nil {

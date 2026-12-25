@@ -5458,5 +5458,123 @@
         }
       }
     ]
+  },
+  {
+    "item": {
+      "repo": "GravionLabs/sandbox",
+      "number": 7,
+      "step": "review",
+      "sessions_used": 1,
+      "state": {
+        "branch": "agent/7-delivery",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "job": {
+          "base": "main",
+          "counted": false,
+          "harness": "claude",
+          "priority": 2,
+          "prompt": "Review #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "result_schema": "verdict",
+          "role": "review",
+          "tier": "strong",
+          "user": "owner"
+        },
+        "pull": 12
+      }
+    },
+    "name": "a policy with pictures asks an item of this version for none: the merge names no path",
+    "policy": {
+      "user": "owner",
+      "base": "main",
+      "harness": "claude",
+      "tier": "standard",
+      "strong_tier": "strong",
+      "budget": 5,
+      "conflict_budget": 2,
+      "strong_from": 4,
+      "prompts": {
+        "fix": "Fix #{pull} on {branch}:\n{findings}",
+        "implement": "Implement {repo}#{item} on {branch}.",
+        "repair": "Repair #{pull} on {branch}:\n{findings}",
+        "review": "Review #{pull} at {head}."
+      },
+      "base_timeout_minutes": 120,
+      "pictures": [
+        "web/"
+      ]
+    },
+    "steps": [
+      {
+        "event": {
+          "position": 201,
+          "source": "dispatcher",
+          "key": "k/201",
+          "type": "job.result",
+          "time": "2030-01-02T10:00:00Z",
+          "payload": {
+            "outcome": "succeeded",
+            "result": {
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "evidence": [
+                {
+                  "criterion": "1 the token is not logged",
+                  "met": true,
+                  "note": "fails without the change",
+                  "path": "internal/worker/run.go",
+                  "symbol": "run",
+                  "test": "TestTheTokenIsNotLogged"
+                },
+                {
+                  "criterion": "2 the docs name it",
+                  "met": true,
+                  "path": "docs/worker.md"
+                }
+              ],
+              "findings": [],
+              "verdict": "approve"
+            },
+            "summary": "done"
+          }
+        },
+        "decision": {
+          "step": "merge",
+          "state": {
+            "branch": "agent/7-delivery",
+            "pull": 12,
+            "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "request": 201
+          },
+          "actions": [
+            {
+              "kind": "merge",
+              "pull": 12,
+              "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "gates": [
+                "checks-green",
+                "approved-commit"
+              ],
+              "method": "squash"
+            },
+            {
+              "kind": "mirror",
+              "step": "merge"
+            }
+          ],
+          "events": [
+            {
+              "type": "item.step_changed",
+              "key": "step_changed",
+              "payload": {
+                "at": "2030-01-02T10:00:00Z",
+                "from": "review",
+                "to": "merge"
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 ]
