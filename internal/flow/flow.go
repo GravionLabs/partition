@@ -295,6 +295,10 @@ type Action struct {
 	// Pictures are the paths of Policy.Pictures on a merge: a pull request
 	// that changes one and links no picture is refused with RefusedNoPictures.
 	Pictures []string `json:"pictures,omitempty"`
+	// Looked are the pictures the approval names, each by its path on
+	// PicturesBranch, on a merge with Pictures: a pull request that needs
+	// pictures and links another one is refused with RefusedPicturesUnseen.
+	Looked []string `json:"looked,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.

@@ -372,6 +372,9 @@ type Evidence struct {
 	Path      string `json:"path,omitempty"`
 	Symbol    string `json:"symbol,omitempty"`
 	Note      string `json:"note,omitempty"`
+	// Pictures are the pictures of the pull request the review looked at, as
+	// links or paths on the branch of the pictures.
+	Pictures []string `json:"pictures,omitempty"`
 }
 
 // ReportEntry is one point of a report.

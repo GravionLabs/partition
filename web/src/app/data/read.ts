@@ -558,6 +558,7 @@ export interface ReadEvidence {
   path?: string;
   symbol?: string;
   note?: string;
+  pictures?: string[];
 }
 
 /** The reviews of one item. */

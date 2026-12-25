@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -500,7 +501,7 @@ func TestEvidenceThatCannotBeReadIsLeftOut(t *testing.T) {
 		if err != nil || len(reviews) != 1 || reviews[0].Result.Verdict != "approve" || len(reviews[0].Result.Findings) != 1 {
 			t.Fatalf("%q: %+v, %v", c.evidence, reviews, err)
 		}
-		if got := reviews[0].Result.Evidence; !slices.Equal(got, c.want) {
+		if got := reviews[0].Result.Evidence; !slices.EqualFunc(got, c.want, func(a, b protocol.Evidence) bool { return reflect.DeepEqual(a, b) }) {
 			t.Errorf("%q: %+v, want %+v", c.evidence, got, c.want)
 		}
 	}
