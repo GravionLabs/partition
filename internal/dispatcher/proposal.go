@@ -160,18 +160,28 @@ type proposalLog struct {
 	marks map[int]events.ProposalMark
 }
 
-func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposalLog, error) {
-	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{},
-		causes: map[int]string{}, written: map[string]int{}}
+// proposalEvents returns the events of the proposals of all repositories, the
+// oldest first.
+func proposalEvents(ctx context.Context, s *store.Store) ([]store.Event, error) {
 	var all []store.Event
 	for _, typ := range []string{EventProposalWritten, EventProposalSkipped, EventProposalState} {
 		found, err := s.RepoEventsSince(ctx, store.SourceDispatcher, typ, time.Time{})
 		if err != nil {
-			return out, err
+			return nil, err
 		}
 		all = append(all, found...)
 	}
 	slices.SortFunc(all, func(a, b store.Event) int { return int(a.Position - b.Position) })
+	return all, nil
+}
+
+func readProposalLog(ctx context.Context, s *store.Store, repo string) (proposalLog, error) {
+	out := proposalLog{settled: map[string]bool{}, open: map[int]bool{}, marks: map[int]events.ProposalMark{},
+		causes: map[int]string{}, written: map[string]int{}}
+	all, err := proposalEvents(ctx, s)
+	if err != nil {
+		return out, err
+	}
 	for _, ev := range all {
 		var p proposalRecord
 		if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -311,6 +321,7 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	}
 	r.mu.Lock()
 	r.proposalRead[repo] = now
+	r.proposalSeen[strings.ToLower(repo)] = seenProposals(existing, now)
 	r.mu.Unlock()
 	for i := range existing {
 		if mark, ok := log.marks[existing[i].Number]; ok {
@@ -345,6 +356,32 @@ func (r *Reactor) proposeRepo(ctx context.Context, repo string, observe, learn b
 	delete(r.proposalRetries, repo)
 	r.mu.Unlock()
 	return nil
+}
+
+// SeenProposal is what the last read of a proposal found beyond its state. It
+// is kept in memory only: the log has no text of an issue.
+type SeenProposal struct {
+	Title     string
+	CreatedAt time.Time
+	ReadAt    time.Time
+	// Refining says that a refine run collects it.
+	Refining bool
+}
+
+func seenProposals(existing []events.ProposalIssue, now time.Time) map[int]SeenProposal {
+	out := map[int]SeenProposal{}
+	for _, p := range existing {
+		out[p.Number] = SeenProposal{Title: p.IssueTitle, CreatedAt: p.CreatedAt, ReadAt: now.UTC(), Refining: p.Refining}
+	}
+	return out
+}
+
+// SeenProposal returns what was read of a proposal since the start.
+func (r *Reactor) SeenProposal(repo string, number int) (SeenProposal, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	seen, ok := r.proposalSeen[strings.ToLower(repo)][number]
+	return seen, ok
 }
 
 type proposalTrackerError struct{ err error }
