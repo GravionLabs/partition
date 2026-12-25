@@ -65,7 +65,7 @@ This is the one place that names what partition does not do yet, with the issue 
 | A webhook ingress | the dispatcher takes webhooks, but nothing makes it reachable for GitHub; the guide uses the reader | [#470](https://github.com/GravionLabs/partition/issues/470), [#547](https://github.com/GravionLabs/partition/issues/547) |
 | Flows as a subprocess, gates that are scripts | flows and gates are Go in the binary | none |
 | Work on found faults, and later improvements, without a ready mark by a person, within limits | a person marks every issue as ready, also [proposals](flow.md#proposals-from-a-report) and the [faults of a candidate](flow.md#faults-and-the-loop) | [#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297) |
-| Accepted lessons reach later sessions | a [`learn` task](#learn-from-findings) that a person starts proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
+| Accepted lessons reach later sessions | a [`learn` task](tasks.md#learn-from-findings) that a person starts proposes rules for findings that come back; an accepted one takes effect as an ordinary issue, and partition gives no accepted lesson to a session itself, so one counts as far as the repository or the harness reads it | [#153](https://github.com/GravionLabs/partition/issues/153) |
 | Sorting what users and a running product report | a person reads new issues; signals from operation do not reach the tracker | [#533](https://github.com/GravionLabs/partition/issues/533), [#535](https://github.com/GravionLabs/partition/issues/535) |
 | Breaking an idea down into ready issues | a planning task proposes a better text for one written issue | [#510](https://github.com/GravionLabs/partition/issues/510) |
 | A second coding agent | sessions run with Claude Code only | [#536](https://github.com/GravionLabs/partition/issues/536) |
@@ -271,7 +271,7 @@ In a terminal of its own, or a pane of [poimen](https://github.com/GravionLabs/p
 partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key
 ```
 
-`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports, and the optional [sign-in](#sign-in-keycloak-on-server) one. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
+`--listen` takes the LAN address of `server` with a port, for example `192.168.1.10:8443`. The dispatcher refuses an address with no host or one that listens on every interface, so it is reachable on the LAN only. The dispatcher opens nothing else on `server`; the optional [log viewer](#logs-seq-on-server) has its own two ports, and the optional [sign-in](web-app.md#sign-in-keycloak-on-server) one. The reader reads GitHub once at start and every `github.reconcile` (5 minutes by default; `--reconcile` overrides it). Stop it with Ctrl-C.
 
 ## 6. Start the workers
 
@@ -322,7 +322,7 @@ With processes started with `--pid-file`, [one command](#update-with-one-command
 
 1. Ctrl-C in each worker terminal, and wait until it says `Stopped.`, so running sessions report to the dispatcher that gave them out.
 2. Ctrl-C in the dispatcher terminal.
-3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
+3. On `server`, [install](#install-from-a-release) the new version and take [its files of `deploy/`](#the-files-of-deploy). Copy `deploy/.env` into the new `deploy/`, and your own files beside `deploy/` into the new directory: `partition.yaml` and the files it names by a relative path, `dispatcher.crt`, `dispatcher.key`, and, if you have them, `worker.yaml`, the token files and the [certificates for browsers](web-app.md#certificates-for-browsers). `cp -p` keeps the mode 0600 of keys and tokens. Change full paths in these files that still point to the old directory. Steps 4 to 6 run in the new directory. With a binary built from the repository the directory stays the same, and there is nothing to copy. The database volume stays, as long as the folder is still called `deploy`. A running Postgres needs nothing.
 4. `partition db migrate`, then `partition config check partition.yaml`.
 5. Start the [dispatcher](#5-start-the-dispatcher-on-server).
 6. On each worker machine, install the same version and start the [worker](#6-start-the-workers) in the directory that holds its `worker.yaml` and token file. If you take the files of `deploy/` there too, copy these two into the new directory first.
@@ -456,7 +456,7 @@ partition token revoke alice laptop
 
 Commits a session had not pushed stay on the old machine, on [kept branches](worker.md#kept-branches). Do not run two workers with one token: the dispatcher takes them for one.
 
-An admin does the same in the [web app](#add-and-remove-workers).
+An admin does the same in the [web app](web-app.md#add-and-remove-workers).
 
 `token create` with the name of an existing worker replaces its token. The running worker is refused at its next request: it drops its sessions without reporting them, and ends.
 
@@ -694,7 +694,7 @@ compose exec dispatcher partition status --dispatcher https://dispatcher:8443 \
   --token-file /etc/partition/read.token --fingerprint <fingerprint>
 ```
 
-For the [web app](#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above; `partition.yaml` needs its `web` section. The compose file expects `web.crt` and `web.key` in the directory. Make them for the name of `server` with the [CA for browsers](#certificates-for-browsers), whose key stays outside that directory:
+For the [web app](web-app.md#web-app), add `-f deploy/compose.dispatcher.web.yaml` after the first file in `compose()` above; `partition.yaml` needs its `web` section. The compose file expects `web.crt` and `web.key` in the directory. Make them for the name of `server` with the [CA for browsers](web-app.md#certificates-for-browsers), whose key stays outside that directory:
 
 ```sh
 partition cert server --cert "$dir/web.crt" --key "$dir/web.key"    # where ca.crt and ca.key are
@@ -710,7 +710,7 @@ cert ca --host <server name> --ca-cert /ca/ca.crt --ca-key /ca/ca.key
 cert server --ca-cert /ca/ca.crt --ca-key /ca/ca.key --cert /etc/partition/web.crt --key /etc/partition/web.key
 ```
 
-The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](#logs-seq-on-server) has: to keep it where no log viewer runs, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](#change-the-realm-later) to the new address.
+The address of the app is `https://<server name>:8446/`. The default port was 8444 before, which the [log viewer](#logs-seq-on-server) has: to keep it where no log viewer runs, set `PARTITION_WEB_PORT=8444`; else change `PARTITION_WEB_URL` and [the realm](web-app.md#change-the-realm-later) to the new address.
 
 `compose stop` stops both; `docker stop` ends the dispatcher cleanly. There is no restart policy: after a reboot, start it again. `compose down` keeps the database, `down --volumes` deletes it.
 
@@ -817,7 +817,7 @@ In an issue with the label `bug`, write on a line of its own which delivered iss
 Caused by: #<n>
 ```
 
-`<n>` is the number of the issue that was delivered, not of its pull request. The line is not read in a code fence or an HTML comment. The dispatcher reads it with the next interval of its reader, and [the report](#report) counts it. The issue needs no accept label and no ready mark. Remove the line or the label, or close the issue as not planned, and it no longer counts ([what is recorded](github-app.md#bug-issues)).
+`<n>` is the number of the issue that was delivered, not of its pull request. The line is not read in a code fence or an HTML comment. The dispatcher reads it with the next interval of its reader, and [the report](report.md#report) counts it. The issue needs no accept label and no ready mark. Remove the line or the label, or close the issue as not planned, and it no longer counts ([what is recorded](github-app.md#bug-issues)).
 
 ## Read the state
 
@@ -843,7 +843,7 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Waiting:** the other open items with their step, since when a session waits for a worker and [why](read.md#why-a-job-waits).
 - **Waiting for a blocker:** the [issues that only open blockers hold back](read.md#issues-that-wait-for-a-blocker), with these, the time of the read and the title. They are no items yet.
 - **Blockers unknown, repository not read yet:** those repositories. Only while there is one.
-- **Tasks:** the [tasks](#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
+- **Tasks:** the [tasks](tasks.md#start-a-task) that are not done or dropped, with what they do; the done and dropped ones are only counted. Only when there is a task.
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
@@ -883,7 +883,7 @@ These tools only read and show what the read token may see. A long answer is cut
 
 ### Sign in at the command line
 
-A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](#web-app) does. It needs the web app and [Keycloak](#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](#certificates-for-browsers) on your machine:
+A person signs in once in the browser, and `partition mcp --write` then acts with their roles, as the [web app](web-app.md#web-app) does. It needs the web app and [Keycloak](web-app.md#sign-in-keycloak-on-server), an account [linked to a user](configuration.md#web-app), [`web.cli_client_id`](configuration.md#web-app) in `partition.yaml`, and `ca.crt` of [`partition cert ca`](web-app.md#certificates-for-browsers) on your machine:
 
 ```sh
 partition login --web https://<server name>:8446 --ca-file /home/<you>/.config/partition/ca.crt
@@ -893,7 +893,7 @@ It prints an address and a code. Open the address on any device with the CA inst
 
 The sign-in asks for the scope `offline_access`, so it does not end with the session of your browser. It lasts as long as the identity provider keeps such a session: in Keycloak 30 days without use. `partition logout` ends it at the provider and removes the file; when the provider cannot be reached, the file is kept, so that you can run it again. When a sign-in has ended, the tools say so: run `partition login` again.
 
-**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](#first-administrator) with `kc` as there:
+**A realm that exists** is not imported again, so add the client `partition-cli` by hand, once, as an [administrator](web-app.md#first-administrator) with `kc` as there:
 
 ```sh
 kc create clients -r partition -s clientId=partition-cli -s 'name=partition command line' \
@@ -921,7 +921,7 @@ Without `--write` or without a sign-in the server has only the tools that read, 
 | :-- | :-- | :-- |
 | `pause`, `unpause` | the pause of a repository (`repo`), or without it of the instance; `pause` takes a `reason` | `partition-admin`; a repository of yours also `partition-operator` |
 | `set_slots` | the limit of the slots of a worker (`user`, `worker`, `slots`, optionally `until`); `slots` null removes it | `partition-operator` for your workers, with `partition-admin` too for every worker |
-| `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](#hand-over-to-poimen) |
+| `give_back` | a handed-over item (`repo`, `number`) goes back to partition | as for [Hand over to poimen](web-app.md#hand-over-to-poimen) |
 | `set_cost_limit` | the cost limit of a day (`usd`, optionally `time_zone`); `usd` null ends it | `partition-admin` |
 | `set_schedule` | the schedule of a worker (`user`, `worker`, `time_zone`, `schedule`); `schedule` null removes it | `partition-operator` for your workers, `partition-admin` for every worker |
 
@@ -962,581 +962,15 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), a [list of all items](#all-items), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
-
-```sh
-partition cert server --cert web.crt --key web.key
-partition dispatch --listen <server LAN address>:8443 --config partition.yaml --cert dispatcher.crt --key dispatcher.key \
-  --web-listen <server LAN address>:8446 --web-cert web.crt --web-key web.key
-```
-
-`--web-listen`, `--web-cert` and `--web-key` go together; without them nothing new listens. As `--listen`, `--web-listen` refuses an address with no host or one of every interface. No exchange of workers and no read token exists on this listener, and nothing of the app on the other one. `GET /v1/me` says who is signed in; a new account answers 403 with its `sub`, which `partition user link <user> <sub>` [links to a user](configuration.md#web-app). The log names the reason a token was refused, never the token. The web app has port 8446, here and in the compose file: 8444 is that of the [log viewer](#logs-seq-on-server), 8445 that of [Keycloak](#sign-in-keycloak-on-server).
-
-For the Keycloak of `deploy/`, with `ca.crt` of `partition cert ca` beside `partition.yaml`:
-
-```yaml
-web:
-  issuer: https://<server name>:8445/realms/partition
-  audience: partition-dispatcher
-  client_id: partition-web
-  cli_client_id: partition-cli
-  keys_url: https://<server name>:8445/realms/partition/protocol/openid-connect/certs
-  ca_file: ca.crt
-  roles_claim: realm_access.roles
-  admin_role: partition-admin
-  operator_role: partition-operator
-```
-
-A signed-in person reads the [state, the event stream, the findings and the events of an item](read.md#a-signed-in-person) here: their own, and with the role `partition-admin` those of every user. Beside the [pause, slot limit and give-back](read.md#pause-slots-and-giving-back), which the app offers as [Pause and unpause in the web app](#pause-and-unpause-in-the-web-app), on the [page of a worker](#settings) and as [Give back to partition](#give-back-to-partition), there are two more writes: the roles may also [read and change settings](read.md#read-and-change-settings), in the app on [Settings](#settings), and [take an item over](read.md#take-an-item-over). A take-over needs the role `partition-operator`, for the person's own items, and `partition-admin` too for the items of other users; `partition-admin` alone takes nothing over. In the app this is [Hand over to poimen](#hand-over-to-poimen). The log line of each request names the user. A person may have 8 event streams open; a ninth is refused with 429.
-
-### Open the app
-
-On a device with the [CA installed](#install-the-ca-on-a-device), open `https://<server name>:8446/`, the address of `--web-listen`, which `PARTITION_WEB_URL` of [Keycloak](#sign-in-keycloak-on-server) has to name. Sign in with your [account](#first-account); the account needs a [link to a user](configuration.md#web-app). After the sign-in you are at the address you asked for.
-
-### The status bar
-
-Every page has the status bar of the app at its foot. It says whether what you see is current:
-
-- **Live**: the app follows the stream of the dispatcher.
-- **Reconnecting**: a stream ended and the next one is being opened.
-- **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
-
-Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. While a base is [red](read.md#red-bases), the bar says **The base of owner/repo is red**, or for more than one their number, as **2 bases are red**; pointing at it names each repository and branch. It goes when the base is green again. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
-
-### The control room
-
-The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. A worker not seen for two minutes is marked as silent. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
-
-The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible.
-
-An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
-
-#### The order under Waiting
-
-**Place 1**, **Place 2** and so on say in which order waiting jobs start when slots get free. A [place](read.md#places-of-the-waiting-jobs) is counted among the jobs of one user that a free slot is all they wait for, in the order a worker that could take every one of them would take them. It is no promise and no estimate of a time: it holds while nothing else starts, ends or arrives, a worker without the tags of place 1 takes a later one, and a change of a priority or of the work in progress changes it. **Waiting** lists the jobs with a place first, by place, and of the same place of several users the oldest first. Everything else follows, [high first and low last](#priority-in-the-web-app), jobs by age before the issues that wait for a blocker. A job that waits for another reason has no place. Places can have gaps, as for a job of a [task](read.md#tasks), which is not listed, or with the repository filter. A dispatcher of an older version of partition sends no places, and then the whole list has that second order.
-
-#### What needs you
-
-**Needs you** holds everything that waits for a person. Each row names its kind, the reason and, where the state has one, its age, and opens the place that helps:
-
-| Kind | Listed | The row opens |
-| :-- | :-- | :-- |
-| **Handover** | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
-| **Release** | an open [release](#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
-| **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
-| **Failed task** | a task that ended as `failed`, with the reason and the command that prints its report; it stays in the list, as the state keeps it | the repository on GitHub, as a task has no page |
-| **Silent worker** | a worker not seen for two minutes while a job waits that it could take: of its user, with tags it has, and held back by neither a pause, the cost limit nor a missing grant. The age is that of its last heartbeat | the [page of the worker](#settings) |
-| **Cost limit** | the [daily cost limit](#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
-| **Refused setting** | a worker refused [settings of the store](worker.md#settings-of-the-dispatcher), with each key and reason | the [page of the worker](#settings) |
-
-Handovers come first and the other kinds follow in the order of the table; within a kind the oldest comes first where the state has a time, which it has for handovers and silent workers only. The repository filter narrows handovers, releases and failed tasks; the other rows belong to the instance and are always shown. The number of rows stands before the title of the browser tab, as `(2) Control room`, on every page. When nothing waits, the list says **Nothing needs you.**
-
-#### The times of a delivery
-
-Both pages show three medians of the items partition merged ([figures of a period](read.md#figures-of-a-period)):
-
-- **Accepted to merged**: from when partition accepted an issue to its merge.
-- **Waited for start**: from that acceptance to the start of the first session for the item. Marking many issues as ready at once makes this longer, not the delivery.
-- **Start to merged**: from the start of that session to the merge.
-
-Time behind a blocker is before the acceptance and in none of them. For one item the last two add up to the first; medians do not add up. An item merged without a session of partition counts in the first only. **What the times count**, below the figures, says this on the page and opens by keyboard and touch. With a dispatcher that does not send the two parts yet, the pages show **Accepted to merged** alone.
-
-### The dashboard
-
-**Dashboard** in the navigation shows how deliveries develop over the last 7 or 30 days of your browser, today included and counted up to now, for all repositories or one. Period and repository are part of the address (`/dashboard?days=30&repo=<owner/repo>`), so a link and a reload show the same; without `days` it is 7.
-
-At the top stand items merged by partition, handovers, the three [times](#the-times-of-a-delivery) and the known cost ([figures of a period](read.md#figures-of-a-period)), each with the change against the 7 or 30 days before. Where one of the two periods has no data for a figure, the page says so instead of a change. A period of which nothing is known, no merge, handover or session, shows `No data`.
-
-The charts show per day of your time zone ([trends](read.md#trends-of-a-period)): items merged and handed over, the known cost in USD, working against waiting time in hours, and per worker the share of its slots in use in percent. Below each chart, **Values of …** opens the same numbers as a table. The table **Per repository** names the figures of each repository, the three times among them; a column heading sorts by it, and a row sets the repository filter. **All repositories** in the filter goes back.
-
-The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
-
-A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. With a repository selected both texts speak of that repository only, as partition may have run sessions for others. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
-
-### All items
-
-**Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
-
-**Search** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Step**, **User** and **Priority** filter the list, and **Mine** leaves the items of your user. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
-
-Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, and the column headings, which sort, stand above the rows.
-
-![The list of items of the demo: the search, the filters for step, user and priority and the box Mine above a table with number, title, repository, user, step, priority, sessions and pull request.](images/items-light.png)
-
-The same list [in the dark theme](images/items-dark.png), and at 400 px [light](images/items-narrow-light.png) and [dark](images/items-narrow-dark.png).
-
-### The page of an item
-
-`https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
-
-The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below it is the way of the item. On a page at least 768 px wide (48rem) it is a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
-
-- It shows the steps and ways of the normal way. What is a disturbance, such as a step back from the merge to `fix`, a repair or a handover, is drawn only when the item met it; the switch **Show all disturbances** draws every step and way of the version.
-- Each step is **open**, **current**, **done**, **skipped** or **failed**, told in words and by a symbol. Skipped is what a merged item did not go through, and an optional step the item went past, such as a review that is switched off. Failed is a step the item left, whose last session failed or was lost, or whose merge was refused or failed. The ways the item took are marked too.
-- A step the item was in more than once says how often.
-- It follows live events. Once you zoomed or moved it, a step that is added does not move your view; **Fit** (or the key `0`) shows the whole flow again, and follows it from then on. The wheel, a double click beside the steps, `+` and `-` zoom, dragging and the arrow keys move.
-- Choosing a step, by click, Enter or space, marks its sessions in the timeline and brings the newest into view; **Clear** takes the marks away.
-
-On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), a bar stands there instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Diagram and bar appear once the whole history is read. For an item in `handover` the reason stands above the diagram, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
-
-The texts of the event log are shown in another way, here and in the [control room](#the-control-room): the code of a refused merge in plain words, such as "only a person may merge a change to workflow files" for `workflow_files` (a code the app does not know stays as it is recorded), and what stands between backticks as code. They stay text; HTML in them is not read.
-
-Once the whole history is read, the page shows the item in short, above the steps:
-
-- **Known cost**: the sum of the costs the sessions name, a lower bound, and for how many of the ended sessions it is known. Without any it says `unknown`, not 0.
-- **Time worked** and **Time waited**: of the time partition had the item, from its acceptance to its merge, handover or end, and again from when it got it back, the part with a session and the part without. Both grow while partition has it.
-- **Sessions**: how many, and how many per role, running ones among them.
-- **Review rounds**: the reviews that ended with a verdict.
-
-The timeline stands under a heading per day, the newest first. Each entry shows the time of day in your time zone and how long ago that was; a screen reader reads the exact time. Its main entries are the sessions, one each, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary, the tool calls and the findings of a review with path and line. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. Its outcome is a tag: `Succeeded`, `Failed`, `Lost` (its lease), `Stopped` (cancelled, also because its job was dropped), or for a review that ended `Approved` or `Changes asked for`; a running one is tagged `Running`. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
-
-What happened outside a session, such as a merge or a handover, has entries of its own. Step changes, requests and their outcomes, closes and the like that belong to one transition, each within a minute of the one before and with no session between, are one entry, named by the most telling of them; an opened pull request, new commits and finished checks stay entries of their own; a refused merge is one entry with the request, the refusal, the step change and the handover. Its **details** hold each of these events. A handover ends a transition, and a merge by a person, an acceptance, a give-back and a take-over begin one. Bookkeeping of the dispatcher, such as timers, claims and finished writes, is not shown, and neither is the withdrawal that GitHub's close of a merged item records. An event of a type the app does not know is shown by its name.
-
-Every entry, and every event in its details, has a **Link** with its address (`#job-<n>` or `#event-<position>`); opening such an address shows the entry and opens its details. What arrives live does not close open details.
-
-The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
-
-The app keeps the tokens in memory only, never in the storage of the browser, and renews them by itself. A reload asks Keycloak again and shows no form while its session lasts. It reads the state, follows the event stream and, while the page is visible, reads the state again every 15 s. **Sign out** is in the top bar, beside your name; it also ends the session at Keycloak.
-
-The texts of the app are US English. Dates, times and numbers follow the language of your browser, with the 12 or 24 hours it has, and are shown in your time zone. Amounts are US dollars, with the sign your language uses for them; a form still takes an amount written with a point.
-
-### Pause and unpause in the web app
-
-While something is [paused](#pause), every page of the app has a banner for each pause above its content: **the instance** or the repository, the reason, who paused and since when, in the time of your browser. The banner appears and goes without a reload, within 15 s, is announced to a screen reader and names the pause in words beside its color and icon. The repository filter hides none. Everyone who sees a pause sees its banner: that of the instance every person, that of a repository its user and `partition-admin`.
-
-With the role `partition-admin` or `partition-operator` every page also has the button **Pause**. It asks for the **Scope** and a **Reason**, both needed: `partition-admin` may choose the instance and every repository, `partition-operator` their own repositories. What is paused already is not offered; the repository of the filter is chosen beforehand. **Unpause** on a banner, there only when you may lift that pause, asks first, and says when the instance stays paused after the unpause of a repository.
-
-Each sends [one request](read.md#pause-and-unpause), and nothing is sent again by itself. The app says what became of it, a refusal as a sentence, one it does not know with its code. When no answer comes within 30 s it says that the outcome is not known, and reads the state anew.
-
-### Open in poimen
-
-An item in `handover` has the link **Open in poimen** on its [page](#the-page-of-an-item) and in its row under **Needs you** of the [control room](#the-control-room). An item in another step, one marked [`inactive`](read.md#what-an-item-is) and one of a repository that is not on GitHub as `owner/name` have none. The link is `poimen://task?repo=<owner/name>&issue=<n>&pr=<n>`, `pr` only when the item has a pull request. It sends nothing to the dispatcher and changes nothing there.
-
-[poimen](https://github.com/GravionLabs/poimen) shows the item and why it was handed over, and [asks before it does anything](https://github.com/GravionLabs/poimen/blob/main/site/guide/github.md#opening-an-item-from-a-link). It needs:
-
-- poimen installed on the computer of the browser, from the macOS app, a Windows installer, the `.deb` or the `.rpm`; the AppImage does not register the link;
-- a clone of the repository on that computer, where poimen expects it.
-
-A browser does not say when no program opens a link: if nothing happens, poimen is not installed or did not register it.
-
-### Hand over to poimen
-
-The [page](#the-page-of-an-item) of an item in work has the button **Hand over to poimen**. It is there when the flow of the item knows the take-over and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. An item that is new, handed over, merged, closed, `inactive` or an answered [report](flow.md#the-report-flow) has none, and the lists have no button.
-
-It asks first and names the item: the running session is stopped, changes it had not committed are lost, and partition goes on only when the item is [given back](#give-a-handed-over-item-back), with [Give back to partition](#give-back-to-partition) or on the command line. For a flow whose handover is final the dialog says so. **Cancel**, which has the focus, and Escape send nothing.
-
-**Hand over** [takes the item over](read.md#take-an-item-over), and the button is locked until the answer. The page then shows the item in `handover` with [Open in poimen](#open-in-poimen), which you click; nothing opens by itself. Wait 30 seconds before you work on the branch, since the session may still end.
-
-A refusal, for example because a merge has begun, is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
-
-### Give back to partition
-
-A handed-over item has the button **Give back to partition** on its [page](#the-page-of-an-item) and in its row under **Needs you**. It is the web form of [`partition item resume`](#give-a-handed-over-item-back). It is there when the item can be given back (its flow goes on after a handover, and it is not `inactive`) and your roles allow it: `partition-operator` for your own items, `partition-admin` too for those of other users. Do [what the reason asks for](handover.md) first.
-
-It asks first and says what happens next: a review of the pull request, which merges it when the review approves, or a new implementation when there is no open one, each with a new budget. **Cancel**, which has the focus, and Escape send nothing. **Give back** sends [one request](read.md#pause-slots-and-giving-back), and the button is locked until the answer. The item leaves **Needs you** once the dispatcher has followed, without a reload.
-
-A refusal is shown as a sentence, and the app reads the state anew. A sign-in that ended is renewed and the request sent once more. When no answer comes within 30 s, or the connection breaks, the app sends nothing again by itself: look at the state it then shows.
-
-### Priority in the web app
-
-The [page of an item](#the-page-of-an-item) has the choice **High**, **Normal**, **Low** of the [priority](#priority-of-an-issue) of its issue, and an issue that waits for a blocker has it in its row under **Waiting** of the [control room](#the-control-room). `partition-admin` changes every issue, `partition-operator` those of their own repositories ([rights](read.md#priority-of-an-issue)); who may not, sees the value. A merged, closed or `inactive` item and an answered [report](flow.md#the-report-flow) show their value only.
-
-The control shows the value of the dispatcher, not what you pressed: it changes when the dispatcher has taken the change, and the line below says what became of it. So it also says a refusal, that no answer came within 30 s (nothing is sent again by itself), and that someone else changed the value. An issue raised by another one says by which; set to low, it still counts as high.
-
-The control room and the [board](#the-board) mark such an issue with **High priority** or **Low priority** in words. In **Waiting** of the board, and among what has no [place](#the-order-under-waiting) in **Waiting** of the control room, high issues come first and low ones last; within a level the order is as described for each. **Running** and **Needs you** are not reordered. The keyboard focus stays on the control when its row moves.
-
-### Settings
-
-**Settings** in the navigation opens a settings view: a search field and a tree of pages on the left, one page on the right. **General** has the pages **Cost limit**, **Repositories** and **Labels**; **Workers** has the page **All workers**, for `partition-admin` the page **Add a worker**, and one page, `user / name`, for each worker you may see. Without that role the group is missing when there is no worker. The search finds a page by the name of the worker. The address names the page, such as `/settings/cost-limit` or `/settings/workers/alice/laptop/schedule`, so a link, the back button and a reload lead to it; an address that names no page shows the first one. In a window of 640 px or less the view is one column: first the list of pages, then the page, with **All settings** back to the list.
-
-The page of the [cost limit of the day](configuration.md#daily-cost-limit) shows what is in force and who changed it last and when; a setting that was never set says so.
-
-The page of a worker says how many sessions may run there, from when and until when. **Slots** shows the maximum, what the worker may use now, what is in use, and whether the maximum, the schedule or a [limit set by hand](#limit-the-slots-of-a-worker) decides, with its end. **Heartbeat** gives the last one, and marks a worker **silent** that was not heard for two minutes. A limit set by hand holds beside the schedule: while both hold, the number set by hand applies, also where the schedule names more. To set one, give a number from 0 to the maximum and, if it is to end by itself, a date and time in the time of your browser; **Remove limit** takes it away. The app asks before it sends, and running sessions go on. **Now and next** says in words what applies and what comes next; where the schedule and the time of the next change do not tell the number, it says only that another may apply. Below are the [schedule](configuration.md#schedule-of-the-slots) with the days, from, to and slots of each entry, and who changed it last and when. A worker without a schedule shows that its maximum counts, and **Add entry**.
-
-What your roles allow has a form, the rest is read-only and says which role is missing ([rights](read.md#read-and-change-settings)): `partition-admin` changes the cost limit and every schedule, `partition-operator` the schedules of their own workers (the [settings of workers](#all-workers-and-the-settings-of-a-worker) likewise), and without a role you change nothing. The [limit by hand](read.md#limit-the-slots-of-a-worker) has other rights: `partition-operator` sets it for their own workers, with `partition-admin` too for every worker, and `partition-admin` alone for none. Who is no admin reads the cost limit that holds, without who changed it.
-
-The limit is an amount in USD written with a point, such as `12.50`, and the time zone of the day. A schedule is its time zone and a table of entries, each with days, from, to (`HH:MM`, `to` also `24:00`) and slots; **Add entry** and **Remove** change their number. **Remove limit** and **Remove schedule** take the setting away. A new setting starts with the time zone of your browser. Where a schedule has another time zone than your browser, what comes next names both.
-
-Before anything is sent the app shows the current and the new value and asks, for a limit too. A value the dispatcher refuses is said at its field, and your input stays. What you typed and did not send is gone when you go to another page; the dialogs of the repositories ask first. When you leave a page while a change is on its way, the page says what became of it when you come back to it, as long as you stayed in the settings. When someone else changed the setting meanwhile, nothing is changed: the app shows their value and name and asks again. A limit by hand has no such check: the last one counts. When no answer comes within 30 s, the app sends nothing again by itself and reads anew.
-
-#### All workers and the settings of a worker
-
-The page **All workers** has a table of the workers with version, slots, state (**idle**, the number of sessions in use, or **silent**) and last heartbeat. Below it `partition-admin` sets the [defaults for all workers](configuration.md#settings-of-the-workers); anyone else is told that only an admin is shown and changes them.
-
-The page of a worker has, under **Settings**, the path of the clones, the worktree directory, the maximum of the slots, the shares (one per line, `owner/repo` and its slots), lending, the time limit and the grace time, and, not to be changed, the bound `max_slots` of its machine. Each says whether it is a value of its own or the default, and **Use the default** puts an own value back; on **All workers** the button is **Remove the default**. An empty field is not set: emptying one and saving does the same. The defaults are shown to `partition-admin` only, so an operator reads just **Default**. `partition-admin` changes every worker and the defaults, `partition-operator` their own workers.
-
-As long as they differ, what the worker applies stands beside what is set: the number of slots it registered, **Not applied yet** while it holds an earlier revision of the settings, and the reason when it [refused](worker.md#settings-of-the-dispatcher) a value; a refused number of slots stands there with the registered one. While the worker holds an earlier revision, the reason is named as that of earlier settings. The dispatcher is not told the applied value of the other keys, so none is shown. A worker that does not say it follows settings is named as such.
-
-Before anything is saved the app shows the current and the new value and asks. Before a path changes it says that new sessions use the new one and that clones, worktrees and kept branches at the old one are neither moved nor deleted. Before a default changes it names, key by key, the workers it holds for. A value the dispatcher refuses is said at its field, and a change by someone else is shown before you confirm again, as in the other forms. Both pages name the keys that stay in [`worker.yaml`](worker.md#configuration).
-
-#### Add and remove workers
-
-Only `partition-admin` sees and does this, for the workers of every user ([read.md](read.md#add-and-remove-workers)). It does what [`token create` and `token revoke`](store.md) do on `server`, and more for a removal. partition starts and stops no process: you start the worker on its machine.
-
-- **Add worker**, on the page **Add a worker**, asks for the user, who has to exist, and the name. The app shows the token **once**, with the command that puts it into a file at mode 0600, a `worker.yaml` to begin with that has the fingerprint of the dispatcher, and the command that starts the worker. **Done** closes it; the token is kept nowhere in the browser.
-- **New token**, on the page of a worker, asks first: the running worker ends at its next request and does not report its sessions. Use it also when the answer with a token was lost.
-- **Remove worker**, on the same page, asks first. It revokes the token and takes the worker out of the lists, with its schedule and limit; history and figures stay. A worker with a running session is not removed, and the app names the sessions.
-
-#### Repositories
-
-The page **Repositories** lists those you may see in one table: name, switched on or off, base, user, the labels that are not those of the instance, and what is switched on. The name sorts the table, and the field below it filters by name. In a window of 640 px or less each repository is a block of its own. [Rights](read.md#read-and-change-settings) are those above, and only `partition-admin` adds a repository and changes its base and user. Settings that stay in the file, such as routes, flows and who marks the issues of faults as ready, are not offered ([configuration](configuration.md#settings-in-the-store)).
-
-A row opens the dialog of its repository, by a click, Enter or Space, and closing it puts the focus back on the row. The dialog has an address, such as `/settings/repositories/alice/shop/settings`, so a link and a reload open it. It has the sections **State** with the switch, **Branch and user**, **Labels** (accept, skip and plan label), **Switched on for it** and **Release**. Each section after **State** has its own button and saves its fields together; what you typed in another section stays. When you close a dialog with something typed that is not saved, by its button, Escape, the back button or a link away from the settings, the app asks before it discards it. When a change is still on its way as you close the dialog, the dialog says what became of it when you open it again.
-
-Only `partition-admin` is offered adding and removing.
-
-To add repositories from the web app:
-
-1. On the page **Repositories**, press **Add repositories**. The dialog lists the [repositories your GitHub App can reach](read.md#repositories-the-github-app-can-reach): **Search by name** narrows the list, and you choose one or several. Those partition has are marked `added already` and cannot be chosen; archived ones are marked `archived`. **Read the list again** asks GitHub anew, for example after you installed the app on another repository. A repository that is not listed, or every one when the list cannot be read (the dialog says why), is chosen by writing `owner/name` and pressing **Choose this name**.
-2. Give the user whose workers take the jobs, once for all chosen ones; that user has to exist ([step 3](#3-the-user-the-repository-and-the-tokens)). The base branch of each starts with its default branch and can be changed. For a typed name that is not listed, write it.
-3. Press **Add the chosen** and confirm. They are added one after the other, and the dialog says what became of each beside its name: added, or why not. A refusal does not stop the others, and what was not added stays chosen. Closing the dialog meanwhile does not stop them either; open it again to see the result.
-4. Every added repository starts switched off. On `server`, give the user the grant: `partition user grant <user> <owner/repo>`. For a repository on GitHub, [install your app](github-app.md#create-your-app) on it.
-5. In its dialog, change labels, switches and release, and switch it on.
-
-To remove one, open its dialog and press **Remove** at its end. The app says what goes, its [settings](configuration.md#repositories-and-labels), and what stays, such as the repository on GitHub, the events, merged items and figures and the grants, and asks. The dispatcher refuses while the repository is switched on or has an issue, a task or a release in work, and the dialog shows what is still open.
-
-Before a change of user or base, and before switching on or off, the app says what follows and asks. When someone else changed another key meanwhile, your change keeps theirs.
-
-The page **Labels** has the two [labels of the instance](configuration.md#settings-in-the-store): the accept label and the skip labels. Only `partition-admin` sees their values and changes them; anyone else is told so. Each shows what is in force and who changed it last, and is set to the default (`ready`; `interactive` and `needs-decision`) or to labels you write, several separated by commas; **No skip label** skips nothing, which is not the default. Before another accept label is saved, the app says that open issues without it are not accepted any more, and names the repositories with an accept label of their own, which stay as they are. The page also lists, read-only, the labels whose name is fixed (the plan label is the default of a repository) with what each is for. Whatever the accept label is, an issue also needs the [ready mark](#mark-an-issue-as-ready).
-
-### The board
-
-**Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so. A cell without a card is a thin line.
-
-There is one column per step that has an item, whose header has the name of the step and both numbers, such as `implement`, `4 running, 13 waiting`. The order comes from the [flows](read.md#flows-and-routes) and versions the items on the board follow; steps of kind `person`, such as `handover`, come last. Several flows are merged: they are taken by name, the latest version first, and a step the earlier ones do not name stands after the step before it in its own flow, before the first step they share if there is none, and at the end if they share none. A step no flow names gets a column before those for a person. As long as the app has no answer of `GET /v1/flows`, the order is `new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`, then every other step by name, and `handover`.
-
-**Group by** replaces the two lanes with one per **Repository** or per **User**, each with its name as a heading; in a cell the running cards stand above the waiting ones. The choice is in the address (`?group=repo`, `?group=user`).
-
-Below 640 px the board is one list per step, the running cards above the waiting ones, and nothing scrolls sideways; grouped, the lists of each group follow its heading.
-
-A card has number and title, and the repository when more than one is shown and the board is not grouped by it; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
-
-In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. From 640 px on, many columns scroll sideways inside the board.
-
-### The workers
-
-**Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
-
-- **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
-- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
-- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
-- each account at its limit, with the time it is free again.
-- its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
-- each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
-- **Settings of** the worker, a link to its [page in the settings](#settings), for who may read them: `partition-admin` for every worker, anyone else for their own.
-
-The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
-
-### What the views mean
-
-| View | Means | What helps |
-| :-- | :-- | :-- |
-| Sign in | you are not signed in | **Sign in** |
-| Your session ended | the session at Keycloak is over, or was ended there | **Sign in again** |
-| Your account is not linked | the account sees nothing yet; the view shows its id | a person on `server` runs `partition user link <user> <id>`, then **Try again** |
-| Nothing here yet | the instance shows you no worker and no item | start a worker, or mark an issue as ready; it appears by itself |
-| The dispatcher cannot be reached | no state could be read, or the sign-in does not answer | check that dispatcher and Keycloak run; the app tries again by itself, or **Try now** |
-
-**Connection lost** in the [status bar](#the-status-bar) means that the stream to the dispatcher broke. What you see may be old. The app tries again, with growing waits up to 30 s, and resumes after the last event it got; the mark disappears by itself.
-
-**Not up to date** in the top bar means that the stream is there, but the last read of the state failed, so parts of what you see may be old. The app reads the state again every 15 s while the page is visible; the words disappear with the next read that succeeds.
+This section is on the page [The web app](web-app.md#web-app).
 
 ## Certificates for browsers
 
-A browser cannot pin a fingerprint as a worker does. For the web listener and Keycloak on `server`, partition makes a small CA that each device installs once. Today that serves the [sign-in](#sign-in-keycloak-on-server) on Keycloak's account page, the [web app](#web-app) and the [read side to a signed-in person](read.md#a-signed-in-person); a setup with workers only needs no CA. The certificate of [step 2](#2-certificate-on-server) and the pins of the workers stay as they are.
-
-**Whoever has `ca.key` can pose as `server` on every device that installed the CA.** It stays on `server`, at mode 0600, outside the repository. Never copy it to a device, a commit or an issue.
-
-### Make
-
-On `server`, outside the repository:
-
-```sh
-partition cert ca --host <server name>
-partition cert server --cert web.crt --key web.key    # the web listener
-```
-
-`<server name>` is the one host name or IP address that browsers will use. The CA is limited to it by name constraints and holds for five years; with a host name, that includes the names below it (`x.<server name>`). `cert ca` writes `ca.crt` and `ca.key` and prints the fingerprint of the CA. `cert server` writes a certificate and key for the same name, signed by the CA, valid for a year and never longer than the CA: `server.crt` and `server.key`, or the files of `--cert` and `--key`. The web listener has `web.crt` and `web.key`, as `compose.dispatcher.web.yaml` expects them. Both keys have mode 0600, and neither command overwrites a file. `--ca-cert`, `--ca-key`, `--cert` and `--key` name other files, for example a second certificate for Keycloak:
-
-```sh
-partition cert server --cert keycloak.crt --key keycloak.key
-```
-
-### Install the CA on a device
-
-Copy `ca.crt`, never `ca.key`, to the device and compare its fingerprint with the one `cert ca` printed:
-
-```sh
-openssl x509 -in ca.crt -noout -fingerprint -sha256
-```
-
-`openssl` prints it in upper case with colons and without `sha256:`.
-
-- **macOS** (Safari, Chrome): `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db ca.crt`
-- **Linux, Chrome and Chromium** (needs `certutil`, in `libnss3-tools` or `nss-tools`):
-
-  ```sh
-  mkdir -p ~/.pki/nssdb
-  certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n partition-ca -i ca.crt
-  ```
-
-- **Linux, `curl` and other programs** (Debian, Ubuntu): `sudo cp ca.crt /usr/local/share/ca-certificates/partition-ca.crt && sudo update-ca-certificates`
-- **Firefox** (macOS and Linux): Settings → Privacy & Security → Certificates → View Certificates → Authorities → Import, then trust it for websites.
-
-Restart the browser afterwards.
-
-### Renew
-
-Before the year ends, on `server`, move the old pair aside and make a new one; do the same for each further pair:
-
-```sh
-mv web.crt web.crt.old && mv web.key web.key.old
-partition cert server --cert web.crt --key web.key
-```
-
-Then restart what serves the certificate. The CA is the same, so no device has to be touched. `openssl x509 -in web.crt -noout -enddate` shows when a certificate ends.
-
-The CA itself ends after five years (`openssl x509 -in ca.crt -noout -enddate`). Then, or for another name, remove it from each device, make a new CA and certificates, and install the CA again.
-
-### Remove the CA
-
-On each device, the way it was installed:
-
-- **macOS:**
-
-  ```sh
-  security remove-trusted-cert ca.crt
-  security delete-certificate -c "partition CA <server name>" ~/Library/Keychains/login.keychain-db
-  ```
-
-- **Linux, Chrome and Chromium:** `certutil -d sql:$HOME/.pki/nssdb -D -n partition-ca`
-- **Linux, system store:** `sudo rm /usr/local/share/ca-certificates/partition-ca.crt && sudo update-ca-certificates --fresh`
-- **Firefox:** in the same list of authorities, select `partition CA <server name>` and delete it.
-
-On `server`, delete `ca.key`, the server keys and the certificates. If `ca.key` may have leaked, remove the CA from every device at once: no revocation exists.
+This section is on the page [The web app](web-app.md#certificates-for-browsers).
 
 ## Sign-in: Keycloak on server
 
-[Keycloak](https://www.keycloak.org/documentation) is the identity provider of the web app. It runs on `server` beside the store, with the realm `partition` from `deploy/keycloak/realm-partition.json`, in the home LAN only. Dispatcher and workers do not need it: with Keycloak stopped they run as before.
-
-Only the sign-in is reachable: a proxy takes HTTPS and passes `/realms/`, `/resources/` and `/.well-known/`, without the realm `master`. Keycloak publishes no port, no administration console is served, and you administer with `kcadm.sh` inside the container.
-
-### Start
-
-The store of [step 1](#1-database-on-server) has to run. Make the CA and a certificate for Keycloak as under [Certificates for browsers](#certificates-for-browsers), outside the repository:
-
-```sh
-partition cert server --cert keycloak.crt --key keycloak.key
-```
-
-Set these in `deploy/.env` (mode 0600, made in step 1). `openssl rand -hex 24` makes a password; use a different one for each.
-
-| Variable | Value |
-| :-- | :-- |
-| `KEYCLOAK_BIND_ADDRESS` | the private IPv4 address of `server` in the home LAN; any other, also `0.0.0.0`, is refused |
-| `KEYCLOAK_HOSTNAME` | the name of `server` that browsers use, the one the CA is limited to |
-| `KEYCLOAK_CERT_FILE` | the full path of `keycloak.crt` |
-| `KEYCLOAK_KEY_FILE` | the full path of `keycloak.key` |
-| `KEYCLOAK_DB_PASSWORD` | the password of the database user `keycloak` |
-| `KEYCLOAK_ADMIN_PASSWORD` | the password of the first administrator |
-| `PARTITION_WEB_URL` | the address of the web app, `https://<server name>:<port>`, without a path; the sign-in returns there and nowhere else |
-
-Optional are `KEYCLOAK_PORT` (8445), `KEYCLOAK_ADMIN_USER` (`partition-bootstrap-admin`) and `PARTITION_NETWORK`, the network of the project of `compose.yaml` (`deploy_default`; `docker network ls` shows it).
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml up -d
-docker compose -f deploy/compose.keycloak.yaml logs check keycloak-db keycloak    # when something is wrong
-```
-
-Every start first makes the database `keycloak` and its user in the store, if they are missing. That user cannot connect to the database `partition`, and no other user can connect without being granted it. The first start takes about a minute. Then this answers with the issuer `https://<server name>:8445/realms/partition`:
-
-```sh
-curl --cacert ca.crt https://<server name>:8445/realms/partition/.well-known/openid-configuration
-```
-
-### First administrator
-
-The user of `deploy/.env` is made once, for an empty database. Replace it with a named one. `kcadm.sh` asks for each password, so none goes into the shell history:
-
-```sh
-kc() { docker compose -f deploy/compose.keycloak.yaml exec keycloak /opt/keycloak/bin/kcadm.sh "$@"; }
-kc config credentials --server http://localhost:8080 --realm master --user partition-bootstrap-admin
-kc create users -r master -s username=<admin name> -s enabled=true
-kc set-password -r master --username <admin name>
-kc add-roles -r master --uusername <admin name> --rolename admin
-kc config credentials --server http://localhost:8080 --realm master --user <admin name>
-kc get users -r master -q username=partition-bootstrap-admin -q exact=true --fields id
-kc delete users/<id of that answer> -r master
-```
-
-`KEYCLOAK_ADMIN_PASSWORD` stays in `deploy/.env`, since Compose asks for it; it opens nothing after the user is deleted.
-
-### First account
-
-As the administrator, with `kc` as above. The password is temporary: the person sets their own at the first sign-in, at least 12 characters.
-
-```sh
-kc create users -r partition -s username=alice -s enabled=true \
-  -s email=alice@example.com -s firstName=Alice -s lastName=Example
-kc set-password -r partition --username alice --temporary
-kc add-roles -r partition --uusername alice --rolename partition-operator
-```
-
-`partition-operator` may [take an item over](read.md#take-an-item-over); `partition-admin` sees the items of all users. An account without a role sees its own items and workers. Five wrong passwords lock an account for a while, longer each time.
-
-The account page is `https://<server name>:8445/realms/partition/account/`; a person on a device with the [CA](#install-the-ca-on-a-device) signs in there.
-
-End the session of `kcadm.sh` when you are done:
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml exec keycloak rm -f /opt/keycloak/.keycloak/kcadm.config
-```
-
-### Further identity providers
-
-People can sign in with the account of their organization: with Microsoft Entra ID, with another OpenID Connect provider, or with both beside the accounts of Keycloak. The provider is an identity provider of the realm: Keycloak goes on issuing the token, so dispatcher and app stay as they are. Without the settings below the realm is as before and the sign-in page has no further button.
-
-**Register partition at the provider** as a confidential web application with the authorization code flow and this redirect address, `<alias>` being `entra` or `oidc`:
-
-```text
-https://<server name>:8445/realms/partition/broker/<alias>/endpoint
-```
-
-In Entra ID this is an app registration for accounts of your organization only, with a client secret, and under **Token configuration** the groups claim for the ID token. Choose "Groups assigned to the application": above 200 groups Entra ID leaves them out.
-
-**Put the settings in `deploy/.env`** (mode 0600, outside the repository). Leave the set of a provider you do not use empty.
-
-| Entra ID | Another provider | Value |
-| :-- | :-- | :-- |
-| `ENTRA_TENANT_ID` | `OIDC_ISSUER` | the id of your tenant (a GUID; `common` is refused), or the issuer address, `https` only, exactly as its discovery document names it |
-| `ENTRA_CLIENT_ID` | `OIDC_CLIENT_ID` | the client id of the registration |
-| `ENTRA_CLIENT_SECRET` | `OIDC_CLIENT_SECRET` | its secret; in single quotes if it has a `$` |
-| `ENTRA_ADMIN_GROUP` | `OIDC_ADMIN_GROUP` | optional: the group that gives `partition-admin`, in Entra ID its object id |
-| `ENTRA_OPERATOR_GROUP` | `OIDC_OPERATOR_GROUP` | optional: the group that gives `partition-operator` |
-| | `OIDC_CLIENT_AUTH_METHOD` | optional: how the secret is sent to the token address, `client_secret_basic` (the default) or `client_secret_post` if the provider or the registration accepts only that; Entra ID always gets `client_secret_post` |
-| | `OIDC_GROUPS_CLAIM` | optional: the claim that lists the groups (`groups`) |
-| | `OIDC_SCOPES` | optional: what is asked for (`openid profile email`), with a scope for groups if the provider needs one |
-| | `OIDC_NAME` | optional: the name on the button (`Organization`) |
-
-**Apply them**, with Keycloak running, as an [administrator](#first-administrator). This works for a new realm and for one in use:
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml run --rm provider <admin name>
-```
-
-It asks for the password of the administrator. It refuses incomplete settings, adds or updates the providers, and reads each discovery document, so Keycloak must reach the provider. Running it again changes nothing; accounts, links and sessions stay. Run it again after a change of a setting, for example a renewed secret. Besides the providers it puts into the realm:
-
-- the flow `partition first broker login`: the first sign-in through a provider makes a new account. If an account with the same email or user name exists, the sign-in is refused; accounts are never joined by email. To let such a person in, change or remove one of the two accounts, or [link them by hand](#link-an-account-of-a-provider).
-- the role `partition-provider-account` and the flow `partition browser`: an account that signs in through a provider has the role and cannot sign in with a password of Keycloak, even if one is set. So nobody keeps a way in after they left the organization. This also holds for a local account whose owner links it to a provider on the account page.
-
-#### Groups and roles
-
-A named group gives its role at each sign-in through the provider, and who is no longer in it loses the role at the next one. A role of such a group given by hand to an account of the provider is taken away the same way. Without a named group nobody gets a role by signing in, and you give roles with `kc add-roles` as for [any account](#first-account). If you empty a group setting and run the step again, the role goes at each person's next sign-in.
-
-Keycloak asks the provider only at a sign-in. A session lasts up to 10 hours, so a change at the provider can take that long. To end it at once, end the sessions of the account: `kc create users/<id>/logout -r partition`.
-
-#### Link an account of a provider
-
-A sign-in makes an account of the realm, and no user of partition and no link: until a person on `server` [links it](configuration.md#web-app), it sees nothing. **After the first sign-in**, the app shows the id to link.
-
-**Before the first sign-in** works if you know the `sub` the provider will send. Make the account, join it with the provider and link its id:
-
-```sh
-kc create users -r partition -s username=<name> -s enabled=true \
-  -s email=<email> -s firstName=<first> -s lastName=<last>
-kc get users -r partition -q username=<name> -q exact=true --fields id
-kc create users/<id>/federated-identity/<alias> -r partition -s userId=<sub> -s userName=<name>
-kc add-roles -r partition --uusername <name> --rolename partition-provider-account
-partition user link <user> <id>
-```
-
-The `sub` of Entra ID differs for every application and the portal does not show it, so link those people after their first sign-in.
-
-#### Switch a provider off
-
-Empty its settings in `deploy/.env`, so the step does not switch it on again, then disable it and end all sessions:
-
-```sh
-kc update identity-provider/instances/<alias> -r partition -s enabled=false
-kc create logout-all -r partition
-```
-
-The button is gone and its accounts cannot sign in. The accounts and their links stay; `enabled=true` brings them back. `kc delete identity-provider/instances/<alias> -r partition` removes the provider for good; delete its accounts too with `kc delete users/<id>`.
-
-#### What only a real tenant can show
-
-The sign-in is tested against a stand-in, the realm `entra-stub` of `deploy/standin/`, which is Keycloak itself. It starts a Keycloak of its own on `127.0.0.1:18480`, is no part of `scripts/verify.sh`, and is never started with the setup for operation:
-
-```sh
-PARTITION_STANDIN=1 go test -count=1 -v -run StandIn ./deploy
-```
-
-Check these once with your tenant: the redirect address and the consent screen; that the groups claim arrives with object ids; what happens without an `email` claim (Keycloak asks the person for the missing details); conditional access and multi-factor sign-in; and that someone removed from a group loses the role.
-
-### Backup and restore
-
-The database holds the accounts, their password hashes and the signing keys of the realm. Keep a backup at mode 0600, outside the repository:
-
-```sh
-(umask 077; docker compose -f deploy/compose.yaml exec -T postgres \
-  pg_dump -U partition --format=custom keycloak > keycloak.dump)
-```
-
-To restore, also onto a new store:
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml stop
-docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition --if-exists keycloak
-docker compose -f deploy/compose.keycloak.yaml up keycloak-db     # the empty database and its user
-docker compose -f deploy/compose.yaml exec -T postgres \
-  pg_restore -U partition --dbname=keycloak --no-owner --role=keycloak --exit-on-error < keycloak.dump
-docker compose -f deploy/compose.keycloak.yaml up -d
-```
-
-### Update
-
-Make a backup, read the [upgrading guide](https://www.keycloak.org/docs/latest/upgrading/), then change the image version in `deploy/compose.keycloak.yaml` (or take the repository's) and run `up -d` again. Keycloak migrates its database at the start; going back needs the backup.
-
-After a [renewed certificate](#renew), or a changed `deploy/keycloak/nginx.conf`:
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml restart proxy
-```
-
-### Change the realm later
-
-The realm file is imported only while the realm does not exist. [Further identity providers](#further-identity-providers) have a step of their own. A change of the file, or of `PARTITION_WEB_URL`, changes nothing by itself. Make the change with `kc`, for example a new address of the web app:
-
-```sh
-kc get clients -r partition -q clientId=partition-web --fields id
-kc update clients/<id of that answer> -r partition \
-  -s 'redirectUris=["https://<server name>:<port>/"]' -s 'webOrigins=["https://<server name>:<port>"]'
-```
-
-Or import the file anew. **This removes every account of the realm**; new accounts also have new ids.
-
-```sh
-kc delete realms/partition
-docker compose -f deploy/compose.keycloak.yaml up -d --force-recreate keycloak
-```
-
-A new `KEYCLOAK_DB_PASSWORD` in `deploy/.env` does not change the database user. Set the same one there with `docker compose -f deploy/compose.yaml exec postgres psql -U partition -c '\password keycloak'`, then run `up -d`.
-
-### Stop and removal of Keycloak
-
-```sh
-docker compose -f deploy/compose.keycloak.yaml stop    # accounts stay
-docker compose -f deploy/compose.keycloak.yaml down    # containers only, the database stays
-```
-
-To remove it for good, after `down` and while the store runs; all accounts are lost:
-
-```sh
-docker compose -f deploy/compose.yaml exec -T postgres dropdb -U partition keycloak
-docker compose -f deploy/compose.yaml exec -T postgres dropuser -U partition keycloak
-```
-
-Compose needs the values of `deploy/.env` for `stop` and `down`, so delete that file afterwards, with `keycloak.crt` and `keycloak.key`. Run `down` before you run `down` on the store, whose network Keycloak uses. After a reboot Keycloak stays stopped until you start it again, unless you added the [restart policies](#run-as-services).
+This section is on the page [The web app](web-app.md#sign-in-keycloak-on-server).
 
 ## See the findings of an item
 
@@ -1743,7 +1177,7 @@ While paused:
 
 A merge call that was already on its way to GitHub when the pause began still ends.
 
-A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
+A pause lasts until its `unpause`, also over a restart of the dispatcher. [`partition status`](#read-the-state) shows it with its reason, since when and who asked, and a waiting job names `paused` as its reason. The web app [shows it on every page, and sets and lifts it](web-app.md#pause-and-unpause-in-the-web-app). A second `pause` or `unpause` changes nothing; a new reason needs `unpause` first. The instance and each repository have their own pause: `partition unpause` without `--repo` ends the one of the instance only, and names the repositories that stay paused.
 
 ## Priority of an issue
 
@@ -1755,7 +1189,7 @@ partition priority owner/repo#12 normal
 partition priority
 ```
 
-The [web app](#priority-in-the-web-app) sets it too. It counts from the next claim on, without a restart, for an item, for an issue that waits for a blocker and for one that is not accepted yet; the command says which of the last two it is. It changes the order only: no running session is stopped, and tags, slots, limits, pauses and the cost limit hold as before.
+The [web app](web-app.md#priority-in-the-web-app) sets it too. It counts from the next claim on, without a restart, for an item, for an issue that waits for a blocker and for one that is not accepted yet; the command says which of the last two it is. It changes the order only: no running session is stopped, and tags, slots, limits, pauses and the cost limit hold as before.
 
 A worker takes waiting jobs in this order:
 
@@ -1786,7 +1220,7 @@ The number goes from 0 to the maximum, which is the `slots` the worker registere
 - It holds from the next pull of the worker, without a restart of worker or dispatcher, and also after a restart of both.
 - Running sessions go on. No new job is given out until fewer run than allowed.
 - With 0 the worker gets none. It stays registered and goes on pulling, so it is not silent.
-- `--until <time>`, a later time in the forms [`report`](#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
+- `--until <time>`, a later time in the forms [`report`](report.md#report) takes, ends the limit by itself. A new number replaces the limit, with its end or without one.
 - A limit stays with the worker. When it registers with fewer slots than the limit, its slots count.
 
 For times that repeat, give the worker a [schedule](configuration.md#schedule-of-the-slots) on `server`, for example one slot by day and all at night:
@@ -1809,108 +1243,7 @@ A number set by hand comes before the schedule until it ends or is cleared; then
 
 ## Start a task
 
-A [task](flow.md#tasks) is a session that delivers no issue. On `server`, with `PARTITION_DATABASE_URL` set:
-
-```sh
-partition task start answer acme/website
-partition task start answer acme/website --cause 4f2a9c1
-```
-
-The running dispatcher goes on with it, and a worker of the repository's user takes it like any session. The same `--cause` starts one task; without one, the task of that kind and repository that has not ended is returned instead of a second one (of [`refine`](#refine-an-issue) the task of the same issue). A task of a repository that the [store does not hold](configuration.md#repositories-and-labels) ends as `failed`. [`partition status`](#read-the-state) lists the tasks, and the answer of `answer` is the summary of its `job.result`.
-
-`--needs <tag>` names a tag the worker must have, such as `browser`, as the label `needs:<tag>` does for an issue; give it once per tag. When no worker of a user of the repository has all of them, the command says that the task waits.
-
-### Observe a period
-
-```sh
-partition task start observe acme/website --since 2026-12-16
-partition task show 'acme/website#task-12'
-```
-
-An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository, those of project reviews not counted, no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
-
-One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
-
-### Learn from findings
-
-```sh
-partition task start learn acme/website
-partition task start learn acme/website --since 2026-12-01
-partition task show 'acme/website#task-13'
-```
-
-A [`learn`](flow.md#learning-from-findings) task reads the review findings since `--since` and proposes rules for those that come back. Without `--since` the period starts where the last `learn` task of the repository that ended `done` started, else 7 days ago. The session changes nothing. The dispatcher writes at most 5 proposals as [issues that are not marked as ready](flow.md#learning-from-findings): read each, then mark it ready or close it (as not planned to decline it). Putting an accepted one into effect is an ordinary issue. A worker of an earlier version ends the session as `failed`, so [update the workers](#with-partition-update) first.
-
-### Refine an issue
-
-```sh
-partition task start refine acme/website --issue 12
-partition task show 'acme/website#task-15'
-```
-
-A [`refine`](flow.md#refining-an-issue) task compares issue 12 with the code of the base and returns the verdict `fine`, `changed` or `questions` with a title, a complete body, blockers, size and, when needed, a split and questions. It writes nothing to GitHub: take over what you want by hand. `task show` prints the whole result. Without `--cause` a second start for the same issue returns the task that has not ended; another issue gets a task of its own. [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
-
-### Refine several issues
-
-```sh
-partition settings repo set acme/website --refine-issues --by alice
-partition refine start acme/website
-partition refine start acme/website --issue 12 --issue 14
-partition refine show acme/website
-partition refine discard acme/website
-```
-
-`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. `refine discard` ends the run, so that a new one can start.
-
-### Review a project
-
-```sh
-partition task start project-review acme/website
-partition task start project-review acme/website acme/shop
-partition task show 'acme/website#task-14'
-```
-
-A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
-
-The command takes several repositories and starts one task for each, naming it. A repository that is refused is named with the reason and does not stop the others; the exit code is then 1. `--cause`, `--needs` and `--allow-cost` hold for each of them.
-
-One review runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)). A dropped task is no run.
-
-#### Review on a rhythm
-
-Instead of by hand, the dispatcher starts the review of a repository [every few weeks](configuration.md#rhythm-of-project-reviews), for [the reasons and limits](flow.md#reviews-on-a-rhythm) of a start. `partition settings repo show` says for each when the next one is due, in the time zone of the rhythm, and why none starts; the dialog of the repository in the web app says the same. A time in the past means that it is due and held back.
-
-```text
-acme/website: on {…}
-  project-review every 4 weeks: next due 2027-01-22 02:00 CET; none starts: the instance is paused
-```
-
-### Try out the merged result
-
-Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:
-
-```sh
-partition task start acceptance acme/website --needs browser
-partition task start acceptance acme/website --since 4f2a9c1
-partition task start acceptance acme/website --since 2026-12-22T08:00
-```
-
-The session is given the items merged since a point, by partition or by hand, with their numbers and titles; merges that were [taken back](#take-a-merge-back) are left out. `--since` names that point:
-
-| `--since` | Items merged |
-| :-- | :-- |
-| a time: a day or a minute in UTC, or RFC 3339 | at or after it |
-| a commit, at least 7 characters of its id | after it was committed; the command reads it from GitHub with your `gh` login (or `GH_TOKEN`) |
-| not given | since the last `acceptance` task of the repository that ended as `done` was started, else in the last 7 days |
-
-How the product is built and started belongs to its repository: the session reads the `AGENTS.md` there, and uses a local, throwaway setup only. The session runs on the machine of the worker with its login, so it is that login that writes.
-
-What it writes:
-
-- per fault one issue with the label `bug` and neither a ready mark nor the accept label, with the steps, what was expected, what happened, the commit and, when it is known, [`Caused by: #<item>`](#name-the-cause-of-a-bug); a fault that has an open issue gets a comment there;
-- the summary of its `job.result`: for each item and for the main path works, does not work or could not be tried, and why.
-
-It changes no code, pushes nothing and sets no other label. What it started is stopped with it, as for every session. As with every kind, the same `--cause` starts one task, and without one an unfinished `acceptance` task of the repository is returned: its items are those it was started with.
+This section is on the page [Tasks](tasks.md#start-a-task).
 
 ## The gate
 
@@ -1975,107 +1308,7 @@ It does not remove the release, its files or its tag, does not change installed 
 
 ## Report
 
-On `server`, with `PARTITION_DATABASE_URL` set. It only reads, so it can run at any time:
-
-```sh
-partition report --since 2026-12-22 --until 2026-12-22T18:00 --repo acme/website
-```
-
-A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until` the period ends now, without `--repo` it has every repository. The default is Markdown for a finding of the [research log](research-log/); `--format json` gives the data.
-
-- **Red bases.** A table names each repository whose base was red in the period: how often, also a red that began before it, how long, and whether it is red at the end. The time runs from when the reader saw it turn red to when it saw it green ([github-app.md](github-app.md#the-base)). No table means no base was seen red; in JSON it is `bases`.
-- **Flaky checks.** A table names each check that failed and later passed on the same commit in the period, with its repository, the number of commits and the fix sessions of the period that started for the item while such a head was red: work for a head that later passed unchanged. In JSON it is `flaky_checks`. No table means none was seen, not that no check is flaky: only a check that somebody ran again shows it ([github-app.md](github-app.md#flaky-checks)).
-- **Faults that got through.** Of the items merged in the period, by partition or by hand: the faults per merged item, the share of items with a fault and the median time from merge to the creation of the bug issue. A fault is one bug issue that [names](#name-the-cause-of-a-bug) one such item; it counts whenever the bug issue was created, also after the period, so **later periods can still get faults and a young period looks better than it is**. Bug issues created in the period without a cause, or with a number that is no merged item of the repository (*unknown*), are listed apart. Only what somebody wrote down is found. In JSON it is `defects`.
-- **Review findings.** A table names per [kind](protocol.md#kind-of-a-finding) what the reviews that ended in the period found: the findings, the repeated ones, the items with one, the findings per merged item and links to the 3 items with the most. A finding is *repeated*, and not counted as new, when the review of the item before it, also one before the period, had one with the same path and kind; without a path or with the kind `unknown` it is always new. Per merged item counts the new findings in the period of the items merged in it, divided by their number, as review rounds do. A finding without a kind, such as one of a review before [kinds](protocol.md#kind-of-a-finding) were asked for, is `unknown`. No table means no finding. In JSON it is `findings.kinds`.
-- **`--findings`** adds every finding of the period: item, pull request, commit, kind, whether it is repeated, path and text; in JSON `findings.list`. The text is what the session wrote.
-- **Releases.** A table names each release that was open in the period: its step at the end of the period, the version, the number of items, candidates and faults found (the fault issues of its tests) and, once released, the time from the request to the release. Items, candidates, faults and version are those of the release when the report is made. In JSON it is `releases`.
-- **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
-- **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. It is split at the start of the first session after that acceptance: *waited for start* before it, *from start to merged* after it (`waited_for_start_seconds` and `start_to_merged_seconds` of an item, and their medians in the totals). The two add up for each item, their medians do not. An item merged by hand or without such a session has neither. Time behind a blocker is before the acceptance and in none of the three. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
-- **Parts.** Where the time from accepted to merged went, for each item partition merged in the period that had a session after its acceptance; an item merged by hand or without one has no parts and counts in none of the figures below. No two parts overlap, and for an item they add up to its accepted to merged (`parts` of an item, `null` without):
-
-  | Part | What it is | Field of `parts` of an item | `part` in the totals |
-  | :-- | :-- | :-- | :-- |
-  | Waiting for the first session | From the acceptance to the start of the first session: the same as *waited for start*. Whatever else happened in this time is in it. | `waited_for_first_session_seconds` | `waited_for_first_session` |
-  | Sessions, per role | The sessions from their lease to their result, their lost lease or their cancelling. | `session_seconds`, by role | `session`, with `role` |
-  | Waiting for a worker, per role | After the first session started: from when a job of the role was asked for until a worker took it, or until it was dropped. | `waited_for_worker_seconds`, by role | `waited_for_worker`, with `role` |
-  | Handed over to a person | After the first session started, the time with a person and without a session, also with a job that waits. | `handed_over_seconds` | `handed_over` |
-  | Without a job or session | The rest, such as the wait for the checks and the merge. | `no_job_seconds` | `no_job` |
-
-  The totals have `items_with_parts`, the number of these items, and in `parts` for each part `mean_seconds` and `median_seconds` over them and `share`, between 0 and 1, of the part in the sum of all parts. An item without a part counts with 0 in it. The roles listed are implement, review and fix, and every other role with time in a part. `session_minutes_per_merged_item` is the minutes of these sessions divided by `items_with_parts`, and `session_minutes_per_merged_item_by_role` the same by role. Without such an item the three are `null`. In Markdown one table lists the parts, and the figures have the session minutes.
-- **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
-- **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
-- **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
-- **Closed** is a handed-over item whose issue was closed; its handovers count as before. A merge a person made of its pull request counts as merged by hand, whether it came before or after the close.
-- **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
-- **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
-- **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
-
-### By flow version or model
-
-`--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.
-
-```sh
-partition report --since 2026-12-15 --by model
-```
-
-**`--by flow`** has one row per flow and version. The flow of an item is the one it is on when the report is made; an item of which none is stored is of the flow `unknown`. The items of a group are those in work in the period, without the ones merged before it.
-
-- **Review rounds per item** and **handover rate** are of all these items: the review rounds in the period, and the share of items handed over in it, divided by their number.
-- **Faults after the merge** are the [faults](#name-the-cause-of-a-bug) of the items merged in the period, also of a merge taken back since; per merged item they are divided by these merges.
-- **Cost per merged item** is that of the sessions of the period of the merged items, divided by their number, with the number of sessions it is known for.
-
-**`--by model`** has one row per role and model, with the tiers of the jobs. It counts the ended sessions of issues that started in the period; a running one has not reported what it used.
-
-- A session that used two models counts for each with its own tokens and cost, and with its whole duration.
-- A session that reported no model is of the model `unknown`.
-- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0; for tokens each of the four counts names its own, as a session can know one and not another (a stopped one has no output tokens).
-- **Approved at the first round** is, for reviews, of the reviews that were the first of their item to give a verdict, the share that approved.
-
-In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flows` or `models`:
-
-| List | Fields of an entry |
-| :-- | :-- |
-| `flows` | `flow`, `version`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) |
-| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
-
-Shares are between 0 and 1. A figure that is not known is `null`.
-
-With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
-
-### Compare two periods
-
-`--compare <start>` adds a second period and shows both beside each other, with the difference. It is as long as the first one; `--compare-until <end>` gives it another length. Periods must not overlap; one may end where the other starts. `--repo` and `--format` work as above.
-
-Before and after an update: you updated `server` and the workers on 2026-12-15 at 08:00 UTC, and a week has passed.
-
-```sh
-partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 2026-12-08T08:00
-```
-
-The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
-
-- **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged, and those waited for start and from start to merged, are of the items partition merged.
-- **Parts and session minutes.** One table shows mean, median and share of every [part](#report) for both periods with the difference, that of the shares in points; another the session minutes per merged item with parts, in all and by role. A role that a known period lacks has 0 there. A period without an item with parts is unknown. In JSON they are `parts`, `session_minutes_per_merged_item` and `session_minutes_per_merged_item_by_role` of each period and of `difference`.
-- **Handovers** are listed by their reason, with the number in each period.
-- **Review findings** are shown per kind for both periods, with the difference of the findings per merged item, so that one sees whether a kind became rarer. A kind not found in a known period is 0 there. In JSON it is `findings` of each period and `finding_differences`; with `--findings` the list of each period is `finding_list`.
-- **Cost** says for how many of the ended sessions it is known; the sum is a lower bound.
-- **Unknown** is a figure without data in a period, never 0: all of them when the period has no event and no session, those per merged item when nothing was merged. The difference is then unknown too (`null` in JSON).
-- With fewer than 10 merged items in a period the report says that the figures say little (`says_little`). It does not judge whether a difference is chance.
-- Faults can still be added to a period later, so the *After* period looks better than it is.
-
-### Counted figures
-
-A figure without data in the period is shown as `missing` (`null` in JSON), never as 0.
-
-| Figure | How to read it | JSON field |
-| :-- | :-- | :-- |
-| Events by source and type | Every event of the period. With `--repo`, those of its items and of the repository itself. | `events` |
-| Refused results of lost leases | Results that came after their lease had expired. A result resent after it was taken is not one. It is missing only when the period has no event at all. | `refused_results_of_lost_leases` |
-| From a GitHub event as read to the lease | Median and maximum over the sessions started in the period that an event of GitHub caused, directly or through a read of the pull request, a merge or a claim. It begins when the event was read, not when GitHub changed: the interval of the reader is not in it. It has the time in the queue. A session that follows from the result of another one or from a timer is not counted, nor is one whose job was made before this was recorded. | `github_event_to_lease` |
-| Calls of the dispatcher | Per route and token, with those answered `304`. Always of all repositories. The dispatcher records them once an hour and when it stops, so the time they cover, which the report names, can begin before the period and end after it, and lacks what a killed dispatcher had not recorded. | `dispatcher_calls` |
-| Quota per window | The greatest `used` that workers read before each `reset` of `core` and `graphql`: everything the login used, also what is not of partition, and always of all repositories. Windows are not added up over workers, as all machines share the login. A window of 2,500 or more is marked (`high`). One marked *seen in part* (`partial`) reaches out of the period or was not read in its last 6 minutes, so more may have been used. No session, no reading: then partition uses nothing of the quota. A reading that saw nothing used opens no window. | `quota` |
-
-The quota readings of a worker and the calls of a dispatcher are in the report only once both run a version that records them.
+This section is on the page [The report](report.md#report).
 
 ## Stop
 
@@ -2091,7 +1324,7 @@ No ingress runs, so there is nothing else to stop. Once an ingress is opened by 
 
 ## Remove
 
-Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) and [Keycloak](#stop-and-removal-of-keycloak) first, while `deploy/.env` still exists.
+Only when you no longer need the running setup. Remove the [log viewer](#stop-and-removal) and [Keycloak](web-app.md#stop-and-removal-of-keycloak) first, while `deploy/.env` still exists.
 
 ```sh
 partition token revoke alice server
@@ -2104,7 +1337,7 @@ docker compose -f deploy/compose.yaml down --volumes    # also the database volu
 Then, on each machine:
 
 - remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker; `partition worker kept list --config worker.yaml` shows these with their [kept branches](worker.md#kept-branches), and `partition worker kept remove` removes them once you have decided about each one;
-- remove the [CA of the browsers](#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
+- remove the [CA of the browsers](web-app.md#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
 Revoking a token stops it at once; the worker holding it cannot pull jobs again.

@@ -88,7 +88,7 @@ The answer names a `position`. While `more` is true, ask again with `after=<posi
 
 ## Figures of a period
 
-The figures are those of [`partition report`](running.md#report), worked out by the same code, of the items the reader sees in the state only:
+The figures are those of [`partition report`](report.md#report), worked out by the same code, of the items the reader sees in the state only:
 
 - `merged` are the items partition merged in the period, `merged_by_hand` those a person merged.
 - `closed` of the report are the items in `closed`: handed over, and their issue closed. They count neither as handed over nor as open.
@@ -128,7 +128,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 - **Days** are those of `time_zone` that the period touches and that have begun, the oldest first: a day in the future is not in `days`, and today counts up to `read_at`. A day lasts from one midnight to the next, also when that is 23 or 25 hours; the first and the last one are cut to the period.
 - **The figures** of a day and of a repository are those of the totals. A merge counts on the day it happened, with its lead time; an item whose merge was taken back within the period counts on no day. A handover counts on its day. A session and its cost count on the day it started. So the days, and the repositories, add up to what `GET /v1/totals` says for the same period: `merged`, `merged_by_hand`, `handovers` and the three figures of `cost`. A median does not add up.
-- `working_seconds` is the time of the items with a session, `waiting_seconds` the time without one, added over the items, as in [`partition report`](running.md#report): neither counts the time an item was merged or with a person.
+- `working_seconds` is the time of the items with a session, `waiting_seconds` the time without one, added over the items, as in [`partition report`](report.md#report): neither counts the time an item was merged or with a person.
 - **`repos`** are the repositories with anything of this in the period.
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
@@ -163,7 +163,7 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 
 ## A signed-in person
 
-The [web listener](running.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends` and `GET /v1/flows` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
+The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1/events`, `GET /v1/findings`, `GET /v1/item-events`, `GET /v1/totals`, `GET /v1/trends` and `GET /v1/flows` to a person, with `Authorization: Bearer <access token>` of the [sign-in](configuration.md#web-app). The answers and messages are those above. A read token and a worker token are refused there with 401, and an access token is refused on the listener of the worker protocol.
 
 Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
@@ -183,7 +183,7 @@ A person may have 8 streams open at once, over all their accounts; another one i
 
 ## Repositories the GitHub App can reach
 
-`GET /v1/github/repositories` on the [web listener](running.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
+`GET /v1/github/repositories` on the [web listener](web-app.md#web-app) lists, for an admin, the repositories of all installations of the [GitHub App](github-app.md#list-the-repositories-of-the-app) of the instance. It only reads. The names of private repositories are in it, so it takes the role `partition-admin`: everyone else gets 403 `no_right`, an account without a link 403 `account_not_linked`, and no valid access token, also a read token or a worker token, 401. The listener of the workers does not have it.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" https://<server name>:<port>/v1/github/repositories
@@ -215,7 +215,7 @@ The read of the whole list takes at most `request_timeout`. A request that waits
 
 ## Take an item over
 
-`POST /v1/take-over` on the [web listener](running.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
+`POST /v1/take-over` on the [web listener](web-app.md#web-app) takes an item in work over for the signed-in person, as [`partition item take`](running.md#take-an-item-over) does for a person on `server`. The listener of the workers has no write of a person.
 
 ```sh
 curl --cacert ca.crt -H "Authorization: Bearer <access token>" -H 'Content-Type: application/json' \
@@ -251,7 +251,7 @@ The event `item.taken_over` names the user in `by`, has `"via":"web"` and, for t
 
 ## Pause, slots and giving back
 
-These writes are `POST` requests on the [web listener](running.md#web-app) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
+These writes are `POST` requests on the [web listener](web-app.md#web-app) only, with the access token in the header `Authorization`, as for the [take-over](#take-an-item-over). The body is a JSON object with the keys named below and no other, at most 4 KiB, sent as `application/json`. Each does what its command does on `server`, and its event names the signed-in user in `by` and has `"via":"web"`.
 
 A refusal changes nothing and is `{"error":"<code>"}`. All have 400 `invalid` (not JSON, unknown keys or another shape), 403 `no_right` (the role is missing, or it is not the person's), 403 `account_not_linked`, 413 `too_large` and 415 `invalid` (another content type). No valid access token is 401, also with a read token or a worker token. A `repo` is `owner/name` as in the [settings](#read-and-change-settings), at most 200 characters; `user` and `worker` are 1 to 200 characters without control characters; a `reason` has no NUL character. Anything else is another shape.
 
@@ -306,7 +306,7 @@ The answer is `{"version":1,"user":"alice","worker":"laptop","max":2,"used":0,"l
 
 ## Read and change settings
 
-`GET /v1/settings` and `POST /v1/settings` on the [web listener](running.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
+`GET /v1/settings` and `POST /v1/settings` on the [web listener](web-app.md#web-app) read and change, for the signed-in person, the [cost limit of the day](configuration.md#daily-cost-limit), the [schedules of the slots](configuration.md#schedule-of-the-slots), the [settings of the workers](configuration.md#settings-of-the-workers) and the [repositories and labels of the instance](configuration.md#settings-in-the-store), as [`partition settings`](commands.md) does on `server`. The access token is read from the header `Authorization` only; a read token and a worker token are refused with 401, and the listener of the workers has neither exchange.
 
 | Roles of the person | Reads | Changes |
 | :-- | :-- | :-- |
@@ -355,7 +355,7 @@ A refusal changes nothing:
 
 ## Add and remove workers
 
-`POST /v1/workers` on the [web listener](running.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
+`POST /v1/workers` on the [web listener](web-app.md#web-app) adds a worker, gives it a new token or removes it, for the signed-in person. Every action needs `partition-admin`, for the workers of every user; `partition-operator` alone, or no role, is 403 `no_right`, also for their own workers. The access token is read from the header `Authorization` only, and the listener of the workers has no such exchange. The body is `{"action":"add","user":"alice","worker":"laptop"}` with `action` `add`, `new_token` or `remove` and nothing else, at most 4 KiB, sent as `application/json`.
 
 | `action` | Does |
 | :-- | :-- |

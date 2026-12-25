@@ -84,8 +84,8 @@ Two machines take part here: `server`, a Linux machine that runs the dispatcher,
 | Dispatcher, `partition dispatch` | server | Reads GitHub or takes in webhooks, runs the flow of each item, hands out jobs with leases, merges approved commits | yes |
 | Store, Postgres + River | server (Docker) | Event log, state of items, jobs, leases, users, workers | yes |
 | Worker, `partition worker` | laptop, server | Pulls jobs for its user, runs each session (`claude -p`) in a git worktree, heartbeats, reports events and the result | yes, at least one |
-| [Web app](docs/running.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
-| [Sign-in](docs/running.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
+| [Web app](docs/web-app.md#web-app) | a browser, served by the dispatcher on a listener of its own | Shows what runs, waits and needs a person; settings, slot limits and hand-over | optional |
+| [Sign-in](docs/web-app.md#sign-in-keycloak-on-server) | server, an identity provider such as Keycloak | Signs people in for the web app and `partition mcp --write` | optional, needed for those two |
 | [Log viewer](docs/running.md#logs-seq-on-server) | server, Seq | Takes the log lines of dispatcher and workers and the events | optional |
 | [MCP server](docs/running.md#ask-from-a-coding-agent), `partition mcp` | a machine of a person | Lets a coding agent ask for the state and, signed in with `--write`, make a few changes such as a pause | optional |
 | [Notifier](docs/running.md#notifications) | part of the dispatcher | Sends a short message when an item needs a person or a worker is silent | optional |
@@ -413,7 +413,7 @@ go build -o partition ./cmd/partition
 ./partition help
 ```
 
-[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
+[docs/running.md](docs/running.md) starts database, dispatcher and workers, first by hand, shows how to [run them as services](docs/running.md#run-as-services), and says what is [not built yet](docs/running.md#not-built-yet). More: [web app and sign-in](docs/web-app.md), [tasks](docs/tasks.md), [report](docs/report.md), [commands](docs/commands.md), [configuration](docs/configuration.md), [worker](docs/worker.md), [flows](docs/flow.md), [protocol](docs/protocol.md), [store](docs/store.md), [GitHub App](docs/github-app.md), [security](docs/security.md). What the words mean: the [glossary](GLOSSARY.md).
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md).
 
@@ -454,10 +454,10 @@ flowchart TD
   class A,L planned
 ```
 
-- **Observe.** A person starts a session with [`partition task start observe`](docs/running.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
+- **Observe.** A person starts a session with [`partition task start observe`](docs/tasks.md#observe-a-period). It reads the figures of a period and reports what went wrong or cost too much.
 - **Issue.** In a repository with `--proposals` on partition writes each entry of that report, and each confirmed finding of a [report that answers an issue](docs/flow.md#the-report-flow), as a [proposal](docs/flow.md#proposals-from-a-report): an issue that is not [marked as ready](GLOSSARY.md#ready-mark). A person marks it as ready or closes it.
 - **Candidate and test.** A [release](docs/flow.md#releases) has a candidate built and a session tries it. Its faults become [issues](docs/flow.md#faults-and-the-loop), which a person marks as ready too.
-- **Learn.** A person starts a session with [`partition task start learn`](docs/running.md#learn-from-findings). It turns review findings that come back into [proposals](docs/flow.md#learning-from-findings), issues that are not [marked as ready](GLOSSARY.md#ready-mark). Only what a person accepted reaches a prompt or a rule. That accepted lessons reach later sessions by themselves is planned ([#153](https://github.com/GravionLabs/partition/issues/153)).
+- **Learn.** A person starts a session with [`partition task start learn`](docs/tasks.md#learn-from-findings). It turns review findings that come back into [proposals](docs/flow.md#learning-from-findings), issues that are not [marked as ready](GLOSSARY.md#ready-mark). Only what a person accepted reaches a prompt or a rule. That accepted lessons reach later sessions by themselves is planned ([#153](https://github.com/GravionLabs/partition/issues/153)).
 
 partition gets more freedom in steps. **Today the first step holds:** partition proposes, and a person marks every issue as ready. Later partition marks issues of some kinds as ready within limits, proven faults first and improvements after ([#226](https://github.com/GravionLabs/partition/issues/226), [#297](https://github.com/GravionLabs/partition/issues/297)). A person switches each step on, after the one before has been shown to work. In every step the goals, the rules of the merge, rights and limits, the choice of the step, the approval of a release and the installation stay with a person. [The overview](https://gravionlabs.github.io/partition/overview#how-partition-develops-itself) says who does what.
 
