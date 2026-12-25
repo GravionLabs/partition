@@ -9,6 +9,7 @@ import {
   state,
   totals,
 } from '../../testing/dispatcher';
+import { chosen, pick } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -346,22 +347,17 @@ describe('ControlRoom', () => {
 
   it('filters by repository, and keeps the filter in the address', async () => {
     await render(full(), '/?repo=acme%2Fapp');
-    const select = element.querySelector('select')!;
 
-    expect(select.value).toBe('acme/app');
+    expect(chosen('repo')).toBe('acme/app');
     expect(section('waiting')).toContain('Other');
     expect(section('waiting')).not.toContain('Waits');
     expect(section('needs')).toContain('Nothing needs you.');
 
-    select.value = 'acme/shop';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'acme/shop', settle);
     expect(TestBed.inject(Router).url).toBe('/?repo=acme%2Fshop');
     expect(section('waiting')).toContain('Waits');
 
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
@@ -512,10 +508,7 @@ describe('ControlRoom', () => {
     await render(full(), '/?repo=acme%2Fapp');
     expect(document.title).toBe('Control room');
 
-    const select = element.querySelector('select')!;
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(document.title).toBe('(1) Control room');
 
     // On another page too.
@@ -680,10 +673,7 @@ describe('ControlRoom', () => {
     await render(full(), '/?repo=acme%2Fapp');
     expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/app');
 
-    const select = element.querySelector('select')!;
-    select.value = 'acme/shop';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'acme/shop', settle);
     expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/shop');
 
     dispatcher.figures = totals({ merged: 7 });

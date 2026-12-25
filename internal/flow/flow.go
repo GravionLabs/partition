@@ -167,8 +167,13 @@ type Policy struct {
 	ConflictBudget int `json:"conflict_budget,omitempty"`
 	// StrongFrom is the first session, counted from 1, on the strong tier.
 	StrongFrom int `json:"strong_from"`
-	// Prompts holds the prompt text per role.
+	// Prompts holds the prompt text per role. With PromptsAtJob only those the
+	// configuration names; without it, as items accepted before have it, a
+	// copy of every prompt of the policy.
 	Prompts map[string]string `json:"prompts"`
+	// PromptsAtJob has a role without a prompt in Prompts take the default of
+	// the running version when its job is made.
+	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
 	// MergeMethod is merge, squash or rebase; empty is squash.
 	MergeMethod string `json:"merge_method,omitempty"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved

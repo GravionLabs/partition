@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import { pick as pickOption } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -81,22 +82,7 @@ async function search(text: string): Promise<void> {
   await settle();
 }
 
-async function select(id: string, value: string): Promise<void> {
-  const list = field<HTMLSelectElement>(id);
-  list.value = value;
-  list.dispatchEvent(new Event('change'));
-  await settle();
-}
-
-/** Picks in one of the Helix selects of the page the option with this label. */
-async function pick(id: string, label: string): Promise<void> {
-  field(id).click();
-  await settle();
-  [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-    .find((o) => clean(o) === label)!
-    .click();
-  await settle();
-}
+const pick = (id: string, label: string) => pickOption(id, label, settle);
 
 async function sortBy(header: string): Promise<void> {
   [...table().querySelectorAll<HTMLButtonElement>('thead button')]
@@ -227,7 +213,7 @@ describe('the list of items', () => {
   it('filters by repository', async () => {
     await render('/items');
 
-    await select('repo', 'acme/app');
+    await pick('repo', 'acme/app');
 
     expect(shown()).toEqual(['#41']);
     expect(params().get('repo')).toBe('acme/app');
@@ -352,7 +338,7 @@ describe('the list of items', () => {
   it('starts at the first page with another repository', async () => {
     await render('/items?page=3', [...many(), { ...item(1), repo: 'acme/app' }]);
 
-    await select('repo', 'acme/shop');
+    await pick('repo', 'acme/shop');
 
     expect(params().has('page')).toBe(false);
     expect(shown()[0]).toBe('#2000');

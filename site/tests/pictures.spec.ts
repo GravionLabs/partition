@@ -39,7 +39,7 @@ describe('the control room on the start page', () => {
   const component = read('../src/components/ControlRoom.astro');
 
   it('is below the hero', () => {
-    expect(read('../src/components/Hero.astro')).toMatch(/<Picture \/>\n<\/div>\n\n<ControlRoom \/>/);
+    expect(read('../src/components/Hero.astro')).toMatch(/<Picture \/>\n<\/div>\n\n<Stations \/>\n\n<ControlRoom \/>/);
   });
 
   it('imports light and dark, wide and narrow, so that a missing one fails the build', () => {

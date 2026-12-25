@@ -268,6 +268,21 @@ type Review struct {
 // all ($1) or as its user ($2), by the map of repositories to users ($3).
 const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
 
+// SeesRepo says whether the reader sees what belongs to a repository and to no
+// item: as its user, by the map of repositories to users, or because they see
+// all.
+func (r Reader) SeesRepo(repoUsers map[string]string, name string) bool {
+	if r.All {
+		return true
+	}
+	for repo, user := range repoUsers {
+		if strings.EqualFold(repo, name) {
+			return user == r.User
+		}
+	}
+	return false
+}
+
 // VisibleItems returns the items the reader may see, by the rule of the state.
 func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[string]string) (map[ItemRef]bool, error) {
 	users, err := repoUsersJSON(repoUsers)
@@ -519,17 +534,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			state.WaitingJobs[i].judge(queue)
 		}
 		// hidden says that a repository is none of the reader's.
-		hidden := func(name string) bool {
-			if reader.All {
-				return false
-			}
-			for repo, user := range repoUsers {
-				if strings.EqualFold(repo, name) {
-					return user != reader.User
-				}
-			}
-			return true
-		}
+		hidden := func(name string) bool { return !reader.SeesRepo(repoUsers, name) }
 		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool { return p.Repo != "" && hidden(p.Repo) })
 		if day != nil {
 			day.Unknown = slices.DeleteFunc(day.Unknown, func(u UncostedSession) bool { return hidden(u.Repo) })
@@ -872,16 +877,18 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 			if err := row.Scan(&r.JobID, &r.Time, &raw); err != nil {
 				return r, err
 			}
-			// Evidence may have any shape; it is not read.
+			// Evidence may have any shape: what cannot be read is left out.
 			var result struct {
 				Verdict  string             `json:"verdict"`
 				Commit   string             `json:"commit"`
 				Findings []protocol.Finding `json:"findings"`
+				Evidence json.RawMessage    `json:"evidence"`
 			}
 			if err := json.Unmarshal(raw, &result); err != nil {
 				return r, fmt.Errorf("result of job %d: %w", r.JobID, err)
 			}
-			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings}
+			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings,
+				Evidence: readEvidence(result.Evidence)}
 			return r, nil
 		})
 		return err
@@ -890,6 +897,29 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 		return nil, fmt.Errorf("store: read reviews: %w", err)
 	}
 	return reviews, nil
+}
+
+// readEvidence returns the entries of a stored evidence that name a criterion
+// and say whether it is met. A result is stored whatever shape its evidence
+// has, so anything else is left out.
+func readEvidence(raw json.RawMessage) []protocol.Evidence {
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil
+	}
+	var out []protocol.Evidence
+	for _, entry := range entries {
+		var e struct {
+			protocol.Evidence
+			Met *bool `json:"met"`
+		}
+		if json.Unmarshal(entry, &e) != nil || e.Criterion == "" || e.Met == nil {
+			continue
+		}
+		e.Evidence.Met = *e.Met
+		out = append(out, e.Evidence)
+	}
+	return out
 }
 
 // StreamEnd returns the last stream position, 0 for an empty log.

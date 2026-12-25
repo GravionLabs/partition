@@ -6,6 +6,8 @@ How the web app in `web/` looks. The base guide of Helix, named above, holds; re
 
 The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
 
+`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Styles are not linted.
+
 ## Components
 
 | Use                      | Component                                                              | Rule of the app |
@@ -116,7 +118,7 @@ A section that follows another one has `--h-space-6` above its heading.
 - A page of the navigation has its name there as `title` and, as `subtitle`, the question it answers ("What needs a person?").
 - A page below another one (an item) has the name of its thing as `title` and the way back as `breadcrumb`.
 - The actions of the page are in `hxPageActions` of the header. Facts about the thing stand below the header as tags, not in the subtitle.
-- A filter of the page stands below the header, before what it filters.
+- A filter of the page stands below the header, before what it filters, or in the heading of the column it filters. Several are side by side, each an `app-filter-select`; on a narrow page each has a line, with labels and selects aligned.
 
 ## A page at 400 px
 

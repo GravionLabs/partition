@@ -191,7 +191,8 @@ func fake(t *testing.T) *httptest.Server {
 			}
 			out = state
 		case protocol.PathFindings:
-			out = protocol.ReadFindings{Version: 1, Reviews: []protocol.ReadReview{{Verdict: "changes"}}}
+			out = protocol.ReadFindings{Version: 1, Reviews: []protocol.ReadReview{{Verdict: "changes",
+				Evidence: []protocol.Evidence{{Criterion: "1 the total", Test: "TestDiscount"}}}}}
 		case protocol.PathItemEvents:
 			after, _ := strconv.Atoi(r.URL.Query().Get("after"))
 			page := protocol.ReadItemEvents{Version: 1, More: after < 400}
@@ -235,7 +236,8 @@ func TestAnswersAreCutAndSaySo(t *testing.T) {
 	// The newest events stay.
 	if isError || !strings.Contains(item, `"event-600."`) || strings.Contains(item, `"event-1."`) ||
 		!strings.Contains(item, "the oldest 500 entries of events") || !strings.Contains(item, `"verdict":"changes"`) ||
-		!strings.Contains(item, `"step":"handover"`) {
+		!strings.Contains(item, `"step":"handover"`) ||
+		!strings.Contains(item, `"evidence":[{"criterion":"1 the total","met":false,"test":"TestDiscount"}]`) {
 		t.Errorf("item: %v %.900s", isError, item)
 	}
 

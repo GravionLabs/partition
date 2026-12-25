@@ -132,6 +132,96 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  describe('of a review', () => {
+    const commit = 'a'.repeat(40);
+    const links = (id: string) =>
+      [...entry(id).querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')].map((a) => [
+        a.textContent!.trim(),
+        a.getAttribute('href'),
+      ]);
+    const texts = (root: Element, selector: string) =>
+      [...root.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+    const review = (job: string, given: Partial<(typeof findings.reviews)[number]>) => ({
+      ...findings.reviews[0],
+      job,
+      ...given,
+    });
+
+    it('shows the commit and each finding with its kind, its place and whether it is repeated', async () => {
+      const total = { text: 'The total is wrong.', path: 'basket.go', line: 27, kind: 'design' };
+      dispatcher.findings = {
+        ...findings,
+        reviews: [
+          review('job-2', { findings: [total] }),
+          review('job-3', {
+            findings: [
+              total,
+              { text: 'No test.', path: 'basket_test.go', kind: 'test-missing' },
+              { text: 'Somewhere.' },
+            ],
+          }),
+        ],
+      };
+      await render();
+
+      expect(links('job-3')).toEqual([
+        ['aaaaaaa', `https://github.com/acme/shop/commit/${commit}`],
+        ['basket.go:27', `https://github.com/acme/shop/blob/${commit}/basket.go#L27`],
+        ['basket_test.go', `https://github.com/acme/shop/blob/${commit}/basket_test.go`],
+      ]);
+      const [first, second, third] = entry('job-3').querySelectorAll('.findings li');
+      expect(texts(first, 'hx-tag')).toEqual(['design', 'Repeated']);
+      expect(texts(second, 'hx-tag')).toEqual(['test-missing']);
+      expect(texts(third, 'hx-tag')).toEqual([]);
+      expect(third.querySelector('a')).toBeNull();
+      expect(texts(entry('job-2'), '.findings hx-tag')).toEqual(['design']);
+    });
+
+    it('shows each criterion with met or not met and its evidence', async () => {
+      dispatcher.findings = {
+        ...findings,
+        reviews: [
+          review('job-3', {
+            findings: [],
+            evidence: [
+              { criterion: '1 a total', met: true, test: 'TestTotal' },
+              {
+                criterion: '2 <i>docs</i>',
+                met: false,
+                path: 'docs/a.md',
+                symbol: 'Totals',
+                note: 'Not written.',
+              },
+            ],
+          }),
+        ],
+      };
+      await render();
+
+      expect(entry('job-3').querySelector('h4')!.textContent).toBe('Criteria');
+      const criteria = [...entry('job-3').querySelectorAll('.criteria li')];
+      expect(criteria.map((li) => texts(li, 'hx-tag, .more'))).toEqual([
+        ['Met', 'Test: TestTotal'],
+        ['Not met', 'In: docs/a.md Totals', 'Not written.'],
+      ]);
+      expect(criteria[0].textContent).toContain('1 a total');
+      expect(criteria[1].textContent).toContain('2 <i>docs</i>');
+      expect(page()).not.toContain('gave no evidence');
+      // A session that is no review has no such block.
+      expect(entry('job-1').querySelector('h4')).toBeNull();
+    });
+
+    it('says when a review gave no evidence', async () => {
+      await render();
+
+      expect(texts(entry('job-3'), 'h4 + p')).toEqual([
+        'This review gave no evidence for the criteria.',
+      ]);
+      expect(entry('job-2').querySelector('h4')).toBeNull();
+    });
+  });
+
   it('puts the entries under their day, with the time of day and a relative time', async () => {
     dispatcher.itemParts = {
       0: part(

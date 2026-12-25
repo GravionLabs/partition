@@ -122,7 +122,7 @@ func repairCode(cause string) string {
 // mayRepair says whether a repair session for the cause may start.
 func (d *decider) mayRepair(cause string) bool {
 	return d.version >= 5 && !d.reviewOff() && !slices.Contains(d.policy.StepsOff, StepRepair) &&
-		strings.TrimSpace(d.policy.Prompts[RoleRepair]) != "" &&
+		strings.TrimSpace(d.policy.Prompt(RoleRepair)) != "" &&
 		d.st.RepairSessions < MaxRepairs && !slices.Contains(d.st.Repaired, cause)
 }
 

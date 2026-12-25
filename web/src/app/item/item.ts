@@ -53,6 +53,7 @@ import {
   type ModelTokens,
   type Session,
 } from "./timeline";
+import { commitUrl, fileUrl, type ReviewFinding } from "./review";
 
 /** An outcome as its tag shows it: the table of states of docs/STYLEGUIDE.md. */
 interface Tag {
@@ -272,6 +273,14 @@ const address = /^(job|event)-\d+$/;
     }
     code {
       font-size: 0.875rem;
+    }
+    h4 {
+      margin: var(--h-space-2) 0 var(--h-space-1);
+      font-size: var(--h-font-size-md);
+    }
+    .findings li,
+    .criteria li {
+      margin-bottom: var(--h-space-2);
     }
   `,
   template: `
@@ -536,22 +545,81 @@ const address = /^(job|event)-\d+$/;
                     @if (entry.summary) {
                       <p><app-prose [text]="entry.summary" /></p>
                     }
+                    @if (entry.review; as review) {
+                      <p class="more">
+                        Reviewed commit
+                        @if (commit(review.commit); as href) {
+                          <a [href]="href" target="_blank" rel="noopener noreferrer"
+                            ><code>{{ review.commit.slice(0, 7) }}</code></a
+                          >
+                        } @else {
+                          <code>{{ review.commit.slice(0, 7) }}</code>
+                        }
+                      </p>
+                    }
                     @if (entry.findings.length) {
-                      <ul>
+                      <ul class="findings">
                         @for (finding of entry.findings; track $index) {
                           <li>
+                            @if (finding.kind) {
+                              <hx-tag
+                                class="kind"
+                                severity="secondary"
+                                [value]="finding.kind"
+                              />
+                            }
+                            @if (finding.repeated) {
+                              <hx-tag
+                                class="repeated"
+                                severity="warn"
+                                icon="pi pi-replay"
+                                value="Repeated"
+                              />
+                            }
                             {{ finding.text }}
                             @if (finding.path) {
-                              <code
-                                >{{ finding.path
-                                }}{{
-                                  finding.line ? ":" + finding.line : ""
-                                }}</code
-                              >
+                              @if (file(entry, finding); as href) {
+                                <a [href]="href" target="_blank" rel="noopener noreferrer"
+                                  ><code>{{ place(finding) }}</code></a
+                                >
+                              } @else {
+                                <code>{{ place(finding) }}</code>
+                              }
                             }
                           </li>
                         }
                       </ul>
+                    }
+                    @if (entry.review; as review) {
+                      <h4>Criteria</h4>
+                      @if (review.evidence.length) {
+                        <ul class="criteria">
+                          @for (shown of review.evidence; track $index) {
+                            <li>
+                              <hx-tag
+                                [severity]="shown.met ? 'success' : 'danger'"
+                                [icon]="shown.met ? 'pi pi-check' : 'pi pi-times'"
+                                [value]="shown.met ? 'Met' : 'Not met'"
+                              />
+                              {{ shown.criterion }}
+                              @if (shown.test) {
+                                <div class="more">Test: <code>{{ shown.test }}</code></div>
+                              }
+                              @if (shown.path || shown.symbol) {
+                                <div class="more">
+                                  In:{{ " " }}<code>{{ shown.path }}</code
+                                  >{{ " " }}<code>{{ shown.symbol }}</code>
+                                </div>
+                              }
+                              @if (shown.note) {
+                                <div class="more">{{ shown.note }}</div>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      } @else {
+                        <p class="more">This review gave no evidence for the criteria.</p>
+                      }
                     }
                     @for (other of entry.others; track $index) {
                       <p class="more">{{ other }}</p>
@@ -834,6 +902,19 @@ export class ItemPage {
   }
 
   protected readonly number = number;
+
+  protected commit(commit: string): string | undefined {
+    return commitUrl(this.ref().repo, commit);
+  }
+
+  protected file(session: Session, { path, line }: ReviewFinding): string | undefined {
+    const commit = session.review?.commit;
+    return commit && path ? fileUrl(this.ref().repo, commit, path, line) : undefined;
+  }
+
+  protected place({ path, line }: ReviewFinding): string {
+    return `${path}${line ? `:${line}` : ""}`;
+  }
 
   protected clock(time: string): string {
     return timeOfDay(Date.parse(time));

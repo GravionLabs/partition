@@ -16,7 +16,7 @@ func TestThePromptOfASyncMergesAndNeverRewrites(t *testing.T) {
 	}
 	for _, want := range []string{"git merge --no-ff", "rebase, squash, amend or force push", "--base {base} --head {ref}",
 		"You merge no pull request", "{input}"} {
-		if !strings.Contains(p.Prompts[flow.KindSync], want) {
+		if !strings.Contains(p.Prompt(flow.KindSync), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}
