@@ -119,12 +119,12 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `release.requested` | `dispatcher` | `release/<repo>/<number>` | none | `partition release start` | flow `release`; report |
+| `release.requested` | `dispatcher` | `release/<repo>/<number>` | none; of a start by a milestone `cause` (`milestone`) and `milestone` (`number`, `title`) | `partition release start`, or the reactor for a [done milestone](flow.md#the-start-by-a-done-milestone) | flow `release`; report; the reactor |
 | `release.stop_requested` | `dispatcher` | `release-stop/<item>/<processed position>` | none | `partition release stop` | flow `release`; the reactor |
 | `release.continue_requested` | `dispatcher` | `release-continue/<item>/<position>` | none | `partition release continue` | flow `release` |
 | `release.approve_requested` | `dispatcher` | `release-approve/<item>/<position>` | `user`, `commit` | `partition release approve` | flow `release`; the reactor |
 | `release.read_requested` | `dispatcher` | `base/<item>/<position>` | `request` | the reactor, when flow `release` asks for it | the reactor |
-| `release.base_read` | `dispatcher` | `baseanswer/<key of the request>` | `request`, `commits`, `error` | the reactor, with the outcome | flow `release`; the reactor |
+| `release.base_read` | `dispatcher` | `baseanswer/<key of the request>` | `request`, `commits`, `lacks`, `error` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.start_requested` | `dispatcher` | `start/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.run_started` | `dispatcher` | `startanswer/<key of the request>` | `request`, `run`, `error` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.run_requested` | `dispatcher` | `run/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
@@ -140,7 +140,7 @@ Source `dispatcher` ([releases](flow.md#releases)). A request is written before 
 | `release.faults_read_requested` | `dispatcher` | `faults-read/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.faults_read` | `dispatcher` | `faultsreadanswer/<key of the request>` | `request`, `issues`, `error` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.open_requested` | `dispatcher` | `release-open/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
-| `release.opened` | `dispatcher` | `openanswer/<key of the request>` | `request`, `branch`, `pull`, `url`, `refused`, `error` | the reactor, with the outcome | flow `release`; the reactor |
+| `release.opened` | `dispatcher` | `openanswer/<key of the request>` | `request`, `branch`, `pull`, `url`, `left`, `refused`, `error` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.pull_requested` | `dispatcher` | `release-pull/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
 | `release.pull_read` | `dispatcher` | `pullanswer/<key of the request>` | `request`, `pull`, `head`, `merged`, `closed`, `checks`, `changed`, `contained`, `workflows`, `refused`, `error`, `merge_commit`, `merged_at` | the reactor, with the outcome | flow `release`; the reactor |
 | `release.merge_requested` | `dispatcher` | `release-merge/<item>/<position>` | `request`, `name`, `run`, `pull`, `commit` | the reactor, when flow `release` asks for it | the reactor |
@@ -191,6 +191,7 @@ Source `dispatcher`, events of no item unless the key names one.
 | `observe.limits` | `dispatcher` | `observe-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, observe tasks |
 | `project_review.limits` | `dispatcher` | `project-review-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, project reviews |
 | `learn.limits` | `dispatcher` | `learn-limits/<position>` | `run_cost_usd`, `week_cost_usd` | the dispatcher at its start, when the limits changed | the dispatcher at its start, learn tasks |
+| `milestones.judged` | `dispatcher` | `milestones/<repo>/<position of the one before>` | `repo`, `milestones` (`number`, `title`, `holding`, `error`) | the reactor, when what holds the [milestones](flow.md#the-start-by-a-done-milestone) changed | the reactor, `partition release status` |
 | `rhythm.noted` | `dispatcher` | `rhythm/<kind>/<repo>/<position of the note before>` | `note` (`set`, `held`, `skipped` or `reviewed`), `kind`, `repo`, `at`, and by note `rhythm`, `due`, `code`, `reason`, `task`, `commit` | the reactor, for a [rhythm](flow.md#reviews-on-a-rhythm), of a [review](flow.md#reviews-on-a-rhythm) or of [`observe` and `learn`](flow.md#observe-and-learn-on-a-rhythm) | the reactor, read side |
 | `check.flaky_reported` | `dispatcher` | `reported/<key of check.flaky>` | `repo`, `check`, `commit`, `issue` | the reactor, after it named the check in an issue | the reactor |
 | `dependency.reported` | `dispatcher` | `dependency/<repo>#<pr>/<news>/<head>` | `repo`, `pull`, `head`, `news`, `issue` | the reactor ([dependency updates](github-app.md#dependency-updates)) | the reactor |

@@ -369,6 +369,9 @@ classDiagram
     OpenRelease(repo, branch, commit, title, body)
     ReadRelease(repo, pull, commit)
     CloseRelease(repo, branch, reason)
+    Milestones(repo)
+    Milestone(repo, number)
+    Lacking(repo, ref, commits)
   }
   class SyncHost {
     <<interface>>

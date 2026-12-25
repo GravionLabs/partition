@@ -86,12 +86,12 @@ func releaseCommand(args []string, stdout, stderr io.Writer) int {
 		item, err := s.LatestRelease(ctx, repo)
 		if errors.Is(err, store.ErrNotFound) {
 			fmt.Fprintf(stdout, "%s has no release.\n", repo)
-			return 0
-		}
-		if err != nil {
+		} else if err != nil {
+			return fail(err)
+		} else if err := printRelease(stdout, item); err != nil {
 			return fail(err)
 		}
-		if err := printRelease(stdout, item); err != nil {
+		if err := printMilestones(ctx, stdout, s, repo); err != nil {
 			return fail(err)
 		}
 	}
@@ -119,6 +119,12 @@ func printRelease(w io.Writer, item store.Item) error {
 		items = strings.Join(names, ", ")
 	}
 	fmt.Fprintf(w, "%s\n  step:   %s\n  commit: %s\n  items:  %s\n", item.Ref, item.Step, commit, items)
+	if m := st.Milestone; m != nil {
+		fmt.Fprintf(w, "  cause:  milestone %s (#%d)\n", clean(m.Title), m.Number)
+		if len(st.Left) > 0 {
+			fmt.Fprintf(w, "  not in the candidate: %s\n", clean(strings.Join(st.Left, ", ")))
+		}
+	}
 	candidate, link := "none yet", ""
 	if st.Run != nil {
 		link = st.Run.URL
@@ -164,6 +170,41 @@ func printRelease(w io.Writer, item store.Item) error {
 		fmt.Fprintln(w, "  waits for: the dispatcher")
 	default:
 		fmt.Fprintf(w, "  waits for: %s\n", clean(st.Waiting))
+	}
+	return nil
+}
+
+// printMilestones prints the open milestones that hold a Feature, as the
+// dispatcher judged them last, and the issues that hold each.
+func printMilestones(ctx context.Context, w io.Writer, s *store.Store, repo string) error {
+	_, payload, err := s.LastRepoNote(ctx, dispatcher.EventMilestonesJudged, repo)
+	if err != nil || payload == nil {
+		return err
+	}
+	var judged dispatcher.MilestonesJudged
+	if err := json.Unmarshal(payload, &judged); err != nil {
+		return fmt.Errorf("the milestones of %s: %w", repo, err)
+	}
+	for _, m := range judged.Milestones {
+		switch {
+		case m.Error != "":
+			fmt.Fprintf(w, "milestone %s (#%d): not done, it cannot be read: %s\n", clean(m.Title), m.Number, clean(m.Error))
+		case len(m.Holding) == 0:
+			fmt.Fprintf(w, "milestone %s (#%d): done\n", clean(m.Title), m.Number)
+		default:
+			fmt.Fprintf(w, "milestone %s (#%d): held by\n", clean(m.Title), m.Number)
+		}
+		for _, h := range m.Holding {
+			name := "#" + strconv.Itoa(h.Number)
+			if !strings.EqualFold(h.Repo, repo) {
+				name = h.Repo + name
+			}
+			why := h.Why
+			if h.Pull > 0 {
+				why += " #" + strconv.Itoa(h.Pull)
+			}
+			fmt.Fprintf(w, "  %s: %s\n", clean(name), why)
+		}
 	}
 	return nil
 }

@@ -80,6 +80,14 @@ type ReleaseHost interface {
 	// FindCandidate returns what a succeeded run built from the commit, nil
 	// for nothing.
 	FindCandidate(ctx context.Context, repo, commit string, run int64) (*flow.Candidate, error)
+	// Milestones returns the open milestones with their issues and those below
+	// them; one that could not be read in full carries its error.
+	Milestones(ctx context.Context, repo string) ([]flow.Milestone, error)
+	// Milestone returns one milestone, open or closed.
+	Milestone(ctx context.Context, repo string, number int) (flow.Milestone, error)
+	// Lacking returns those of the commits that ref does not hold; an empty ref
+	// is the default branch.
+	Lacking(ctx context.Context, repo, ref string, commits []string) ([]string, error)
 	// IssueText returns the title and body of an issue.
 	IssueText(ctx context.Context, repo string, number int) (title, body string, err error)
 	// FaultIssues returns the issues with the mark of a fault of the release
@@ -109,9 +117,9 @@ var ErrNoReleaseSection = errors.New("has no release section in the settings of 
 // dispatcher recorded it last, is refused; a running dispatcher records a change
 // of the store within DefaultExpireEvery.
 func StartRelease(ctx context.Context, s *store.Store, flows *flow.Registry, repo string) (store.ItemRef, bool, error) {
-	f, ok := flows.Latest(flow.NameRelease)
-	if !ok {
-		return store.ItemRef{}, false, errors.New("there is no flow of releases")
+	release, err := newRelease(flows, repo)
+	if err != nil {
+		return store.ItemRef{}, false, err
 	}
 	configured, err := s.HasReleaseSection(ctx, repo)
 	if err != nil {
@@ -122,10 +130,19 @@ func StartRelease(ctx context.Context, s *store.Store, flows *flow.Registry, rep
 			"which a running dispatcher takes within seconds",
 			repo, ErrNoReleaseSection, repo)
 	}
-	return s.StartRelease(ctx, store.NewRelease{
+	return s.StartRelease(ctx, release)
+}
+
+// newRelease is a release of a repository on the latest version of the flow.
+func newRelease(flows *flow.Registry, repo string) (store.NewRelease, error) {
+	f, ok := flows.Latest(flow.NameRelease)
+	if !ok {
+		return store.NewRelease{}, errors.New("there is no flow of releases")
+	}
+	return store.NewRelease{
 		Repo: repo, Flow: f.Name(), Version: f.Version(), Requested: flow.EventReleaseRequested,
 		StepNew: flow.StepNew, Ended: flow.ReleaseEndSteps(),
-	})
+	}, nil
 }
 
 // StopRelease takes the running release of a repository back: its flow ends it
@@ -198,6 +215,7 @@ func (r *Reactor) requestBaseRead(ctx context.Context, tx store.Tx, ref store.It
 // answer with an error: the flow asks again later.
 func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemRef, q baseReadRequest) flow.BaseRead {
 	answer := flow.BaseRead{Request: q.Request, Commits: []flow.ReleaseCommit{}}
+	var milestone *flow.ReleaseMilestone
 	commits, err := func() ([]flow.ReleaseCommit, error) {
 		if r.releaseHost == nil {
 			return nil, errNoCodeHost
@@ -209,8 +227,15 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 				return err
 			}
 			var policy flow.Policy
-			err = json.Unmarshal(item.Policy, &policy)
+			if err := json.Unmarshal(item.Policy, &policy); err != nil {
+				return err
+			}
 			base = policy.Base
+			var st flow.ReleaseState
+			if len(item.State) > 0 {
+				err = json.Unmarshal(item.State, &st)
+			}
+			milestone = st.Milestone
 			return err
 		})
 		if err != nil {
@@ -221,6 +246,16 @@ func (r *Reactor) readBase(ctx context.Context, held store.Held, ref store.ItemR
 	if err != nil {
 		answer.Error = err.Error()
 		return answer
+	}
+	// An older commit holds no more than the newest green one.
+	green := slices.IndexFunc(commits, func(c flow.ReleaseCommit) bool { return c.Checks == "success" })
+	if milestone != nil && len(milestone.Merges) > 0 && green >= 0 {
+		lacking, err := r.releaseHost.Lacking(ctx, ref.Repo, commits[green].Commit, milestone.Merges)
+		if err != nil {
+			answer.Error = err.Error()
+			return answer
+		}
+		answer.Lacks = len(lacking) > 0
 	}
 	answer.Commits = append(answer.Commits, commits...)
 	return answer

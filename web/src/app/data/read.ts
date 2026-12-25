@@ -230,6 +230,9 @@ export interface ReadRelease {
   /** The commit the release took; `items` are the issues it holds. */
   commit?: string;
   items: number[];
+  /** The milestone that started it, and its issues that are not in the candidate. */
+  milestone?: { number: number; title: string };
+  left?: string[];
   candidate?: { commit: string; version?: string; url?: string };
   run_url?: string;
   /** What an open release waits for, and whether only a person brings it on. */

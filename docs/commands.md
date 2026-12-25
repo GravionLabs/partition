@@ -70,7 +70,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition priority` | set the priority of an issue to high, normal or low, or list those that are not normal | [priority of an issue](running.md#priority-of-an-issue) |
 | `partition slots` | let a running worker use fewer of its slots, or show maximum, limit and use | [limit the slots of a worker](running.md#limit-the-slots-of-a-worker) |
 | `partition release start` | start a release of a repository with a `release` section, or name the one that runs | [releases](running.md#releases) |
-| `partition release status` | show step, commit and items of the release and what it waits for | [releases](running.md#releases) |
+| `partition release status` | show step, commit and items of the release and what it waits for, and what holds each open milestone with a Feature | [releases](running.md#releases) |
 | `partition release approve` | approve the candidate that waits, so partition merges it into the default branch | [releases](running.md#releases) |
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
@@ -271,6 +271,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
+| `--release-start person\|milestone` | who starts a release: `person` (default), or `milestone` for a [done milestone](flow.md#the-start-by-a-done-milestone) too |
 | `--release-check <file>` | the file with the instructions of the check after a release; empty for none |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |

@@ -397,6 +397,10 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 		release.EndedAt = &at
 	}
 	release.Commit = st.Commit
+	if m := st.Milestone; m != nil {
+		release.Milestone = &protocol.ReadMilestone{Number: m.Number, Title: m.Title}
+		release.Left = st.Left
+	}
 	release.Items = append(release.Items, st.Items...)
 	if c := st.Candidate; c != nil {
 		release.Candidate = &protocol.ReadCandidate{Commit: c.Commit, Version: c.Version, URL: c.URL}

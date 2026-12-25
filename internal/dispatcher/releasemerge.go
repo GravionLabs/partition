@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -110,8 +111,18 @@ func (r *Reactor) openRelease(ctx context.Context, held store.Held, ref store.It
 			(now.item.Step != flow.StepPreparing && now.item.Step != flow.StepAsking) {
 			return flow.ReleaseOpened{}, errors.New("the release does not open this pull request any more")
 		}
+		var left []string
+		if m := now.state.Milestone; m != nil {
+			// A milestone that was deleted has no issues left to name.
+			if left, err = r.leftOfMilestone(ctx, ref.Repo, m.Number, q.Commit); err != nil && !errors.Is(err, github.ErrNotFound) {
+				return flow.ReleaseOpened{}, fmt.Errorf("the milestone cannot be read: %w", err)
+			}
+		}
+		now.state.Left = left
 		title, body := releaseText(ref, now.state)
-		return r.releaseHost.OpenRelease(ctx, ref.Repo, q.Name, q.Commit, title, body)
+		opened, err := r.releaseHost.OpenRelease(ctx, ref.Repo, q.Name, q.Commit, title, body)
+		opened.Left = left
+		return opened, err
 	}()
 	answer.Request, answer.Branch = q.Request, q.Name
 	if err != nil {
@@ -137,6 +148,12 @@ func releaseText(ref store.ItemRef, st flow.ReleaseState) (string, string) {
 		ref, st.Commit)
 	if len(items) > 0 {
 		body += "\nItems:\n" + strings.Join(items, "\n") + "\n"
+	}
+	if m := st.Milestone; m != nil {
+		body += fmt.Sprintf("\nStarted by the milestone `%s`.\n", strings.ReplaceAll(m.Title, "`", "'"))
+		if len(st.Left) > 0 {
+			body += "Issues of the milestone that are not in this candidate: " + strings.Join(st.Left, ", ") + ".\n"
+		}
 	}
 	if st.Summary != "" {
 		body += "\n```text\n" + strings.ReplaceAll(st.Summary, "```", "'''") + "\n```\n"

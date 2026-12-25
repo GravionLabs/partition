@@ -168,6 +168,10 @@ type ReactorOptions struct {
 	ReleasePolicy func(repo string) (flow.Policy, error)
 	// Releases is what a release asks of the code host; nil fails each call.
 	Releases ReleaseHost
+	// ReleaseRepos are the repositories whose milestones are read,
+	// MilestoneRepos those where a done one starts a release.
+	ReleaseRepos   []string
+	MilestoneRepos []string
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -255,12 +259,17 @@ type Reactor struct {
 	tracker Tracker
 	host    CodeHost
 
-	releases    func(repo string) (flow.Policy, error)
-	releaseHost ReleaseHost
-	now         func() time.Time
-	sweep       time.Duration
-	pause       time.Duration
-	log         *slog.Logger
+	releases                     func(repo string) (flow.Policy, error)
+	releaseHost                  ReleaseHost
+	releaseRepos, milestoneRepos []string
+	// milestoneNext is when the milestones of a repository are read again,
+	// onDefault the merges seen on the default branch, which stay there.
+	milestoneNext map[string]time.Time
+	onDefault     map[string]bool
+	now           func() time.Time
+	sweep         time.Duration
+	pause         time.Duration
+	log           *slog.Logger
 
 	closeIssues func(repo string) bool
 	closed      func(repo string)
@@ -361,6 +370,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		alertsMissing: map[string]bool{},
 		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
+		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
+		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
@@ -489,7 +500,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

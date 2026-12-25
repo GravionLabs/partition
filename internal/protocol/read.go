@@ -685,12 +685,22 @@ type ReadRhythm struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
+// ReadMilestone is the milestone of a release.
+type ReadMilestone struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
 // ReadRelease is a release of the state.
 type ReadRelease struct {
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
-	User   string `json:"user"`
-	Step   string `json:"step"`
+	// Milestone is the one that started the release; absent for a start by a
+	// person. Left are its issues that are not in the candidate.
+	Milestone *ReadMilestone `json:"milestone,omitempty"`
+	Left      []string       `json:"left,omitempty"`
+	Repo      string         `json:"repo"`
+	Number    int            `json:"number"`
+	User      string         `json:"user"`
+	Step      string         `json:"step"`
 	// Open says that the release has not ended.
 	Open bool `json:"open"`
 	// Commit is the one the release took, Items are the issues it holds.

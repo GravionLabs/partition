@@ -10,6 +10,8 @@ export interface Release {
   release_check?: string;
   test: boolean | null;
   test_needs: string[] | null;
+  /** Who starts a release; absent is a person. The dialog does not set it. */
+  release_start?: string;
 }
 
 /** Everything the store holds of a repository; a change sends all of it. */
@@ -145,6 +147,7 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   candidateWorkflow: r.release?.candidate_workflow ?? '',
   releaseWorkflow: r.release?.release_workflow ?? '',
   releaseCheck: r.release?.release_check ?? '',
+  releaseStart: r.release?.release_start ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
   reviewEvery: r.rhythms?.[reviewKind]?.every_weeks?.toString() ?? '',
@@ -187,6 +190,7 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
           test: d.test,
           test_needs: needs.length ? needs : null,
           ...(d.releaseCheck.trim() ? { release_check: d.releaseCheck.trim() } : {}),
+          ...(d.releaseStart ? { release_start: d.releaseStart } : {}),
         }
       : null,
     rhythms: d.reviewEvery.trim()
