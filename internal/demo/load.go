@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
@@ -119,6 +120,7 @@ func (d *loader) load(ctx context.Context) error {
 		func() error { return d.waiting(ctx) },
 		func() error { return d.blockedIssues(ctx) },
 		func() error { return d.releases(ctx) },
+		func() error { return d.redBase(ctx) },
 	} {
 		if err := step(); err != nil {
 			return err
@@ -497,6 +499,23 @@ func (d *loader) blockedIssues(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// redBase makes the base of one repository red, so that the demo shows it. It
+// comes last: no merge of the demo waits for it.
+func (d *loader) redBase(ctx context.Context) error {
+	d.ago(7 * time.Minute)
+	commit := strings.Repeat("9c4e1f7a", 5)
+	data, err := json.Marshal(events.RedBase{Repo: Mobile, Branch: "main", Commit: commit, GreenUnknown: true,
+		Failed: []events.FailedCheck{{Name: "build", URL: "https://github.com/" + Mobile + "/actions"}},
+		Merges: []events.BaseMerge{{Commit: commit}}})
+	if err != nil {
+		return err
+	}
+	_, _, err = d.store.AppendEvent(ctx, store.NewEvent{
+		Source: events.SourceGitHub, Key: events.BaseKey(Mobile, events.BaseRed, commit, 0), Type: events.BaseRed, Payload: data,
+	})
+	return err
 }
 
 // note appends an event only the demo writes; it is of no item.
