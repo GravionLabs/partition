@@ -139,6 +139,7 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room", "/", room, pictureWidth},
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
+		{"board-narrow", "/board", `document.querySelectorAll('app-board a').length > 0`, narrowWidth},
 		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
