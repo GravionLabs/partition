@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"token", "revoke-read"}, 2, "usage: partition token revoke-read"},
 		{[]string{"report"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "2026-12-22", "--by", "tier"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
 		{[]string{"report", "--since", "2026-12-22", "--compare-until", "2026-12-21"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--compare", "before"}, 2, "is not a time"},
@@ -66,7 +68,7 @@ func TestStoreCommands(t *testing.T) {
 		return stdout.String(), stderr.String()
 	}
 
-	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\n" {
+	if out, _ := cmd(0, "db", "migrate"); out != "Applied migration 1.\nApplied migration 2.\nApplied migration 3.\nApplied migration 4.\nApplied migration 5.\nApplied migration 6.\nApplied migration 7.\nApplied migration 8.\nApplied migration 9.\nApplied migration 10.\nApplied migration 11.\nApplied migration 12.\nApplied migration 13.\nApplied migration 14.\nApplied migration 15.\nApplied migration 16.\nApplied migration 17.\n" {
 		t.Errorf("first migrate printed %q", out)
 	}
 	if out, _ := cmd(0, "db", "migrate"); out != "The database is up to date.\n" {
@@ -170,9 +172,31 @@ func TestStoreCommands(t *testing.T) {
 			t.Errorf("finding_list present, want %t: %s", listed, out)
 		}
 	}
+	// --by adds the groups, of one period and of both of a comparison.
+	for by, title := range map[string]string{"flow": "### By flow version", "model": "### By role and model"} {
+		now := time.Now().UTC()
+		one := []string{"report", "--since", now.Add(-time.Hour).Format(time.RFC3339), "--by", by}
+		both := append(slices.Clone(one), "--compare", now.Add(-3*time.Hour).Format(time.RFC3339))
+		for _, args := range [][]string{one, both} {
+			if out, _ := cmd(0, args...); !strings.Contains(out, title) {
+				t.Errorf("partition %s printed %q", strings.Join(args, " "), out)
+			}
+		}
+		if out, _ := cmd(0, append(one, "--format", "json")...); !strings.Contains(out, `"by": "`+by+`"`) {
+			t.Errorf("--by %s as JSON: %s", by, out)
+		}
+		if out, _ := cmd(0, append(both, "--format", "json")...); !strings.Contains(out, `"group_differences"`) {
+			t.Errorf("--by %s compared as JSON: %s", by, out)
+		}
+	}
+	if out, _ := cmd(0, "report", "--since", "2026-12-22", "--format", "json"); !strings.Contains(out, `"items_with_parts": 0`) ||
+		!strings.Contains(out, `"session_minutes_per_merged_item": null`) {
+		t.Errorf("parts as JSON: %s", out)
+	}
 	compare := []string{"report", "--since", "2026-12-22", "--until", "2026-12-23", "--repo", "acme/website", "--compare", "2026-12-21"}
 	if out, _ := cmd(0, compare...); !strings.Contains(out, "Before: 2026-12-21 00:00 to 2026-12-22 00:00 UTC") ||
-		!strings.Contains(out, "| Merged items | unknown | unknown | unknown |") || !strings.Contains(out, "say little") {
+		!strings.Contains(out, "| Merged items | unknown | unknown | unknown |") || !strings.Contains(out, "say little") ||
+		!strings.Contains(out, "| All roles | unknown | unknown | unknown |") || !strings.Contains(out, "| Handed over to a person | unknown |") {
 		t.Errorf("comparison: %s", out)
 	}
 	if out, _ := cmd(0, append(compare, "--compare-until", "2026-12-21T12:00", "--format", "json")...); !json.Valid([]byte(out)) ||

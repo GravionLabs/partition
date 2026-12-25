@@ -86,15 +86,19 @@ func (s *Store) waitReasonsTx(ctx context.Context, tx pgx.Tx, jobs []WaitingJob,
 		default:
 			stage = 5
 		}
+		// Full or not, this worker takes it once it has a free slot.
+		if stage > 1 && slices.Contains(usable, harness) {
+			byID[id].takeable = true
+		}
 		furthest[id] = max(furthest[id], stage)
 		byID[id].Reason = waitReasons[furthest[id]]
 		return nil
 	})
 	for i := range jobs {
 		if _, paused := pauses.Covering(jobs[i].Item.Repo); paused {
-			jobs[i].Reason = protocol.WaitPaused
+			jobs[i].Reason, jobs[i].takeable = protocol.WaitPaused, false
 		} else if costReached {
-			jobs[i].Reason = protocol.WaitCostLimit
+			jobs[i].Reason, jobs[i].takeable = protocol.WaitCostLimit, false
 		}
 	}
 	return err
@@ -114,4 +118,49 @@ func stillAtLimit(raw []byte, now time.Time) ([]protocol.Account, error) {
 		}
 	}
 	return out, nil
+}
+
+// queueTx judges every waiting job, also those the reader may not see, as their
+// places are counted among all jobs of a user: each has its reason and, when a
+// worker can take it once a slot is free, its place.
+func (s *Store) queueTx(ctx context.Context, tx pgx.Tx, work InWork, pauses Pauses, costReached bool, now time.Time) (map[int64]WaitingJob, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT j.id, j.args->>'repo' FROM river_job j WHERE j.kind = $1 AND j.state = 'available'`, JobKind)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (WaitingJob, error) {
+		var j WaitingJob
+		err := row.Scan(&j.JobID, &j.Item.Repo)
+		return j, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
+		return nil, err
+	}
+	var takeable []int64
+	for _, j := range jobs {
+		if j.takeable {
+			takeable = append(takeable, j.JobID)
+		}
+	}
+	places, err := placesTx(ctx, tx, work, takeable)
+	if err != nil {
+		return nil, err
+	}
+	judged := make(map[int64]WaitingJob, len(jobs))
+	for _, j := range jobs {
+		p := places[j.JobID]
+		j.Place, j.Overlaps = p.number, p.overlaps
+		judged[j.JobID] = j
+	}
+	return judged, nil
+}
+
+// judge sets on the job what queueTx found of it.
+func (j *WaitingJob) judge(queue map[int64]WaitingJob) {
+	found := queue[j.JobID]
+	j.Reason, j.Place, j.Overlaps = found.Reason, found.Place, found.Overlaps
 }

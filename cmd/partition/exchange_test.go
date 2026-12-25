@@ -328,9 +328,21 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 		t.Fatalf("%d live leases before the exchange:\n%s", n, worker)
 	}
 
+	// The backup cannot be recorded: nothing is migrated.
+	refuseEvents(t, d.pool, store.EventBackupStarted)
+	d.ask(good)
+	d.says("nothing is migrated: backup.command: the start of the backup cannot be recorded")
+	d.serves(4)
+	if n := d.count(testTable); n != 0 {
+		t.Errorf("migrated without a record of the backup: %d tables", n)
+	}
+	if _, err := d.pool.Exec(context.Background(), `DROP TRIGGER refuse_event ON events`); err != nil {
+		t.Fatal(err)
+	}
+
 	d.ask(good)
 	d.wantPIDFile("1.3.0")
-	d.serves(4)
+	d.serves(5)
 	d.says("serving again after the exchange", "without_service=")
 	if n := d.count(testTable); n != 1 {
 		t.Errorf("not migrated: %d tables", n)
@@ -343,6 +355,11 @@ func TestExchangeOfABuiltDispatcher(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(d.dir, "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
+	}
+	// The backup before a migration is recorded as one by hand is.
+	want := []string{startedEvent, failedEvent, startedEvent, doneEvent, startedEvent, doneEvent}
+	if got := backupEvents(t, d.pool); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("events:\n%s", strings.Join(got, "\n"))
 	}
 	d.waitFor("result taken", func() bool { return d.count(`SELECT count(*) FROM leases WHERE release = 'completed'`) == 1 })
 	for query, want := range map[string]int{
@@ -427,14 +444,14 @@ func TestBackupIsBounded(t *testing.T) {
 	dir := t.TempDir()
 	begin := time.Now()
 	// The child holds stderr open: its group is killed with it.
-	err := runBackup(context.Background(), 200*time.Millisecond, dir, "sleep 30 & sleep 30")
+	err := runBackup(context.Background(), 200*time.Millisecond, dir, "sleep 30 & sleep 30", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "did not end within") || time.Since(begin) > 5*time.Second {
 		t.Errorf("%v after %s", err, time.Since(begin))
 	}
-	if err := runBackup(context.Background(), time.Minute, dir, "echo no disk >&2; exit 3"); err == nil || !strings.Contains(err.Error(), "no disk") {
+	if err := runBackup(context.Background(), time.Minute, dir, "echo no disk >&2; exit 3", nil, nil); err == nil || !strings.Contains(err.Error(), "no disk") {
 		t.Errorf("a failing command: %v", err)
 	}
-	if err := runBackup(context.Background(), time.Minute, dir, "echo > dump"); err != nil {
+	if err := runBackup(context.Background(), time.Minute, dir, "echo > dump", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "dump")); err != nil {

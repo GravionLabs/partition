@@ -88,6 +88,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Handover code
+
+A handover code is the word from a closed list that names the kind of the reason of a handover.
+
+Names: command line none; protocol `code` of the action `handover` in a flow decision and in the event `tracker.write`; labels none; web app none.
+
+_Avoid_: error code, reason code, category
+
 ### Harness
 
 A harness is the program that runs the agent of a session, such as Claude Code.
@@ -95,6 +103,14 @@ A harness is the program that runs the agent of a session, such as Claude Code.
 Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnesses`; labels none; web app none.
 
 _Avoid_: agent, model, tool
+
+### Health
+
+The health of the dispatcher says of each of its parts, the store, the reaction loop and the reader of GitHub, whether it is `ok` or `failing`.
+
+Names: command line `health`; protocol `GET /healthz` with the parts `store`, `reactor` and `reader`; labels none; web app none.
+
+_Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 ### Item
 
@@ -128,6 +144,22 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Part
+
+A part is one of the stretches the time from accepted to merged of an item is split into: waiting for the first session, the sessions of a role, waiting for a worker of a role, handed over to a person, and without a job or session.
+
+Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
+
+_Avoid_: phase, stage
+
+### Place
+
+A place is the turn of a waiting job among the jobs of its user that a free slot is all they wait for, in the order the claim would take them.
+
+Names: command line none; protocol `place`; labels none; web app "Place" in **Waiting** of the control room.
+
+_Avoid_: position (that of an event in the stream), rank, queue number
+
 ### Policy
 
 A policy is the settings a flow decides by, such as its steps, tiers, budget and gates.
@@ -140,7 +172,7 @@ _Avoid_: profile, configuration (the whole file), flow
 
 A proposal is an issue that partition wrote and that nobody has marked as ready.
 
-Names: command line `settings repo set --proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
+Names: command line `settings repo set --proposals`, `--review-proposals-limit` and `--refine-proposals`; protocol the events `proposal.written` and `proposal.skipped`; labels `partition:proposal`; web app "Proposals from reports" in the settings.
 
 _Avoid_: suggestion, draft
 
@@ -268,15 +300,23 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
 
-Names: command line none; protocol `refine.listed`, `refine.shown` and the reason `refinement`; labels `partition:refinement`; web app none.
+Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
 _Avoid_: summary issue, refinement issue
 
+### Answer
+
+An answer is a comment in a collecting issue, of an author with write access, that holds more than release lines; a `refine-answers` task works it into the proposed texts.
+
+Names: command line none; protocol `refine.commented`, `refine.answered` and the result shape `refine_answers`; labels none; web app none.
+
+_Avoid_: reply, feedback
+
 ### Refine run
 
-A refine run is the refinement of several issues of one repository together, with one `refine` task for each.
+A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
 
-Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switch "Refine runs" and the fields "Refine label" and "Issues of a refine run".
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
 
 _Avoid_: batch, refinement (which is the result for one issue)
 
@@ -287,6 +327,14 @@ A tier is the model strength a session runs with, `standard` or `strong`.
 Names: command line `flows.<name>.roles.<role>.tier` in `partition.yaml`; protocol `tier`; labels none; web app none.
 
 _Avoid_: level, model (a harness names a model per tier)
+
+### Effort
+
+Effort is how much a session is to think, as the harness names it, such as `medium` or `high`; a worker may set it per tier.
+
+Names: command line `harnesses[].tiers.<tier>.effort` in `worker.yaml`; protocol `usage.effort`; labels none; web app none.
+
+_Avoid_: thinking budget, reasoning level
 
 ### Version
 

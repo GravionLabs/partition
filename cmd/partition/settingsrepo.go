@@ -55,11 +55,15 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
+	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
+	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
 	plan := flags.Bool("plan-issues", false, "the plan label starts a planning session")
 	planLabel := flags.String("plan-label", "", "the plan label")
 	refine := flags.Bool("refine-issues", false, "issues with the refine label are refined together in a run")
 	refineLabel := flags.String("refine-label", "", "the refine label")
 	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
+	refineAt := flags.String("refine-at", "", `the time of day a refine run starts at, such as "07:00 Europe/Berlin"`)
+	refineOnLabel := flags.Bool("refine-on-label", false, "a refine run starts 10 minutes after the last refine label was set")
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
@@ -69,7 +73,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	reviewEvery := flags.Int("review-every", 0, "review the project every so many weeks, 1 to 26; 0 ends the rhythm")
 	reviewAt := flags.String("review-at", "", "the time of day of a review by rhythm, HH:MM")
 	reviewZone := flags.String("review-time-zone", "", "the time zone of --review-at, such as Europe/Berlin")
-	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit")
+	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
 		return 2
@@ -110,7 +114,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	if given["inherit"] {
 		inherited = labelList(*inherit)
 		for _, key := range inherited {
-			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit"}, key) || given[key] {
+			if !slices.Contains([]string{"accept-label", "skip-labels", "plan-label", "refine-label", "refine-limit", "refine-at", "review-proposals-limit"}, key) || given[key] {
 				return usageError()
 			}
 		}
@@ -152,6 +156,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		if given["review-proposals-limit"] {
+			r.ReviewProposalsLimit = reviewLimit
+		}
+		boolean("refine-proposals", &r.RefineProposals, *refineProposals)
 		boolean("plan-issues", &r.PlanIssues, *plan)
 		boolean("old-labels-ended", &r.OldLabelsEnded, *oldEnded)
 		if given["plan-label"] {
@@ -164,6 +172,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		if given["refine-limit"] {
 			r.RefineLimit = refineLimit
 		}
+		if given["refine-at"] {
+			r.RefineAt = refineAt
+		}
+		boolean("refine-on-label", &r.RefineOnLabel, *refineOnLabel)
 		for _, key := range inherited {
 			switch key {
 			case "accept-label":
@@ -176,6 +188,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.RefineLabel = nil
 			case "refine-limit":
 				r.RefineLimit = nil
+			case "review-proposals-limit":
+				r.ReviewProposalsLimit = nil
+			case "refine-at":
+				r.RefineAt = nil
 			}
 		}
 		if given["review-every"] || given["review-at"] || given["review-time-zone"] {

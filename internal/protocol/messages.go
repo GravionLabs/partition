@@ -69,6 +69,9 @@ const (
 	ResultProjectReview = "project_review"
 	// ResultRefinement is the result of a refine task (see Refinement).
 	ResultRefinement = "refinement"
+	// ResultRefineAnswers is the result of the task that works the answers of
+	// a person into the texts of a refine run (see RefinementAnswers).
+	ResultRefineAnswers = "refine_answers"
 )
 
 // Message is a request or response of the protocol.
@@ -246,6 +249,9 @@ type Usage struct {
 	CostUSD *float64 `json:"cost_usd,omitempty"`
 	// Models has one entry per model, also those of subagents.
 	Models []ModelUsage `json:"models,omitempty"`
+	// Effort is the effort the worker passed to the harness; empty when the
+	// tier named none.
+	Effort string `json:"effort,omitempty"`
 }
 
 // ModelUsage is the part of one model in a session. A nil value is not known.

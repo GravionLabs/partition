@@ -31,7 +31,7 @@ scripts/demo.sh
 
 It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
-The demo shows one moment: items that run, wait, are handed over, blocked or merged, two workers and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, two workers, a release that waits for approval, ended releases and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
 **The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
 
@@ -52,7 +52,7 @@ The pictures in `docs/images/` are taken from the demo, so they show invented na
 scripts/screenshots.sh
 ```
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the releases, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 Take the pictures again, and commit them, after every change of the web app (`web/`) or of the data of the demo (`internal/demo/`). CI does not compare them.
 
@@ -300,6 +300,20 @@ The permission can be on and the connection still be blocked; then step 2 helps.
 
 ## Operate
 
+### Back up the database
+
+partition has no backup format of its own: [`backup.command`](configuration.md#backup) of `partition.yaml` says how a backup is made. Run it by hand on `server`, with the database URL the dispatcher has:
+
+```sh
+export PARTITION_DATABASE_URL=…      # as for db migrate
+partition db backup                  # reads partition.yaml of this directory
+partition db backup --config /path/to/partition.yaml
+```
+
+The command runs in the directory of `partition.yaml`, writes to your terminal and ends with its exit status; the dispatcher goes on serving meanwhile. It cannot ask you for anything, such as a password. After 1 hour, or with Ctrl-C, its processes are killed and the run counts as failed. Without `backup.command` `db backup` says so and fails; it fails too when the run cannot be recorded in the database.
+
+`partition status` shows when the last good backup ended, or `none recorded`, and warns when it is older than [`backup.warn_after`](configuration.md#backup). The backup before a migration of an [exchange](#exchange-the-running-dispatcher) counts too. partition starts no backup on a time of its own.
+
 ### Update
 
 With processes started with `--pid-file`, [one command](#update-with-one-command) updates a machine. A running dispatcher can also [exchange itself](#exchange-the-running-dispatcher) instead of steps 2, 4 and 5.
@@ -409,7 +423,7 @@ The pid file is written once the listeners are open. The new version must replac
 
 1. **Checks, while it goes on serving.** It runs the installed binary with `version`, `config check` with its own `partition.yaml` and `db pending`, which names the missing migrations. When a check fails, when the database has migrations the installed binary does not know and that are not [marked compatible](store.md#compatible-migrations) with it, or when migrations are missing and `partition.yaml` had no `backup.command` at the start, it says why and nothing changes.
 2. **It stops serving.** Workers keep their sessions and try again.
-3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, nothing is migrated, and it serves again as the old version on the old schema.
+3. **Only with missing migrations:** it runs `backup.command`, at most 60 s, [recorded](#back-up-the-database) as a backup by hand is, and then `db migrate` of the installed binary, which has to end within 75 s after the stop, and has 10 s in any case. When the command or the migration fails, or the backup cannot be recorded, nothing is migrated, and it serves again as the old version on the old schema.
 4. **It replaces itself** with the installed binary (`exec`); process id and terminal stay. The log says `serving again` with the time `without_service`, also when it goes on as the old version.
 
 A worker gives a session up after 90 s without an answered heartbeat, and it sends one every 30 s, one that is not answered again after 5 s. A time without service below a minute costs no session; a backup that comes near its 60 s can. The dispatcher does not take its time limits from your database, so try how long the command takes. Workers of a version before this one send the next heartbeat only after 30 s and may give a session up after 30 s without service.
@@ -617,7 +631,7 @@ Compose needs the values of `deploy/.env` for these too, so delete that file aft
 
 The dispatcher and its Postgres can run with Docker Compose from an image, in place of steps 1 and 5 and the binary on `server`. The image holds the binary with the web app, the root certificates and the time zones, and runs as a user without root rights. It holds no configuration, secret or certificate, no shell, no `git`, `gh`, `pinax` or `pg_dump`.
 
-**A worker runs on its machine, not in the image:** it needs the logins of a person and the tools of each repository. **`partition update` and `partition restart` are for the binary**; a container is updated with a [new image](#update-the-image). So leave `backup.command` out of `partition.yaml`, keep `github.reader` at `rest`, and run `issue ready`, `item revert` and `release withdraw`, which use your `gh` login, with a binary on a machine.
+**A worker runs on its machine, not in the image:** it needs the logins of a person and the tools of each repository. **`partition update` and `partition restart` are for the binary**; a container is updated with a [new image](#update-the-image). So leave `backup.command` out of `partition.yaml`, unless you run [`db backup`](#back-up-the-database) with a binary on a machine and that file, or want [`backup.warn_after`](configuration.md#backup), which stands beside it; the image has no shell to run it, keep `github.reader` at `rest`, and run `issue ready`, `item revert` and `release withdraw`, which use your `gh` login, with a binary on a machine.
 
 ### Build the image
 
@@ -669,6 +683,8 @@ compose run --rm dispatcher config check /etc/partition/partition.yaml
 compose up -d
 compose logs -f dispatcher
 ```
+
+The compose file checks the [health](#health) of the dispatcher every 10 s with `partition health` in the container, as the image has no shell; `compose ps` shows the result.
 
 The [workers](#6-start-the-workers) connect to `https://<server name>:8443` as to the binary. To [read the state](#read-the-state) from the container, put a read token into the directory:
 
@@ -817,7 +833,7 @@ The token is shown once; a new one replaces the older one, and `partition token 
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then these sections, in this order:
+The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
@@ -831,6 +847,17 @@ The URL and the fingerprint are those of the workers (step 2). It prints the ver
 - **Workers:** the [version](read.md#versions), or `version unknown`, marked `DIFFERS` when it is not that of the dispatcher, which the first line names; tags, slots used and free, the maximum, a [limit](#limit-the-slots-of-a-worker) by hand or schedule, until when what holds lasts, and the last heartbeat. A worker not seen for more than two minutes is marked `SILENT`. An account at its limit is named.
 
 Each item is followed by the title of its issue, when it is known. Merged items are only counted, and so are those whose issue was [closed or taken back](read.md#what-an-item-is) and answered [reports](flow.md#the-report-flow). `--repo <owner/repo>` limits the items, sessions and blocked issues to one repository; workers and their slots are shown whole. `--json` prints the state as the [read side](read.md#exchanges) answers it. When the dispatcher cannot be reached, the fingerprint is wrong or the token is refused, the command says which and ends with an exit code other than 0.
+
+## Health
+
+`GET /healthz` of the dispatcher says whether it works, not only whether it runs: [what is checked](read.md#health). It needs no token. `partition health` asks it and ends with 0, or with 1 and the failing parts, for example `partition: failing: reader`; also when nothing answers within `--timeout` (10 s). A person or a monitor asks a dispatcher that [runs as a service](#run-as-services), on `server` or from another machine, with the certificate of [step 2](#2-certificate-on-server) or with its fingerprint:
+
+```sh
+partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.config/partition/dispatcher.crt
+curl --cacert dispatcher.crt https://<server name>:8443/healthz
+```
+
+The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
 ## Ask from a coding agent
 
@@ -935,7 +962,7 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), a [list of all items](#all-items), the [releases](#the-releases), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
 
 ```sh
 partition cert server --cert web.crt --key web.key
@@ -974,13 +1001,19 @@ Every page has the status bar of the app at its foot. It says whether what you s
 - **Reconnecting**: a stream ended and the next one is being opened.
 - **Connection lost, state from …**: the dispatcher does not answer. The age says up to when the shown state is known to be current. The bar turns red, and the content of the page is framed and begins with **Old data: the connection is lost.** until the stream is back. The app tries again by itself.
 
-Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
+Beside it stand the slots in use of all slots of the workers you see, silent ones included, and the version of the dispatcher. While a base is [red](read.md#red-bases), the bar says **The base of owner/repo is red**, or for more than one their number, as **2 bases are red**; pointing at it names each repository and branch. It goes when the base is green again. A worker that [runs another version](read.md#versions) than the dispatcher is named in a warning; pointing at it shows its version. On a narrow window the bar takes two lines.
 
 ### The control room
 
-The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([high first and low last](#priority-in-the-web-app)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. A worker not seen for two minutes is marked as silent. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
+The start page shows, in this order: [what needs you](#what-needs-you), what runs (role, worker, since when), what waits and why ([in the order it starts](#the-order-under-waiting)), and the workers with their slots, tags, last heartbeat and accounts at a limit. Beside the lists, under **Today**, are the [figures](read.md#figures-of-a-period) of the current day of your browser: items merged, handovers, the three [times](#the-times-of-a-delivery), **Accepted to merged**, **Waited for start** and **Start to merged**, and the known cost, with the number of sessions it is known for. Items merged by hand have a line of their own when there are any. A figure without data says `missing`, not 0. Where the cost limit counts its day in another time zone than that of your browser, a line under **Today** names both. They are read every minute while the page is visible, and the line below them says from when they are. With a [limit for the cost of a day](configuration.md#daily-cost-limit), **Cost of the day** stands above **Today**: what the day cost so far against the limit, with a bar, **Below the limit**, **Near the limit** or **Limit reached**, and how many sessions of the day have no known cost. It counts all repositories and the day of the time zone of the limit, so the repository filter does not narrow it, and it can differ from the cost under **Today**. Without a limit there is no bar: the cost of the day is the known cost under **Today**. A worker not seen for two minutes is marked as silent. A row of what runs or waits opens the [page of the item](#the-page-of-an-item); an issue that is blocked is no item yet and opens on GitHub in a new tab. The heading of each of the three lists closes and opens it; its number stays, and the browser keeps the choice. On a wide window the workers and the figures stay in view while the lists scroll.
 
 The repository filter is part of the address (`?repo=<owner/repo>`), so it survives a reload and can be kept as a bookmark. The navigation keeps it from page to page. In the control room it narrows the lists and the figures, not the workers and not the rows of the instance under **Needs you**. An event shows within seconds without a reload; what is no event, such as a heartbeat or the reason a job waits, shows with the next read of the state, every 15 s while the page is visible.
+
+An item whose merge waits for a red base says **Waits for the red base of owner/repo.**, in **Waiting** here and on the [board](#the-board). Once the base is green, the reason and the row and the text in the status bar go by themselves: at once for a token of everything, which gets the event, else with the next read of the state.
+
+#### The order under Waiting
+
+**Place 1**, **Place 2** and so on say in which order waiting jobs start when slots get free. A [place](read.md#places-of-the-waiting-jobs) is counted among the jobs of one user that a free slot is all they wait for, in the order a worker that could take every one of them would take them. It is no promise and no estimate of a time: it holds while nothing else starts, ends or arrives, a worker without the tags of place 1 takes a later one, and a change of a priority or of the work in progress changes it. **Waiting** lists the jobs with a place first, by place, and of the same place of several users the oldest first. Everything else follows, [high first and low last](#priority-in-the-web-app), jobs by age before the issues that wait for a blocker. A job that waits for another reason has no place. Places can have gaps, as for a job of a [task](read.md#tasks), which is not listed, or with the repository filter. A dispatcher of an older version of partition sends no places, and then the whole list has that second order.
 
 #### What needs you
 
@@ -990,6 +1023,7 @@ The repository filter is part of the address (`?repo=<owner/repo>`), so it survi
 | :-- | :-- | :-- |
 | **Handover** | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
 | **Release** | an open [release](#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
+| **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Failed task** | a task that ended as `failed`, with the reason and the command that prints its report; it stays in the list, as the state keeps it | the repository on GitHub, as a task has no page |
 | **Silent worker** | a worker not seen for two minutes while a job waits that it could take: of its user, with tags it has, and held back by neither a pause, the cost limit nor a missing grant. The age is that of its last heartbeat | the [page of the worker](#settings) |
 | **Cost limit** | the [daily cost limit](#daily-cost-limit) is reached | [Settings](#settings), **Cost limit** |
@@ -1019,11 +1053,49 @@ The cost is a lower bound, and the page says for how many sessions it is known. 
 
 A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. With a repository selected both texts speak of that repository only, as partition may have run sessions for others. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
 
+### All items
+
+**Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
+
+**Search** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Step**, **User** and **Priority** filter the list, and **Mine** leaves the items of your user. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+
+Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, and the column headings, which sort, stand above the rows.
+
+![The list of items of the demo: the search, the filters for step, user and priority and the box Mine above a table with number, title, repository, user, step, priority, sessions and pull request.](images/items-light.png)
+
+The same list [in the dark theme](images/items-dark.png), and at 400 px [light](images/items-narrow-light.png) and [dark](images/items-narrow-dark.png).
+
+### The releases
+
+**Releases** in the navigation (`/releases`) shows the [releases](#releases) of every repository that has a [`release` section](configuration.md#repositories-and-labels), and of every repository the state has a release of. Those whose release needs you come first. You see the repositories whose releases you may see; the repository filter narrows the page to one. The page follows the stream, and reads which repositories have the section every minute.
+
+For each repository it shows the open release, or **Open release: none**:
+
+- its step, with **Needs you** where only a person brings it on;
+- what it waits for, in the words of the dispatcher, with its addresses as links;
+- the candidate and the run, as links to GitHub;
+- its items, each a link to the [page of the item](#the-page-of-an-item);
+- where it needs a person, **What you can do**: each command that [applies now](read.md#releases), with user, repository and candidate filled in, and a button that copies it. Run it on `server`. With a dispatcher of an older version, which names no command, only its sentence is shown.
+
+Below it, **Last ended release** has when it ended and how: **Released**, **Stopped**, **Failed** or **Nothing new**, and, except for **Nothing new**, why. A released one shows as **Version** what its release run published, which can differ from the version of the candidate. Where that is not known, and for every other end, it shows the version of its candidate as **Candidate** (without one the commit). The page shows and links only: it starts, approves and stops nothing.
+
+![The releases of the demo: a repository whose release waits for approval, with its candidate, items and the commands to copy, and below it its last released one; and a repository without an open release, whose last one failed.](images/releases-light.png)
+
+The same page [in the dark theme](images/releases-dark.png), and at 400 px [light](images/releases-narrow-light.png) and [dark](images/releases-narrow-dark.png).
+
 ### The page of an item
 
 `https://<server name>:8446/items/<owner>/<repo>/<number>` tells what happened to one item, also a merged one. The address can be kept and shared; who may not see the item is told the same as for one that does not exist.
 
-The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below it are the steps with the current one marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. The steps appear once the whole history is read. For an item in `handover` the reason stands there instead, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
+The page shows the title, the step, the pull request, the sessions used of the budget, the flow and its version, and links to the issue and the pull request. For the flow `default` the count says that reviews are not counted, as they are no part of the [budget](flow.md). Below it is the way of the item. On a page at least 768 px wide (48rem) it is a diagram of the [flow](flow.md) in the version of the item, drawn from what [`GET /v1/flows`](read.md#flows-and-routes) says about it:
+
+- It shows the steps and ways of the normal way. What is a disturbance, such as a step back from the merge to `fix`, a repair or a handover, is drawn only when the item met it; the switch **Show all disturbances** draws every step and way of the version.
+- Each step is **open**, **current**, **done**, **skipped** or **failed**, told in words and by a symbol. Skipped is what a merged item did not go through, and an optional step the item went past, such as a review that is switched off. Failed is a step the item left, whose last session failed or was lost, or whose merge was refused or failed. The ways the item took are marked too.
+- A step the item was in more than once says how often.
+- It follows live events. Once you zoomed or moved it, a step that is added does not move your view; **Fit** (or the key `0`) shows the whole flow again, and follows it from then on. The wheel, a double click beside the steps, `+` and `-` zoom, dragging and the arrow keys move.
+- Choosing a step, by click, Enter or space, marks its sessions in the timeline and brings the newest into view; **Clear** takes the marks away.
+
+On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), a bar stands there instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Diagram and bar appear once the whole history is read. For an item in `handover` the reason stands above the diagram, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
 
 The texts of the event log are shown in another way, here and in the [control room](#the-control-room): the code of a refused merge in plain words, such as "only a person may merge a change to workflow files" for `workflow_files` (a code the app does not know stays as it is recorded), and what stands between backticks as code. They stay text; HTML in them is not read.
 
@@ -1034,7 +1106,11 @@ Once the whole history is read, the page shows the item in short, above the step
 - **Sessions**: how many, and how many per role, running ones among them.
 - **Review rounds**: the reviews that ended with a verdict.
 
-The timeline has one entry per session, the newest first, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary, the tool calls and the findings of a review with path and line. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. A session that was cancelled, also because its job was dropped, or lost its lease says so. Merge, handover and what else happened to the item have entries of their own; an event of a type the app does not know is shown by its name. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
+The timeline stands under a heading per day, the newest first. Each entry shows the time of day in your time zone and how long ago that was; a screen reader reads the exact time. Its main entries are the sessions, one each, with role, worker, duration, result, cost, turns, per model its tokens in and out, the summary, the tool calls and the findings of a review with path and line. Tokens in are those the harness counts as input, without those read from or written to its cache. An ended session whose cost is not known says `cost unknown`; turns and models are left out when the worker reported none. A running session says since how long it runs, renewed every 5 s. Its outcome is a tag: `Succeeded`, `Failed`, `Lost` (its lease), `Stopped` (cancelled, also because its job was dropped), or for a review that ended `Approved` or `Changes asked for`; a running one is tagged `Running`. A running session grows without a reload. The text and the tool calls of a session are not here; they are in the [log viewer](#logs-seq-on-server).
+
+What happened outside a session, such as a merge or a handover, has entries of its own. Step changes, requests and their outcomes, closes and the like that belong to one transition, each within a minute of the one before and with no session between, are one entry, named by the most telling of them; an opened pull request, new commits and finished checks stay entries of their own; a refused merge is one entry with the request, the refusal, the step change and the handover. Its **details** hold each of these events. A handover ends a transition, and a merge by a person, an acceptance, a give-back and a take-over begin one. Bookkeeping of the dispatcher, such as timers, claims and finished writes, is not shown, and neither is the withdrawal that GitHub's close of a merged item records. An event of a type the app does not know is shown by its name.
+
+Every entry, and every event in its details, has a **Link** with its address (`#job-<n>` or `#event-<position>`); opening such an address shows the entry and opens its details. What arrives live does not close open details.
 
 The end-to-end test of these pages (`internal/dispatcher/browser_test.go`) runs with [`scripts/verify.sh`](#the-gate) when the change reaches it and Docker, Node.js and Chrome are there, and is skipped otherwise.
 
@@ -1085,7 +1161,7 @@ The [page of an item](#the-page-of-an-item) has the choice **High**, **Normal**,
 
 The control shows the value of the dispatcher, not what you pressed: it changes when the dispatcher has taken the change, and the line below says what became of it. So it also says a refusal, that no answer came within 30 s (nothing is sent again by itself), and that someone else changed the value. An issue raised by another one says by which; set to low, it still counts as high.
 
-The control room and the [board](#the-board) mark such an issue with **High priority** or **Low priority** in words. In **Waiting** of both, high issues come first and low ones last; within a level the order is as described for each. **Running** and **Needs you** are not reordered. The keyboard focus stays on the control when its row moves.
+The control room and the [board](#the-board) mark such an issue with **High priority** or **Low priority** in words. In **Waiting** of the board, and among what has no [place](#the-order-under-waiting) in **Waiting** of the control room, high issues come first and low ones last; within a level the order is as described for each. **Running** and **Needs you** are not reordered. The keyboard focus stays on the control when its row moves.
 
 ### Settings
 
@@ -1143,15 +1219,31 @@ The page **Labels** has the two [labels of the instance](configuration.md#settin
 
 ### The board
 
-**Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so.
+**Board** in the navigation shows the open items by step, in two swimlanes across all columns: **Running** above, the items of which a session holds a lease, and **Waiting** below, every other open item, also one in `checks`, `merge` or `handover`. A lane has its name and the number of its cards, which stay in view while the board scrolls sideways; a lane without a card says so. A cell without a card is a thin line.
 
-There is one column per step that has an item, whose header has both numbers, such as `implement: 4 running, 13 waiting`, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
+There is one column per step that has an item, whose header has the name of the step and both numbers, such as `implement`, `4 running, 13 waiting`. The order comes from the [flows](read.md#flows-and-routes) and versions the items on the board follow; steps of kind `person`, such as `handover`, come last. Several flows are merged: they are taken by name, the latest version first, and a step the earlier ones do not name stands after the step before it in its own flow, before the first step they share if there is none, and at the end if they share none. A step no flow names gets a column before those for a person. As long as the app has no answer of `GET /v1/flows`, the order is `new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`, then every other step by name, and `handover`.
 
-In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. Many columns scroll sideways inside the board.
+**Group by** replaces the two lanes with one per **Repository** or per **User**, each with its name as a heading; in a cell the running cards stand above the waiting ones. The choice is in the address (`?group=repo`, `?group=user`).
+
+Below 640 px the board is one list per step, the running cards above the waiting ones, and nothing scrolls sideways; grouped, the lists of each group follow its heading.
+
+A card has number and title, and the repository when more than one is shown and the board is not grouped by it; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
+
+In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. From 640 px on, many columns scroll sideways inside the board.
 
 ### The workers
 
-**Workers** in the navigation shows one block per worker, side by side: a bar per slot, filled when in use, its tags, its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab), its last heartbeat, and each account at its limit with the reset time. The repository filter narrows the sessions only, and the block says how many are outside it; slots stay whole.
+**Workers** in the navigation shows one card per worker, side by side across the page, one below the other in a narrow window. A card has:
+
+- **one tag** for the health of the worker. The first that applies counts: **Silent** (not heard for two minutes), **At its limit** (an account of it is), **Other version** ([than the dispatcher](read.md#versions)), else **Live**.
+- its user, tags, last heartbeat and version; a worker that names no version has **Version unknown**, and a version that differs from that of the dispatcher is said to, whatever the tag is.
+- its slots as a bar, filled when in use, outlined when free and dashed when held back, with the three numbers. A [limit](#limit-the-slots-of-a-worker) is named with who decides it, the schedule or a limit set by hand, and until when.
+- each account at its limit, with the time it is free again.
+- its sessions (issue, role, since when; a session opens the [page of its item](#the-page-of-an-item), the small icon after it the issue on GitHub in a new tab) and the [tasks](flow.md#tasks) that run on it (number, repository, kind, since when).
+- each setting it [refused](worker.md#settings-of-the-dispatcher), with the reason.
+- **Settings of** the worker, a link to its [page in the settings](#settings), for who may read them: `partition-admin` for every worker, anyone else for their own.
+
+The repository filter narrows the sessions and tasks only; slots stay whole, and the card says how many of them are used outside the filter.
 
 ### What the views mean
 
@@ -1753,7 +1845,7 @@ partition task start observe acme/website --since 2026-12-16
 partition task show 'acme/website#task-12'
 ```
 
-An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository, those of project reviews not counted, no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
 
 One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
 
@@ -1786,7 +1878,7 @@ partition refine show acme/website
 partition refine discard acme/website
 ```
 
-`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. `refine discard` ends the run, so that a new one can start.
+`refine start` begins a [refine run](flow.md#refine-runs) with the open PBIs and bugs that have the label `partition:refine`, or with the named issues, and prints what it took and what it left out, with the reason. It needs `PARTITION_DATABASE_URL` and your GitHub login (`GH_TOKEN` or `gh auth login`); the running dispatcher starts the tasks. `refine show` prints the open run with the state of each issue, and when the next run [starts by itself](flow.md#runs-that-start-by-themselves) or why none does; `partition task show` prints the result of one task. When all tasks have ended, the dispatcher writes the results and questions into one [collecting issue](github-app.md#the-collecting-issue), and `refine show` names it. Answer its questions in a comment there, in your own words; a session [works the answers in](flow.md#answers-in-the-collecting-issue) about 2 minutes after your last one. `refine discard` ends the run, so that a new one can start.
 
 ### Review a project
 
@@ -1796,7 +1888,7 @@ partition task start project-review acme/website acme/shop
 partition task show 'acme/website#task-14'
 ```
 
-A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
+A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
 
 The command takes several repositories and starts one task for each, naming it. A repository that is refused is named with the reason and does not stop the others; the exit code is then 1. `--cause`, `--needs` and `--allow-cost` hold for each of them.
 
@@ -1917,6 +2009,17 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Releases.** A table names each release that was open in the period: its step at the end of the period, the version, the number of items, candidates and faults found (the fault issues of its tests) and, once released, the time from the request to the release. Items, candidates, faults and version are those of the release when the report is made. In JSON it is `releases`.
 - **Tasks.** A table of their own names per kind the sessions, their cost, lease losses and stopped sessions, and the tasks done, failed, dropped and open at the end; in JSON it is `tasks`. The items and totals count no task; the figures per worker do.
 - **Times.** Accepted to merged is the whole time, also when the item was accepted before the period. It is split at the start of the first session after that acceptance: *waited for start* before it, *from start to merged* after it (`waited_for_start_seconds` and `start_to_merged_seconds` of an item, and their medians in the totals). The two add up for each item, their medians do not. An item merged by hand or without such a session has neither. Time behind a blocker is before the acceptance and in none of the three. Working is the time with a session, waiting the time without one; both are cut to the period, and the time with a person is in neither.
+- **Parts.** Where the time from accepted to merged went, for each item partition merged in the period that had a session after its acceptance; an item merged by hand or without one has no parts and counts in none of the figures below. No two parts overlap, and for an item they add up to its accepted to merged (`parts` of an item, `null` without):
+
+  | Part | What it is | Field of `parts` of an item | `part` in the totals |
+  | :-- | :-- | :-- | :-- |
+  | Waiting for the first session | From the acceptance to the start of the first session: the same as *waited for start*. Whatever else happened in this time is in it. | `waited_for_first_session_seconds` | `waited_for_first_session` |
+  | Sessions, per role | The sessions from their lease to their result, their lost lease or their cancelling. | `session_seconds`, by role | `session`, with `role` |
+  | Waiting for a worker, per role | After the first session started: from when a job of the role was asked for until a worker took it, or until it was dropped. | `waited_for_worker_seconds`, by role | `waited_for_worker`, with `role` |
+  | Handed over to a person | After the first session started, the time with a person and without a session, also with a job that waits. | `handed_over_seconds` | `handed_over` |
+  | Without a job or session | The rest, such as the wait for the checks and the merge. | `no_job_seconds` | `no_job` |
+
+  The totals have `items_with_parts`, the number of these items, and in `parts` for each part `mean_seconds` and `median_seconds` over them and `share`, between 0 and 1, of the part in the sum of all parts. An item without a part counts with 0 in it. The roles listed are implement, review and fix, and every other role with time in a part. `session_minutes_per_merged_item` is the minutes of these sessions divided by `items_with_parts`, and `session_minutes_per_merged_item_by_role` the same by role. Without such an item the three are `null`. In Markdown one table lists the parts, and the figures have the session minutes.
 - **Sessions** count in the period they started in. A review round is a review that ended with a verdict. A conflict is one the dispatcher found before a review or at a merge. Conflicts per merged item are those in the period of the items merged in it, divided by their number (`conflicts_per_merged_item`).
 - **Repair sessions** are part of the sessions, and their cost is part of the cost. One gave the item back when the item went on after it instead of going to a person.
 - **Merged by hand** is an item partition did not merge itself, also one that was handed over before.
@@ -1924,6 +2027,38 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Workers.** Busy is the time of all sessions together, active the time from the first to the last. Busy by active is the average number of sessions at a time. The slots are those of the last registration, not those of the period.
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
+
+### By flow version or model
+
+`--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.
+
+```sh
+partition report --since 2026-12-15 --by model
+```
+
+**`--by flow`** has one row per flow and version. The flow of an item is the one it is on when the report is made; an item of which none is stored is of the flow `unknown`. The items of a group are those in work in the period, without the ones merged before it.
+
+- **Review rounds per item** and **handover rate** are of all these items: the review rounds in the period, and the share of items handed over in it, divided by their number.
+- **Faults after the merge** are the [faults](#name-the-cause-of-a-bug) of the items merged in the period, also of a merge taken back since; per merged item they are divided by these merges.
+- **Cost per merged item** is that of the sessions of the period of the merged items, divided by their number, with the number of sessions it is known for.
+
+**`--by model`** has one row per role and model, with the tiers of the jobs. It counts the ended sessions of issues that started in the period; a running one has not reported what it used.
+
+- A session that used two models counts for each with its own tokens and cost, and with its whole duration.
+- A session that reported no model is of the model `unknown`.
+- **Cost, tokens and duration** are sums of what is known. The sessions missing in a sum are named, never counted as 0; for tokens each of the four counts names its own, as a session can know one and not another (a stopped one has no output tokens).
+- **Approved at the first round** is, for reviews, of the reviews that were the first of their item to give a verdict, the share that approved.
+
+In JSON the report has `groups`, with `by` (`flow` or `model`) and the list `flows` or `models`:
+
+| List | Fields of an entry |
+| :-- | :-- |
+| `flows` | `flow`, `version`, `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item`, `cost_usd_per_merged_item`, `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) |
+| `models` | `role`, `model`, `tiers`, `sessions`, `cost_usd`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_seconds`, `sessions_without_cost`, `sessions_without_input_tokens`, `sessions_without_output_tokens`, `sessions_without_cache_read_tokens`, `sessions_without_cache_write_tokens`, `sessions_without_duration`, `first_round_approval_share`; for reviews also `first_round_reviews` and `first_round_approvals` |
+
+Shares are between 0 and 1. A figure that is not known is `null`.
+
+With `--compare`, each period has its own `groups` (absent for a period without data), and `group_differences` has `by` and `flows` or `models`: one entry per group of either period, with `flow` and `version` or `role` and `model`, and after less before of `items`, `merged_items`, `review_rounds_per_item`, `handover_rate`, `faults_after_merge`, `faults_per_merged_item` and `cost_usd_per_merged_item`, or of `sessions`, `cost_usd`, the four token counts, `duration_seconds` and `first_round_approval_share`. A group that a known period lacks has 0 items or sessions there, and its other figures are unknown. In Markdown a table lists each group with its figures before, after and the difference.
 
 ### Compare two periods
 
@@ -1938,6 +2073,7 @@ partition report --since 2026-12-15T08:00 --until 2026-12-22T08:00 --compare 202
 The earlier period is shown as *Before*, the later one as *After*, whichever option named it, and the difference is after less before.
 
 - **Per merged item.** Periods differ in size and in work, so compare the figures per merged item. They are of the items merged in the period, by partition or by hand: the sessions and review rounds in the period of those items, their conflicts and cost, and the handovers, lost leases and faults of the period, each divided by their number. The median time from accepted to merged, and those waited for start and from start to merged, are of the items partition merged.
+- **Parts and session minutes.** One table shows mean, median and share of every [part](#report) for both periods with the difference, that of the shares in points; another the session minutes per merged item with parts, in all and by role. A role that a known period lacks has 0 there. A period without an item with parts is unknown. In JSON they are `parts`, `session_minutes_per_merged_item` and `session_minutes_per_merged_item_by_role` of each period and of `difference`.
 - **Handovers** are listed by their reason, with the number in each period.
 - **Review findings** are shown per kind for both periods, with the difference of the findings per merged item, so that one sees whether a kind became rarer. A kind not found in a known period is 0 there. In JSON it is `findings` of each period and `finding_differences`; with `--findings` the list of each period is `finding_list`.
 - **Cost** says for how many of the ended sessions it is known; the sum is a lower bound.
@@ -1985,7 +2121,7 @@ docker compose -f deploy/compose.yaml down --volumes    # also the database volu
 
 Then, on each machine:
 
-- remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker and listed in its log; decide about each one first;
+- remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker; `partition worker kept list --config worker.yaml` shows these with their [kept branches](worker.md#kept-branches), and `partition worker kept remove` removes them once you have decided about each one;
 - remove the [CA of the browsers](#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 

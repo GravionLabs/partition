@@ -131,7 +131,12 @@ func TestTakeScreenshots(t *testing.T) {
 	if err := waitFor(b, room, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
+	// The commands come with the state, the repository without an open release with the settings.
+	releases := `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
+	// The link to the settings comes with the answer of who is signed in.
+	workers := `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	pages := []struct {
 		name, path, data string
 		width            int
@@ -139,7 +144,13 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room", "/", room, pictureWidth},
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
-		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
+		{"board-narrow", "/board", `document.querySelectorAll('app-board a').length > 0`, narrowWidth},
+		{"items", "/items", items, pictureWidth},
+		{"items-narrow", "/items", items, narrowWidth},
+		{"releases", "/releases", releases, pictureWidth},
+		{"releases-narrow", "/releases", releases, narrowWidth},
+		{"workers", "/workers", workers, pictureWidth},
+		{"workers-narrow", "/workers", workers, narrowWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},
 		{"item-merged-by-person", "/items/acme/shop/103",

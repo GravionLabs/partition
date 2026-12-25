@@ -86,7 +86,7 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	}
 	reader := store.Reader{User: demo.User, All: true}
 	users := map[string]string{demo.Shop: demo.User, demo.Mobile: demo.User}
-	state, err := s.ReadState(ctx, reader, users)
+	state, err := s.ReadState(ctx, reader, users, store.InWork{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +116,27 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	}
 	if totals.Merged != 4 || totals.MergedByHand != 1 || totals.Handovers != 3 || totals.MedianLead == nil || totals.Cost.USD == nil || totals.DoubleTakes != 0 {
 		t.Errorf("figures of the day: %+v", totals)
+	}
+	// One release waits for an approval, and each repository has an ended one.
+	// None is left to the flow, so the waiting one stays in its step.
+	releases := map[string]string{}
+	for _, r := range state.Releases {
+		releases[r.Ref.Repo] += r.Step + " "
+		if r.StepChangedAt == nil {
+			t.Errorf("%s has no time of its step", r.Ref)
+		}
+	}
+	if releases[demo.Shop] != "approval released " || releases[demo.Mobile] != "failed " {
+		t.Errorf("releases: %v", releases)
+	}
+	behind, err := s.ItemsBehind(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range behind {
+		if ref.Kind == store.KindRelease {
+			t.Errorf("%s is left to the flow", ref)
+		}
 	}
 	// The item a person merged after its handover has the events of a real one.
 	person := store.ItemRef{Repo: demo.Shop, Number: 103}

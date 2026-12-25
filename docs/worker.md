@@ -92,6 +92,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none |
+| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
@@ -161,6 +162,31 @@ Two workers on one machine need `repositories` folders of their own, also with p
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
+### What the worker runs in the clone
+
+The worktrees of a repository share one clone, so a session can write its hooks directory and its config, also through `include.path`. The git commands of the worker, also those of [`partition worker kept`](#kept-branches), execute nothing the clone names. They run with the settings of you, the system and global config and the environment of the worker, over those of the clone:
+
+| What the clone names | What the worker does |
+| :-- | :-- |
+| hooks in its hooks directory, `core.hooksPath` | runs the hooks of your `core.hooksPath` when it is absolute or begins with `~`, else none. A hook you installed into the clone itself, such as one of `git lfs install`, does not run for the worker either |
+| hooks of the config (`hook.<name>.command`) | switches off every event you have no hook for, and the hooks the clone names |
+| `core.fsmonitor`, `core.sshCommand`, `core.askPass`, `core.gitProxy`, `core.alternateRefsCommand` | takes yours, else none, for ssh `GIT_SSH` or `ssh` |
+| `credential.helper`, also for a URL | drops every helper and names yours again |
+| `remote.origin.uploadpack` | fetches with yours, else `git-upload-pack`, and fetches nothing lazily into a partial clone |
+| `ext::` URLs | never allows the `ext` transport, also when your config does |
+| other transports, as `<name>::` URLs or `remote.origin.vcs`, and aliases as their helper (`alias.remote-<name>`) | allows only `file`, `git`, `http`, `https` and `ssh`, plus those your config allows (`protocol.<name>.allow`) and without those it forbids, or what `GIT_ALLOW_PROTOCOL` of your environment lists. So a remote helper of your own needs `protocol.<name>.allow`. For each allowed transport it takes your alias `remote-<name>`, else one that fails |
+| a group of remotes named `origin` | does not fetch; the job fails |
+| `filter.<name>.smudge`, `.clean`, `.process` | applies your filter of that name, else none |
+| `gc.recentObjectsHook` | leaves the automatic maintenance out |
+
+A filter that only the clone names is not applied when the worktree is made: the files are checked out as they are stored. When the clone names a `filter.<name>.process` for a filter of yours that has none, your filter of that name is not applied either. For that the worktree is made without a checkout and its files are checked out inside it, where a conditional include shows; your `post-checkout` hook runs after it as before.
+
+Most of this holds by a fixed option or variable, also while a session of the same clone writes to it. A filter, a hook of the config for an event you have a hook for, `gc.recentObjectsHook`, `core.alternateRefsCommand`, a group of remotes and the promisor of a partial clone are read from the config before each git command: a session that writes one between that and the command is not held back. A program of yours, such as a filter or credential helper, reads the clone as it always does.
+
+At the end of each job the worker logs once, with the job and the lease, the names of the hooks and keys of these kinds that changed in the clone since its start, never a value (`the clone changed during the job`). Nothing is removed or reset.
+
+**A later session is not protected**: its own git commands run the hooks and settings of the clone ([what that opens](security.md#session)).
+
 ## Kept branches
 
 What a stopped session committed and did not push stays on the machine and does not block the next session of the branch. The commits get the local branch `partition/kept/<job>-<lease>`; nothing is pushed. The worktree stays with its uncommitted changes, detached at the commit it was at, also in the middle of a merge or rebase. The log of the worker names both once, with `unpushed commits kept` and `worktree kept`; the worker never removes them.
@@ -169,16 +195,25 @@ What a stopped session committed and did not push stays on the machine and does 
 - Unpushed commits on a local branch without a worktree of partition are kept under the job and lease of the session that needs the branch.
 - The kept branch is made before anything else moves, so a worker that dies in between loses no commit; the next cleanup goes on.
 
-To look for them and to remove them, in the clone:
+To see and remove them, on the machine of the worker:
 
 ```sh
-git branch --list 'partition/kept/*'
-git log origin/<base>..partition/kept/<job>-<lease>
-git worktree remove --force .worktrees/partition-<job>-<lease>   # deletes the uncommitted changes
-git branch -D partition/kept/<job>-<lease>                       # deletes the commits
+partition worker kept list --config worker.yaml           # --json: one JSON object
+partition worker kept remove --config worker.yaml <job>-<lease>
+partition worker kept remove --config worker.yaml --older-than 720h
 ```
 
-Until the next session of the branch resets it, the local branch of the item holds the commits too; delete it as well, or they are kept again.
+Both commands read `worker.yaml` and the clones; they need neither a token nor a dispatcher, and a worker may run meanwhile. They look in every clone at the paths of the file and at those recorded in [`<config file>.paths`](#paths), and at a clone that both name once; a linked worktree beside a clone at these paths counts as part of that clone, not as one of its own. They know only the names partition gives, `partition/kept/job-<n>-lease-<n>` with its `-2` and so on, and the worktree `partition-job-<n>-lease-<n>`; anything else is neither listed nor removed.
+
+**`list`** shows each kept branch with its `<job>-<lease>`, repository and the age of its last commit, and, when its worktree still exists, the path and size of the worktree. A kept worktree whose commits a remote already had has no branch and is listed with `-`. A worktree whose session still runs is marked `in use` when a kept branch has its name, and is not listed otherwise.
+
+**`remove`** takes one `<job>-<lease>`, or with `--older-than` all whose last commit is older than the duration, written as in `worker.yaml` (`720h`). It removes the worktree, then all its kept branches, and prints what it removed. Before that it says per entry how many commits no remote has, those of HEAD of the worktree included, and whether the worktree has uncommitted changes, and asks; only `y` or `yes` deletes, and `--yes` skips the question. Ignored files of the worktree go with it and are not named.
+
+- A worktree whose `.cleanup` file names a live process is refused, also when a kept branch has its name. With `--older-than` it is left out and named.
+- A kept branch is deleted only at the commit that was shown: one that moved since, or is checked out, is left and named. A worktree whose HEAD moved since is left too.
+- A directory that is no worktree any more, such as one that lost its `.git`, is not removed, and its branches stay; look at it and delete it by hand.
+- A run that stops in between leaves the branches, and the same command finishes.
+- Until the next session of the branch resets it, the local branch of the item can hold the removed commits too. `remove` names it and does not delete it; while it holds them, they are kept again before that session.
 
 ## Events
 

@@ -1,6 +1,6 @@
 # When an item is handed to you
 
-partition hands an item over when a person has to decide or act. From then on it starts nothing for the item: no session runs and nothing is merged until you do something. This page leads through one example, an item whose pull request changes a workflow file, then the [other ways out](#other-ways-out) and the [common reasons](#common-reasons). The pictures are from the [demo](running.md#a-demo): every name in them is invented. Here the words are those of the glossary: [handover](../GLOSSARY.md#handover), [take over](../GLOSSARY.md#take-over) and [give back](../GLOSSARY.md#give-back) (`partition item resume`).
+partition hands an item over when a person has to decide or act. From then on it starts nothing for the item: no session runs and nothing is merged until you do something. This page leads through one example, an item whose pull request changes a workflow file, then the [other ways out](#other-ways-out) and the [reasons by code](#reasons-by-code). The pictures are from the [demo](running.md#a-demo): every name in them is invented. Here the words are those of the glossary: [handover](../GLOSSARY.md#handover), [take over](../GLOSSARY.md#take-over) and [give back](../GLOSSARY.md#give-back) (`partition item resume`).
 
 ## The example: a change to a workflow file
 
@@ -15,9 +15,9 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Read the reason and the timeline
 
-Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, that the merge was asked for and refused.
+Open the item in the web app. The reason stands on top, and below it the [timeline](running.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
-![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline with the refused merge, the approving review and the implement session.](images/item-handed-over-light.png)
+![The page of the handed-over item acme/mobile #44 in the step handover: a box "Needs you" says that only a person may merge a change to workflow files, then the button Give back to partition, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
 
 The recorded reason names up to three of the files, such as ``the merge was refused: workflow_files: pull request #205 changes `.github/workflows/build.yml`; workflows run with the secrets of the repository, so a person has to merge it``. The web app says `workflow_files` in plain words. On the machine of the dispatcher, [`partition item show`](running.md#see-the-findings-of-an-item) prints the reviews with their findings and the commit each one is of.
 
@@ -36,7 +36,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
-![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the handover followed by the merge of pull request #206 by a person.](images/item-merged-by-person-light.png)
+![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the merge of pull request #206 by a person above the entry for the handover, each with its details, and the sessions tagged with their outcomes.](images/item-merged-by-person-light.png)
 
 ## Other ways out
 
@@ -60,27 +60,138 @@ You need not wait for a handover. `partition item take <user> <owner/repo#n>`, o
 
 When the change is not wanted: close the issue. The item ends as `closed`, the label goes, and there is nothing to give back or clean up. The pull request and its branch stay; close and delete them as you like ([a closed issue](flow.md#a-closed-issue)).
 
-## Common reasons
+## Reasons by code
 
-The reason is a sentence of the dispatcher. Find the part that matches; `<n>`, `<commit>` and `<branch>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions). A reason may end with what a repair session found, or with the last failed session.
+The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The comment on the issue and `partition status` show the sentence only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
 
-| The reason says | What to do |
-| :-- | :-- |
-| `workflows run with the secrets of the repository` | check the workflow files and merge the pull request yourself, as above |
-| `the merge was refused` with another cause | read the cause; remove what stands in the way, such as a rule of the repository, then give back or merge yourself |
-| `the merge of #<n> failed <n> times` | read the last error, often a permission of the app or a rule of the repository; repair it and give back, or merge yourself |
-| `the budget of <n> worker sessions is used` | read the last findings; fix them on the branch and give back, or split the issue |
-| `sessions that solved conflicts` | merge the base into the branch, solve the conflict, push and give back |
-| `two sessions in a row failed` | read what failed; repair the cause on the worker or in the issue, then give back |
-| `sessions in a row were cancelled` | see why in [`partition status`](running.md#read-the-state): a stopped worker or an account at its limit; give back once it works again |
-| `session cannot be read`, `session named no pull request`, `session named no head commit` | look at the branch and at the worker; give back |
-| `without showing that every criterion is met` | check the criteria yourself and merge, or make them clearer in the issue and accept it again |
-| `named no reproduction of the bug` | add to the issue how to reproduce the bug and accept it again, or deliver the fix yourself |
-| `a repair session looked at it and a person has to decide` | read the findings at the end of the reason and do what they ask, then give back, merge or close |
-| `the checks of <commit> did not finish within <n> minutes` | find out why the checks do not end, run them again, then give back or merge |
-| `are red too`, `were red too and have not turned green` | repair the checks of the base first, then give back |
-| `was closed without a merge` | give back to start a new pull request, or close the issue |
-| `the issue was taken back` | the issue was closed, lost its accept label, got a skip label or its text changed: accept it again when it should still be done |
-| `taken over by` | the person named works on it; they give it back or merge it |
-| `review is off, a person decides on the merge of` | review the pull request and merge or close it |
-| `a person reviews and merges` | the flow `draft`: review and merge; it cannot be given back |
+A reason may go on after a semicolon or colon with what a repair session found or the last failed session: the code is that of its start. After a repair session that ended without a verdict, the code is that of the disturbance it looked at, such as `merge_failed`.
+
+### `workflow_files`
+
+- The reason says: `workflows run with the secrets of the repository`
+- What to do: check the workflow files and merge the pull request yourself, as above. Do not give the item back.
+
+### `merge_refused`
+
+- The reason says: `the merge was refused`
+- What to do: read the cause that follows; remove what stands in the way, such as a rule of the repository, then give back or merge yourself.
+
+### `merge_failed`
+
+- The reason says: `the merge of #<n> failed <n> times`
+- What to do: read the last error, often a permission of the app or a rule of the repository; repair it and give back, or merge yourself.
+
+### `budget_used`
+
+- The reason says: `the budget of <n> worker sessions is used`
+- What to do: read the last findings; fix them on the branch and give back, or split the issue.
+
+### `conflict_budget_used`
+
+- The reason says: `sessions that solved conflicts`
+- What to do: merge the base into the branch, solve the conflict, push and give back.
+
+### `session_failed`
+
+- The reason says: `two sessions in a row failed`, `session ended`
+- What to do: read what failed; repair the cause on the worker or in the issue, then give back. Older versions of the default flow hand over at the first session that fails.
+
+### `sessions_cancelled`
+
+- The reason says: `sessions in a row were cancelled`
+- What to do: see why in [`partition status`](running.md#read-the-state): a stopped worker or an account at its limit; give back once it works again. Default v1 hands over at the first cancelled session.
+
+### `result_unusable`
+
+- The reason says: `session cannot be read`, `session named no pull request`, `session named no head commit`, `session gave no report`, `session gave no check`
+- What to do: look at the branch and at the worker; give back. An item of the flow `draft` or `report` cannot be given back.
+
+### `criteria_unproven`
+
+- The reason says: `without showing that every criterion is met`
+- What to do: check the criteria yourself and merge, or make them clearer in the issue and accept it again.
+
+### `no_reproduction`
+
+- The reason says: `named no reproduction of the bug`
+- What to do: add to the issue how to reproduce the bug and accept it again, or deliver the fix yourself.
+
+### `repair_escalated`
+
+- The reason says: `a repair session looked at it and a person has to decide`
+- What to do: read the findings at the end of the reason and do what they ask, then give back, merge or close.
+
+### `checks_timeout`
+
+- The reason says: `the checks of <commit> did not finish within <n> minutes`
+- What to do: find out why the checks do not end, run them again, then give back or merge.
+
+### `base_red`
+
+- The reason says: `are red too`, `were red too and have not turned green`
+- What to do: repair the checks of the base first, then give back.
+
+### `pull_closed`
+
+- The reason says: `was closed without a merge`
+- What to do: give back to start a new pull request, or close the issue.
+
+### `withdrawn`
+
+- The reason says: `the issue was taken back`
+- What to do: the issue was closed, lost its accept label, got a skip label or its text changed: accept it again when it should still be done.
+
+### `taken_over`
+
+- The reason says: `taken over by`
+- What to do: the person named works on it; they give it back or merge it.
+
+### `review_off`
+
+- The reason says: `review is off, a person decides on the merge of`
+- What to do: review the pull request and merge or close it.
+
+### `switched_off`
+
+- The reason says: `review is off; no`, `review is off; the dispatcher does not merge`
+- What to do: the item needs a session or a merge that its policy switches off with the review: do that work yourself, then merge or close the pull request. The item keeps the policy it was accepted with.
+
+### `person_merges`
+
+- The reason says: `a person reviews and merges`
+- What to do: the flow `draft`: review and merge; it cannot be given back.
+
+### `state_unreadable`
+
+- The reason says: `the state of the item cannot be read`
+- What to do: see the item with [`partition item show`](running.md#see-the-findings-of-an-item), report it as a fault of partition and finish the work yourself.
+
+### `no_prompt`
+
+- The reason says: `the policy has no prompt for the`
+- What to do: finish the work yourself, and give the role a prompt in the [configuration](configuration.md) of the repository for the items accepted from then on; this one keeps the policy it was accepted with.
+
+### `no_verdict`
+
+- The reason says: `the review gave no verdict`
+- What to do: look at the review session on the worker; give back.
+
+### `unknown_session`
+
+- The reason says: `a result of an unknown session`
+- What to do: report it as a fault of partition; give back.
+
+### `head_unknown`
+
+- The reason says: `the merge found a new head and did not name it`
+- What to do: look at the head of the pull request on GitHub, then give back or merge yourself.
+
+### `repair_unexpected`
+
+- The reason says: `the repair session answers no disturbance`
+- What to do: look at the pull request and the timeline; give back.
+
+### `report_withheld`
+
+- The reason says: `the report names a security flaw`
+- What to do: open a private security advisory and take the finding from the log of the item, where alone it is. The report is not published.

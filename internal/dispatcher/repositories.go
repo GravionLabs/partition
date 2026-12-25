@@ -30,6 +30,14 @@ type ReactorRepositories interface {
 	Labels(repo string) config.Labels
 	// ProposalLabels are the names under which a proposal is found.
 	ProposalLabels(repo string) []string
+	// ReviewProposals are the limit and labels of the proposals of project
+	// reviews.
+	ReviewProposals(repo string) config.ReviewProposals
+	// Name, Refinement and RefineTrigger are those of *config.File, for the
+	// refine runs that start by themselves.
+	Name(repo string) (string, bool)
+	Refinement(repo string) (config.Refinement, bool)
+	RefineTrigger(repo string) (config.RefineTrigger, bool)
 	// Rhythms are those of a kind of task, of the repositories that start new
 	// tasks.
 	Rhythms(kind string) []config.RepoRhythm
@@ -65,6 +73,15 @@ func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }
 func (f fixedReactor) Accepting(string) bool { return true }
+func (f fixedReactor) Name(repo string) (string, bool) {
+	return repo, true
+}
+func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
+	return config.Refinement{}, false
+}
+func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
+	return config.RefineTrigger{}, false
+}
 
 // Rhythms are none: ReactorOptions set none.
 func (f fixedReactor) Rhythms(string) []config.RepoRhythm { return nil }
@@ -85,6 +102,13 @@ func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos 
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
+}
+
+func (f fixedReactor) ReviewProposals(repo string) config.ReviewProposals {
+	if f.r.reviewProposals == nil {
+		return (&config.File{}).ReviewProposals(repo)
+	}
+	return f.r.reviewProposals(repo)
 }
 
 // fixedRead are the repositories of Options, which do not change.

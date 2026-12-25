@@ -508,6 +508,32 @@ type ReadState struct {
 	// Rhythms are those of the reader's repositories. A dispatcher of an older
 	// release sends none, and none without a rhythm.
 	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+	// RedBases are the reader's repositories whose base branch is red. A
+	// dispatcher of an older release sends none.
+	RedBases []ReadRedBase `json:"red_bases,omitzero"`
+	// Backup says how old the last good backup is. A dispatcher of an older
+	// release sends none.
+	Backup *ReadBackup `json:"backup,omitempty"`
+}
+
+// ReadRedBase is the base branch of a repository that is red.
+type ReadRedBase struct {
+	Repo   string `json:"repo"`
+	Branch string `json:"branch"`
+	// Commit is the head of the base when it was seen red.
+	Commit string    `json:"commit"`
+	Since  time.Time `json:"since"`
+	// URL is that of the first failed check, absent when it has none.
+	URL string `json:"url,omitempty"`
+}
+
+// ReadBackup is the last good backup of the store.
+type ReadBackup struct {
+	// At is when it ended; absent when none is recorded.
+	At *time.Time `json:"at,omitempty"`
+	// TooOld says that it is older than backup.warn_after; false without that
+	// key and without a backup.
+	TooOld bool `json:"too_old"`
 }
 
 // Why no task of a rhythm starts.
@@ -560,6 +586,14 @@ type ReadRelease struct {
 	NeedsPerson bool   `json:"needs_person,omitempty"`
 	// Reason says why an ended release ended.
 	Reason string `json:"reason,omitempty"`
+	// EndedAt is when an ended release ended.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+	// ReleasedVersion is the version the release run of a released release
+	// published, where it is known; that of the candidate can be another one.
+	ReleasedVersion string `json:"released_version,omitempty"`
+	// Commands are the names of the commands of partition release that apply
+	// to an open release now: approve, continue and stop.
+	Commands []string `json:"commands,omitempty"`
 }
 
 // ReadCandidate is what a release tries and releases.
@@ -725,6 +759,10 @@ type ReadItem struct {
 	// an older release sends neither.
 	Priority string `json:"priority,omitempty"`
 	RaisedBy string `json:"raised_by,omitempty"`
+	// WaitsForRedBase says that the merge of the item waits for the red base of
+	// its repository; absent for every other item. A dispatcher of an older
+	// release does not send it.
+	WaitsForRedBase bool `json:"waits_for_red_base,omitempty"`
 }
 
 // ReadFlow is the flow an item runs on.
@@ -745,6 +783,12 @@ type ReadWaitingJob struct {
 	// A dispatcher of an older release sends neither.
 	Needs  []string `json:"needs"`
 	Reason string   `json:"reason,omitempty"`
+	// Place is the turn of the job among those of its user a worker can take
+	// once a slot is free, from 1; a job that waits for another reason has none.
+	Place int `json:"place,omitempty"`
+	// Overlaps names the item in work, or at an earlier place, whose overlap
+	// put a later job before this one, owner/repo#n.
+	Overlaps string `json:"overlaps,omitempty"`
 }
 
 // ReadLease is a running lease.

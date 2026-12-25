@@ -36,8 +36,9 @@ type File struct {
 	Web *Web `yaml:"web"`
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
-	// Backup is run before the dispatcher migrates its database in an exchange;
-	// without it the dispatcher does not migrate by itself.
+	// Backup is how the database is backed up: by partition db backup and by
+	// the dispatcher before it migrates in an exchange; without it the
+	// dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
 	// LoadMoved returns a file that has it.
@@ -76,6 +77,9 @@ type File struct {
 type Backup struct {
 	// Command is run by /bin/sh in the directory of partition.yaml.
 	Command string `yaml:"command"`
+	// WarnAfter is the age of the last good backup above which the state
+	// warns; zero warns never.
+	WarnAfter Duration `yaml:"warn_after"`
 }
 
 // Dir is the directory of the file.
@@ -161,6 +165,13 @@ type Repo struct {
 	RefineLabel *string `yaml:"refine_label" json:"refine_label,omitempty"`
 	// RefineLimit is the most issues of one run; nil is DefaultRefineLimit.
 	RefineLimit *int `yaml:"refine_limit" json:"refine_limit,omitempty"`
+	// RefineAt is the time of day at which a refine run starts by itself, such
+	// as "07:00 Europe/Berlin"; nil is none. It has no effect while
+	// RefineIssues is off.
+	RefineAt *string `yaml:"refine_at" json:"refine_at,omitempty"`
+	// RefineOnLabel starts a refine run shortly after the refine label was set.
+	// It has no effect while RefineIssues is off.
+	RefineOnLabel bool `yaml:"refine_on_label" json:"refine_on_label,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -168,6 +179,12 @@ type Repo struct {
 	// report of a watching session and each confirmed finding of a published
 	// report, without releasing it.
 	Proposals bool `yaml:"proposals" json:"proposals"`
+	// ReviewProposalsLimit is the most open proposals of project reviews,
+	// which Proposals writes too; nil is DefaultReviewProposalsLimit.
+	ReviewProposalsLimit *int `yaml:"review_proposals_limit" json:"review_proposals_limit,omitempty"`
+	// RefineProposals gives the proposals of project reviews the refine label
+	// and pbi, so that the next refine run takes them.
+	RefineProposals bool `yaml:"refine_proposals" json:"refine_proposals,omitempty"`
 	// Release is the section release (ADR 0008); nil makes no releases.
 	Release *ReleaseSpec `yaml:"release" json:"release"`
 	// Rhythms are, by kind of task, how often the dispatcher starts one by
@@ -263,6 +280,9 @@ const (
 	DefaultRefineLabel = "partition:refine"
 	DefaultRefineLimit = 10
 	MaxRefineLimit     = 50
+
+	DefaultReviewProposalsLimit = 10
+	MaxReviewProposalsLimit     = 50
 )
 
 // FlowSpec is one named policy of flows.
@@ -524,6 +544,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		if err := r.checkRefine(key, labels); err != nil {
 			return nil, err
 		}
+		if err := r.checkReviewProposals(key, labels); err != nil {
+			return nil, err
+		}
 		if r.Release != nil {
 			if err := r.Release.check(key + ".release"); err != nil {
 				return nil, err
@@ -538,8 +561,14 @@ func (f *File) checkRepos() (map[string]bool, error) {
 }
 
 // checkRefine checks the settings of the refinement of a repository; labels are
-// its accept and skip labels.
+// its accept and skip labels. RefineAt and RefineOnLabel are accepted without
+// RefineIssues: switching the runs off for a time keeps them.
 func (r Repo) checkRefine(key string, labels Labels) error {
+	if r.RefineAt != nil {
+		if _, err := ParseDayTime(*r.RefineAt); err != nil {
+			return fmt.Errorf("%s.refine_at: %w", key, err)
+		}
+	}
 	switch {
 	case emptyLabel(r.RefineLabel):
 		return fmt.Errorf("%s.refine_label: is empty", key)
@@ -576,6 +605,59 @@ func (r Repo) refineLabel() string {
 	return DefaultRefineLabel
 }
 
+// refinedProposalLabel is the label beside the refine label with which a
+// refine run takes a proposal.
+const refinedProposalLabel = "pbi"
+
+// checkReviewProposals checks the settings of the proposals of project reviews;
+// labels are the accept and skip labels of the repository.
+func (r Repo) checkReviewProposals(key string, labels Labels) error {
+	if l := r.ReviewProposalsLimit; l != nil && (*l < 1 || *l > MaxReviewProposalsLimit) {
+		return fmt.Errorf("%s.review_proposals_limit: %d is not between 1 and %d", key, *l, MaxReviewProposalsLimit)
+	}
+	if !r.RefineProposals {
+		return nil
+	}
+	is := func(other string) bool { return strings.EqualFold(other, refinedProposalLabel) }
+	switch {
+	case !r.RefineIssues:
+		return fmt.Errorf("%s.refine_proposals: has no effect without refine_issues: true", key)
+	// A proposal releases nothing and starts nothing.
+	case slices.ContainsFunc(labels.Accepts(), is):
+		return fmt.Errorf("%s.refine_proposals: the accept label is %q, which would release the proposals", key, refinedProposalLabel)
+	case r.PlanIssues && slices.ContainsFunc(r.planLabels(), is):
+		return fmt.Errorf("%s.refine_proposals: the plan label is %q, which would plan the proposals", key, refinedProposalLabel)
+	}
+	return nil
+}
+
+// ReviewProposals is what a repository sets about the proposals of project
+// reviews.
+type ReviewProposals struct {
+	// Limit is the most that are open.
+	Limit int
+	// Labels are those they get beside the label of a proposal.
+	Labels []string
+}
+
+// ReviewProposals returns the settings of the proposals of project reviews of a
+// repository, the defaults when it is not listed.
+func (f *File) ReviewProposals(repo string) ReviewProposals {
+	out := ReviewProposals{Limit: DefaultReviewProposalsLimit}
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return out
+	}
+	r := f.Repos[i]
+	if r.ReviewProposalsLimit != nil {
+		out.Limit = *r.ReviewProposalsLimit
+	}
+	if r.RefineProposals {
+		out.Labels = []string{r.refineLabel(), refinedProposalLabel}
+	}
+	return out
+}
+
 // Refinement is what a repository sets about refine runs.
 type Refinement struct {
 	Label string
@@ -594,6 +676,42 @@ func (f *File) Refinement(repo string) (Refinement, bool) {
 		out.Limit = *f.Repos[i].RefineLimit
 	}
 	return out, true
+}
+
+// RefineTrigger is when the refine runs of a repository start by themselves.
+type RefineTrigger struct {
+	// At is the time of day a run starts at, nil for none.
+	At *DayTime
+	// OnLabel starts a run shortly after the label was set.
+	OnLabel bool
+}
+
+// RefineTrigger returns the settings of the runs that start by themselves;
+// false when neither is set or the repository is not listed. It does not ask
+// whether refine runs are on, see Refinement.
+func (f *File) RefineTrigger(repo string) (RefineTrigger, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return RefineTrigger{}, false
+	}
+	out := RefineTrigger{OnLabel: f.Repos[i].RefineOnLabel}
+	if text := f.Repos[i].RefineAt; text != nil {
+		if at, err := ParseDayTime(*text); err == nil {
+			out.At = &at
+		}
+	}
+	return out, out.At != nil || out.OnLabel
+}
+
+// RefineOnLabel returns the refine label of a repository whose runs start after
+// the label was set; false when they do not. It also holds while refine runs
+// are off: a label set then starts a run once they are on.
+func (f *File) RefineOnLabel(repo string) (string, bool) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 || !f.Repos[i].RefineOnLabel || f.Repos[i].Off {
+		return "", false
+	}
+	return f.Repos[i].refineLabel(), true
 }
 
 func emptyLabel(l *string) bool { return l != nil && strings.TrimSpace(*l) == "" }

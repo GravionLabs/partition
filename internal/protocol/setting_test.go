@@ -62,6 +62,23 @@ func TestASettingChangeIsReadStrictly(t *testing.T) {
 	}
 }
 
+func TestTheSettingOfARepositorySaysWhenRefineRunsStart(t *testing.T) {
+	for keys, valid := range map[string]bool{
+		`"refine_at":"07:00 Europe/Berlin","refine_on_label":true`: true,
+		`"refine_at":null`:              true,
+		`"refine_at":"07:00"`:           false,
+		`"refine_at":"24:00 UTC"`:       false,
+		`"refine_on_label":"yes"`:       false,
+		`"refine_at":"07:00 Etc/GMT+1"`: true,
+	} {
+		value := strings.TrimSuffix(repositoryValue, "}") + "," + keys + "}"
+		body := `{"version":1,"settings":[{"name":"repository","repo":"o/r","revision":2,"value":` + value + `}]}`
+		if err := ValidateSettings([]byte(body)); (err == nil) != valid {
+			t.Errorf("%s: %v", keys, err)
+		}
+	}
+}
+
 func TestTheAnswersAboutSettingsHaveASchema(t *testing.T) {
 	held := `{"name":"daily_cost_limit","revision":4,"value":{"usd":1,"time_zone":"UTC"},"by":"a","at":"2026-12-23T10:00:00Z"}`
 	never := `{"name":"schedule","user":"a","worker":"b","revision":0,"value":null}`

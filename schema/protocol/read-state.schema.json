@@ -13,6 +13,21 @@
     "leases"
   ],
   "properties": {
+    "red_bases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "branch", "commit", "since"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "branch": { "type": "string", "minLength": 1 },
+          "commit": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "url": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
     "rhythms": {
       "type": "array",
       "items": {
@@ -34,6 +49,15 @@
     },
     "version": {
       "const": 1
+    },
+    "backup": {
+      "type": "object",
+      "required": ["too_old"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "too_old": { "type": "boolean" }
+      },
+      "additionalProperties": false
     },
     "position": {
       "type": "integer",
@@ -224,6 +248,7 @@
           "can_take_over": {
             "type": "boolean"
           },
+          "waits_for_red_base": { "type": "boolean" },
           "can_give_back": {
             "type": "boolean"
           },
@@ -288,6 +313,13 @@
           },
           "reason": {
             "enum": ["paused", "daily_cost_limit", "no_worker", "no_worker_seen", "no_worker_with_tags", "no_free_slot", "accounts_at_limit", "slot_limit", "queued"]
+          },
+          "place": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "overlaps": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -520,6 +552,13 @@
                   "slot_limit",
                   "queued"
                 ]
+              },
+              "place": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "overlaps": {
+                "type": "string"
               }
             },
             "additionalProperties": false
@@ -599,7 +638,10 @@
           "run_url": { "type": "string" },
           "waiting": { "type": "string" },
           "needs_person": { "type": "boolean" },
-          "reason": { "type": "string" }
+          "reason": { "type": "string" },
+          "ended_at": { "type": "string", "format": "date-time" },
+          "released_version": { "type": "string" },
+          "commands": { "type": "array", "items": { "enum": ["approve", "continue", "stop"] } }
         },
         "additionalProperties": false
       }

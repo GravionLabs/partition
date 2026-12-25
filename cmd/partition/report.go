@@ -13,7 +13,7 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--format markdown|json]"
+const reportUsage = "partition report --since <time> [--until <time>] [--compare <time> [--compare-until <time>]] [--repo <owner/repo>] [--findings] [--by flow|model] [--format markdown|json]"
 
 // parseTime reads an RFC 3339 time, or a day or minute in UTC.
 func parseTime(text string) (time.Time, error) {
@@ -35,13 +35,15 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	compareText := flags.String("compare", "", "the start of a second period to compare with, of the same length")
 	compareUntilText := flags.String("compare-until", "", "the end of the second period, excluded")
 	findings := flags.Bool("findings", false, "also list every finding of the reviews")
+	by := flags.String("by", "", "also group the figures: flow or model")
 	repo := flags.String("repo", "", "only the items of this owner/repo")
 	format := flags.String("format", "markdown", "markdown or json")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	if flags.NArg() != 0 || *sinceText == "" || (*format != "markdown" && *format != "json") ||
-		(*compareUntilText != "" && *compareText == "") {
+		(*compareUntilText != "" && *compareText == "") ||
+		(*by != "" && *by != report.ByFlow && *by != report.ByModel) {
 		fmt.Fprintln(stderr, "partition: usage: "+reportUsage)
 		return 2
 	}
@@ -84,6 +86,7 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	var r interface {
 		Markdown(io.Writer) error
 		ListFindings()
+		GroupBy(string)
 	}
 	if *compareText != "" {
 		var c report.Comparison
@@ -99,6 +102,9 @@ func reportCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		return fail(err)
+	}
+	if *by != "" {
+		r.GroupBy(*by)
 	}
 	if *format == "json" {
 		enc := json.NewEncoder(stdout)

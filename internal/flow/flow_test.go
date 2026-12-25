@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,7 +38,7 @@ func TestTheTypesRoundTripThroughTheirSchemas(t *testing.T) {
 				Model: "m", ResultSchema: "verdict", RequiredTags: []string{"gpu"}, User: "owner"}},
 			Actions: []flow.Action{
 				{Kind: flow.ActionMerge, Pull: 12, Head: commitA, Gates: []string{flow.GateChecksGreen}, Method: "squash"},
-				{Kind: flow.ActionHandover, Reason: "r"},
+				{Kind: flow.ActionHandover, Reason: "r", Code: flow.CodeBudgetUsed},
 				{Kind: flow.ActionMirror, Step: "merge"},
 				{Kind: flow.ActionTimer, Name: flow.TimerChecks, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)},
 			},
@@ -135,9 +136,12 @@ func TestCheckRefusesWhatBreaksTheRules(t *testing.T) {
 		"a timer without a name": {Step: "merge", Actions: []flow.Action{
 			{Kind: flow.ActionTimer, At: time.Date(2030, 1, 2, 11, 0, 0, 0, time.UTC)}}},
 		"a claim without an end":      {Step: "merge", Actions: []flow.Action{{Kind: flow.ActionClaim, Name: "base"}}},
-		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover}}},
-		"an unknown action":           {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
-		"a state that is no object":   {Step: "x", State: json.RawMessage(`[1]`)},
+		"a handover without a reason": {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover, Code: flow.CodeBudgetUsed}}},
+		"a handover without a code":   {Step: "handover", Actions: []flow.Action{{Kind: flow.ActionHandover, Reason: "r"}}},
+		"a handover with an unknown code": {Step: "handover", Actions: []flow.Action{
+			{Kind: flow.ActionHandover, Reason: "r", Code: "out_of_luck"}}},
+		"an unknown action":         {Step: "x", Actions: []flow.Action{{Kind: "rebase"}}},
+		"a state that is no object": {Step: "x", State: json.RawMessage(`[1]`)},
 		"one event key twice": {Step: "x", Events: []flow.NewEvent{
 			{Type: "a", Key: "k", Payload: json.RawMessage(`{}`)}, {Type: "b", Key: "k", Payload: json.RawMessage(`{}`)}}},
 	}
@@ -786,7 +790,7 @@ func TestTheSessionsThatPushDoNotWaitForTheChecks(t *testing.T) {
 	for _, role := range []string{flow.RoleImplement, flow.RoleFix} {
 		for _, want := range []string{
 			"on this machine", "push", "Then write the result and end.", "Do not wait for the checks on GitHub",
-			"Bring {base} into the branch at most once", "right before the last run of the gate",
+			"Bring {base} into the branch at most once", "right before you run the gate",
 			"A conflict that comes later is not the matter of this session",
 			"Repeat a failed test only as often as is needed to tell a flaky one from a broken one",
 			"a failure that is not of this change",
@@ -798,6 +802,48 @@ func TestTheSessionsThatPushDoNotWaitForTheChecks(t *testing.T) {
 	}
 	if !strings.Contains(prompts[flow.RoleRepair], "wait until it has ended, for at most 30 minutes") {
 		t.Error("the repair prompt lost its wait")
+	}
+}
+
+// An implement or fix session tests what it changes, runs the gate for a change
+// once and leaves the full run to the checks of the pull request.
+func TestTheSessionsThatPushLeaveTheFullRunToTheChecks(t *testing.T) {
+	prompts := flow.DefaultPrompts()
+	for role, c := range map[string]struct{ tests, last string }{
+		flow.RoleImplement: {"what you change", "after your last change"},
+		flow.RoleFix:       {"what the fix changes", "after the last change of the fix"},
+	} {
+		for _, want := range []string{
+			"While you work, run on this machine only the tests of " + c.tests + ".",
+			"Run the gate the repository names in its AGENTS.md for a change once, on this machine, " + c.last +
+				" and after you brought in {base}. Run it again only after a change that fixes what that run found.",
+			"Do not run a full suite, end-to-end tests or a release build that this gate leaves out, " +
+				"unless the issue is about them or AGENTS.md asks for them for such a change: " +
+				"the checks of the pull request run them.",
+		} {
+			if !strings.Contains(prompts[role], want) {
+				t.Errorf("the %s prompt lacks %q", role, want)
+			}
+		}
+		// The old sentence asked for every check of the repository.
+		if strings.Contains(prompts[role], "run the checks the repository names") {
+			t.Errorf("the %s prompt still asks for every check", role)
+		}
+	}
+}
+
+func TestThePromptsOfTheSessionsThatPushKeepTheirPlaceholders(t *testing.T) {
+	prompts := flow.DefaultPrompts()
+	placeholder := regexp.MustCompile(`\{[^}]*\}`)
+	for role, want := range map[string][]string{
+		flow.RoleImplement: {"{base}", "{branch}", "{item}", "{repo}"},
+		flow.RoleFix:       {"{base}", "{branch}", "{findings}", "{item}", "{pull}", "{repo}"},
+	} {
+		got := placeholder.FindAllString(prompts[role], -1)
+		slices.Sort(got)
+		if got = slices.Compact(got); !slices.Equal(got, want) {
+			t.Errorf("the %s prompt has the placeholders %v, want %v", role, got, want)
+		}
 	}
 }
 

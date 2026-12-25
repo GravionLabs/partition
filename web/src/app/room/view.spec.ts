@@ -1,7 +1,16 @@
 import { item, state } from '../../testing/dispatcher';
 import { needsYou } from './needs';
 import { relative } from './time';
-import { board, poimenLink, repositories, room, silent, waitReason } from './view';
+import type { ReadFlows } from '../data/read';
+import {
+  board,
+  poimenLink,
+  repositories,
+  room,
+  silent,
+  stepsInOrder,
+  waitReason,
+} from './view';
 
 const lease = (number: number, since: string) => ({
   job: `job-${number}`,
@@ -206,6 +215,76 @@ describe('board', () => {
   });
 });
 
+describe('stepsInOrder', () => {
+  const flows = (named: Record<string, string[][]>): ReadFlows => ({
+    version: 1,
+    flows: Object.entries(named).map(([name, versions]) => ({
+      name,
+      latest: versions.length,
+      versions: versions.map((steps, i) => ({
+        version: i + 1,
+        steps: steps.map((step) => ({ name: step, kind: 'wait' as const })),
+        transitions: [],
+      })),
+    })),
+    routes: [],
+  });
+  const all = flows({
+    default: [
+      ['implement', 'checks', 'merge'],
+      ['implement', 'repair', 'checks', 'merge'],
+    ],
+    report: [['triage', 'implement', 'publish']],
+  });
+  const v = (name: string, version: number) => ({ name, version });
+
+  it('merges the flows of the items, the latest version first', () => {
+    const steps = ['merge', 'publish', 'checks', 'triage', 'repair', 'implement'];
+    const used = [v('report', 1), v('default', 1), v('default', 2), v('default', 2)];
+
+    expect(stepsInOrder(steps, all, used)).toEqual([
+      'triage',
+      'implement',
+      'publish',
+      'repair',
+      'checks',
+      'merge',
+    ]);
+  });
+
+  it('takes the version the items follow', () => {
+    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 1)])).toEqual([
+      'checks',
+      'repair',
+    ]);
+    expect(stepsInOrder(['checks', 'repair'], all, [v('default', 2)])).toEqual([
+      'repair',
+      'checks',
+    ]);
+  });
+
+  it('puts an unnamed handover after a step a flow names for a person', () => {
+    const named = flows({ default: [['implement', 'approval']] });
+    named.flows[0].versions[0].steps[1].kind = 'person';
+
+    expect(stepsInOrder(['handover', 'approval'], named, [v('default', 1)])).toEqual([
+      'approval',
+      'handover',
+    ]);
+  });
+
+  it('keeps the order of today for what no flow names, handover last', () => {
+    const used = [v('unknown', 1)];
+
+    expect(stepsInOrder(['handover', 'zebra', 'merge', 'checks'], all, used)).toEqual([
+      'checks',
+      'merge',
+      'zebra',
+      'handover',
+    ]);
+  });
+});
+
 describe('priority in the waiting lists', () => {
   const waiting = () =>
     state(10, {
@@ -252,6 +331,46 @@ describe('priority in the waiting lists', () => {
   });
 });
 
+describe('the places of the waiting jobs', () => {
+  const job = (number: number, since: string, place?: number) => ({
+    job: `job-${number}`,
+    repo: 'acme/shop',
+    number,
+    user: 'alice',
+    role: 'implement',
+    since,
+    place,
+  });
+  const jobs = (places: boolean) =>
+    state(1, {
+      items: [item(1), item(2), item(3), { ...item(4), priority: 'high' }, item(5)],
+      waiting_jobs: [
+        job(1, '2026-12-22T01:00:00Z', places ? 2 : undefined),
+        job(2, '2026-12-22T02:00:00Z'),
+        job(3, '2026-12-22T03:00:00Z', places ? 1 : undefined),
+        job(4, '2026-12-22T04:00:00Z'),
+        // Another user's, with the same place as job 3 and older.
+        job(5, '2026-12-22T00:30:00Z', places ? 1 : undefined),
+      ],
+    });
+
+  it('sorts Waiting by the place, then by age, and the rest behind in the order of before', () => {
+    const rows = room(jobs(true), '').waiting;
+
+    expect(rows.map((r) => [r.number, r.place])).toEqual([
+      [5, 1],
+      [3, 1],
+      [1, 2],
+      [4, undefined],
+      [2, undefined],
+    ]);
+  });
+
+  it('keeps the order by priority and age when no place is sent', () => {
+    expect(room(jobs(false), '').waiting.map((r) => r.number)).toEqual([4, 5, 1, 2, 3]);
+  });
+});
+
 describe('poimenLink', () => {
   it.each([
     'group/project/repo',
@@ -269,5 +388,38 @@ describe('poimenLink', () => {
     expect(poimenLink({ ...item(1, 'handover'), repo: 'a-1/.github_x.y' })).toBe(
       'poimen://task?repo=a-1/.github_x.y&issue=1',
     );
+  });
+});
+
+describe('an item that waits for a red base', () => {
+  const waits = () =>
+    state(1, {
+      items: [{ ...item(1, 'merge'), waits_for_red_base: true }, item(2, 'merge')],
+    });
+
+  it('says so in Waiting, with the repository; another item in the step does not', () => {
+    expect(room(waits(), '').waiting.map((r) => [r.number, r.line])).toEqual([
+      [1, 'Waits for the red base of acme/shop.'],
+    ]);
+    expect(board(waits(), '').columns[0].waiting.map((c) => [c.number, c.line])).toEqual([
+      [1, 'Waits for the red base of acme/shop.'],
+      [2, 'Waits for the merge.'],
+    ]);
+  });
+
+  it('is listed once when it has a job, and not for another repository', () => {
+    const job = {
+      job: 'job-1',
+      repo: 'acme/shop',
+      number: 1,
+      user: 'alice',
+      role: 'repair',
+      since: '2026-12-22T10:00:00Z',
+    };
+
+    expect(room({ ...waits(), waiting_jobs: [job] }, '').waiting.map((r) => r.id)).toEqual([
+      'job-1',
+    ]);
+    expect(room(waits(), 'acme/other').waiting).toEqual([]);
   });
 });

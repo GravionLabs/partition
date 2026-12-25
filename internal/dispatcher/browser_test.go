@@ -167,18 +167,19 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Eval(`document.querySelector('hx-dark-mode-action button').click()`)
 	b.Screenshot("control-room-dark.png")
 
-	// The board and the workers, narrow: many columns scroll inside the board.
+	// The board and the workers, narrow.
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	for path, ready := range map[string]string{
-		"/board":   `document.querySelectorAll('app-board li').length === 200`,
-		"/workers": `document.querySelectorAll('app-workers-page li').length === 1`,
+		"/board": `document.querySelectorAll('app-board li').length === 200`,
+		"/workers": `document.querySelectorAll('app-workers-page li').length === 1
+			&& document.querySelector('app-workers-page li hx-tag').textContent.trim() !== ''`,
 	} {
 		b.Call("Page.navigate", map[string]any{"url": app.URL + path})
 		b.Until(path, ready, 30*time.Second)
 		b.Expect("no sideways scrolling of "+path+" at 400 px", `document.documentElement.scrollWidth <= 400`)
-		b.Eval(`document.querySelector('select').focus()`)
+		b.Eval(`[...document.querySelectorAll('select')].pop().focus()`)
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Tab", "code": "Tab", "windowsVirtualKeyCode": 9})
 		b.Expect("the keyboard goes on into "+path, `!['SELECT', 'BODY'].includes(document.activeElement.tagName)`)
@@ -186,45 +187,68 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
+		if path == "/workers" {
+			b.Expect("the cards of the workers use the width of the page", `(() => {
+				const card = document.querySelector('app-workers-page li').getBoundingClientRect();
+				return card.width > 0.9 * document.querySelector('app-workers-page').getBoundingClientRect().width
+					&& card.width > 800;
+			})()`)
+		}
 		b.Screenshot(path[1:] + ".png")
 		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 			"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 		})
 	}
 
-	// The lanes keep their names in view while the board scrolls sideways, and
-	// a step keeps its column.
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
-	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
-	b.Until("the board at 375 px", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
-	b.Expect("lanes and columns at 375 px", `(() => {
-		const board = document.querySelector('app-board .board');
-		board.scrollLeft = board.scrollWidth;
-		const left = board.getBoundingClientRect().left;
-		const heads = [...board.querySelectorAll('h2.step')].map((h) => h.getBoundingClientRect().left);
-		return board.scrollLeft > 0 && document.documentElement.scrollWidth <= 375
-			&& [...board.querySelectorAll('.lane-name h2')].every((h) => Math.abs(h.getBoundingClientRect().left - left) < 1)
-			&& [...board.querySelectorAll('.lane')].every((lane) => [...lane.querySelectorAll('.cell')]
-				.every((cell, at) => Math.abs(cell.getBoundingClientRect().left - heads[at]) < 1));
-	})()`)
-	b.Screenshot("board-scrolled.png")
+	// Below 640 px the board is one list per step, without sideways scrolling,
+	// also grouped; from 640 px on it has its columns.
+	widen := func(width int) {
+		b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+			"width": width, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+		})
+	}
+	lists := `(() => {
+		const page = document.querySelector('app-board');
+		const main = document.querySelector('.layout-main');
+		return !page.querySelector('.board')
+			&& [...page.querySelectorAll('ul')].map((ul) => ul.getAttribute('aria-label')).join() === 'implement,handover'
+			&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
+			&& [page, ...page.querySelectorAll('*')].every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth)
+			&& [...page.querySelectorAll('li, h2, select')].every((n) => n.getBoundingClientRect().right <= innerWidth + 0.5);
+	})()`
+	for _, width := range []int{375, 639} {
+		widen(width)
+		b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
+		b.Until(fmt.Sprintf("the board at %d px", width), `innerWidth === `+strconv.Itoa(width)+` && document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
+		b.Expect(fmt.Sprintf("one list per step at %d px", width), lists)
+	}
+	// Tab goes from a card to its link to GitHub and on to the next card.
+	b.Eval(`document.querySelector('app-board a[data-key="` + repo + `#2"]').focus()`)
+	tab()
+	tab()
+	b.Expect("the keyboard reaches the next card", `document.activeElement.matches('app-board li:nth-child(2) > a')`)
+	widen(640)
+	b.Until("the columns at 640 px", `document.querySelector('app-board .board') !== null`, 5*time.Second)
+	b.Expect("the focus stays when the width changes", `document.activeElement.matches('app-board .board li > a[data-key]')`)
+	widen(400)
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?group=repo"})
+	b.Until("the groups", `document.querySelectorAll('app-board section.group-list > h2').length === 2`, 30*time.Second)
+	b.Expect("no sideways scrolling of the groups", `document.documentElement.scrollWidth <= 400`)
+	b.Screenshot("board-grouped-narrow.png")
 
-	// With one card the columns still reach the end of the page, without scrolling it.
-	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
-		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
-	})
+	// A cell without a card is a thin line, however high its lane is.
+	widen(1280)
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board?repo=" + otherRepo})
 	b.Until("the board of one card", `document.querySelectorAll('app-board li').length === 1`, 30*time.Second)
-	// What is above the page takes height too, so wait for it.
-	b.Until("the pause button", `document.querySelector('app-pause .offer button') !== null`, 30*time.Second)
-	b.Expect("the columns are as high as the page", `(() => {
-		const main = document.querySelector('.layout-main');
-		const gap = main.getBoundingClientRect().bottom - document.querySelector('app-board section[aria-label="Waiting"] .cell').getBoundingClientRect().bottom;
-		return gap >= 0 && gap < 40 && main.scrollHeight <= main.clientHeight;
+	b.Expect("an empty cell is thin", `(() => {
+		const cell = document.querySelector('app-board section[aria-label="Running"] .cell');
+		return cell.getBoundingClientRect().height <= 2 && cell.getBoundingClientRect().width > 100;
 	})()`)
 	b.Screenshot("board-one-card.png")
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/board"})
+	b.Until("the whole board", `document.querySelectorAll('app-board li').length === 200`, 30*time.Second)
+	b.Expect("an empty cell beside a high one is thin", `[...document.querySelectorAll('app-board .cell.empty')].length > 0
+		&& [...document.querySelectorAll('app-board .cell.empty')].every((c) => c.getBoundingClientRect().height <= 2)`)
 
 	// The address of an item opens it, also after a reload that signs in anew.
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/1"})
@@ -280,7 +304,8 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
-	// narrow and with the keyboard: the row moves to the top and keeps the focus.
+	// narrow and with the keyboard: the row moves to the top of the rows without a
+	// place, after the jobs that have one, and keeps the focus.
 	blocked.Store(true)
 	enter := func() {
 		for _, kind := range []string{"keyDown", "keyUp"} {
@@ -295,10 +320,12 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Until("the choice of the blocked issue", option(300, 0)+` !== undefined`, 30*time.Second)
 	b.Eval(option(300, 0) + `.focus()`)
 	enter()
-	first := `document.querySelector('#waiting-list li .number').textContent`
-	b.Until("the row on top", first+` === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
+	unplaced := `[...document.querySelectorAll('#waiting-list li')]
+		.find((li) => !li.querySelector('.line').textContent.trim().startsWith('Place '))`
+	b.Until("the row on top of those without a place", unplaced+`?.querySelector('.number').textContent === '#300' && `+option(300, 0)+`.getAttribute('aria-pressed') === 'true'`, 10*time.Second)
 	b.Expect("the focus stays on the control", `document.activeElement === `+option(300, 0))
-	b.Expect("high is said in words", `document.querySelector('#waiting-list li').textContent.includes('High priority')`)
+	b.Expect("the jobs with a place come first", `document.querySelector('#waiting-list li .line').textContent.trim().startsWith('Place 1 ')`)
+	b.Expect("high is said in words", unplaced+`.textContent.includes('High priority')`)
 	b.Expect("no sideways scrolling with the choice at 400 px", fitsPage)
 	b.Eval(option(300, 0) + `.scrollIntoView({ block: 'center' })`)
 	b.Screenshot("priority-blocked-narrow.png")
@@ -863,6 +890,67 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	t.Cleanup(app.Close)
 
 	return e, app, role
+}
+
+// The list of items with 2,000 of them: one page of rows, the time to the first
+// of them in the log, at 400 px without sideways scrolling and under the content
+// security policy of the web listener.
+func TestTheItemsInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t, nil)
+	// The worker makes the user and its repository.
+	e.worker("owner", "mac", 2, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		for n := 1; n <= 2000; n++ {
+			if err := e.store.PutItem(ctx, tx, store.Item{
+				Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := browsertest.Start(t, chrome)
+	b.Call("Page.enable", map[string]any{})
+	b.WatchPolicy()
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `
+		new MutationObserver((_, observer) => {
+			if (document.querySelector('app-items-page [data-item]')) {
+				window.firstRow = performance.now();
+				observer.disconnect();
+			}
+		}).observe(document, { childList: true, subtree: true });`})
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items"})
+	b.Until("the first row", `window.firstRow !== undefined`, 30*time.Second)
+	took, err := b.Evaluate(`Math.round(window.firstRow)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("2,000 items: first row %v ms after the start of the navigation", took)
+	b.Expect("one page of rows", `document.querySelectorAll('app-items-page [data-item]').length === 50`)
+	b.Screenshot("items.png")
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	// The frame moves for a moment after the window got narrow.
+	b.Until("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-items-page, app-items-page *:not(caption, caption *)')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
+	b.Screenshot("items-narrow.png")
+	b.NoPolicyViolation()
 }
 
 // The dashboard with figures of the last days: its charts, its table and its

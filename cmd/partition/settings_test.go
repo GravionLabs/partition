@@ -335,7 +335,7 @@ func TestScheduleCommand(t *testing.T) {
 
 	ran(t, 0, with("--clear", "--by", "alice"), "Removed the schedule")
 	ran(t, 0, schedule, "has no schedule")
-	state, err := s.ReadState(context.Background(), store.Reader{All: true}, nil)
+	state, err := s.ReadState(context.Background(), store.Reader{All: true}, nil, store.InWork{})
 	if err != nil || len(state.Workers) != 1 || state.Workers[0].Limit != nil {
 		t.Errorf("state %+v, %v", state.Workers, err)
 	}

@@ -9,7 +9,7 @@ A job is a flow-agnostic session. The protocol knows no roles of a flow: `role` 
 Every route of the dispatcher, with who may call it and its schemas, is in the [reference of endpoints](endpoints.md); the events of the log are in the [reference of events](events.md).
 
 - HTTPS, `POST`, JSON bodies in UTF-8.
-- `Authorization: Bearer <token>` on every request. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
+- `Authorization: Bearer <token>` on every request of an exchange. The token names the user and the worker, so no message carries an identity of its own that could claim another one.
 - A protocol answer, also a refused registration and `lease_lost`, has status 200, except a refused `result`, which has status 409 with the body `lease_lost`. An invalid message has status 400. A missing token has status 401; outside `register`, an unknown or revoked token has status 401 too.
 - An answer that is no protocol message is `{"error":"<message>"}`, with status 400 for an invalid message, also a body over 8 MiB, 401 for the token, 500 for a failure of the dispatcher and 503 past `request_timeout`.
 - A worker takes a 401 on `heartbeat`, `events` or `result` as a lost lease, since an unknown or revoked token holds none.
@@ -22,6 +22,8 @@ Every route of the dispatcher, with who may call it and its schemas, is in the [
 | `heartbeat` | `/v1/heartbeat` | [`heartbeat.schema.json`](../schema/protocol/heartbeat.schema.json) |
 | `events` | `/v1/events` | [`events.schema.json`](../schema/protocol/events.schema.json) |
 | `result` | `/v1/result` | [`result.schema.json`](../schema/protocol/result.schema.json) |
+
+The listener also answers [`GET /healthz`](read.md#health), which is no exchange: it takes no token and no body.
 
 ## Rules for every message
 
@@ -268,9 +270,10 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `duration_ms` | how long the harness ran, measured by the worker |
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -284,6 +287,7 @@ A session that was stopped has no final figures. It then reports the duration an
     "duration_ms": 184200,
     "turns": 41,
     "cost_usd": 1.84,
+    "effort": "medium",
     "models": [
       {
         "model": "claude-opus-5-6",
@@ -413,6 +417,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 | `report` | `entries`, at most 3 and possibly none; each `kind` (`fault` or `improvement`), `subject` (200 characters), `events` (1 to 50 positions of the log, each once), `figure` (100), `direction` (`up` or `down`), `size` (100), `text` (1000) |
 | `proposals` | `proposals`, at most 20 and possibly none; each `cause` (100 characters), `findings` (1 to 50 IDs, each once), `measure` (`gate`, `agents`, `lesson` or `issue-text`), `wording` (2000), `helped` (500) |
 | `refinement` | `verdict` (`fine`, `changed` or `questions`), `text_sha256`, `title` (256 characters, one line), `body` (60,000), `blockers` (at most 20, each `#<n>` or `<owner>/<repo>#<n>`), `size` (`S`, `M` or `L`), `same_files` (at most 50 issues), optional `parts` (2 to 10; each `title`, `body`, `blockers`, also `part <n>` for an earlier one) and `questions` (at most 10; each `question` (500), `options` (2 to 6, 500 each), `recommendation` (the number of an option) and `reason` (500)) |
+| `refine_answers` | `questions` (each `number`, `state` `answered` or `open`, and `text`, one line of at most 500 characters: the decision, or what is unclear), `issues` (each `issue` and the complete `title`, `body`, `blockers`, `size`, `same_files` and optional `parts`, with the limits of `refinement`) and `new_questions` (each `issue` and a question as in `refinement`) |
 | `investigation` | `report` with `summary` (2000 characters), `sections` (at most 6; `title` 100, `text` 1500), `findings` (at most 20; `severity` `critical`, `high`, `medium` or `low`, `security`, `title` 100, `place` 200, `evidence` 600, `proposal` 500), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `project_review` | `report` with `summary` (2000 characters), `findings` (at most 20; `part` `state`, `gap`, `improvement` or `comparison`, `severity`, `security`, `title` 100, `evidence` 600, `proposal` 500, `size` `S`, `M` or `L`; a `comparison` has a `url` (300), every other part a `path` (200) and a full `commit`), `projects` (at most 10; `name` 100, `url` 300), `sources` (at most 20, 300) and `untried` (at most 10, 200) |
 | `report_check` | `checks`, at most 20; each `finding` (its number, from 1), `confirmed` and, optional, `security` and `note` (200) |
@@ -422,7 +427,7 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 
 `proposals` is the result of the [learn task](flow.md#learning-from-findings). Like `report` it refuses any field it does not name ([`result-proposals.schema.json`](../schema/protocol/result-proposals.schema.json)), and a worker of an earlier version ends such a session as `failed`.
 
-`report` is the result of the [watching session](flow.md#observing-a-period). Like the six other strict shapes of the ten, `investigation`, `report_check`, `project_review`, `proposals`, `refinement` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
+`report` is the result of the [watching session](flow.md#observing-a-period). Like the seven other strict shapes of the eleven, `investigation`, `report_check`, `project_review`, `proposals`, `refinement`, `refine_answers` and `candidate_report`, it refuses any field it does not name ([`result-report.schema.json`](../schema/protocol/result-report.schema.json)); a `summary` beside `entries` is that of the result file, which a worker takes out. The protocol version stays 1: **a worker of an earlier version** is given such a session, starts no harness and ends it as `failed` with the summary `The worker does not know the result schema of the job.`, so the task fails with that reason.
 
 `investigation` and `report_check` are the results of the sessions of the [report flow](flow.md#the-report-flow). Both refuse any field they do not name ([`result-investigation.schema.json`](../schema/protocol/result-investigation.schema.json), [`result-report_check.schema.json`](../schema/protocol/result-report_check.schema.json)); a result over a limit is refused with the path of the field. A `summary` beside `report` or `checks` is that of the result file, which a worker takes out. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`, so the workers are updated first.
 
@@ -437,6 +442,8 @@ A result on a lease that no longer holds (an old fencing token, a released or ex
 - a `recommendation` of no option, and a part that waits for itself or a later part.
 
 `text_sha256` is the SHA-256 of the title, a line feed and the body, with LF line endings. The protocol version stays 1: a worker of an earlier version ends such a session as `failed`.
+
+`refine_answers` is the result of the task that works [the answers](flow.md#answers-in-the-collecting-issue) of a person into the texts of a refine run. It refuses any field it does not name ([`result-refine_answers.schema.json`](../schema/protocol/result-refine_answers.schema.json)). Beyond the schema, the texts are held to the rules of a `refinement`, each time with the name of the field, and no question or issue is named twice. The dispatcher also holds it to what the task was given: an entry for every open question, the text of every issue with an answered one, and no other issue than those of the run that have an answered question or are named in an answer.
 
 ### Reproduction
 
@@ -509,10 +516,12 @@ The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
+- `backup`: the last good backup of the store with `at` and `too_old`, see [read.md](read.md#backups). `at` is absent without one.
 - `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
+- `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
 - The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
@@ -521,13 +530,14 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
+- `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
-- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
+- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
 
 
 ```js
@@ -536,6 +546,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
   "dispatcher_version": "0.3.0",
+  "backup": { "at": "2026-12-19T03:00:04Z", "too_old": false },
   "workers": [{
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
@@ -549,6 +560,10 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "waiting_jobs": [{
     "job": "job-18", "repo": "acme/shop", "number": 43, "user": "alice",
     "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": ["macos"], "reason": "no_worker_with_tags"
+  }, {
+    "job": "job-20", "repo": "acme/shop", "number": 45, "user": "alice",
+    "role": "implement", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "no_free_slot",
+    "place": 1, "overlaps": "acme/shop#42"
   }],
   "leases": [{
     "job": "job-17", "lease": "lease-31", "repo": "acme/shop", "number": 42, "user": "alice",
@@ -570,7 +585,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "commit": "0123456789abcdef0123456789abcdef01234567", "items": [40, 41],
     "candidate": { "commit": "0123456789abcdef0123456789abcdef01234567", "version": "1.4.0-rc.1", "url": "https://github.com/acme/shop/releases/tag/candidate%2F1.4.0-rc.1" },
     "run_url": "https://github.com/acme/shop/actions/runs/77",
-    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true
+    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true, "commands": ["approve", "stop"]
   }]
 }
 ```

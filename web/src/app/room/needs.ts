@@ -39,7 +39,7 @@ const waitingJobs = (state: ReadState) => [
 const workerName = (w: ReadWorker) => `${w.user} / ${w.name}`;
 
 /** The page of a worker, which is one of the settings. */
-const workerPage = (w: ReadWorker) => ['/settings', 'workers', w.user, w.name, 'schedule'];
+export const workerPage = (w: ReadWorker) => ['/settings', 'workers', w.user, w.name, 'schedule'];
 
 /** A row of what is no item and so has no number of an issue. */
 const entry = (key: string, repo: string, title: string, line: string) => ({
@@ -100,6 +100,20 @@ const kinds: Kind[] = [
                 ? `https://github.com/${r.repo}/issues`
                 : r.run_url || r.candidate?.url || `https://github.com/${r.repo}`,
         })),
+  },
+  {
+    tag: 'Red base',
+    rows: ({ state }) =>
+      (state.red_bases ?? []).map((b) => ({
+        ...entry(
+          `red base ${b.repo}`,
+          b.repo,
+          `The base ${b.branch} is red`,
+          `Its checks failed at ${b.commit.slice(0, 7)}.`,
+        ),
+        since: b.since,
+        href: b.url || `https://github.com/${b.repo}/commit/${b.commit}`,
+      })),
   },
   {
     tag: 'Failed task',

@@ -117,6 +117,9 @@ type Item struct {
 	// merged the item and it had such a session.
 	WaitedForStart *Seconds `json:"waited_for_start_seconds"`
 	StartToMerged  *Seconds `json:"start_to_merged_seconds"`
+	// Parts split Lead by where the time went; nil unless partition merged the
+	// item in the period and it had a session after its acceptance.
+	Parts *Parts `json:"parts"`
 	// Working is the time of the period with a session, Waiting the time
 	// without one, while the item was neither merged nor with a person.
 	Working Seconds `json:"working_seconds"`
@@ -175,10 +178,20 @@ type Totals struct {
 	MedianLead *Seconds `json:"median_lead_seconds"`
 	// MedianWait and MedianDelivery are those of WaitedForStart and
 	// StartToMerged of these items that have them. Medians do not add up.
-	MedianWait     *Seconds       `json:"median_waited_for_start_seconds"`
-	MedianDelivery *Seconds       `json:"median_start_to_merged_seconds"`
-	Sessions       map[string]int `json:"sessions"`
-	Conflicts      int            `json:"conflicts"`
+	MedianWait     *Seconds `json:"median_waited_for_start_seconds"`
+	MedianDelivery *Seconds `json:"median_start_to_merged_seconds"`
+	// PartItems are the items with Parts, those the figures of Parts and the
+	// session minutes are of.
+	PartItems int `json:"items_with_parts"`
+	// Parts are the parts of the lead time over these items, in the order of
+	// Parts; nil when there is none.
+	Parts []PartFigure `json:"parts"`
+	// SessionMinutes are the minutes of the sessions of these items per such
+	// item, in all and by role; nil when there is none.
+	SessionMinutes       *float64           `json:"session_minutes_per_merged_item"`
+	SessionMinutesByRole map[string]float64 `json:"session_minutes_per_merged_item_by_role"`
+	Sessions             map[string]int     `json:"sessions"`
+	Conflicts            int                `json:"conflicts"`
 	// ConflictsPerMerged is the conflicts in the period of the items merged in
 	// it, by partition or by hand, per such item; nil when none was merged.
 	ConflictsPerMerged *float64 `json:"conflicts_per_merged_item"`
@@ -244,7 +257,11 @@ type Report struct {
 	Releases []Release `json:"releases"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Groups are the figures by flow version or model, after GroupBy only.
+	Groups *Groups `json:"groups,omitzero"`
 	Measured
+
+	grouped grouped
 }
 
 // Read reads the report of a period from the store; an empty repo means every
@@ -343,6 +360,9 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	if out.Flaky, err = buildFlaky(records, period); err != nil {
 		return Report{}, err
 	}
+	if out.grouped, err = groupData(records, period); err != nil {
+		return Report{}, err
+	}
 	itemEvents := map[store.ItemRef][]store.Event{}
 	for _, ev := range records.Events {
 		itemEvents[*ev.Item] = append(itemEvents[*ev.Item], ev)
@@ -381,7 +401,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	var leads, waits, deliveries []time.Duration
 	mergedConflicts := 0
 	for ref, evs := range itemEvents {
-		item, err := buildItem(ref, evs, itemSessions[ref], records.Starts[ref], period)
+		item, err := buildItem(ref, evs, itemSessions[ref], records.Jobs[ref], period)
 		if err != nil {
 			return Report{}, err
 		}
@@ -439,6 +459,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	}
 	out.Totals.MedianLead = median(leads)
 	out.Totals.MedianWait, out.Totals.MedianDelivery = median(waits), median(deliveries)
+	out.Totals.addParts(out.Items)
 	if n := out.Totals.Merged + out.Totals.MergedByHand; n > 0 {
 		per := float64(mergedConflicts) / float64(n)
 		out.Totals.ConflictsPerMerged = &per
@@ -550,12 +571,14 @@ func buildFlaky(records store.Records, period span) ([]Flaky, error) {
 
 // buildItem follows the steps of an item through its events, in order.
 func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRecord,
-	starts []time.Time, period span) (Item, error) {
+	jobs []store.JobRecord, period span) (Item, error) {
 	item := Item{Repo: ref.Repo, Number: ref.Number, Outcome: Open, Step: flow.StepNew, Sessions: map[string]int{}}
-	var open []span
+	// alive are the spans of open before they are cut to the period.
+	var open, alive []span
 	var since *time.Time
 	stop := func(at time.Time) {
 		if since != nil {
+			alive = append(alive, span{*since, at})
 			open = append(open, span{*since, at}.clip(period))
 			since = nil
 		}
@@ -653,7 +676,10 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 			lead := Seconds(item.MergedAt.Sub(*item.AcceptedAt))
 			item.Lead = &lead
 			if item.Outcome == Merged {
-				item.WaitedForStart, item.StartToMerged = split(*item.AcceptedAt, *item.MergedAt, starts)
+				item.WaitedForStart, item.StartToMerged = split(*item.AcceptedAt, *item.MergedAt, starts(jobs))
+				if item.WaitedForStart != nil && item.inPeriod {
+					item.Parts = parts(*item.AcceptedAt, *item.MergedAt, *item.WaitedForStart, jobs, alive)
+				}
 			}
 		}
 	case flow.StepHandover:

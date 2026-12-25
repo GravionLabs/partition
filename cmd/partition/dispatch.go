@@ -226,6 +226,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		source.UseRepositories(func() github.Repositories { return repos.Current() })
 		source.UseItems(s)
+		source.UseCollecting(func(ctx context.Context, repo string) ([]int, error) {
+			return dispatcher.CollectingIssues(ctx, s, repo)
+		})
 		source.UsePauses(s)
 		if gh.pinaxDir != "" {
 			if err := source.UsePinax(github.Pinax{Dir: gh.pinaxDir}); err != nil {
@@ -266,10 +269,11 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var sync dispatcher.SyncHost
 	var refinements dispatcher.RefinementTracker
 	var marks dispatcher.MarkTracker
+	var refine dispatcher.RefineSource
 	var rhythms dispatcher.RhythmHost
 	if gh != nil {
 		rhythms = gh.client
-		marks = gh.client
+		marks, refine = gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		proposals = gh.client
@@ -280,7 +284,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks,
+		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
 	})
@@ -289,10 +293,16 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	exchange := &dispatcherExchange{
-		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, logger: logger,
+		path: binary, config: *configPath, dir: settings.Dir(), pidFile: *pidFile, pool: pool, store: s, logger: logger,
 	}
+	var backupWarnAfter time.Duration
 	if settings.Backup != nil {
 		exchange.backup = settings.Backup.Command
+		backupWarnAfter = time.Duration(settings.Backup.WarnAfter)
+	}
+	var readerLoop *dispatcher.Loop
+	if source != nil {
+		readerLoop = &dispatcher.Loop{LastGood: source.LastRead, Every: gh.interval}
 	}
 	// serve serves until ctx ends, or until a request for the exchange passed
 	// its checks: then it returns what is to do.
@@ -303,6 +313,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			Repositories:          func() dispatcher.ReadRepositories { return repos.Current() },
 			ReachableRepositories: reachableRepositories(gh),
 			WorkerListener:        workerListener(pair, *listen),
+			BackupWarnAfter:       backupWarnAfter,
+			Reactor:               reactor.Loop(),
+			Reader:                readerLoop,
 		})
 		if err != nil {
 			return nil, err

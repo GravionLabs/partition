@@ -135,6 +135,11 @@ const CONTROL_ROOM = 'control-room';
       >
         <ng-container hxStatusBarEnd>
           <hx-status-item>{{ slots() }}</hx-status-item>
+          @if (redBases(); as red) {
+            <hx-status-item tone="error" [title]="red.detail">
+              <i class="pi pi-times-circle" aria-hidden="true"></i>&nbsp;{{ red.words }}
+            </hx-status-item>
+          }
           @if (differing(); as differing) {
             <hx-status-item tone="warn" [title]="differing.detail">
               <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>&nbsp;{{
@@ -179,6 +184,17 @@ export class App {
     const version = this.store.state()?.dispatcher_version;
     return version ? [{ label: 'dispatcher', value: version }] : [];
   });
+  /** Which bases are red: one by its repository, more by their number; none without one. */
+  protected readonly redBases = computed(() => {
+    const red = this.store.state()?.red_bases ?? [];
+    if (!red.length) {
+      return null;
+    }
+    return {
+      words: red.length === 1 ? `The base of ${red[0].repo} is red` : `${red.length} bases are red`,
+      detail: red.map((b) => `${b.repo}: ${b.branch}`).join(', '),
+    };
+  });
   /** The warning about workers that run another version than the dispatcher; none without one. */
   protected readonly differing = computed(() => {
     const workers = this.store.state()?.workers ?? [];
@@ -209,6 +225,18 @@ export class App {
           icon: 'pi pi-objects-column',
           path: 'board',
           routerLink: '/board',
+        },
+        {
+          label: 'Items',
+          icon: 'pi pi-list',
+          path: 'items',
+          routerLink: '/items',
+        },
+        {
+          label: 'Releases',
+          icon: 'pi pi-tag',
+          path: 'releases',
+          routerLink: '/releases',
         },
         {
           label: 'Workers',
@@ -249,7 +277,8 @@ export class App {
     const page = inject(PageTitle).page;
     effect(() => title.setTitle(this.waiting() ? `(${this.waiting()}) ${page()}` : page()));
     // The frame marks the entry whose `path` starts the path it has stored, which covers the pages
-    // below an entry. The start page and an item, which belongs to the control room, have no such
+    // below an entry. The start page and the page of an item, which belongs to the control room,
+    // are marked as that: `/items` alone is the entry of the list. They have no such
     // start: they are stored as the control room. An effect runs after the frame stored the URL.
     const navigation = inject(HxNavigationState);
     effect(() => {

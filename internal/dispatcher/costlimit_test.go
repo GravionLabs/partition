@@ -68,7 +68,7 @@ func TestAtTheCostLimitAnApprovedItemIsMergedAndNoJobGivenOut(t *testing.T) {
 	}
 	e.react()
 	e.none()
-	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil)
+	state, err := e.store.ReadState(e.ctx, store.Reader{All: true}, nil, InWork())
 	if err != nil {
 		t.Fatal(err)
 	}

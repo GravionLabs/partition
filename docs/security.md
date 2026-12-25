@@ -47,11 +47,13 @@ Workers, readers and people reach the dispatcher over the network.
 - Read tokens and worker tokens are refused where the other belongs ([read token](read.md#read-token)).
 - A person signs in to the web app with an access token of the identity provider that is checked for signature, issuer, audience and expiry ([web app](configuration.md#web-app)). Writes need a role ([take an item over](read.md#take-an-item-over)).
 - The database of the compose file listens on loopback only ([database](running.md#1-database-on-server)).
+- The [health](read.md#health), the one route of the dispatcher's state that takes **no token**, names only its parts and `ok` or `failing`, and its answer is held for some seconds, so requests cost little.
 
 ### Not enforced
 
 - The result of a worker is trusted. The dispatcher checks its shape, not its truth: not that the pull request it names belongs to the item, and not that the evidence of a review is what the session did.
 - A review need not run on another worker or for another user than the implementation.
+- Whoever reaches a listener learns from `GET /healthz`, without a token, whether the database, the reaction loop and the reader work, and whether GitHub is configured.
 - Worker and read tokens do not expire. They end when they are revoked or replaced.
 - Whoever can write the database counts as an admin ([settings in the store](configuration.md#settings-in-the-store)).
 - A named address may be a public one. Keeping the dispatcher in the home LAN is the task of the network.
@@ -65,6 +67,7 @@ A worker takes its jobs from the dispatcher and runs them on the machine of a pe
 - The worker trusts only the **pinned certificate** of the dispatcher, the one with the fingerprint of its configuration ([configuration of the worker](worker.md#configuration)).
 - The token file must have mode 0600, else the worker does not start ([start](worker.md#start)).
 - A worker that loses its lease stops the session and sends nothing more under it ([lease](worker.md#lease)).
+- The git commands of the worker execute no program that a session left in the shared clone; what has to be read from the config first has a rest ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
 - With a log viewer, the course of a session is filtered for known forms of secrets before it is sent ([what is filtered](worker.md#what-is-filtered)). The filter does not know every secret.
 
 ### Not enforced
@@ -87,6 +90,7 @@ A session is a coding agent that reads the text of issues, code and logs, and ru
 - **The logins of a session**: it acts as the person. It can use `gh` to push, merge or set a ready mark, use the sign-in of `partition login`, and read every file the account can read, such as the token file of the worker. Where dispatcher and worker run under one account, that includes the key of the GitHub App and the password of the database.
 - **The network of a session**: partition limits no connection; a session can send what it can read to any host.
 - A worktree is no sandbox. Which commands the agent may run is what the harness and the `args` of the [worker configuration](worker.md#configuration) allow; partition adds no limit.
+- **The shared clone**: a later session of the same repository still runs the hooks and settings an earlier one left in the clone. The worker only logs that they changed ([what the worker runs in the clone](worker.md#what-the-worker-runs-in-the-clone)).
 - A process that leaves the process group of its session is not stopped with it.
 - Text of others can instruct an agent. Some prompts, such as those of [planning](../internal/flow/prompts/plan.md) and [repair](../internal/flow/prompts/repair.md), tell the session that such text is data and no instruction; those of implement, review and fix do not. In either case it is a request to a model that nothing checks.
 

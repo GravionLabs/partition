@@ -89,6 +89,11 @@ func (s *Store) EnqueueJob(ctx context.Context, tx Tx, spec JobSpec) (int64, err
 	if err != nil {
 		return 0, fmt.Errorf("store: enqueue: %w", err)
 	}
+	// The time a job waits is measured with the clock of its leases, not with
+	// that of the database.
+	if _, err := tx.Exec(ctx, `UPDATE river_job SET created_at = $2 WHERE id = $1`, res.Job.ID, utc(s.now())); err != nil {
+		return 0, fmt.Errorf("store: enqueue: %w", err)
+	}
 	return res.Job.ID, nil
 }
 
@@ -394,36 +399,16 @@ func (s *Store) claim(ctx context.Context, tx pgx.Tx, workerID int64, caps Capab
 	}
 
 	// Every job that matches, in the order without the overlap.
-	rows, err := tx.Query(ctx, `
-		SELECT j.id,
-			CASE WHEN j.priority = $8 AND `+jobItemKind+` = 'task' AND j.scheduled_at <= now() - $6::interval
-				THEN $9::smallint ELSE j.priority END AS priority,
-			-- The queue time is that of the database, which River sets too.
-			j.scheduled_at <= now() - $6::interval,
-			j.args->>'repo', (j.args->>'number')::integer, `+jobItemKind+`,
-			coalesce(j.args->'paths', '[]')
-		FROM river_job j
-		WHERE j.kind = $1 AND j.state = 'available'
-		  AND j.args->>'user' = $5
-		  AND `+repoGranted("$2")+`
-		  AND ($7::text[] IS NULL OR lower(j.args->>'repo') = ANY($7))
-		  AND NOT lower(j.args->>'repo') = ANY($10)
-		  AND j.args->'session'->>'harness' = ANY($3)
-		  AND `+needsMet("$4::text[]")+`
-		  AND NOT `+jobItemLeased+`
-		ORDER BY 2,
-			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0 ELSE 1 END,
-			CASE WHEN j.scheduled_at <= now() - $6::interval THEN 0
-				ELSE coalesce((j.args->>'waiting')::integer, 0) END DESC,
-			j.scheduled_at, j.id`, JobKind, userID, usable, tags, userName, waitingLongest, repos, taskPriority, agedTaskPriority, paused)
+	candidates, err := queuedTx(ctx, tx, `j.args->>'user' = @user
+		AND `+repoGranted("@user_id")+`
+		AND (@repos::text[] IS NULL OR lower(j.args->>'repo') = ANY(@repos))
+		AND NOT lower(j.args->>'repo') = ANY(@paused)
+		AND j.args->'session'->>'harness' = ANY(@harnesses)
+		AND `+needsMet("@tags::text[]")+`
+		AND NOT `+jobItemLeased, pgx.NamedArgs{
+		"user": userName, "user_id": userID, "repos": repos, "paused": paused, "harnesses": usable, "tags": tags,
+	})
 	if err != nil {
-		return nil, err
-	}
-	candidates, err := pgx.CollectRows(rows, scanCandidate)
-	if err != nil {
-		return nil, err
-	}
-	if err := orderByPriority(ctx, tx, candidates); err != nil {
 		return nil, err
 	}
 	if err := orderByOverlap(ctx, tx, caps.Work, candidates); err != nil {

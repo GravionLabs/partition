@@ -4,7 +4,7 @@ Every command of the `partition` binary, with [its flags](#flags). `partition he
 
 `db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
-The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
+The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
 ## The programs that run
 
@@ -12,6 +12,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition dispatch` | run the dispatcher until SIGINT or SIGTERM: serve the workers, read GitHub, run the flows and merge | [start](running.md#5-start-the-dispatcher-on-server) |
 | `partition worker` | run the jobs of the dispatcher as sessions on this machine | [worker](worker.md) |
+| `partition worker kept list` | list the worktrees and branches that workers kept on this machine | [kept branches](worker.md#kept-branches) |
+| `partition worker kept remove` | ask, then remove kept worktrees with their branches, one by name or all older than a duration | [kept branches](worker.md#kept-branches) |
 | `partition restart` | have a worker or the dispatcher go on as the installed binary, a worker once its sessions ended | [worker](worker.md#exchange-for-the-installed-binary), [dispatcher](running.md#exchange-the-running-dispatcher) |
 
 ## Set up
@@ -20,6 +22,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
 | `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
+| `partition db backup [--config <file>]` | run `backup.command` of `partition.yaml` and record the run | [running](running.md#back-up-the-database) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
@@ -71,8 +74,9 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings), [review a project](running.md#review-a-project), [refine an issue](running.md#refine-an-issue) |
 | `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period), [review a project](running.md#review-a-project) |
 | `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](running.md#refine-several-issues) |
-| `partition refine show` | print the open refine run with the state of each issue | [refine several issues](running.md#refine-several-issues) |
+| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](running.md#refine-several-issues) |
 | `partition refine discard` | discard the open refine run of a repository | [refine several issues](running.md#refine-several-issues) |
+| `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](running.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
 | `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](running.md#sign-in-at-the-command-line) |
@@ -90,6 +94,12 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 ## Flags
 
 The flags of each command that has some. A flag with a value stands with it; a switch has none. `-h` behind a command prints its flags. What a command takes beside its flags is in `partition help`.
+
+### `partition db backup`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | `partition.yaml` with [`backup.command`](configuration.md#backup); default `partition.yaml` of the current directory |
 
 ### `partition dispatch`
 
@@ -120,6 +130,23 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--logs-url <url>` | the https URL of the ingestion of the log viewer; the three `--logs-` flags go together ([send the log lines](running.md#send-the-log-lines)) |
 | `--logs-key-file <file>` | the file with the API key of the log viewer, mode 0600 |
 | `--logs-fingerprint <sha256:...>` | the fingerprint of the certificate of the log viewer |
+
+### `partition worker kept list`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--json` | print one JSON object |
+
+### `partition worker kept remove`
+
+It takes one `<job>-<lease>` or `--older-than`.
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`worker.yaml`](worker.md#configuration); required |
+| `--older-than <duration>` | remove all whose last commit is older, such as `720h` |
+| `--yes` | do not ask |
 
 ### `partition restart`
 
@@ -209,17 +236,21 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
 | `--proposals` | write proposals as issues; default `false` |
+| `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
+| `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
 | `--plan-issues` | the plan label starts a planning session; default `false` |
 | `--plan-label <label>` | the plan label, default `partition:plan` |
 | `--refine-issues` | issues with the refine label are refined together in a run; default `false` |
 | `--refine-label <label>` | the refine label, default `partition:refine` |
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
+| `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
+| `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |
 | `--test` | a session tries the candidate; default `true` |
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
-| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label` or `refine-limit` from the instance or the default again |
+| `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit`, `refine-at` or `review-proposals-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
 | `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
 | `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
@@ -329,6 +360,15 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | :-- | :-- |
 | `--issue <n>` | take this issue instead of the labeled ones; may be given more than once |
 
+### `partition health`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--dispatcher <url>` | the https URL of a listener of the dispatcher; required |
+| `--fingerprint <sha256:...>` | the pinned certificate of that listener; this or `--cert` |
+| `--cert <file>` | the file with that certificate in PEM, instead of `--fingerprint` |
+| `--timeout <d>` | how long to wait for the answer, default 10s |
+
 ### `partition status`
 
 | Flag | Meaning |
@@ -373,4 +413,5 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](running.md#by-flow-version-or-model) |
 | `--format <format>` | `markdown` or `json`, default `markdown` |

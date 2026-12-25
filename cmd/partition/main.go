@@ -56,6 +56,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return renameLabelsCommand(args[1:], os.Stdin, stdout, stderr)
 	case "settings":
 		return settingsCommand(args[1:], stdout, stderr)
+	case "health":
+		return healthCommand(args[1:], stdout, stderr)
 	case "status":
 		return statusCommand(args[1:], stdout, stderr)
 	case "mcp":
@@ -73,6 +75,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "dispatch":
 		return dispatchCommand(args[1:], stdout, stderr)
 	case "worker":
+		if len(args) > 1 && args[1] == "kept" {
+			return keptCommand(args[2:], os.Stdin, stdout, stderr)
+		}
 		return workerCommand(args[1:], stdout, stderr)
 	case "restart":
 		return restartCommand(args[1:], stdout, stderr)
@@ -103,6 +108,8 @@ Commands:
   db migrate                     create or update the tables of the store
   db pending                     name the migrations the database is missing
                                  or this version does not know
+  db backup [--config <file>]    run backup.command of partition.yaml and
+                                 record the run
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   user link <user> <account>     link an account of the identity provider, by
@@ -156,9 +163,11 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
+                                 --review-proposals-limit, --refine-proposals,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
-                                 --refine-limit, --release,
+                                 --refine-limit, --refine-at,
+                                 --refine-on-label, --release,
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended, --review-every,
@@ -226,6 +235,9 @@ Commands:
                                  end the changeover, after which only the new
                                  names count; open issues with an old label
                                  stop it unless --force is given
+  health --dispatcher <url> (--fingerprint <sha256:...> | --cert <file>)
+    [--timeout <d>]              end with 0 when the dispatcher works, else
+                                 with 1 and the failing parts; no token
   status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
     [--repo <owner/repo>]        print handed over items, running sessions,
     [--json]                     waiting items and workers, with a read token
@@ -240,7 +252,7 @@ Commands:
     [--login-file <file>]        mode 0600
   logout [--login-file <file>]   end that sign-in and remove its file
   report --since <time> [--until <time>] [--repo <owner/repo>]
-    [--compare <time> [--compare-until <time>]] [--findings]
+    [--compare <time> [--compare-until <time>]] [--findings] [--by flow|model]
     [--format markdown|json]     print time, sessions, outcome, cost and the
                                  review findings of the
                                  items of a period
@@ -274,6 +286,13 @@ Commands:
   worker --dispatcher <url> --token-file <file> --config <file>
     [--pid-file <file>]          run the jobs of the dispatcher until SIGINT;
     [--check]                    with --check only check flags and files
+  worker kept list --config <file> [--json]
+                                 list the worktrees and branches that workers
+                                 kept on this machine
+  worker kept remove --config <file> [--yes]
+    (<job>-<lease> | --older-than <duration>)
+                                 ask, then remove one kept worktree with its
+                                 branches, or all older than a duration
   restart --pid-file <file>      have the worker or dispatcher of that file go
                                  on as the installed binary; a worker once its
                                  sessions ended

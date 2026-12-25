@@ -29,6 +29,13 @@ type Figures struct {
 	// MedianWait and MedianDelivery split the lead time at the first session.
 	MedianWait     *Seconds `json:"median_waited_for_start_seconds"`
 	MedianDelivery *Seconds `json:"median_start_to_merged_seconds"`
+	// Parts are the parts of the lead time, nil when no item of the period has
+	// them.
+	Parts []PartValues `json:"parts"`
+	// SessionMinutes are the minutes of the sessions of the items with parts
+	// per such item, in all and by role.
+	SessionMinutes       *float64            `json:"session_minutes_per_merged_item"`
+	SessionMinutesByRole map[string]*float64 `json:"session_minutes_per_merged_item_by_role"`
 	// SessionsPerItem and ReviewRoundsPerItem are the sessions and review
 	// rounds in the period of the items merged in it.
 	SessionsPerItem     *float64 `json:"sessions_per_merged_item"`
@@ -75,8 +82,12 @@ type Side struct {
 	Findings []KindFindings `json:"findings"`
 	// FindingList is every finding, after ListFindings only.
 	FindingList []Finding `json:"finding_list,omitzero"`
+	// Groups are those of the period, after GroupBy only; absent when the
+	// period is not known.
+	Groups *Groups `json:"groups,omitzero"`
 
-	found []Finding
+	found  []Finding
+	report Report
 }
 
 // Comparison puts two periods beside each other, the earlier one as Before.
@@ -88,6 +99,9 @@ type Comparison struct {
 	Difference Figures `json:"difference"`
 	// FindingDifferences is After less Before for the kinds of either period.
 	FindingDifferences []KindDifference `json:"finding_differences"`
+	// GroupDifferences is After less Before for the groups of either period,
+	// after GroupBy only.
+	GroupDifferences *GroupDifferences `json:"group_differences,omitzero"`
 }
 
 // ListFindings adds every finding of both periods to the comparison.
@@ -133,11 +147,13 @@ func Compare(ctx context.Context, s *store.Store, since, until, otherSince, othe
 		CostUSD:             less(a.CostUSD, b.CostUSD),
 		CostPerItemUSD:      less(a.CostPerItemUSD, b.CostPerItemUSD),
 	}
+	c.Difference.SessionMinutes = less(a.SessionMinutes, b.SessionMinutes)
+	c.compareParts()
 	c.FindingDifferences = findingDifferences(c.Before, c.After)
 	return c, nil
 }
 
-func less[T int | float64 | Seconds](a, b *T) *T {
+func less[T int | int64 | float64 | Seconds](a, b *T) *T {
 	if a == nil || b == nil {
 		return nil
 	}
@@ -148,7 +164,7 @@ func less[T int | float64 | Seconds](a, b *T) *T {
 // side takes the compared figures out of the report of a period. A period
 // without an event or a session is not known at all.
 func side(r Report) Side {
-	out := Side{Since: r.Since, Until: r.Until, SaysLittle: true}
+	out := Side{Since: r.Since, Until: r.Until, SaysLittle: true, report: r}
 	if r.Events == nil && len(r.Items) == 0 && len(r.Workers) == 0 {
 		return out
 	}
@@ -189,6 +205,13 @@ func side(r Report) Side {
 		LeaseLosses: &losses, LeaseLossesPerItem: per(float64(losses)),
 		Faults: &faults, FaultsPerItem: r.Defects.PerMergedItem,
 		CostUSD: t.Cost.USD,
+		Parts:   partValues(t.Parts), SessionMinutes: t.SessionMinutes,
+	}
+	for role, minutes := range t.SessionMinutesByRole {
+		if out.SessionMinutesByRole == nil {
+			out.SessionMinutesByRole = map[string]*float64{}
+		}
+		out.SessionMinutesByRole[role] = &minutes
 	}
 	if cost.USD != nil {
 		out.CostPerItemUSD = per(*cost.USD)
@@ -269,6 +292,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 	money("Cost per merged item", x.CostPerItemUSD, y.CostPerItemUSD, d.CostPerItemUSD,
 		x.CostPerItemSessions, y.CostPerItemSessions)
 	b.WriteString("\n" + youngPeriod + "\n")
+	c.partsMarkdown(&b)
 
 	// A reason missing in a known period was seen zero times there.
 	counts := func(s Side) map[string]int {
@@ -293,6 +317,7 @@ func (c Comparison) Markdown(w io.Writer) error {
 			fmt.Fprintf(&b, "| %s | %s | %s |\n", cell(reason), of(x, before[reason]), of(y, after[reason]))
 		}
 	}
+	c.groupsMarkdown(&b)
 	c.findingsMarkdown(&b)
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -307,7 +332,7 @@ func known[T any](v *T, format func(*T) string) string {
 }
 
 // signed formats a difference with its sign.
-func signed[T int | float64 | Seconds](v *T, format func(*T) string) string {
+func signed[T int | int64 | float64 | Seconds](v *T, format func(*T) string) string {
 	switch {
 	case v == nil:
 		return unknown

@@ -227,6 +227,15 @@ describe('ControlRoom', () => {
     expect(row(2).getAttribute('href')).toBe('/items/acme/shop/2');
   });
 
+  it('shows the place of a waiting job that has one', async () => {
+    const s = full();
+    s.waiting_jobs[0].place = 2;
+    await render(s);
+
+    expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain('Place 2 · acme/shop · implement:');
+    expect(section('waiting')).not.toContain('Place 1');
+  });
+
   it('closes and opens a list, and keeps that for the next visit', async () => {
     stored.set(foldsKey, '["running"]');
     await render(full());
@@ -831,5 +840,49 @@ describe('ControlRoom', () => {
     });
 
     expect(statusBar()).toContain('alice/mac, server run another version');
+  });
+
+  it('says in the status bar that a base is red, and their number for more than one', async () => {
+    const red = { repo: 'acme/shop', branch: 'main', commit: 'abc', since: '2026-12-22T09:00:00Z' };
+    await render({ ...full(), red_bases: [red] });
+
+    expect(statusBar()).toContain('The base of acme/shop is red');
+
+    TestBed.resetTestingModule();
+    await render({ ...full(), red_bases: [red, { ...red, repo: 'acme/web' }] });
+
+    expect(statusBar()).toContain('2 bases are red');
+    expect(statusBar()).not.toContain('The base of');
+  });
+
+  it('drops all of a red base without a reload, on the event or with the next read', async () => {
+    const red = { repo: 'acme/shop', branch: 'main', commit: 'abc', since: at(60) };
+    const items = [{ ...item(1, 'merge'), waits_for_red_base: true }];
+    const gone = () => {
+      expect(statusBar()).not.toContain('is red');
+      expect(text()).not.toContain('Waits for the red base');
+      expect(text()).not.toContain('Red base');
+    };
+    const green = { ...event(12, 'base.green', { repo: 'acme/shop' }), item: null };
+
+    // A reader of everything gets the event.
+    await render(state(10, { items, red_bases: [red] }));
+    expect(text()).toContain('Waits for the red base of acme/shop.');
+    expect(text()).toContain('The base main is red');
+    dispatcher.snapshot = state(12, { items: [item(1, 'merge')], red_bases: [] });
+    dispatcher.stream.send(green);
+    await settle(1);
+    gone();
+
+    // Others get no event: the next read of the state brings it.
+    TestBed.inject(Follower).stop();
+    element.remove();
+    TestBed.resetTestingModule();
+    dispatcher = new Dispatcher();
+    await render(state(10, { items, red_bases: [red] }));
+    expect(statusBar()).toContain('is red');
+    dispatcher.snapshot = state(10, { items: [item(1, 'merge')], red_bases: [] });
+    await settle(pollEvery);
+    gone();
   });
 });

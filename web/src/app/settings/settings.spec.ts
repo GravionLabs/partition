@@ -955,6 +955,39 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine label: refine-me.');
   });
 
+  it('saves the limit and the refinement of the proposals of project reviews', async () => {
+    await openShop();
+
+    box('refine_proposals').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+    await type(box('review_proposals_limit'), '5');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { refine_proposals: true } });
+    expect(posts()[1]).toMatchObject({ value: { review_proposals_limit: 5 } });
+    expect(text(sheet())).toContain('Refine proposals of project reviews');
+  });
+
+  it('sets when refine runs start by themselves, at a time and after the label', async () => {
+    await openShop();
+
+    box('refine_on_label').click();
+    await press('Save switches', sheet());
+    await press('Change', dialog()!);
+    await type(box('refine_at'), '07:00 Europe/Berlin');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({ value: { refine_on_label: true } });
+    expect(posts()[1]).toMatchObject({ value: { refine_at: '07:00 Europe/Berlin' } });
+    expect(box('refine_at').value).toBe('07:00 Europe/Berlin');
+    expect(
+      describeRepository({ ...newRepository('main', 'alice'), refine_at: '07:00 Europe/Berlin' }),
+    ).toContain('Refine runs start at 07:00 Europe/Berlin');
+  });
+
   it('saves the fields of one section together and keeps what is typed in another', async () => {
     await openShop();
     await type(box('base'), 'next');
@@ -1594,8 +1627,14 @@ describe('the values of a repository', () => {
     expect(repositoryField('repos[0].refine_label: "ready" is the accept label')).toBe(
       'refine_label',
     );
+    expect(repositoryField('repository a/b.refine_at: "07:00" names no time zone')).toBe(
+      'refine_at',
+    );
     expect(repositoryField('repos[0].refine_limit: 51 is not between 1 and 50')).toBe(
       'refine_limit',
+    );
+    expect(repositoryField('repos[0].review_proposals_limit: 0 is not between 1 and 50')).toBe(
+      'review_proposals_limit',
     );
     expect(repositoryField('repos[0]: the accept label "x" is also a skip label')).toBe('');
   });

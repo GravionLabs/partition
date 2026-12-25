@@ -128,6 +128,20 @@ type State struct {
 	Releases []ReleaseRow
 	// Priorities are those that are not normal, of the reader's repositories.
 	Priorities []IssuePriority
+	// RedBases are those of the reader's repositories, by repository.
+	RedBases []RedBase
+	// LastBackup is when the last good backup ended; nil when none is
+	// recorded. It belongs to no repository: every reader gets it.
+	LastBackup *time.Time
+}
+
+// RedBase is the base of a repository whose newest base event says it is red.
+type RedBase struct {
+	Repo, Branch, Commit string
+	// Since is when the base was seen red.
+	Since time.Time
+	// URL is that of the first failed check; empty when it has none.
+	URL string
 }
 
 // ReleaseRow is a release with its state as stored.
@@ -136,6 +150,9 @@ type ReleaseRow struct {
 	User  string
 	Step  string
 	State json.RawMessage
+	// StepChangedAt is the time of the last change of its step; nil without
+	// one. For an ended release it is when it ended.
+	StepChangedAt *time.Time
 }
 
 // TaskState is a task with the session of it that waits or runs.
@@ -198,6 +215,9 @@ type ItemState struct {
 	Pull        int
 	FlowName    string
 	FlowVersion int
+	// WaitsForRedBase says that the merge of the item waits for the red base
+	// of its repository.
+	WaitsForRedBase bool
 }
 
 // WaitingJob is a job no worker has taken.
@@ -210,6 +230,14 @@ type WaitingJob struct {
 	Needs []string
 	// Reason is one of the protocol.Wait codes.
 	Reason string
+	// Place is the turn of the job among those of its user a worker can take
+	// once a slot is free, from 1; zero for a job that waits for another reason.
+	Place int
+	// Overlaps is the item in work, or at an earlier place, whose overlap put a
+	// later job before this one; nil when none did or the reader may not see it.
+	Overlaps *ItemRef
+	// takeable says that a worker can take the job once it has a free slot.
+	takeable bool
 }
 
 // Review is the verdict of one session of a role that reviews.
@@ -269,6 +297,24 @@ type LiveLease struct {
 	ExpiresAt      time.Time
 }
 
+// lastBackupTx returns when the last good backup ended, or nil. A failed one
+// and a start without an end are none.
+func lastBackupTx(ctx context.Context, tx pgx.Tx) (*time.Time, error) {
+	// The type is written out, so that the partial index of it is used.
+	var at time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT created_at FROM events
+		WHERE type = 'backup.finished' AND source = $1 AND item_repo IS NULL AND payload->>'result' = $2
+		ORDER BY position DESC LIMIT 1`, SourceDispatcher, BackupDone).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("last backup: %w", err)
+	}
+	return &at, nil
+}
+
 // repoUsersJSON is the map of repositories to users as a query parameter.
 func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
 	lower := make(map[string]string, len(repoUsers))
@@ -279,8 +325,9 @@ func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
 }
 
 // ReadState reads the snapshot in one read-only REPEATABLE READ transaction, so
-// its parts and its position fit together.
-func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[string]string) (State, error) {
+// its parts and its position fit together. work tells which items are in work,
+// as for a claim, so that the places of the waiting jobs are its order.
+func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[string]string, work InWork) (State, error) {
 	users, err := repoUsersJSON(repoUsers)
 	if err != nil {
 		return State{}, err
@@ -295,6 +342,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		now := utc(s.now())
 		limits, err := slotLimitsTx(ctx, tx, now)
 		if err != nil {
+			return err
+		}
+		if state.LastBackup, err = lastBackupTx(ctx, tx); err != nil {
 			return err
 		}
 		schedules, err := schedulesTx(ctx, tx)
@@ -368,7 +418,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
 					ELSE ''
-				END
+				END,
+				-- The flow keeps this deadline as long as the merge waits for a red base.
+				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false)
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
@@ -380,7 +432,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
-				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
+				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
+				&i.WaitsForRedBase)
 			return i, err
 		})
 		if err != nil {
@@ -417,8 +470,12 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		costReached := day != nil && day.Reached()
-		if err := s.waitReasonsTx(ctx, tx, state.WaitingJobs, pauses, costReached, now); err != nil {
+		queue, err := s.queueTx(ctx, tx, work, pauses, costReached, now)
+		if err != nil {
 			return err
+		}
+		for i := range state.WaitingJobs {
+			state.WaitingJobs[i].judge(queue)
 		}
 		// hidden says that a repository is none of the reader's.
 		hidden := func(name string) bool {
@@ -472,10 +529,16 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		if err != nil {
 			return err
 		}
-		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, pauses, costReached, now)
+		state.Tasks, err = s.readTasksTx(ctx, tx, reader, users, queue)
 		if err != nil {
 			return err
 		}
+		hideUnseenOverlaps(&state)
+		state.RedBases, err = readRedBasesTx(ctx, tx, reader, repoUsers)
+		if err != nil {
+			return err
+		}
+		markRedBaseWaits(&state)
 		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
 		return err
 	})
@@ -485,33 +548,102 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 	return state, nil
 }
 
+// The types of the events of a base, events.BaseRed and events.BaseGreen: that
+// package imports this one.
+const (
+	eventBaseRed   = "base.red"
+	eventBaseGreen = "base.green"
+)
+
+// readRedBasesTx reads which bases of the reader's repositories are red: the
+// newest base event of each says it, as LatestPerSubject finds it at subject 0.
+func readRedBasesTx(ctx context.Context, tx pgx.Tx, reader Reader, repoUsers map[string]string) ([]RedBase, error) {
+	var repos []string
+	for repo, user := range repoUsers {
+		if reader.All || user == reader.User {
+			repos = append(repos, repo)
+		}
+	}
+	slices.Sort(repos)
+	rows, err := tx.Query(ctx, `
+		SELECT r.repo, e.payload->>'branch', e.payload->>'commit', e.created_at,
+			coalesce(e.payload->'failed_checks'->0->>'url', '')
+		FROM unnest($1::text[]) WITH ORDINALITY r(repo, nth)
+		CROSS JOIN LATERAL (
+			SELECT type, payload, created_at FROM events
+			WHERE source = $2 AND item_repo IS NULL AND type IN ($3, $4) AND starts_with(key, r.repo || '#0/')
+			ORDER BY position DESC LIMIT 1
+		) e
+		WHERE e.type = $3
+		ORDER BY r.nth`, repos, SourceGitHub, eventBaseRed, eventBaseGreen)
+	if err != nil {
+		return nil, fmt.Errorf("red bases: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[RedBase])
+}
+
+// markRedBaseWaits keeps the wait of an item only while the base of its
+// repository is red: after base.green the merge is asked for again later.
+func markRedBaseWaits(state *State) {
+	for n := range state.Items {
+		i := &state.Items[n]
+		i.WaitsForRedBase = i.WaitsForRedBase && i.Inactive == "" &&
+			slices.ContainsFunc(state.RedBases, func(b RedBase) bool { return strings.EqualFold(b.Repo, i.Ref.Repo) })
+	}
+}
+
+// hideUnseenOverlaps leaves out the name of an overlapped item the reader may
+// not see: every issue it may see is among the items of the state.
+func hideUnseenOverlaps(state *State) {
+	seen := make(map[ItemRef]bool, len(state.Items))
+	for _, i := range state.Items {
+		seen[i.Ref] = true
+	}
+	hide := func(j *WaitingJob) {
+		if j != nil && j.Overlaps != nil && !seen[*j.Overlaps] {
+			j.Overlaps = nil
+		}
+	}
+	for i := range state.WaitingJobs {
+		hide(&state.WaitingJobs[i])
+	}
+	for _, t := range state.Tasks {
+		hide(t.Waiting)
+	}
+}
+
 // readReleasesTx reads the releases the reader may see, by the rules of the
 // items. Numbers grow with each start of a repository and only one release of it
 // is open, so two of each are enough.
 func readReleasesTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte) ([]ReleaseRow, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT repo, number, kind, user_name, step, state FROM (
+		SELECT repo, number, kind, user_name, step, state,
+			(SELECT e.created_at FROM events e
+				WHERE e.item_repo = r.repo AND e.item_number = r.number AND e.item_kind = r.kind AND e.source = $5
+					AND e.type = 'item.step_changed'
+				ORDER BY e.position DESC LIMIT 1)
+		FROM (
 			SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), '') AS user_name, i.step, i.state,
 				row_number() OVER (PARTITION BY lower(i.repo) ORDER BY i.number DESC) AS nth
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = $4 AND `+itemVisible+`
 		) r
 		WHERE nth <= 2
-		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease)
+		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease, SourceDispatcher)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReleaseRow, error) {
 		var r ReleaseRow
 		var state []byte
-		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state)
+		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state, &r.StepChangedAt)
 		r.State = state
 		return r, err
 	})
 }
 
 // readTasksTx reads the tasks the reader may see, by the rules of the items.
-func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, pauses Pauses, costReached bool, now time.Time) ([]TaskState, error) {
+func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte, queue map[int64]WaitingJob) ([]TaskState, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
 			coalesce((SELECT e.payload->>'reason' FROM events e
@@ -559,10 +691,8 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	if err != nil {
 		return nil, err
 	}
-	if err := s.waitReasonsTx(ctx, tx, jobs, pauses, costReached, now); err != nil {
-		return nil, err
-	}
 	for i, job := range jobs {
+		jobs[i].judge(queue)
 		if t := byNumber[job.Item.Number]; t != nil {
 			t.Waiting = &jobs[i]
 		}

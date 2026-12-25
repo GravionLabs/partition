@@ -43,6 +43,15 @@ A state is an `hx-tag`. Its color is the `severity`, its icon a class of PrimeIc
 | Paused    | `warn`             | `pi pi-pause` | Paused    |
 | Done      | `success`          | `pi pi-check` | Done      |
 
+### Ended release
+
+| State       | Color (`severity`) | Icon                 | Text        |
+| :---------- | :----------------- | :------------------- | :---------- |
+| Released    | `success`          | `pi pi-check`        | Released    |
+| Stopped     | `secondary`        | `pi pi-stop-circle`  | Stopped     |
+| Failed      | `danger`           | `pi pi-times-circle` | Failed      |
+| Nothing new | `secondary`        | `pi pi-minus-circle` | Nothing new |
+
 ### Outcome of a session
 
 | State             | Color (`severity`) | Icon                    | Text              |
@@ -108,7 +117,7 @@ A section that follows another one has `--h-space-6` above its heading.
 
 ## A page at 400 px
 
-- Nothing scrolls sideways, the page or a table in it. The board is the exception: its columns scroll inside the board.
+- Nothing scrolls sideways, the page or a table in it. Below 640 px the board is one list per step instead of its columns.
 - Columns become one column, in the order of their weight: what needs a person first.
 - A row of a table becomes a block, and each value names its column.
 - The actions of the header stay visible and wrap; none moves out of reach.
