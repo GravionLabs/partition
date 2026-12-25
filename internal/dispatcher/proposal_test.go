@@ -531,3 +531,24 @@ func TestProtectedPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestAProposalNamesTheConfiguredProtectedPaths(t *testing.T) {
+	for _, c := range []struct {
+		path   string
+		listed []string
+		warns  bool
+	}{
+		{"docs/security.md", nil, false},
+		{"docs/security.md", []string{"docs/security.md"}, true},
+		{"docs/security/a.md", []string{"docs/security"}, true},
+		// The folder holds a listed file.
+		{"docs/a/", []string{"docs/a/b.md"}, true},
+		{"docs/flow.md", []string{"docs/security.md"}, false},
+	} {
+		var b strings.Builder
+		pathSection(&b, []string{c.path}, c.listed...)
+		if got := strings.Contains(b.String(), "touches protected paths"); got != c.warns {
+			t.Errorf("%s with %q: warns %v", c.path, c.listed, got)
+		}
+	}
+}

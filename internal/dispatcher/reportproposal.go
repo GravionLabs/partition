@@ -178,7 +178,7 @@ func (r *Reactor) writeFinding(ctx context.Context, repo string, p pendingEntry,
 		if err != nil {
 			return nil, err
 		}
-		issue = findingIssue(mark, *found, paths, failedBefore)
+		issue = findingIssue(mark, *found, paths, failedBefore, r.repositories().ProtectedPaths(repo)...)
 	}
 	number, err := r.proposer.CreateProposal(ctx, repo, issue)
 	if err != nil {
@@ -209,7 +209,7 @@ func (r *Reactor) askedBefore(ctx context.Context, item store.ItemRef, position 
 
 // findingIssue writes the issue of a finding from its template. Outside the
 // fences only what the log and the dispatcher say stands.
-func findingIssue(mark events.ProposalMark, found reportFinding, paths []string, failedBefore []int) events.NewProposal {
+func findingIssue(mark events.ProposalMark, found reportFinding, paths []string, failedBefore []int, listed ...string) events.NewProposal {
 	f := found.finding
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nA report found this, its check confirmed it, and the partition dispatcher wrote it. It is not released: "+
@@ -233,7 +233,7 @@ func findingIssue(mark events.ProposalMark, found reportFinding, paths []string,
 		"2. A test or a check of the gate shows it, where one can.\n")
 
 	b.WriteString("\n")
-	pathSection(&b, paths)
+	pathSection(&b, paths, listed...)
 
 	title := fmt.Sprintf("[PBI] proposal: %s finding %d of the report of issue %d", f.Severity, found.number, found.item.Number)
 	return events.NewProposal{Title: title, Body: b.String(), Labels: []string{config.ProposalLabel}}
