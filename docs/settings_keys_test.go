@@ -32,6 +32,8 @@ var fields = map[string][]string{
 	// The same reason and tool in the skill.
 	"state.md": {"daily_cost_limit", "workers"},
 	"SKILL.md": {"workers"},
+	// The name of a tool of the MCP server.
+	"mcp-tools.md": {"workers"},
 }
 
 // takeOver are the sections that tell how to get the refused keys out of a
