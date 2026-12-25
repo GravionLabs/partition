@@ -1946,7 +1946,7 @@ docker compose -f deploy/compose.yaml down --volumes    # also the database volu
 
 Then, on each machine:
 
-- remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker and listed in its log; decide about each one first;
+- remove the worktrees the workers made, `partition-<job>-<lease>` under `worktree_dir` of each clone (`git worktree list` in the clone shows them). A worktree that holds commits no remote has is kept by the worker; `partition worker kept list --config worker.yaml` shows these with their [kept branches](worker.md#kept-branches), and `partition worker kept remove` removes them once you have decided about each one;
 - remove the [CA of the browsers](#remove-the-ca) from each device that installed it, and delete `ca.key` and the server keys;
 - delete the token files, `dispatcher.key`, `deploy/.env`, `partition.yaml` and `worker.yaml` once they hold nothing you need.
 
