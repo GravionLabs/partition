@@ -15,12 +15,19 @@ import (
 	"github.com/GravionLabs/partition/internal/signin"
 )
 
-const skillFolder = "../skills/partition"
+const (
+	skillFolder = "../skills/partition"
+	// A document as the skill links it: a copy of the skill has no docs/.
+	docsURL = "https://github.com/GravionLabs/partition/blob/main/docs/"
+)
 
 var (
 	markdownLink = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	heading      = regexp.MustCompile("(?m)^#{1,6} (.+)$")
 	codeName     = regexp.MustCompile("`([a-z_]+)`")
+	// The target of a link written as "[name]: target".
+	referenceLink = regexp.MustCompile(`(?m)^ *\[[^\]]+\]: +(\S+)`)
+	codeBlock     = regexp.MustCompile("(?ms)^ *```.*?^ *```")
 )
 
 // anchor returns the anchor GitHub gives a heading.
@@ -50,37 +57,144 @@ func TestAnchor(t *testing.T) {
 	}
 }
 
+// linkProblem returns what is wrong with a link of a file of the skill, or "",
+// and whether it leads into docs/. It reads this tree only, never the network.
+func linkProblem(t *testing.T, file, link string) (string, bool) {
+	t.Helper()
+	path, fragment, _ := strings.Cut(link, "#")
+	target, intoDocs := file, false
+	switch document, ok := strings.CutPrefix(path, docsURL); {
+	case ok:
+		target, intoDocs = filepath.Join("../docs", document), true
+		if inside, err := filepath.Rel("../docs", target); err != nil || !filepath.IsLocal(inside) {
+			return "leaves docs/", false
+		}
+	case strings.Contains(path, "github.com/GravionLabs/partition"):
+		return "is not " + docsURL + "<file>", false
+	case strings.Contains(path, "://"):
+		return "", false
+	case path != "":
+		target = filepath.Join(filepath.Dir(file), path)
+		inside, err := filepath.Rel(skillFolder, target)
+		if err != nil || !filepath.IsLocal(inside) || filepath.IsAbs(path) {
+			return "leaves the folder of the skill, which a copy does not have", false
+		}
+	}
+	if info, err := os.Stat(target); err != nil || info.IsDir() {
+		return "names a file that is not there", intoDocs
+	}
+	if fragment == "" {
+		return "", intoDocs
+	}
+	// A line of a code block that starts with # is no heading.
+	for _, h := range heading.FindAllStringSubmatch(codeBlock.ReplaceAllString(read(t, target), ""), -1) {
+		if anchor(h[1]) == fragment {
+			return "", intoDocs
+		}
+	}
+	return "names a heading that is not there", intoDocs
+}
+
 func TestEveryLinkOfTheSkillHasItsTarget(t *testing.T) {
 	t.Parallel()
 	intoDocs := 0
 	for _, file := range filesBelow(t, skillFolder) {
-		for _, m := range markdownLink.FindAllStringSubmatch(read(t, file), -1) {
-			path, fragment, _ := strings.Cut(m[1], "#")
-			target := file
-			if path != "" {
-				target = filepath.Join(filepath.Dir(file), path)
+		content := read(t, file)
+		for _, m := range append(markdownLink.FindAllStringSubmatch(content, -1), referenceLink.FindAllStringSubmatch(content, -1)...) {
+			problem, document := linkProblem(t, file, m[1])
+			if problem != "" {
+				t.Errorf("%s links to %s, which %s", file, m[1], problem)
 			}
-			if _, err := os.Stat(target); err != nil {
-				t.Errorf("%s links to %s, which is not there", file, m[1])
-				continue
-			}
-			if strings.HasPrefix(filepath.ToSlash(target), "../docs/") {
+			if document {
 				intoDocs++
-			}
-			if fragment == "" {
-				continue
-			}
-			var anchors []string
-			for _, h := range heading.FindAllStringSubmatch(read(t, target), -1) {
-				anchors = append(anchors, anchor(h[1]))
-			}
-			if !slices.Contains(anchors, fragment) {
-				t.Errorf("%s links to %s, a heading that is not there", file, m[1])
 			}
 		}
 	}
 	if intoDocs == 0 {
 		t.Error("no link into docs/ found")
+	}
+}
+
+func TestLinkProblem(t *testing.T) {
+	t.Parallel()
+	file := skillFolder + "/references/issues.md"
+	for _, fine := range []string{
+		"state.md",
+		"../SKILL.md#mcp-tools",
+		"#from-another-machine",
+		docsURL + "running.md",
+		docsURL + "running.md#mark-an-issue-as-ready",
+		"https://example.com/page",
+	} {
+		if problem, _ := linkProblem(t, file, fine); problem != "" {
+			t.Errorf("%q: %s", fine, problem)
+		}
+	}
+	for _, bad := range []string{
+		"../../../docs/running.md",
+		"../../partition/../../README.md",
+		"/etc/hosts",
+		"none.md",
+		"state.md#none",
+		docsURL + "none.md",
+		docsURL + "running.md#no-such-heading",
+		docsURL + "../README.md",
+		"https://github.com/GravionLabs/partition/blob/release/next/docs/running.md",
+	} {
+		if problem, _ := linkProblem(t, file, bad); problem == "" {
+			t.Errorf("%q passes", bad)
+		}
+	}
+}
+
+func TestTheSkillCoversAcceptingAndRefining(t *testing.T) {
+	t.Parallel()
+	skill := read(t, skillFolder+"/SKILL.md")
+	front, body, _ := strings.Cut(strings.TrimPrefix(skill, "---\n"), "\n---\n")
+	for _, word := range []string{"accepting an issue", "refining"} {
+		if !strings.Contains(front, word) {
+			t.Errorf("the description of SKILL.md does not name %q", word)
+		}
+	}
+	_, table, _ := strings.Cut(body, "\n## Where to look\n")
+	table, _, _ = strings.Cut(table, "\n## ")
+	if !strings.Contains(table, "| Accepting an issue, why one is not taken, refining, and both from another machine | [issues.md](references/issues.md) |") {
+		t.Error("the table of SKILL.md does not lead to references/issues.md")
+	}
+	reference := read(t, skillFolder+"/references/issues.md")
+	for _, want := range []string{
+		"partition issue ready <owner/repo#n>",
+		"partition issue ready --check <owner/repo#n>",
+		"partition refine start <owner/repo>",
+		"partition refine show <owner/repo>",
+		"partition refine discard <owner/repo>",
+		"The accept label comes from the store",
+		"Set no label and no ready mark by hand",
+		"An edit of the issue text voids the mark",
+		"ssh <server> 'export \"$(grep \"^PARTITION_DATABASE_URL=\"",
+	} {
+		if !strings.Contains(reference, want) {
+			t.Errorf("references/issues.md lacks %q", want)
+		}
+	}
+}
+
+func TestTheSkillIsInstalledWithNpx(t *testing.T) {
+	t.Parallel()
+	_, section, _ := strings.Cut(read(t, "running.md"), "\n## A skill for Claude Code\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	for _, want := range []string{
+		"npx skills add GravionLabs/partition --skill partition -g",
+		"npx skills update partition -g",
+		"npx skills remove partition -g",
+		"rm ~/.claude/skills/partition",
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("running.md does not say %q", want)
+		}
+	}
+	if strings.Contains(section, "ln -s") {
+		t.Error("running.md still installs the skill as a link")
 	}
 }
 
@@ -91,7 +205,7 @@ func TestTheSkillNamesWhatNeedsAYes(t *testing.T) {
 		t.Fatal("SKILL.md does not say what needs a yes")
 	}
 	list, _, _ = strings.Cut(list, "\n## ")
-	for _, step := range []string{"stop", "restart", "update", "unpause", "giving back", "adding a repository"} {
+	for _, step := range []string{"stop", "restart", "update", "unpause", "giving back", "adding a repository", "accepting an issue", "starting a refine run", "discarding a refine run"} {
 		if !strings.Contains(list, "**"+step+"**") {
 			t.Errorf("SKILL.md does not name %q among the steps that need a yes", step)
 		}
