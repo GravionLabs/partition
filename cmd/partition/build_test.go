@@ -21,7 +21,14 @@ var builds struct {
 }
 
 func TestMain(m *testing.M) {
-	code := storetest.Run(m)
+	gh, err := guard()
+	code := 1
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "no guard against the real gh:", err)
+	} else {
+		code = storetest.Run(m)
+	}
+	os.RemoveAll(gh)
 	if builds.dir != "" {
 		os.RemoveAll(builds.dir)
 	}
