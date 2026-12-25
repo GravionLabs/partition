@@ -29,6 +29,18 @@ func (f keptFigures) equal(o keptFigures) bool {
 	return f.worktrees == o.worktrees && f.bytes == o.bytes && slices.Equal(f.leases, o.leases)
 }
 
+// add counts one kept worktree and names it while there is room: a
+// registration that names more is refused.
+func (f *keptFigures) add(name string, bytes int64) {
+	f.worktrees++
+	f.bytes += bytes
+	// The name is job-<n>-lease-<n>, as keptWorktreePattern holds it.
+	job, lease, found := strings.Cut(name, "-lease-")
+	if found && len(f.leases) < protocol.MaxKeptReported {
+		f.leases = append(f.leases, protocol.KeptLease{Job: job, Lease: "lease-" + lease})
+	}
+}
+
 // keptReport holds the figures of the last count.
 type keptReport struct {
 	mu sync.Mutex
@@ -131,13 +143,7 @@ func (w *Worker) countKept(ctx context.Context) (keptFigures, error) {
 		case err != nil:
 			return out, err
 		}
-		out.worktrees++
-		out.bytes += bytes
-		// The name is job-<n>-lease-<n>, as keptWorktreePattern holds it.
-		job, lease, found := strings.Cut(k.Name, "-lease-")
-		if found && len(out.leases) < protocol.MaxKeptReported {
-			out.leases = append(out.leases, protocol.KeptLease{Job: job, Lease: "lease-" + lease})
-		}
+		out.add(k.Name, bytes)
 	}
 	return out, nil
 }

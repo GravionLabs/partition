@@ -310,3 +310,24 @@ func TestAChangeOfThePathsAsksForACountAtTheNewOnes(t *testing.T) {
 		t.Error("no count asked for after the change of the paths")
 	}
 }
+
+func TestARegistrationNamesNoMoreKeptWorktreesThanItMay(t *testing.T) {
+	var f keptFigures
+	for range protocol.MaxKeptReported + 1 {
+		f.add("job-1-lease-2", 1)
+	}
+	if f.worktrees != protocol.MaxKeptReported+1 || f.bytes != int64(f.worktrees) || len(f.leases) != protocol.MaxKeptReported {
+		t.Fatalf("%d worktrees, %d bytes, %d named", f.worktrees, f.bytes, len(f.leases))
+	}
+	req := &protocol.RegisterRequest{
+		Header: protocol.Header{ProtocolVersion: protocol.Version}, Name: "w", Tags: []string{},
+		Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"a"}}}, Slots: 1, Kept: f.leases,
+	}
+	if _, err := protocol.Encode(req); err != nil {
+		t.Errorf("the schema refuses as many as the worker names: %v", err)
+	}
+	req.Kept = append(req.Kept, f.leases[0])
+	if _, err := protocol.Encode(req); err == nil {
+		t.Error("the schema takes more")
+	}
+}
