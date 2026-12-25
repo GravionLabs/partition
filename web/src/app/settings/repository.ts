@@ -1,4 +1,6 @@
 /** A repository of the settings (docs/read.md): its value, what a person types, and both as text. */
+import type { ReadRhythm } from '../data/read';
+import { exact } from '../room/time';
 import { inForce } from './labels';
 
 export interface Release {
@@ -34,7 +36,18 @@ export interface Repository {
   /** Absent unless the old label names agent:<action> no longer count. */
   old_labels_ended?: boolean;
   release: Release | null;
+  /** By kind of task; absent or null without a rhythm. */
+  rhythms?: Record<string, Rhythm> | null;
 }
+
+export interface Rhythm {
+  every_weeks: number;
+  at: string;
+  time_zone: string;
+}
+
+/** The kind of task whose rhythm the dialog sets. */
+export const reviewKind = 'project-review';
 
 export const switches = [
   { key: 'close_issues', label: 'Close the issue of a merged item' },
@@ -67,6 +80,10 @@ export type RepositoryDraft = Record<Switch, boolean> & {
   releaseWorkflow: string;
   test: boolean;
   testNeeds: string;
+  /** Empty is no rhythm. */
+  reviewEvery: string;
+  reviewAt: string;
+  reviewZone: string;
 };
 
 /** A repository that was just added: switched off, with nothing switched on. */
@@ -109,6 +126,9 @@ export const repositoryDraft = (r: Repository): RepositoryDraft => ({
   releaseWorkflow: r.release?.release_workflow ?? '',
   test: r.release?.test !== false,
   testNeeds: r.release?.test_needs?.join(', ') ?? '',
+  reviewEvery: r.rhythms?.[reviewKind]?.every_weeks.toString() ?? '',
+  reviewAt: r.rhythms?.[reviewKind]?.at ?? '',
+  reviewZone: r.rhythms?.[reviewKind]?.time_zone ?? '',
 });
 
 const list = (text: string) =>
@@ -142,6 +162,15 @@ function draftValue(d: RepositoryDraft): Omit<Repository, 'on'> {
           release_workflow: d.releaseWorkflow.trim(),
           test: d.test,
           test_needs: needs.length ? needs : null,
+        }
+      : null,
+    rhythms: d.reviewEvery.trim()
+      ? {
+          [reviewKind]: {
+            every_weeks: Number(d.reviewEvery),
+            at: d.reviewAt.trim(),
+            time_zone: d.reviewZone.trim(),
+          },
         }
       : null,
   };
@@ -191,6 +220,12 @@ export function describeRepository(r: Repository | null): string[] {
   if (r.old_labels_ended) {
     lines.push('The old label names agent:<action> no longer count');
   }
+  const rhythm = r.rhythms?.[reviewKind];
+  if (rhythm) {
+    lines.push(
+      `Project review every ${rhythm.every_weeks} weeks at ${rhythm.at} (${rhythm.time_zone})`,
+    );
+  }
   if (r.release) {
     const {
       candidate_workflow: candidate,
@@ -207,12 +242,28 @@ export function describeRepository(r: Repository | null): string[] {
   return lines;
 }
 
+/** When the next review is due, and why none starts. */
+export function rhythmStatus(status: ReadRhythm | undefined): string[] {
+  if (!status) {
+    return [];
+  }
+  const lines = [`Next review due ${exact(Date.parse(status.next_due))}.`];
+  if (status.reason) {
+    lines.push(`None starts: ${status.reason}.`);
+  }
+  if (status.skipped) {
+    lines.push(`The last one was skipped: ${status.skipped}.`);
+  }
+  return lines;
+}
+
 /** The keys of a repository that each form of its dialog saves together. */
 export const sections = {
   branch: ['base', 'user'],
   labels: ['accept_label', 'skip_labels', 'plan_label', 'refine_label', 'refine_limit', 'refine_at'],
   switched: switches.map((s) => s.key),
   release: ['release'],
+  rhythm: ['rhythms'],
 } as const satisfies Record<string, readonly (keyof Repository)[]>;
 
 export type Section = keyof typeof sections;
@@ -231,10 +282,12 @@ export function sectionChanges(
 
 /** The fields of the release section, which the dispatcher names one by one. */
 const releaseFields = ['candidate_workflow', 'release_workflow', 'test_needs'];
+const rhythmFields = ['every_weeks', 'at', 'time_zone'];
 
 /** The field of a form a refusal is shown at; none when that form does not have it. */
 export function sectionField(section: Section, field: string): string {
-  const fields: readonly string[] = section === 'release' ? releaseFields : sections[section];
+  const fields: readonly string[] =
+    section === 'release' ? releaseFields : section === 'rhythm' ? rhythmFields : sections[section];
   return fields.includes(field) ? field : '';
 }
 
@@ -311,6 +364,10 @@ export function consequences(
 export function repositoryField(message: string): string {
   if (/there is no user/.test(message)) {
     return 'user';
+  }
+  const rhythm = /\.rhythms\.[a-z-]+\.(every_weeks|at|time_zone)(?=:)/.exec(message);
+  if (rhythm) {
+    return rhythm[1];
   }
   const key =
     /\b(candidate_workflow|release_workflow|test_needs|accept_label|skip_labels|plan_label|refine_label|refine_limit|refine_at|base|user)\b(?=:)/.exec(

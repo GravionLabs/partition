@@ -175,6 +175,9 @@ A repository that is switched off accepts no new item and starts no new task; it
 | `--refine-at` | a time `HH:MM` and an IANA time zone, such as `"07:00 Europe/Berlin"`: a refine run [starts by itself](flow.md#runs-that-start-by-themselves) once a day at it; default none. Kept without effect while `--refine-issues` is off; `--inherit refine-at` takes it away. `Local` as the zone is refused |
 | `--refine-on-label` | a refine run [starts by itself](flow.md#runs-that-start-by-themselves) 10 minutes after the last refine label was set in the repository; default `false`. Kept without effect while `--refine-issues` is off |
 | `--old-labels-ended` | ends the changeover of the repository: the [old names of the labels](#the-old-names-of-the-labels) count no more; default `false`, and `--old-labels-ended=false` lets them count again |
+| `--review-every` | the [rhythm of project reviews](#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
+| `--review-at` | the time of day of that rhythm, `HH:MM` |
+| `--review-time-zone` | the time zone of `--review-at`, an IANA name |
 | `--release` | gives the repository the section of [releases](#releases); `--release=false` removes it. Without it `partition release start` is refused |
 | `--candidate-workflow`, `--release-workflow`, `--test`, `--test-needs` | the keys of that section |
 | `--inherit` | takes `accept-label`, `skip-labels`, `plan-label`, `refine-label`, `refine-limit` or `refine-at` from the instance or the default again |
@@ -190,6 +193,17 @@ partition settings labels                                       # print them
 ```
 
 The labels are compared without case. An empty accept label, one that is also a skip label and `partition:refinement`, the label of a [collecting issue](github-app.md#the-collecting-issue), are refused.
+
+### Rhythm of project reviews
+
+A repository can have its [project review](flow.md#reviewing-a-project) start by itself, every 1 to 26 weeks at a time of day of a time zone. There is none by default. An admin, or the user of the repository, sets it in the web app (the dialog of the repository, "Review rhythm") or on the command line:
+
+```sh
+partition settings repo set acme/website --review-every 4 --review-at 02:00 --review-time-zone Europe/Berlin --by alice
+partition settings repo set acme/website --review-every 0 --by alice   # ends it
+```
+
+In the store it is `"rhythms":{"project-review":{"every_weeks":4,"at":"02:00","time_zone":"Europe/Berlin"}}` of the repository. The limits of a review are those of [`tasks.project-review`](#tasks); [when it starts](flow.md#reviews-on-a-rhythm) and [how to see the next one](running.md#review-on-a-rhythm) are described there.
 
 ### The old names of the labels
 

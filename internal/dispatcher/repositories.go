@@ -35,6 +35,9 @@ type ReactorRepositories interface {
 	Name(repo string) (string, bool)
 	Refinement(repo string) (config.Refinement, bool)
 	RefineTrigger(repo string) (config.RefineTrigger, bool)
+	// Rhythms are those of a kind of task, of the repositories that start new
+	// tasks.
+	Rhythms(kind string) []config.RepoRhythm
 }
 
 // ReadRepositories is one state of the repositories, as a server asks for
@@ -48,6 +51,8 @@ type ReadRepositories interface {
 	ReleaseRepositories() []string
 	// RouteStarts are the routes of partition.yaml in the order they are tried.
 	RouteStarts() []config.RouteStart
+	// Rhythms are those of a kind of task, as of ReactorRepositories.
+	Rhythms(kind string) []config.RepoRhythm
 }
 
 // fixedReactor are the repositories of ReactorOptions, which do not change.
@@ -74,6 +79,9 @@ func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
 func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
 	return config.RefineTrigger{}, false
 }
+
+// Rhythms are none: ReactorOptions set none.
+func (f fixedReactor) Rhythms(string) []config.RepoRhythm { return nil }
 func (f fixedReactor) Labels(string) config.Labels {
 	return config.DefaultLabels()
 }
@@ -102,6 +110,9 @@ type fixedRead struct {
 func (f *fixedRead) Users() map[string]string      { return f.users }
 func (f *fixedRead) Accepted() []string            { return slices.Sorted(maps.Keys(f.users)) }
 func (f *fixedRead) ReleaseRepositories() []string { return f.releases }
+
+// Rhythms are none: Options set none.
+func (f *fixedRead) Rhythms(string) []config.RepoRhythm { return nil }
 
 // RouteStarts are none: Options name no routes.
 func (f *fixedRead) RouteStarts() []config.RouteStart { return nil }

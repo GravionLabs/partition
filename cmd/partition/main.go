@@ -162,7 +162,8 @@ Commands:
                                  --refine-on-label, --release,
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
-                                 --old-labels-ended
+                                 --old-labels-ended, --review-every,
+                                 --review-at, --review-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant

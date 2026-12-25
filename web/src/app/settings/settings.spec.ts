@@ -770,6 +770,7 @@ describe('the repositories on the page', () => {
       'Labels',
       'Switched on for it',
       'Release',
+      'Review rhythm',
       'Remove',
     ]);
     await closeButton();
@@ -1478,6 +1479,40 @@ describe('the repositories on the page', () => {
     expect(described(box('release_workflow'))).toContain(message);
   });
 
+  it('sets the review rhythm and says when the next one is due and why none starts', async () => {
+    dispatcher.snapshot = state(10, {
+      rhythms: [
+        {
+          repo: 'acme/shop',
+          kind: 'project-review',
+          every_weeks: 4,
+          at: '02:00',
+          time_zone: 'UTC',
+          next_due: '2027-01-19T02:00:00Z',
+          code: 'paused',
+          reason: 'the instance is paused',
+          skipped: 'main has no commit since acme/shop#task-3',
+        },
+      ],
+    });
+    await openShop();
+    expect(text(sheet())).toContain('Next review due');
+    expect(text(sheet())).toContain('None starts: the instance is paused.');
+    expect(text(sheet())).toContain('The last one was skipped: main has no commit since');
+
+    await type(box('every_weeks'), '4');
+    await type(box('at'), '02:00');
+    await type(box('time_zone'), 'Europe/Berlin');
+    const message =
+      'repository acme/shop.rhythms.project-review.time_zone: unknown time zone Europe/Berlin';
+    dispatcher.changes.push(answered({ error: 'invalid_value', message }, 400));
+    await press('Save rhythm', sheet());
+    await press('Change', dialog()!);
+
+    expect(box('time_zone').getAttribute('aria-invalid')).toBe('true');
+    expect(described(box('time_zone'))).toContain(message);
+  });
+
   it('focuses the field refused last, not one of an earlier section', async () => {
     await openShop();
     const refuse = (message: string) =>
@@ -1550,6 +1585,21 @@ describe('the values of a repository', () => {
       skip_labels: [],
     };
     expect(repositoryChanges(from, repositoryDraft(from))).toEqual({});
+    const draft = {
+      ...repositoryDraft(from),
+      reviewEvery: '4',
+      reviewAt: ' 02:00 ',
+      reviewZone: 'UTC',
+    };
+    const rhythms = {
+      'project-review': { every_weeks: 4, at: '02:00', time_zone: 'UTC' },
+    };
+    expect(repositoryChanges(from, draft)).toEqual({ rhythms });
+    const set = { ...from, rhythms };
+    expect(repositoryChanges(set, { ...repositoryDraft(set), reviewEvery: '' })).toEqual({
+      rhythms: null,
+    });
+    expect(describeRepository(set)).toContain('Project review every 4 weeks at 02:00 (UTC)');
     expect(repositoryChanges(from, { ...repositoryDraft(from), instanceSkip: true })).toEqual({
       skip_labels: null,
     });
@@ -1852,7 +1902,10 @@ describe('what applies now and next', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it('names both zones where the schedule has another one than the browser', () => {
-    const starts = { slots_by: 'maximum' as const, slots_until: '2026-12-27T21:00:00Z' };
+    const starts = {
+      slots_by: 'maximum' as const,
+      slots_until: '2026-12-27T21:00:00Z',
+    };
     expect(next(starts, [night], 'Europe/Berlin')).toContain(
       'Next: on Dec 27, 2026, 9:00:00 PM in UTC the entry from 22:00 to 06:00 in Europe/Berlin ' +
         'applies: 2 slots.',
@@ -2356,7 +2409,10 @@ describe('the settings of the workers', () => {
     dispatcher = new Dispatcher();
     dispatcher.me = { user: 'alice', roles: ['admin'] };
     dispatcher.settings = [
-      setting('worker_defaults', { time_limit: '1h', worktree_dir: '.worktrees' }),
+      setting('worker_defaults', {
+        time_limit: '1h',
+        worktree_dir: '.worktrees',
+      }),
       setting('worker', { slots: 3, repositories: 'src/{owner}/{repo}' }),
     ];
   });
@@ -2544,7 +2600,12 @@ describe('the settings of the workers', () => {
       {
         name: 'worker_defaults',
         revision: 4,
-        value: { time_limit: '1h', worktree_dir: '.worktrees', grace: '5m', slots: 2 },
+        value: {
+          time_limit: '1h',
+          worktree_dir: '.worktrees',
+          grace: '5m',
+          slots: 2,
+        },
       },
     ]);
   });
@@ -2594,7 +2655,10 @@ describe('the settings of the workers', () => {
     await start();
     dispatcher.changes.push(
       answered(
-        { error: 'conflict', setting: { ...setting('worker', { grace: '1m' }, 9), by: 'carol' } },
+        {
+          error: 'conflict',
+          setting: { ...setting('worker', { grace: '1m' }, 9), by: 'carol' },
+        },
         409,
       ),
     );
@@ -2604,7 +2668,10 @@ describe('the settings of the workers', () => {
 
     expect(text(dialog()!)).toContain('carol changed this setting meanwhile');
     await press('Change', dialog()!);
-    expect(posts()[1]).toMatchObject({ revision: 9, value: { grace: '1m', slots: 5 } });
+    expect(posts()[1]).toMatchObject({
+      revision: 9,
+      value: { grace: '1m', slots: 5 },
+    });
   });
 });
 

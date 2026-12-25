@@ -267,7 +267,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var refinements dispatcher.RefinementTracker
 	var marks dispatcher.MarkTracker
 	var refine dispatcher.RefineSource
+	var rhythms dispatcher.RhythmHost
 	if gh != nil {
+		rhythms = gh.client
 		marks, refine = gh.client, gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
@@ -280,6 +282,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
 		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
+		Rhythms:     rhythms,
 		Refinements: refinements,
 	})
 	if err != nil {
