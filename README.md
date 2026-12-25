@@ -322,6 +322,7 @@ classDiagram
     PullFacts(repo, number)
     NeedsPerson(repo, number, facts)
     SyncNeedsPerson(repo, number, facts, sync)
+    MissingPictures(repo, number, facts, paths)
     Merge(repo, number, head, method)
   }
   class Log {
@@ -345,6 +346,12 @@ classDiagram
     ReportDependency(repo, report)
     DependencyAlerts(repo)
     ReportAlerts(repo, report)
+  }
+  class CodeScanningTracker {
+    <<interface>>
+    CodeScanningAlerts(repo)
+    CodeScanningIssues(repo, since)
+    ReportCodeScanning(repo, report)
   }
   class ReleaseHost {
     <<interface>>
@@ -387,11 +394,13 @@ classDiagram
   PlanTracker <|.. Client
   ProposalTracker <|.. Client
   DependencyTracker <|.. Client
+  CodeScanningTracker <|.. Client
   ReleaseHost <|.. Client
   SyncHost <|.. Client
   PlanTracker <|.. Fake
   ProposalTracker <|.. Fake
   DependencyTracker <|.. Fake
+  CodeScanningTracker <|.. Fake
   ReleaseHost <|.. Fake
   SyncHost <|.. Fake
   Log <|.. Store

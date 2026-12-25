@@ -124,7 +124,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
 
-Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app none.
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app "Intake".
 
 _Avoid_: backlog, inbox
 
@@ -175,6 +175,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Picture
+
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one.
+
+Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
 ### Place
 

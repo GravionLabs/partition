@@ -223,6 +223,12 @@ export class App {
           routerLink: '/board',
         },
         {
+          label: 'Intake',
+          icon: 'pi pi-inbox',
+          path: 'intake',
+          routerLink: '/intake',
+        },
+        {
           label: 'Items',
           icon: 'pi pi-list',
           path: 'items',

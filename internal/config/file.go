@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -155,6 +156,9 @@ type Repo struct {
 	// update pull request of a bot whose checks are red, and one for the
 	// dependency alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
+	// CodeScanning is the section code_scanning; nil writes no issue of code
+	// scanning alerts.
+	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
@@ -322,6 +326,9 @@ type FlowSpec struct {
 	// findings and what changed since, for a flow that knows it; nil leaves it
 	// a full review.
 	RepeatReview *string `yaml:"repeat_review"`
+	// Pictures are the paths whose change needs pictures linked in the pull
+	// request, for a flow that knows it; nil asks for none.
+	Pictures []string `yaml:"pictures"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -553,6 +560,9 @@ func (f *File) checkRepos() (map[string]bool, error) {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {
+			return nil, err
+		}
+		if err := r.checkCodeScanning(key, labels); err != nil {
 			return nil, err
 		}
 		if r.Release != nil {
@@ -843,6 +853,23 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s.repeat_review: %q is not %s; leave the key out for a full review", key, *r, flow.RepeatReviewChanges)
 		}
 		p.RepeatReview = *r
+	}
+	if spec.Pictures != nil {
+		if _, ok := fl.(flow.PolicyPictures); !ok {
+			return none, fmt.Errorf("%s.pictures: flow %s does not know it", key, named)
+		}
+		if len(spec.Pictures) == 0 {
+			return none, fmt.Errorf("%s.pictures: names no path; leave the key out to ask for no pictures", key)
+		}
+		for i, pattern := range spec.Pictures {
+			// A pattern that can match no file would switch the rule off unseen.
+			clean := strings.TrimSuffix(pattern, "/")
+			if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
+				strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
+				return none, fmt.Errorf("%s.pictures[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
+			}
+		}
+		p.Pictures = slices.Clone(spec.Pictures)
 	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {
