@@ -796,7 +796,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts"
+              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts",
+              "code": "conflict_budget_used"
             },
             {
               "kind": "mirror",
@@ -1044,7 +1045,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 5 worker sessions is used; the next fix session is not started"
+              "reason": "the budget of 5 worker sessions is used; the next fix session is not started",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -1413,7 +1415,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts"
+              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts",
+              "code": "conflict_budget_used"
             },
             {
               "kind": "mirror",
@@ -1792,7 +1795,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session."
+              "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session.",
+              "code": "sessions_cancelled"
             },
             {
               "kind": "mirror",
@@ -2632,7 +2636,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the implement session ended failed: the build broke; then: the implement session ended failed: the build broke"
+              "reason": "two sessions in a row failed; first: the implement session ended failed: the build broke; then: the implement session ended failed: the build broke",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",
@@ -2748,7 +2753,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "pull request #12 was closed without a merge"
+              "reason": "pull request #12 was closed without a merge",
+              "code": "pull_closed"
             },
             {
               "kind": "mirror",
@@ -3150,7 +3156,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green"
+              "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green",
+              "code": "review_off"
             },
             {
               "kind": "mirror",
@@ -3756,7 +3763,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too",
+              "code": "base_red"
             },
             {
               "kind": "mirror",
@@ -3985,7 +3993,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main were red too and have not turned green"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main were red too and have not turned green",
+              "code": "base_red"
             },
             {
               "kind": "mirror",
@@ -4827,7 +4836,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "pull request #12 was closed without a merge"
+              "reason": "pull request #12 was closed without a merge",
+              "code": "pull_closed"
             },
             {
               "kind": "mirror",
@@ -5485,7 +5495,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes",
+              "code": "checks_timeout"
             },
             {
               "kind": "mirror",
@@ -5804,7 +5815,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the implement session ended failed: no result file; then: the implement session ended failed: the tests do not build"
+              "reason": "two sessions in a row failed; first: the implement session ended failed: no result file; then: the implement session ended failed: the tests do not build",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",
@@ -6155,7 +6167,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 5 worker sessions is used; the next fix session is not started; last: the fix session ended failed: the build broke"
+              "reason": "the budget of 5 worker sessions is used; the next fix session is not started; last: the fix session ended failed: the build broke",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -6450,7 +6463,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the implement session ended failed: no result file; then: the implement session ended failed: no worktree"
+              "reason": "two sessions in a row failed; first: the implement session ended failed: no result file; then: the implement session ended failed: no worktree",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",
@@ -6618,7 +6632,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts; last: the fix session ended failed: the build broke"
+              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts; last: the fix session ended failed: the build broke",
+              "code": "conflict_budget_used"
             },
             {
               "kind": "mirror",
@@ -6780,7 +6795,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -6912,7 +6928,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7132,7 +7149,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7281,7 +7299,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7430,7 +7449,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7587,7 +7607,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7746,7 +7767,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -7877,7 +7899,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -8051,7 +8074,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -8350,7 +8374,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -8712,7 +8737,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -8842,7 +8868,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -9045,7 +9072,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "pull request #12 was closed without a merge"
+              "reason": "pull request #12 was closed without a merge",
+              "code": "pull_closed"
             },
             {
               "kind": "mirror",
@@ -9278,7 +9306,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",

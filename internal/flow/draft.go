@@ -41,7 +41,7 @@ func (Draft) Decide(item Item, ev Event, policy Policy) Decision {
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
-			return d.handover("the state of the item cannot be read: " + err.Error())
+			return d.handover(CodeStateUnreadable, "the state of the item cannot be read: "+err.Error())
 		}
 	}
 	switch {
@@ -64,7 +64,7 @@ func (d *decider) draftResult() Decision {
 	}
 	var p resultPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
-		return d.handover("the result of the implement session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the implement session cannot be read")
 	}
 	if p.Outcome != "succeeded" {
 		reason := "the implement session ended " + p.Outcome
@@ -75,19 +75,19 @@ func (d *decider) draftResult() Decision {
 			return d.cancelled(reason)
 		}
 		if d.item.SessionsUsed >= d.policy.Budget {
-			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
+			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
 		}
 		d.st.Cancelled = 0
 		return d.session(StepImplement, *d.st.Job)
 	}
 	var r sessionResult
 	if err := json.Unmarshal(p.Result, &r); err != nil {
-		return d.handover("the result of the implement session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the implement session cannot be read")
 	}
 	if r.Number <= 0 || r.HeadCommit == "" {
-		return d.handover("the implement session named no pull request")
+		return d.handover(CodeResultUnusable, "the implement session named no pull request")
 	}
 	d.st.Cancelled, d.st.Pull = 0, r.Number
 	d.moveHead(r.HeadCommit)
-	return d.handover(fmt.Sprintf("a person reviews and merges #%d at %s", r.Number, r.HeadCommit))
+	return d.handover(CodePersonMerges, fmt.Sprintf("a person reviews and merges #%d at %s", r.Number, r.HeadCommit))
 }

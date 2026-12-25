@@ -52,7 +52,7 @@ The pictures in `docs/images/` are taken from the demo, so they show invented na
 scripts/screenshots.sh
 ```
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the control room, the board, the list of items, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room and the list of items also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 Take the pictures again, and commit them, after every change of the web app (`web/`) or of the data of the demo (`internal/demo/`). CI does not compare them.
 
@@ -935,7 +935,7 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 ## Web app
 
-The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
+The dispatcher can serve the web app on a listener of its own, beside the one of the workers, which keeps its certificate. The app shows the [control room](#the-control-room), a [board](#the-board), a [list of all items](#all-items), the [workers](#the-workers), the [dashboard](#the-dashboard) and the [page of an item](#the-page-of-an-item) from the [read side for a signed-in person](read.md#a-signed-in-person), which the listener serves. It needs an identity provider, the [`web` section](configuration.md#web-app) of `partition.yaml` and a certificate of the [CA for browsers](#certificates-for-browsers). Make the certificate where `ca.crt` and `ca.key` are, then start the dispatcher with the web flags:
 
 ```sh
 partition cert server --cert web.crt --key web.key
@@ -1022,6 +1022,18 @@ The charts show per day of your time zone ([trends](read.md#trends-of-a-period))
 The cost is a lower bound, and the page says for how many sessions it is known. The share of slots in use is an estimate: it is worked out with the slots of each worker's last registration, not those of the day. With a repository selected it counts the sessions of that repository only.
 
 A period in which nothing happened says so, and so does one in which partition did not run: something happened or waited, but no session ran. With a repository selected both texts speak of that repository only, as partition may have run sessions for others. When the figures cannot be read, the page says so; what was read before stays, with its age. They are read every minute while the page is visible.
+
+### All items
+
+**Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
+
+**Search** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Step**, **User** and **Priority** filter the list, and **Mine** leaves the items of your user. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+
+Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, and the column headings, which sort, stand above the rows.
+
+![The list of items of the demo: the search, the filters for step, user and priority and the box Mine above a table with number, title, repository, user, step, priority, sessions and pull request.](images/items-light.png)
+
+The same list [in the dark theme](images/items-dark.png), and at 400 px [light](images/items-narrow-light.png) and [dark](images/items-narrow-dark.png).
 
 ### The page of an item
 
@@ -1151,7 +1163,7 @@ The page **Labels** has the two [labels of the instance](configuration.md#settin
 
 There is one column per step that has an item, whose header has both numbers, such as `implement: 4 running, 13 waiting`, in the order of the flow (`new`, `implement`, `checks`, `review`, `fix`, `repair`, `merge`), and `handover` last. A step the app does not know, as of another flow, gets a column under its name before `handover`. A card has number and title, and the repository when more than one is shown; it opens the [page of the item](#the-page-of-an-item), and the small icon beside it opens the issue on GitHub in a new tab. A running card names its worker and when the session started. A waiting card says [why its job waits](read.md#why-a-job-waits) and since when it is queued; without a job it says what its step waits for, such as the checks, the merge or a person.
 
-In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. Many columns scroll sideways inside the board.
+In **Running** the first started card is on top, in **Waiting** the one that waits longest, with [high priorities above and low ones below](#priority-in-the-web-app) in each column. The state does not say since when an item without a job waits, so such cards follow those with a job, by repository and number. Merged items get no card, only their count, which as **Merged items** links to the [list of them](#all-items), and so do answered [reports](flow.md#the-report-flow), items whose issue was [closed or taken back](read.md#what-an-item-is) or whose repository is no longer configured. The repository filter narrows cards and all numbers. Many columns scroll sideways inside the board.
 
 ### The workers
 
@@ -1757,7 +1769,7 @@ partition task start observe acme/website --since 2026-12-16
 partition task show 'acme/website#task-12'
 ```
 
-An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
+An [`observe`](flow.md#observing-a-period) task looks at the time from `--since` to now and returns a report of at most 3 entries. The session writes nothing to GitHub. With `--proposals` on for the repository the dispatcher writes each entry as an [issue that is not marked as ready](flow.md#proposals-from-a-report): read it, then mark it ready or close it (as not planned to decline it). With 10 open proposals of the repository, those of project reviews not counted, no observation starts, and the command says so. The same setting makes each confirmed finding of a [report](flow.md#findings-of-a-report) such an issue; over the limit of 10 the least severe are left out. `task show` prints the report of an ended task, with the refused entries (and that of a [`project-review`](#review-a-project) or a [`refine`](#refine-an-issue) task); for another kind it prints the verdict and findings.
 
 One such task runs per repository at a time and one in 24 hours; a second start says when the next is possible. After a run that cost more than 5 USD, or while the runs of 7 days cost more than 20 USD ([settings](configuration.md#tasks)), a start needs `--allow-cost`. A worker of an earlier version ends the session as `failed` with the reason that it does not know the result schema; such a run counts for the day, so [update the workers](#with-partition-update) first.
 
@@ -1800,7 +1812,7 @@ partition task start project-review acme/website acme/shop
 partition task show 'acme/website#task-14'
 ```
 
-A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
+A [`project-review`](flow.md#reviewing-a-project) task reviews the repository as a project: its state, gaps, improvements and what comparable projects offer. A second session checks the findings. The command reads the open issues and those closed as not planned, so it needs a login to GitHub as [`issue ready`](commands.md#partition-issue-ready) does. The sessions change nothing and write nothing to GitHub. `task show` prints the report; a finding marked as a security flaw is printed there and nowhere else but in the log, so treat the output as you would the flaw. With `--proposals` on for the repository each confirmed finding of a review that ended `done` also becomes a [proposed issue](flow.md#findings-of-a-project-review). [Update the workers](#with-partition-update) first: one of an earlier version ends the session as `failed`.
 
 The command takes several repositories and starts one task for each, naming it. A repository that is refused is named with the reason and does not stop the others; the exit code is then 1. `--cause`, `--needs` and `--allow-cost` hold for each of them.
 

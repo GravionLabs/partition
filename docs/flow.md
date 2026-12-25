@@ -19,7 +19,8 @@ type Flow interface {
 - `Decide` is pure. It calls neither GitHub nor the store, reads no clock and draws no random number; the time comes with the event.
 - A `Decision` holds the next step (the same step for no change), the new state of the flow (absent leaves it), the jobs to enqueue, the actions and the events to append.
 - A job is a session: role, prompt, ref, base, tier, harness, model, result schema, required tags, user, whether it counts against the budget, and a priority from 1, the first, to 4 (absent is 1).
-- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- Actions: `merge` (pull request, head, gates, method), `read_pull` (pull request, head), `handover` (reason and code), `resume` (the end of a handover), `mirror` (step), `drop_job` (the session no worker has taken yet), `read_base`, `start_run` (name, commit), `read_run` (run, commit), `read_release_run` (commit), `start_test` (name, commit) and `drop_test` (task), `write_faults`, `read_faults`, `open_release` (name, commit), `read_release` and `merge_release` (pull request, head) and `close_release` (name, reason) of a [release](#releases), `publish_report` (report) of the [report flow](#the-report-flow), `timer` (name, time), `claim` and `release` (name, end), see [Claims](#claims).
+- A `handover` action says why in `reason`, a sentence, and names the kind of that reason in `code`, one of the closed list `HandoverCodes` ([`handover.go`](../internal/flow/handover.go)). `Check` refuses a handover without a reason or with a code that is missing or not in the list. Every registered version gives codes; [the guide](handover.md#reasons-by-code) has a section for each.
 - Every item starts in step `new`.
 - A flow with steps a policy may switch off also implements `OptionalSteps() []string`; a flow without it has none. The policy names the steps that are off (`steps_off`).
 - A flow whose merge a policy may give more gates also implements `PolicyGates() []string`; a flow without it takes none.
@@ -400,7 +401,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
-| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing |
+| [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
 | [`candidate`](#the-test-of-a-candidate) | tries the candidate of a release and reports per criterion what works; only a release starts it | nothing |
 | [`sync`](#a-conflicting-release-pull-request) | merges the default branch into a new branch from the release branch of a release pull request that conflicts; only such a conflict starts it | the merge and its fixes on that branch, and one pull request into the release branch, which another session [reviews](#a-conflicting-release-pull-request) and the dispatcher merges |
 | `acceptance` | builds the head of the base, as the `AGENTS.md` of the repository says, tries the acceptance criteria of the items merged since a point and then the main path, in the running product, and says for each works, does not work or could not be tried, and why | per fault one issue with the label `bug` and no other, with steps, expected, observed, the commit and `Caused by: #<item>` when known; a fault with an open issue gets a comment there |
@@ -447,7 +448,7 @@ The table is that of v1 of a task. [`project-review`](#reviewing-a-project) has 
 
 ### Reviewing a project
 
-A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](running.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. It writes nothing: it changes no file, pushes nothing and writes nothing to GitHub; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
+A task of the kind `project-review` asks where a repository stands as a project, what is missing and what comparable projects offer. A person [starts it](running.md#review-a-project), or the dispatcher does on a [rhythm](#reviews-on-a-rhythm) a person set. It runs on the strong tier unless [`tasks.project-review`](configuration.md#tasks) says otherwise. Its sessions write nothing: they change no file, push nothing and write nothing to GitHub, though the dispatcher may write [proposals](#findings-of-a-project-review) from the report; as for every task, that is a rule of its [prompts](../internal/flow/prompts/project-review.md), not a lock.
 
 The flow `project-review` v1 ([`projectreview.go`](../internal/flow/projectreview.go)):
 
@@ -630,9 +631,9 @@ A task of the kind `observe` is step 1 of [ADR 0009](adr/0009-what-partition-may
 
 ### Proposals from a report
 
-With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, and for each confirmed finding of a published [report](#the-report-flow), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `partition:proposal` ([formerly `agent:proposal`](configuration.md#the-old-names-of-the-labels), which counts until the changeover of the repository ends) and neither `ready` nor the accept label, so a person marks it as ready or closes it.
+With `--proposals` on for a repository ([configuration.md](configuration.md)) the dispatcher writes an issue for each entry of `report.accepted`, for each confirmed finding of a published [report](#the-report-flow) and for each one of a [project review](#reviewing-a-project), that is at most 7 days old. It is step 1 of [ADR 0009](adr/0009-what-partition-may-change-about-itself.md): the issue has the label `partition:proposal` ([formerly `agent:proposal`](configuration.md#the-old-names-of-the-labels), which counts until the changeover of the repository ends) and neither `ready` nor the accept label, so a person marks it as ready or closes it.
 
-What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) comes after it.
+What follows is for the entries of an observation; [what differs for the findings of a report](#findings-of-a-report) and [of a project review](#findings-of-a-project-review) comes after it.
 
 - **Template.** The evidence with the positions of its events, what it costs today (events, items and the known cost of sessions), the change, how one sees that it helped with the acceptance criteria, and the paths.
 - **From the dispatcher.** Title, label, criteria, fingerprint, whether it is a fault (a failed or flaky check) or an improvement, and the `Touches:` line, which names the files the issues of the items in the evidence named when they were accepted. Without any, the issue says that there is no line. A path outside `docs/` (without `docs/adr/` and tests) and `site/src/content/` is named as protected.
@@ -647,7 +648,7 @@ No issue is written, and `proposal.skipped` records why, when
 - a [task of the red base](#a-red-base-leads-to-a-bug-issue) waits, runs or ran for its red phase. A handover for a red base counts as evidence of the phase the base was in then, or at its repair session when the base had turned green meanwhile,
 - it rests on an acceptance, or it is a fault of an item that a bug issue names as its cause.
 
-The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals [no observation starts](running.md#observe-a-period).
+The dispatcher reads the proposals of the repository before it writes, and finds by the first line of the body the issue it wrote for an entry. So a failed write is tried again, with a wait that doubles from a minute to an hour, and a restart writes no second issue. It reads their states at most every 5 minutes and records each change as `proposal.state`, also after `--proposals` was switched off, as long as one is open. With 10 open proposals, those of project reviews not counted, [no observation starts](running.md#observe-a-period).
 
 #### Findings of a report
 
@@ -657,7 +658,17 @@ Each confirmed finding of a published report of the [report flow](#the-report-fl
 - **Fingerprint.** The place without line numbers and the title without case and punctuation. These are words of a session, so a second report that words the title differently gives a second proposal.
 - **Never proposed.** `proposal.skipped` records why: a finding marked as a security flaw, by the report or by the check; one the check did not confirm; every finding of a report that was withheld; and every finding when a mark is not on its finding any more — the report was given anew without it, or with its title or place changed, or the check marked a number of no finding — or the report names a security flaw and no finding carries a mark, as it cannot be told which one it is.
 - **No second one.** No issue is written when an open proposal has the fingerprint or one with it was closed as not planned or as a duplicate. After one closed as completed, only a report whose issue was accepted after the close gives a proposal, which says that the first did not hold.
-- **Limit.** With 10 open proposals of the repository no finding is written. The most severe findings are written first (`critical`, `high`, `medium`, `low`); each other one is recorded as skipped and is not tried again. The comment of the report keeps every finding.
+- **Limit.** With 10 open proposals of the repository, those of project reviews not counted, no finding is written. The most severe findings are written first (`critical`, `high`, `medium`, `low`); each other one is recorded as skipped and is not tried again. The comment of the report keeps every finding.
+
+#### Findings of a project review
+
+Each confirmed finding of a [project review](#reviewing-a-project) that ended `done` becomes one proposed issue in the reviewed repository, with the same switch, label, age of at most 7 days (from the end of the task), records, retries and states, and by the rules of the findings of a report, except for this:
+
+- **Template.** Part, severity, size, the task, which `partition task show` prints, the position and time of its `item.step_changed`, the title, place (the path and commit, for a `comparison` the URL), evidence and proposed change of the finding, and the two acceptance criteria. No issue belongs to the review, so there is no `Touches:` line. The title names the part and the finding: the title the session gave it, cleaned and cut to 100 characters, with `@` and `#` broken so that it mentions and links nothing.
+- **Fingerprint.** As for a report, from the path or URL and the title. A finding with the fingerprint of an open or declined proposal gives none, whichever kind of report wrote that one. After one closed as completed, only a review asked for after the close gives a proposal.
+- **Never proposed.** A finding marked as a security flaw, one the check did not confirm, and every finding when the report names a security flaw and it cannot be told which finding it is.
+- **Limit.** Their own: [`--review-proposals-limit`](configuration.md#repositories-and-labels), default 10 open proposals of project reviews. They count neither for the 10 of the other proposals nor against the start of an observation, and the others not for this limit. The most severe findings are written first; each one left out is recorded as skipped, is not tried again and stays in the report.
+- **Refinement.** With [`--refine-proposals`](configuration.md#repositories-and-labels) the issue also gets the refine label and `pbi`, so that the next [refine run](#refine-runs) takes it. Neither releases it.
 
 ### Learning from findings
 

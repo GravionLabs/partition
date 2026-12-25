@@ -34,7 +34,7 @@ func TestTwoPeriodsBesideEachOther(t *testing.T) {
 	w.accept(60, ref(2))
 	w.end(65, w.start(61, ref(2), flow.RoleImplement), protocol.OutcomeCancelled, -1)
 	w.step(65, ref(2), flow.StepHandover)
-	w.at(65, ref(2), store.SourceDispatcher, trackerWrite, `{"action":{"kind":"handover","reason":"stuck | here"}}`)
+	w.at(65, ref(2), store.SourceDispatcher, trackerWrite, `{"action":{"kind":"handover","reason":"stuck | here","code":"merge_failed"}}`)
 	w.accept(70, ref(3))
 	w.end(75, w.start(71, ref(3), flow.RoleImplement), protocol.OutcomeSucceeded, 3)
 	w.at(80, ref(3), store.SourceDispatcher, flow.EventMergeDone, `{}`)

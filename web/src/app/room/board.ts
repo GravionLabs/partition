@@ -86,6 +86,13 @@ import { board } from "./view";
     .lane-name h2 span {
       margin-left: 0.5rem;
     }
+    p > a {
+      display: inline;
+      padding: 0;
+      font-size: inherit;
+      color: var(--h-primary-color);
+      text-decoration: underline;
+    }
     p.empty {
       margin: 0.25rem 0 0;
       opacity: 0.8;
@@ -149,7 +156,9 @@ import { board } from "./view";
     @if (view(); as view) {
       <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" />
       <p>
-        Merged items: {{ number(view.merged) }}
+        <a routerLink="/items" [queryParams]="{ step: 'merged' }" queryParamsHandling="merge"
+          >Merged items: {{ number(view.merged) }}</a
+        >
         @if (view.inactive) {
           · Closed or taken back: {{ number(view.inactive) }}
         }

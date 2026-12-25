@@ -661,7 +661,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; the repair session of GravionLabs/sandbox#8 looked at the base"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; the repair session of GravionLabs/sandbox#8 looked at the base",
+              "code": "base_red"
             },
             {
               "kind": "mirror",
@@ -1685,7 +1686,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "base_red"
             },
             {
               "kind": "release",
@@ -2492,7 +2494,8 @@
             },
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session looked at it and a person has to decide: .github/workflows/ci.yml:3: the runner of main has no disk left. Run 77; clean it up"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session looked at it and a person has to decide: .github/workflows/ci.yml:3: the runner of main has no disk left. Run 77; clean it up",
+              "code": "repair_escalated"
             },
             {
               "kind": "mirror",
@@ -2941,7 +2944,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -3165,7 +3169,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -3456,7 +3461,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew"
+              "reason": "the issue was taken back: it was closed, lost its accept label, got a skip label, or its text changed. The branch and the pull request stay; accepting the issue again starts the item anew",
+              "code": "withdrawn"
             },
             {
               "kind": "mirror",
@@ -3689,7 +3695,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "pull request #12 was closed without a merge"
+              "reason": "pull request #12 was closed without a merge",
+              "code": "pull_closed"
             },
             {
               "kind": "mirror",
@@ -4229,7 +4236,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the implement session ended failed: x; then: the implement session ended failed: y; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "two sessions in a row failed; first: the implement session ended failed: x; then: the implement session ended failed: y; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",
@@ -4934,7 +4942,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 5 worker sessions is used; the next fix session is not started"
+              "reason": "the budget of 5 worker sessions is used; the next fix session is not started",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -5398,7 +5407,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the merge of #12 failed 1 times; last: HTTP 405; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "the merge of #12 failed 1 times; last: HTTP 405; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "merge_failed"
             },
             {
               "kind": "mirror",
@@ -5697,7 +5707,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "checks_timeout"
             },
             {
               "kind": "mirror",
@@ -6143,7 +6154,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "conflict: #12 conflicts with main again after 2 sessions that solved conflicts; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "conflict_budget_used"
             },
             {
               "kind": "mirror",
@@ -6680,7 +6692,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes; a repair session had given the item back before: A flaky test; the checks ran again"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes; a repair session had given the item back before: A flaky test; the checks ran again",
+              "code": "checks_timeout"
             },
             {
               "kind": "release",
@@ -7844,7 +7857,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the merge of #12 failed 1 times; last: HTTP 405; the repair session ended failed: no result file"
+              "reason": "the merge of #12 failed 1 times; last: HTTP 405; the repair session ended failed: no result file",
+              "code": "merge_failed"
             },
             {
               "kind": "mirror",
@@ -8307,7 +8321,8 @@
             },
             {
               "kind": "handover",
-              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session looked at it and a person has to decide: decide"
+              "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too; a repair session looked at it and a person has to decide: decide",
+              "code": "repair_escalated"
             },
             {
               "kind": "mirror",
@@ -8421,7 +8436,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "the budget of 5 worker sessions is used; the next fix session is not started"
+              "reason": "the budget of 5 worker sessions is used; the next fix session is not started",
+              "code": "budget_used"
             },
             {
               "kind": "mirror",
@@ -8684,7 +8700,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the review session ended failed: a; then: the review session ended failed: b"
+              "reason": "two sessions in a row failed; first: the review session ended failed: a; then: the review session ended failed: b",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",
@@ -8817,7 +8834,8 @@
           "actions": [
             {
               "kind": "handover",
-              "reason": "two sessions in a row failed; first: the implement session ended failed: a; then: the implement session ended failed: b"
+              "reason": "two sessions in a row failed; first: the implement session ended failed: a; then: the implement session ended failed: b",
+              "code": "session_failed"
             },
             {
               "kind": "mirror",

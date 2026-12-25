@@ -131,6 +131,7 @@ func TestTakeScreenshots(t *testing.T) {
 	if err := waitFor(b, room, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	items := `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	item := `document.querySelectorAll('app-item [data-entry]').length > 3`
 	pages := []struct {
 		name, path, data string
@@ -139,6 +140,8 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room", "/", room, pictureWidth},
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
+		{"items", "/items", items, pictureWidth},
+		{"items-narrow", "/items", items, narrowWidth},
 		{"workers", "/workers", `document.querySelectorAll('app-workers-page li').length > 0`, pictureWidth},
 		{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, pictureWidth},
 		{"item-handed-over", "/items/acme/mobile/44", item + ` && document.querySelector('app-item .needs') !== null`, pictureWidth},

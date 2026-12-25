@@ -17,7 +17,8 @@ import (
 // second one checks each finding. What the check does not confirm goes back
 // once, when the budget has room for both sessions; after that the finding is
 // marked as not confirmed. The report stays in the state of the task and in
-// the log, and partition task show prints it: nothing writes it anywhere.
+// the log, and partition task show prints it: the flow writes it nowhere. With
+// proposals on, the dispatcher writes an issue for each confirmed finding.
 //
 // Lost, failed and cancelled sessions and the budget follow the rules of Task.
 // No reason of a step change holds text of a session, which could tell of a

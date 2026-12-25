@@ -30,6 +30,9 @@ type ReactorRepositories interface {
 	Labels(repo string) config.Labels
 	// ProposalLabels are the names under which a proposal is found.
 	ProposalLabels(repo string) []string
+	// ReviewProposals are the limit and labels of the proposals of project
+	// reviews.
+	ReviewProposals(repo string) config.ReviewProposals
 	// Name, Refinement and RefineTrigger are those of *config.File, for the
 	// refine runs that start by themselves.
 	Name(repo string) (string, bool)
@@ -99,6 +102,13 @@ func (f fixedReactor) RedBaseRepositories() []string  { return f.r.redBaseRepos 
 func (f fixedReactor) ProposalRepositories() []string { return f.r.proposalRepos }
 func (f fixedReactor) ProposalLabels(string) []string {
 	return config.LabelNames(config.ProposalLabel, false)
+}
+
+func (f fixedReactor) ReviewProposals(repo string) config.ReviewProposals {
+	if f.r.reviewProposals == nil {
+		return (&config.File{}).ReviewProposals(repo)
+	}
+	return f.r.reviewProposals(repo)
 }
 
 // fixedRead are the repositories of Options, which do not change.

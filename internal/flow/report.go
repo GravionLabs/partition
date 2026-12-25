@@ -106,7 +106,7 @@ func (Report) Decide(item Item, ev Event, policy Policy) Decision {
 	}
 	if len(item.State) > 0 {
 		if err := json.Unmarshal(item.State, &d.st); err != nil {
-			return d.handover("the state of the item cannot be read")
+			return d.handover(CodeStateUnreadable, "the state of the item cannot be read")
 		}
 	}
 	switch {
@@ -141,7 +141,7 @@ func (d *decider) investigate() Decision {
 	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.reportBranch()}
 	job, ok := d.job(role, d.st.Branch, protocol.ResultInvestigation, "")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + role + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
 	job.Priority = PriorityStart
 	d.st.Investigator = role
@@ -157,7 +157,7 @@ func (d *decider) reportResult() Decision {
 	role := d.st.Job.Role
 	var p resultPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
-		return d.handover("the result of the " + role + " session cannot be read")
+		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")
 	}
 	if p.Outcome != "succeeded" {
 		// The summary stays in the log: it may tell of a security flaw.
@@ -166,7 +166,7 @@ func (d *decider) reportResult() Decision {
 			return d.cancelled(reason)
 		}
 		if d.item.SessionsUsed >= d.policy.Budget {
-			return d.handover(fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
+			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; last: %s", d.policy.Budget, reason))
 		}
 		d.st.Cancelled = 0
 		return d.session(d.item.Step, *d.st.Job)
@@ -175,7 +175,7 @@ func (d *decider) reportResult() Decision {
 	if d.item.Step == StepInvestigate {
 		var r protocol.InvestigationResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || r.Report.Summary == "" {
-			return d.handover("the " + role + " session gave no report")
+			return d.handover(CodeResultUnusable, "the "+role+" session gave no report")
 		}
 		d.st.Report = &r.Report
 		d.st.Security = d.st.Security || r.Report.HasSecurity()
@@ -183,7 +183,7 @@ func (d *decider) reportResult() Decision {
 	}
 	var r protocol.ReportCheckResult
 	if err := json.Unmarshal(p.Result, &r); err != nil || r.Checks == nil || d.st.Report == nil {
-		return d.handover("the " + role + " session gave no check")
+		return d.handover(CodeResultUnusable, "the "+role+" session gave no check")
 	}
 	return d.checked(r.Checks)
 }
@@ -221,7 +221,7 @@ func (d *decider) checkReport() Decision {
 	block := dataBlock(*d.st.Report)
 	job, ok := d.job(RoleCheckReport, d.st.Branch, protocol.ResultReportCheck, block)
 	if !ok {
-		return d.handover("the policy has no prompt for the " + RoleCheckReport + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+RoleCheckReport+" session")
 	}
 	// A prompt of the configuration may leave the placeholder out.
 	if !strings.Contains(job.Prompt, block) {
@@ -304,7 +304,7 @@ func (d *decider) sendBack(refuted int) Decision {
 	role := d.st.Investigator
 	job, ok := d.job(role, d.st.Branch, protocol.ResultInvestigation, "")
 	if !ok {
-		return d.handover("the policy has no prompt for the " + role + " session")
+		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
 	}
 	job.Prompt = strings.TrimRight(job.Prompt, "\n") + "\n\nThe check did not confirm " + strconv.Itoa(refuted) +
 		" of your findings: they are marked `unconfirmed` in the report below, with a `note`. This goes back to you once. " +
@@ -322,7 +322,7 @@ func (d *decider) published() Decision {
 		return d.stay()
 	}
 	if p.Withheld {
-		return d.handover(WithheldReason)
+		return d.handover(CodeReportWithheld, WithheldReason)
 	}
 	return d.to(StepDone, nil)
 }
