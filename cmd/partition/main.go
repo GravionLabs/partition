@@ -183,15 +183,17 @@ Commands:
                                  the latest and open an issue, with your own
                                  gh login
   task start <kind> <owner/repo> [--cause <text>] [--needs <tag>]
-      [--since <commit or time>] [--allow-cost]
+      [--issue <n>] [--since <commit or time>] [--allow-cost]
                                  start a task, a session that delivers no
                                  issue; the same cause starts one task.
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
                                  which reports what went wrong since --since,
                                  learn, which proposes rules for findings that
-                                 come back since --since, and project-review,
-                                 which reviews a repository as a project
+                                 come back since --since, project-review,
+                                 which reviews a repository as a project, and
+                                 refine, which returns a new text of the issue
+                                 --issue names
   task show <owner/repo#task-n>  print the report of an ended task
   issue ready [--yes] [--label <label>] <owner/repo#n>
                                  show an issue, ask, then set its ready mark

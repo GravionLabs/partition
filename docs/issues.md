@@ -118,6 +118,7 @@ A label chooses the [kind of work](../GLOSSARY.md#kind-of-work): through a route
 | Question | a route, as `flow:research` | [`report`](flow.md#the-report-flow) | a session researches, a second checks the findings, the answer is a comment and the issue is closed | nobody: there is no pull request | built |
 | Review of an application | `flow:review`, with a route to the flow | `report` | as a question, with the role `review-app` | nobody | built |
 | Plan of an issue | `agent:plan`, per repository `--plan-issues` | `plan`, a [task](flow.md#planning-an-issue), no item | proposes a better text in a comment | nobody | built |
+| Refinement of an issue | none; `partition task start refine` | `refine`, a [task](flow.md#refining-an-issue), no item | returns a new text and questions, writes nothing | nobody | built |
 | Change of documentation only | none yet | none | held to documentation and reviewed cheaper | | planned ([#382](https://github.com/GravionLabs/partition/issues/382), [Not built yet](running.md#not-built-yet)) |
 | Risky change | none yet | none | a second review by another model; a person approves the merge | a person | planned ([#143](https://github.com/GravionLabs/partition/issues/143), [#384](https://github.com/GravionLabs/partition/issues/384), [Not built yet](running.md#not-built-yet)) |
 
