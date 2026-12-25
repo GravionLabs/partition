@@ -144,6 +144,52 @@ describe('Notifications', () => {
     vi.restoreAllMocks();
   });
 
+  const unreadable = (code: string, since = '2026-12-22T09:55:00Z') => ({
+    unreadable_repos: [
+      { repo: 'acme/shop', code: code as 'not_reachable', reason: 'r', since, branch: 'main' },
+    ],
+  });
+
+  async function hidden(): Promise<void> {
+    await render(state(10));
+    await switchOn();
+    visibility = 'hidden';
+  }
+
+  it.each(['base_branch_missing', 'not_reachable', 'no_permission'])(
+    'tells of %s once per failure, not once per poll',
+    async (code) => {
+      await hidden();
+
+      await read(unreadable(code));
+      await read(unreadable(code));
+      // A read in between fails for another reason: the same failure.
+      await read(unreadable('read_failed'));
+      await read(unreadable(code));
+
+      expect(FakeNotification.shown.map((n) => n.title)).toEqual([
+        'Unreadable repository: acme/shop cannot be read',
+      ]);
+
+      // Read again, and failing anew later.
+      await read({});
+      await read(unreadable(code, '2026-12-22T10:05:00Z'));
+      expect(FakeNotification.shown).toHaveLength(2);
+    },
+  );
+
+  it('rings nobody for a single error of GitHub, but for what it turns out to be', async () => {
+    await hidden();
+
+    await read(unreadable('read_failed'));
+    await read(unreadable('read_failed'));
+    expect(FakeNotification.shown).toEqual([]);
+    expect(element.querySelector('app-unreadable-banner')!.textContent).toContain('acme/shop');
+
+    await read(unreadable('not_reachable'));
+    expect(FakeNotification.shown).toHaveLength(1);
+  });
+
   it('has a switch that is off at first, asks on a click only and remembers', async () => {
     await render(state(10));
     expect(toggle().checked).toBe(false);

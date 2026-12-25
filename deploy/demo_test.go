@@ -281,27 +281,24 @@ func screenshots(t *testing.T, env []string, image, running string) {
 	}
 	left(running + "-pictures")
 	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "intake", "intake-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
+	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "intake", "intake-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "dashboard", "dashboard-narrow", "settings", "settings-workers", "settings-workers-narrow", "settings-worker", "settings-worker-narrow", "item-handed-over", "item-handed-over-narrow", "item-flow", "item-merged-by-person"} {
 		for _, theme := range []string{"dark", "light"} {
 			want = append(want, page+"-"+theme+".png")
 		}
 	}
 	for _, name := range want {
-		// The pictures of the repository are those the script takes.
-		for _, d := range []string{dir, "../docs/images"} {
-			data, err := os.ReadFile(filepath.Join(d, name))
-			if err != nil {
-				t.Error(err)
-				continue
-			}
-			config, err := png.DecodeConfig(bytes.NewReader(data))
-			width := pictureWidth
-			if strings.Contains(name, "narrow") {
-				width = narrowWidth
-			}
-			if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
-				t.Errorf("%s/%s: %d pixels wide, %d bytes, %v", d, name, config.Width, len(data), err)
-			}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		width := pictureWidth
+		if strings.Contains(name, "narrow") {
+			width = narrowWidth
+		}
+		if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
+			t.Errorf("%s: %d pixels wide, %d bytes, %v", name, config.Width, len(data), err)
 		}
 	}
 

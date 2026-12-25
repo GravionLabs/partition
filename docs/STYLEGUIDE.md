@@ -6,7 +6,7 @@ How the web app in `web/` looks. The base guide of Helix, named above, holds; re
 
 The pages of the settings are the reference: where neither guide says something, follow them. A page that differs from this guide is changed; the guide does not follow it.
 
-`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Styles are not linted.
+`npm run lint` in `web/`, part of the gate, has the ESLint preset of [`@gravionlabs/helix-lint`](https://github.com/GravionLabs/helix/blob/main/docs/LINT.md): a native button, input, select, text area or progress bar without its Helix component fails it, also in an inline template. An exception is a `helixAllow` with a reason in the ESLint configuration. Of the styles, only an `opacity` and an amber, orange or yellow palette step fail it, in every string of a source file.
 
 ## Components
 
@@ -90,6 +90,17 @@ A worker has one tag; the first that applies counts: silent, at its limit, other
 | Repeated | `warn`             | `pi pi-replay` | Repeated |
 
 A tag that is no state (step, flow, priority, kind of a "Needs you" entry) is `secondary`, except "High priority", which is `warn`.
+
+## Accessibility
+
+`internal/dispatcher/browser_demo_test.go` holds every route of the app to this, on the data of the demo, and runs in the gate when `web/` changes. It needs Chrome, Postgres, the built app and `npm ci` in `web/`, and is skipped without one of them. A new route gets its page there.
+
+- axe-core finds nothing of the impact serious or critical, light and dark, wide and at 400 px. An exception is in `axeOff` of that test, as narrow as it can be, with its reason.
+- Tab alone, and the arrows within tabs, a tree or a group of radio buttons, reaches every control, and the focus shows on each: something is painted in a color with a contrast of 3 to 1 to what was there without the focus. The filter of the navigation has a ring of 2 px.
+- With `prefers-reduced-motion: reduce` nothing moves.
+- A link within a sentence or in a cell of a table is underlined.
+
+What Helix does not bring for this is in `web/src/app/accessibility.css`.
 
 ## Secondary text
 

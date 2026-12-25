@@ -46,18 +46,18 @@ A port can be changed only for a new demo: the address of the first start is in 
 
 ### Pictures of the web app
 
-The pictures in `docs/images/` are taken from the demo, so they show invented names only. The site shows the control room on its start page and two items in [the guide for a handover](handover.md):
+No picture of the web app is committed. `scripts/screenshots.sh` takes them from the demo, so they show invented names only, into `docs/images/`, which git ignores. A release takes all of them from the released commit and attaches them as `partition-pictures-<version>.tar.gz` with its `.sha256`; a release whose pictures could not be taken is published without them, with a warning in its run. The website publishes those of the newest published release that has the archive, below `https://gravionlabs.github.io/partition/pictures/`, is deployed again after a release (a failure of that deployment fails the release run, with the release already published), and the documents link there: the control room on its start page, two items in [the guide for a handover](handover.md) and pages in [the web app](web-app.md). A build of the website for a pull request, before any release has the archive, and `npm run build` in `site/` use placeholders for pictures that are not there.
 
 ```sh
 scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `intake`, `flows`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `intake`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the intake, a flow, the workers, the tasks, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the intake, the flow, the workers and the tasks also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, the intake, a flow, the workers, the tasks, the dashboard, the settings of the repositories, of the workers and of one worker, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the intake, the flow, the workers, the tasks, the dashboard, the settings of the workers and of one worker and the handed-over item also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
-After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered, look at their pictures and show them in the pull request, but commit none: push them to the branch `partition/pictures` of the repository and link them by the name of that branch, as `https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/<file>.png?raw=true` ([steps](../.agents/skills/web-page/SKILL.md)).
 
 ## Not built yet
 
@@ -916,7 +916,7 @@ partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.con
 curl --cacert dispatcher.crt https://<server name>:8443/healthz
 ```
 
-`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token.
+`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token. The [web app](web-app.md#repositories-that-cannot-be-read) warns about it on every page.
 
 The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 
@@ -1335,6 +1335,8 @@ The checks of this repository are one script, for a person, a session and CI:
 scripts/verify.sh --changed     # what your change reaches; run it before a commit
 scripts/verify.sh               # everything, with PARTITION_TEST_FULL=1
 ```
+
+Both run the Go tests with the race detector (`go test -race`), which needs cgo (`CGO_ENABLED=1`) and a C compiler on every machine that runs the gate, also one whose worker runs sessions of this repository. With the race detector the gate takes much longer: a package may take 30 minutes, and the job `verify` of CI 45.
 
 `--changed` takes the difference to the merge base with `origin/release/next`, or to a commit you name after it, uncommitted files included, and prints what it runs, what it leaves out and why. `go vet` and `gofmt` always cover the whole repository. A changed Go package is tested with every package that depends on it; [`scripts/changed-paths.json`](../scripts/changed-paths.json) holds the rules for what Go does not see, such as `web/`, `deploy/` and documents, each with its reason. In doubt everything runs.
 

@@ -1,5 +1,5 @@
 // Holds the sentences of the app to the codes of the dispatcher: why a job waits, why a merge is
-// refused, why an item was handed over, why an issue is not accepted and why a write is refused. A new code of the Go side without a sentence fails here.
+// refused, why an item was handed over, why an issue is not accepted, why a repository cannot be read and why a write is refused. A new code of the Go side without a sentence fails here.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { intakeSentences } from "../intake/intake";
@@ -8,6 +8,7 @@ import { refusals as takeOverRefusals } from "../item/hand-over";
 import { priorityRefusals } from "../item/priority";
 import { pauseRefusals } from "../pause/pause";
 import { handoverSentences, mergeRefusals } from "../room/reason";
+import { unreadableSentences } from "../room/unreadable";
 import { waitReason } from "../room/view";
 import { kindSentences } from "../tasks/tasks";
 import { limitRefusals } from "../settings/limit-form";
@@ -267,10 +268,20 @@ const branches: Record<string, (app: string) => string> = {
 const notSent: string[] = [
   // /v1/open-issue: no page reads it yet.
   "no_issue",
+  // /v1/ready and /v1/refine: the app does not hand an issue over yet (#659).
+  "pull_request",
+  "issue_closed",
+  "collecting_issue",
+  "already_item",
+  "issue_changed",
+  "repository_off",
+  "refinement_off",
+  "github_write_failed",
+  "release_ended",
 ];
 
-/** Files that refuse reads no page makes yet; the page brings their sentences. */
-const notRead = ["openissues.go"];
+/** Files that refuse requests no page makes yet; the page brings their sentences. */
+const notRead = ["openissues.go", "webissue.go"];
 
 describe("the codes of the dispatcher", () => {
   const waits = constants("internal/protocol", "Wait[A-Z]\\w*");
@@ -346,6 +357,15 @@ describe("the codes of the dispatcher", () => {
     expect(
       refusing.filter((file) => !files.has(file) && !notRead.includes(file)),
     ).toEqual([]);
+  });
+
+  it("has a sentence for every code of an unreadable repository, and no other sentence", () => {
+    const codes = [
+      ...constants("internal/protocol", "Unreadable[A-Z]\\w*").values(),
+    ];
+    // Found, or the comparison would hold nothing.
+    expect(codes).toContain("read_failed");
+    expect(Object.keys(unreadableSentences).sort()).toEqual(codes.sort());
   });
 
   it("has a sentence for every code of the intake, and no other sentence", () => {

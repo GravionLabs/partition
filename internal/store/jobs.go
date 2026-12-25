@@ -68,8 +68,13 @@ type JobSpec struct {
 }
 
 // waitingLongest is the time in the queue from which on a job goes before every
-// newer one of its priority, whatever waits for it.
+// newer one of its priority that overlaps as much, whatever waits for it.
 const waitingLongest = time.Hour
+
+// overlapLongest is the time in the queue from which on the overlap of a job
+// no longer counts, so that none waits for ever. It is well above
+// waitingLongest: in a long queue nearly every job waits for an hour.
+const overlapLongest = 6 * time.Hour
 
 // EnqueueJob adds a session job in the caller's transaction and returns its
 // id. The session's repo and item are set from the item; the item of a task is
@@ -280,9 +285,10 @@ type ClaimedJob struct {
 // tags, its repository is among caps.Repos when they are given, the worker has a free slot under its slots and their limit or schedule, one account of the job's harness is not
 // at its limit, and no other job of its item is leased. Of the jobs that
 // match, those of the first priority come first. Among them the ones that wait
-// for an hour or longer are taken by age, then the others by the least overlap
-// of their paths with those of the items in work, then by the number of issues
-// that wait for their item, then by age. Overlap is a preference: it never
+// for six hours or longer are taken by age, then the others by the least overlap
+// of their paths with those of the items in work; with equal overlap the ones
+// that wait for an hour or longer by age, then the others by the number of
+// issues that wait for their item, then by age. Overlap is a preference: it never
 // leaves a slot empty. A task has the last priority; one that waited for an
 // hour is ordered as priority 3. The priority of an issue (priority.go) orders
 // its implement jobs only: those of a high one come after fixes and reviews and

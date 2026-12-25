@@ -17,7 +17,7 @@ import (
 // dispatcher sends.
 var samples = map[string]any{
 	"branch": "b", "budget": 3, "by": "owner", "cache_read_tokens": 1,
-	"cache_write_tokens": 1, "cause": "c", "code": "c", "commit": "abc", "conflict": true,
+	"cache_write_tokens": 1, "behind": "o/r#8", "cause": "c", "code": "c", "commit": "abc", "conflict": true,
 	"conflicts": 1, "cost_usd": 0.5, "duration_ms": 10, "expires_at": "2030-01-02T10:00:00Z",
 	"from": "review", "head": "abc", "head_commit": "abc", "input_tokens": 1,
 	"job": 1, "kind": "close", "lease": 1, "limit": 1, "model": "m", "name": "n",

@@ -7,3 +7,5 @@ coverage.out
 /web/.angular/
 /web/out-tsc/
 /internal/web/static/app/
+# Pictures of the web app (scripts/screenshots.sh): a release takes them, none is committed.
+/docs/images/

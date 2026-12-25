@@ -37,7 +37,7 @@ Source `dispatcher`, of the repository: they make no item and wake no flow ([a m
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `body_sha256`, `by`, `reason`, `no_accept` | the dispatcher, when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) | the source, which counts a mark of the app by it; the reactor |
+| `issue.released` | `dispatcher` | `<repo>#<n>/issue.released/<body sha256>` | `repo`, `issue`, `body_sha256`, `by`, `reason`, `no_accept` | the dispatcher, when a person released a text, as in a [refine run](flow.md#releasing-the-issues-of-a-run) or [in the web app](read.md#hand-an-issue-over) | the source, which counts a mark of the app by it; the reactor |
 | `issue.release_marked` | `dispatcher` | `release_done/<key of the release>` | as `issue.released` | the reactor: mark and accept label are written, or with `no_accept` the mark alone | the reactor |
 | `issue.release_ended` | `dispatcher` | `release_done/<key of the release>` | as `issue.released`, with `ended` | the reactor: they are never written | the reactor |
 
@@ -101,6 +101,7 @@ Source `dispatcher`, written by the reaction loop ([flow](flow.md#the-reaction-l
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | `item.merge_requested` | `dispatcher` | `merge/<item>/<position>`; after a pause `released/<key of the held one>` | `request`, the action of the flow (`kind`, `pull`, `head`, `method`, `gates`, `sync`) | the reactor | the reactor, take-over |
 | `item.merge_held` | `dispatcher` | as `item.merge_requested` | as `item.merge_requested` | the reactor, for a merge during a pause | the reactor, take-over |
+| `item.merge_waits` | `dispatcher` | `waits/<key of the request>/<item it waits for>` | `request`, `pull`, `head`, `behind` | the reactor, when [another item goes first](flow.md#merges-after-a-conflict); the request stays open | nothing, it is only shown |
 | `item.merge_done` | `dispatcher` | `merged/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor, after [the merge](github-app.md#the-merge) | flows `default`, `task`; the reactor, take-over, releases, revert, acceptance tasks, report, web app |
 | `item.merge_refused` | `dispatcher` | `refused/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: GitHub or a gate refuses the merge | flows `default`, `task`; the reactor, take-over, report |
 | `item.merge_failed` | `dispatcher` | `failed/<key of the request>` | `request`, `pull`, `head`, `commit`, `reason`, `base_checks`, `error` | the reactor: the merge could not be tried | flows `default`, `task`; the reactor, take-over |
