@@ -1,22 +1,29 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   signal,
   untracked,
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, RouterLink } from "@angular/router";
-import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
+import {
+  HxPageHeader,
+  HxStatCard,
+  HxTag,
+  type HxTagSeverity,
+} from "@gravionlabs/helix-ui";
 import { StateStore } from "../data/state.store";
 import { Me } from "../data/me";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { plainReason, Prose } from "../room/reason";
 import { dollars, number } from "../room/format";
-import { exact, span } from "../room/time";
+import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
@@ -27,17 +34,30 @@ import {
   mergedByPerson,
   steps,
   timeline,
+  type Entry,
   type ModelTokens,
   type Session,
 } from "./timeline";
 
-const outcomes: Record<Session["outcome"], string> = {
-  running: "running now",
-  succeeded: "succeeded",
-  failed: "failed",
-  cancelled: "cancelled",
-  lost: "lost its lease",
-};
+/** An outcome as its tag shows it: the table of states of docs/STYLEGUIDE.md. */
+interface Tag {
+  severity: HxTagSeverity;
+  icon: string;
+  value: string;
+}
+
+const tags = {
+  running: { severity: "info", icon: "pi pi-play", value: "Running" },
+  succeeded: { severity: "success", icon: "pi pi-check-circle", value: "Succeeded" },
+  failed: { severity: "danger", icon: "pi pi-times-circle", value: "Failed" },
+  lost: { severity: "danger", icon: "pi pi-question-circle", value: "Lost" },
+  cancelled: { severity: "secondary", icon: "pi pi-stop-circle", value: "Stopped" },
+  changes: { severity: "warn", icon: "pi pi-pencil", value: "Changes asked for" },
+  approve: { severity: "success", icon: "pi pi-thumbs-up", value: "Approved" },
+} satisfies Record<string, Tag>;
+
+/** The address of an entry, or of an event folded into one. */
+const address = /^(job|event)-\d+$/;
 
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
@@ -48,6 +68,7 @@ const outcomes: Record<Session["outcome"], string> = {
     HandOver,
     HxPageHeader,
     HxStatCard,
+    HxTag,
     PriorityChoice,
     Prose,
     RouterLink,
@@ -108,6 +129,9 @@ const outcomes: Record<Session["outcome"], string> = {
       gap: 1rem;
       margin-bottom: 1rem;
     }
+    h3 {
+      font-size: var(--h-font-size-md);
+    }
     ol.timeline {
       margin: 0;
       padding: 0 0 0 1.5rem;
@@ -116,17 +140,40 @@ const outcomes: Record<Session["outcome"], string> = {
     }
     .timeline > li {
       margin-bottom: 1.25rem;
+      scroll-margin-top: 5rem;
     }
-    time,
+    .when,
     .more {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
+    }
+    .when {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--h-space-1) var(--h-space-2);
+    }
+    .title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--h-space-2);
+      font-weight: 600;
+    }
+    .details {
+      padding-left: var(--h-space-4);
+    }
+    .details li {
+      margin-top: var(--h-space-2);
+    }
+    .target {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 0.25rem;
+    }
+    summary {
+      cursor: pointer;
     }
     p {
       margin: 0.25rem 0;
-    }
-    .title {
-      font-weight: 600;
     }
     code {
       font-size: 0.875rem;
@@ -251,49 +298,112 @@ const outcomes: Record<Session["outcome"], string> = {
         } @else if (!entries().length) {
           <p>Nothing happened yet.</p>
         }
-        <ol class="timeline">
-          @for (entry of entries(); track entry.id) {
-            <li [attr.data-entry]="entry.id">
-              <time [attr.datetime]="entry.time">{{ when(entry.time) }}</time>
-              @if (entry.kind === "note") {
-                <p><app-prose [text]="entry.text" /></p>
-              } @else {
-                <p class="title">{{ title(entry) }}</p>
-                @if (facts(entry); as facts) {
-                  <p class="more">{{ facts }}</p>
-                }
-                @if (entry.models.length) {
-                  <ul class="more models" aria-label="Models">
-                    @for (model of entry.models; track $index) {
-                      <li>{{ tokens(model) }}</li>
-                    }
-                  </ul>
-                }
-                @if (entry.summary) {
-                  <p><app-prose [text]="entry.summary" /></p>
-                }
-                @if (entry.findings.length) {
-                  <ul>
-                    @for (finding of entry.findings; track $index) {
-                      <li>
-                        {{ finding.text }}
-                        @if (finding.path) {
-                          <code
-                            >{{ finding.path
-                            }}{{ finding.line ? ":" + finding.line : "" }}</code
+        @for (group of days(); track group.day) {
+          <h3>{{ group.day }}</h3>
+          <ol class="timeline">
+            @for (entry of group.entries; track entry.id) {
+              <li
+                [attr.data-entry]="entry.id"
+                [attr.data-step]="entry.step || null"
+                [class.target]="entry.id === fragment()"
+                tabindex="-1"
+              >
+                <p class="when">
+                  <time [attr.datetime]="entry.time" aria-hidden="true">{{
+                    clock(entry.time)
+                  }}</time>
+                  <app-ago [at]="entry.time" [now]="now()" />
+                  <a
+                    [routerLink]="[]"
+                    [fragment]="entry.id"
+                    [attr.aria-label]="'Link to the entry of ' + clock(entry.time)"
+                    (click)="show(entry.id)"
+                    >Link</a
+                  >
+                </p>
+                @if (entry.kind === "note") {
+                  <p><app-prose [text]="entry.text" /></p>
+                  @if (entry.details.length) {
+                    <details>
+                      <summary class="more">
+                        details ({{ number(entry.details.length) }} events)
+                      </summary>
+                      <ol class="details">
+                        @for (detail of entry.details; track detail.id) {
+                          <li
+                            [attr.data-detail]="detail.id"
+                            [class.target]="
+                              detail.id === fragment() && detail.id !== entry.id
+                            "
+                            tabindex="-1"
                           >
+                            <p class="when">
+                              <time [attr.datetime]="detail.time">{{
+                                clock(detail.time)
+                              }}</time>
+                              <a
+                                [routerLink]="[]"
+                                [fragment]="detail.id"
+                                [attr.aria-label]="
+                                  'Link to the event of ' + clock(detail.time)
+                                "
+                                (click)="show(detail.id)"
+                                >Link</a
+                              >
+                            </p>
+                            <p><app-prose [text]="detail.text" /></p>
+                          </li>
                         }
-                      </li>
+                      </ol>
+                    </details>
+                  }
+                } @else {
+                  <p class="title">
+                    <span>{{ title(entry) }}</span>
+                    @if (tag(entry); as tag) {
+                      <hx-tag
+                        [severity]="tag.severity"
+                        [icon]="tag.icon"
+                        [value]="tag.value"
+                      />
                     }
-                  </ul>
+                  </p>
+                  @if (facts(entry); as facts) {
+                    <p class="more">{{ facts }}</p>
+                  }
+                  @if (entry.models.length) {
+                    <ul class="more models" aria-label="Models">
+                      @for (model of entry.models; track $index) {
+                        <li>{{ tokens(model) }}</li>
+                      }
+                    </ul>
+                  }
+                  @if (entry.summary) {
+                    <p><app-prose [text]="entry.summary" /></p>
+                  }
+                  @if (entry.findings.length) {
+                    <ul>
+                      @for (finding of entry.findings; track $index) {
+                        <li>
+                          {{ finding.text }}
+                          @if (finding.path) {
+                            <code
+                              >{{ finding.path
+                              }}{{ finding.line ? ":" + finding.line : "" }}</code
+                            >
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
+                  @for (other of entry.others; track $index) {
+                    <p class="more">{{ other }}</p>
+                  }
                 }
-                @for (other of entry.others; track $index) {
-                  <p class="more">{{ other }}</p>
-                }
-              }
-            </li>
-          }
-        </ol>
+              </li>
+            }
+          </ol>
+        }
       </section>
     }
   `,
@@ -302,9 +412,14 @@ export class ItemPage {
   protected readonly history = inject(ItemEvents);
   private readonly store = inject(StateStore);
   protected readonly now = injectNow();
-  private readonly params = toSignal(inject(ActivatedRoute).paramMap, {
+  private readonly route = inject(ActivatedRoute);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly params = toSignal(this.route.paramMap, {
     requireSync: true,
   });
+  protected readonly fragment = toSignal(this.route.fragment);
+  /** The item and address already shown, so what arrives live moves nothing. */
+  private shown = "";
 
   protected readonly ref = computed(
     () => ({
@@ -346,6 +461,20 @@ export class ItemPage {
   protected readonly entries = computed(() =>
     timeline(this.history.events(), this.history.findings()),
   );
+  /** The entries under the day they happened on, the newest first. */
+  protected readonly days = computed(() => {
+    const days = new Map<string, Entry[]>();
+    for (const entry of this.entries()) {
+      const name = day(Date.parse(entry.time));
+      const entries = days.get(name);
+      if (entries) {
+        entries.push(entry);
+      } else {
+        days.set(name, [entry]);
+      }
+    }
+    return [...days].map(([day, entries]) => ({ day, entries }));
+  });
   protected readonly bar = computed(() => {
     const item = this.item();
     // Before the whole history is read the bar would claim too little.
@@ -376,6 +505,22 @@ export class ItemPage {
       const { repo, number } = this.ref();
       untracked(() => this.history.open(repo, number));
     });
+    // Once the whole history is there, the entry of the address is shown.
+    afterRenderEffect(() => {
+      const fragment = this.fragment() ?? "";
+      const { repo, number } = this.ref();
+      this.entries();
+      // An address that was left counts anew when it comes back.
+      const wanted = fragment && `${repo}#${number}#${fragment}`;
+      if (!wanted) {
+        this.shown = "";
+      }
+      if (this.history.status() === "ready" && wanted !== this.shown) {
+        if (untracked(() => this.show(fragment))) {
+          this.shown = wanted;
+        }
+      }
+    });
     // What the state says counts again once it has followed the take-over.
     effect(() => {
       const item = this.stored();
@@ -399,15 +544,45 @@ export class ItemPage {
 
   protected readonly number = number;
 
-  protected when(time: string): string {
-    return exact(Date.parse(time));
+  protected clock(time: string): string {
+    return timeOfDay(Date.parse(time));
+  }
+
+  /** Brings an entry into view, and opens the details it is folded into. */
+  protected show(id: string): boolean {
+    if (!address.test(id)) {
+      return false;
+    }
+    const page = this.host.nativeElement;
+    // The first event of a transition shares the address of its entry.
+    const entry = page.querySelector<HTMLElement>(`[data-entry="${id}"]`);
+    const found =
+      entry ?? page.querySelector<HTMLElement>(`[data-detail="${id}"]`);
+    if (!found) {
+      return false;
+    }
+    const folded = found.closest("details");
+    if (folded) {
+      folded.open = true;
+    }
+    found.scrollIntoView?.({ block: "center" });
+    found.focus({ preventScroll: true });
+    return true;
+  }
+
+  protected tag({ outcome, verdict }: Session): Tag {
+    // A review that ended has the tag of its verdict.
+    return outcome === "succeeded" &&
+      (verdict === "approve" || verdict === "changes")
+      ? tags[verdict]
+      : tags[outcome];
   }
 
   protected title(session: Session): string {
     const role = session.role || "session";
     const name = role[0].toUpperCase() + role.slice(1);
     const on = session.worker ? ` on ${session.worker}` : "";
-    return `${name}${on}, ${outcomes[session.outcome]}`;
+    return `${name}${on}`;
   }
 
   protected money(usd: number | undefined): string {
@@ -442,8 +617,6 @@ export class ItemPage {
       !running && session.costUsd === undefined && "cost unknown",
       session.turns !== undefined &&
         `${number(session.turns)} ${session.turns === 1 ? "turn" : "turns"}`,
-      session.verdict === "approve" && "approved",
-      session.verdict === "changes" && !count && "changes asked for",
       count && `${number(count)} ${count === 1 ? "finding" : "findings"}`,
       session.pull && `pull request #${session.pull}`,
       session.tools &&

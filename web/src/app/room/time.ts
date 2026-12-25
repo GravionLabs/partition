@@ -26,3 +26,11 @@ export function relative(from: number, now: number): string {
 /** Date and time by the locale of the browser, with its 12 or 24 hours. */
 export const exact = (time: number) =>
   new Intl.DateTimeFormat(locales(), { dateStyle: 'medium', timeStyle: 'medium' }).format(time);
+
+/** The time of day alone, as `exact` writes it. */
+export const timeOfDay = (time: number) =>
+  new Intl.DateTimeFormat(locales(), { timeStyle: 'short' }).format(time);
+
+/** The day alone, in the time zone of the browser. */
+export const day = (time: number) =>
+  new Intl.DateTimeFormat(locales(), { dateStyle: 'full' }).format(time);
