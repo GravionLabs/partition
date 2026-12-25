@@ -162,6 +162,8 @@ Migration `0014` adds the table and an index of these events. It is compatible f
 
 The settings of workers are the setting `worker_defaults` of the instance and the setting `worker` of one worker. `WorkerSettings` reads both in one statement with their revision: the position of the last `setting.changed` event of either, also of a removal, 0 without one. A worker says at each registration which revision it applies; the columns `applied_settings`, `max_slots` and `refused_settings` of `workers` (migration `0016`) keep that, NULL for a worker that does not follow settings. Migration `0016` is compatible from release 0.4.0: a version before reads none of them.
 
+The [last good backup](read.md#backups) of the state is the newest `backup.finished` with the result `done`, found by the partial index `events_backups` (migration `0017`, compatible from release 0.4.0).
+
 ## Issues and tasks
 
 Every key of an item carries its kind, `issue`, `task` or [`release`](#releases) ([ADR 0006](adr/0006-sessions-that-deliver-no-issue.md)). A task runs a session and delivers no issue: a row of `items` with a flow named after its kind ([flow.md](flow.md#tasks)).

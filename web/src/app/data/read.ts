@@ -117,6 +117,16 @@ export interface ReadState {
   rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
+  /** How old the last good backup is. A dispatcher of an older release sends none. */
+  backup?: ReadBackup;
+}
+
+/** The last good backup of the store. */
+export interface ReadBackup {
+  /** When it ended; absent when none is recorded. */
+  at?: string;
+  /** Older than `backup.warn_after`; false without that key and without a backup. */
+  too_old: boolean;
 }
 
 /** The cost of the current day against its limit. */

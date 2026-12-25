@@ -196,6 +196,8 @@ Source `dispatcher`, events of no item.
 
 | Type | Source | Key | Payload | Written by | Read by |
 | :-- | :-- | :-- | :-- | :-- | :-- |
+| `backup.started` | `dispatcher` | `backup/<random>/started` | none | [`partition db backup`](running.md#back-up-the-database) and the dispatcher in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, before [`backup.command`](configuration.md#backup) runs | nothing, it is only shown |
+| `backup.finished` | `dispatcher` | `backup/<random of the start>/finished` | `result` (`done` or `failed`), `why` (`timed_out` or `interrupted`), `duration_ms` | as `backup.started`, at every end of the command | the store, for the last good backup of the [state](read.md#backups) |
 | `dispatcher.started` | `dispatcher` | `dispatcher_started/<random>` | `version`, `release_repos` | every start of a dispatcher, and a change of the repositories with a release section | the dispatcher itself, proposals, `partition release start` |
 | `worker.version` | `dispatcher` | `worker_version/<worker id>/<count>` | `user`, `worker`, `worker_id`, `version` | the store, when a worker registers with another version | nothing, it is only shown |
 | `worker.added` | `dispatcher` | `worker/<worker id>/<position>` | `user`, `worker`, `worker_id`, `by`, `via` | [`POST /v1/workers`](read.md#add-and-remove-workers) of the web listener | the store, for the key of the next one |
