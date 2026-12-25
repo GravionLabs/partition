@@ -868,6 +868,67 @@ func newBrowserApp(t *testing.T, blocked func() ([]store.BlockedIssue, []string)
 	return e, app, role
 }
 
+// The list of items with 2,000 of them: one page of rows, the time to the first
+// of them in the log, at 400 px without sideways scrolling and under the content
+// security policy of the web listener.
+func TestTheItemsInABrowser(t *testing.T) {
+	if !web.Built() {
+		t.Skip("the binary holds no web app: npm run build in web/")
+	}
+	chrome := browsertest.Chrome(t)
+	e, app, _ := newBrowserApp(t, nil)
+	// The worker makes the user and its repository.
+	e.worker("owner", "mac", 2, repo, otherRepo)
+	if err := e.store.LinkAccount(e.ctx, "owner", "account-1"); err != nil {
+		t.Fatal(err)
+	}
+	err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+		for n := 1; n <= 2000; n++ {
+			if err := e.store.PutItem(ctx, tx, store.Item{
+				Ref: store.ItemRef{Repo: repo, Number: n}, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "merged",
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := browsertest.Start(t, chrome)
+	b.Call("Page.enable", map[string]any{})
+	b.WatchPolicy()
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `
+		new MutationObserver((_, observer) => {
+			if (document.querySelector('app-items-page [data-item]')) {
+				window.firstRow = performance.now();
+				observer.disconnect();
+			}
+		}).observe(document, { childList: true, subtree: true });`})
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items"})
+	b.Until("the first row", `window.firstRow !== undefined`, 30*time.Second)
+	took, err := b.Evaluate(`Math.round(window.firstRow)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("2,000 items: first row %v ms after the start of the navigation", took)
+	b.Expect("one page of rows", `document.querySelectorAll('app-items-page [data-item]').length === 50`)
+	b.Screenshot("items.png")
+	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
+	})
+	// The frame moves for a moment after the window got narrow.
+	b.Until("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400 &&
+		[...document.querySelectorAll('app-items-page, app-items-page *:not(caption, caption *)')]
+			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
+	b.Screenshot("items-narrow.png")
+	b.NoPolicyViolation()
+}
+
 // The dashboard with figures of the last days: its charts, its table and its
 // filters, at 1440 and 400 px, light and dark, under the content security
 // policy of the web listener.
