@@ -204,17 +204,17 @@ func (c *Client) markReason(ctx context.Context, item store.ItemRef, hash string
 }
 
 // Readiness returns why the dispatcher would not accept the issue with these
-// labels, all reasons at once; none means it would.
-func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels config.Labels) ([]string, error) {
+// labels, all reasons at once; none means it would. missing are the parts the
+// text lacks, see MissingParts; they are no reason.
+func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels config.Labels) (reasons, missing []string, err error) {
 	i, err := c.issue(ctx, item.Repo, item.Number)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	shown, err := showOf(item, i)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var reasons []string
 	if shown.State != "open" {
 		reasons = append(reasons, "closed: the issue is not open")
 	}
@@ -226,24 +226,24 @@ func (c *Client) Readiness(ctx context.Context, item store.ItemRef, labels confi
 	}
 	mark, err := c.markReason(ctx, item, bodyHash(shown.Body))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if mark != "" {
 		reasons = append(reasons, mark)
 	}
 	blockers, err := c.openBlockers(ctx, item.Repo, item.Number)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(blockers) > 0 {
 		reasons = append(reasons, "blocker: an issue that blocks it is open")
 	}
 	met, err := c.requiresMet(ctx, item.Repo, i)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !met {
 		reasons = append(reasons, "Requires: a Requires: line of the issue or its Feature is not met")
 	}
-	return reasons, nil
+	return reasons, MissingParts(shown.Body), nil
 }
