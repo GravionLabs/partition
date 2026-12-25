@@ -106,7 +106,7 @@ _Avoid_: error code, reason code, category
 
 ### Harness
 
-A harness is the program that runs the agent of a session, such as Claude Code. A worker runs only a kind of harness that is registered in it, such as `claude`.
+A harness is the program that runs the agent of a session, such as Claude Code, and a worker runs only a harness of a kind registered in it.
 
 Names: command line `harnesses` in `worker.yaml`; protocol `harness` and `harnesses`; labels none; web app none.
 
