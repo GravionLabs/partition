@@ -14,6 +14,7 @@ import { FETCH } from "../data/api";
 import { Follower } from "../data/follower";
 import type { ReadState, ReadTask } from "../data/read";
 import './tasks-page';
+import { chosen, pick } from '../../testing/select';
 
 let dispatcher: Dispatcher;
 let element: HTMLElement;
@@ -143,11 +144,8 @@ describe("Tasks", () => {
     await render(state(1, { tasks }));
     expect(numbers("Ended")).toEqual([2, 3, 1, 4]);
 
-    const select = element.querySelector<HTMLSelectElement>(
-      "app-tasks-page #days",
-    )!;
-    select.value = "30";
-    select.dispatchEvent(new Event("change"));
+    expect(chosen("days")).toBe("Last 7 days");
+    await pick("days", "Last 30 days", () => settle(1));
     await settle(1);
     expect(TestBed.inject(Router).url).toBe("/tasks?days=30");
     expect(numbers("Ended")).toEqual([2, 3, 1, 5, 4]);

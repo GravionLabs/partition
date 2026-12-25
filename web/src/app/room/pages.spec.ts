@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import { chosen, pick } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -371,24 +372,19 @@ describe('Board, grouped', () => {
     return s;
   };
   const groups = () => [...element.querySelectorAll('app-board .lane-name h2')].map(clean);
-  const choose = async (value: string) => {
-    const select = element.querySelector<HTMLSelectElement>('app-board #group')!;
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    await settle();
-  };
+  const choose = (label: string) => pick('group', label, settle);
 
   it('has a heading per repository, and keeps the choice in the address', async () => {
     await render(mixed(), '/board');
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
 
-    await choose('repo');
+    await choose('Repository');
     expect(TestBed.inject(Router).url).toBe('/board?group=repo');
     expect(groups()).toEqual(['acme/app 1', 'acme/shop 4']);
     expect(element.querySelector('app-board .repo')).toBeNull();
     expect(element.querySelector('app-board ul[aria-label="review, acme/app"]')).not.toBeNull();
 
-    await choose('');
+    await choose('Running and waiting');
     expect(TestBed.inject(Router).url).toBe('/board');
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
   });
@@ -397,7 +393,7 @@ describe('Board, grouped', () => {
     await render(mixed(), '/board?group=user');
 
     expect(groups()).toEqual(['alice 4', 'bob 1']);
-    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe('User');
+    expect(chosen('group')).toBe('User');
     expect(element.querySelectorAll('app-board li').length).toBe(5);
     expect(reachable()).toBe(5);
     expect(element.querySelector('app-board')!.textContent).toContain('Started');
@@ -407,7 +403,7 @@ describe('Board, grouped', () => {
     await render(mixed(), '/board?group=moon');
 
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
-    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe(
+    expect(chosen('group')).toBe(
       'Running and waiting',
     );
   });
@@ -765,12 +761,9 @@ describe('Filter', () => {
     link('Workers').click();
     await settle();
     expect(TestBed.inject(Router).url).toBe('/workers?repo=acme%2Fapp');
-    expect(element.querySelector('select')!.value).toBe('acme/app');
+    expect(chosen('repo')).toBe('acme/app');
 
-    const select = element.querySelector('select')!;
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(TestBed.inject(Router).url).toBe('/workers');
   });
 });

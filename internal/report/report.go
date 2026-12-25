@@ -132,8 +132,9 @@ type Item struct {
 	Cost         Cost `json:"cost"`
 
 	handovers int
-	// reasons are those of the handovers in the period.
+	// reasons are those of the handovers in the period, codes their codes.
 	reasons  []string
+	codes    []string
 	gaveBack int
 	inPeriod bool
 	// takenBack says that a merge of the item was taken back in the period.
@@ -257,6 +258,8 @@ type Report struct {
 	Releases []Release `json:"releases"`
 	// Findings are those of the reviews of the period.
 	Findings Findings `json:"findings"`
+	// Rates are derived from the figures above.
+	Rates Rates `json:"rates"`
 	// CommandTime is that of the sessions of the items that started in the
 	// period and ended in it, by role.
 	CommandTime []CommandTime `json:"command_time"`
@@ -296,6 +299,67 @@ func ReadTotals(ctx context.Context, s *store.Store, reader store.Reader, repoUs
 	}
 	r, err := build(ofItems(records, visible), since, until, repo)
 	return r.Totals, err
+}
+
+// ReadFor reads the report of a period as Read does, of what the reader may see
+// only: the figures, items, red bases, flaky checks and bug issues. Who sees
+// all gets the report of Read.
+func ReadFor(ctx context.Context, s *store.Store, reader store.Reader, repoUsers map[string]string,
+	since, until time.Time, repo string) (Report, error) {
+	if reader.All {
+		return Read(ctx, s, since, until, repo)
+	}
+	visible, err := s.VisibleItems(ctx, reader, repoUsers)
+	if err != nil {
+		return Report{}, err
+	}
+	records, err := s.Records(ctx, since, until, repo, eventTypes,
+		events.SourceGitHub, []string{events.BaseRed, events.BaseGreen, events.CheckFlaky}, taskTypes, reviewQuery)
+	if err != nil {
+		return Report{}, err
+	}
+	records, err = ofReader(records, visible, func(name string) bool { return reader.SeesRepo(repoUsers, name) })
+	if err != nil {
+		return Report{}, err
+	}
+	return build(records, since, until, repo)
+}
+
+// ofReader keeps of the records what ofItems keeps, and also limits the causes
+// of faults to the visible items. What belongs to a repository and to no item,
+// red bases, flaky checks and bug issues without a stored cause, stays for a
+// repository the reader sees. It leaves the given records as they are.
+func ofReader(records store.Records, items map[store.ItemRef]bool, sees func(string) bool) (store.Records, error) {
+	records = ofItems(records, items)
+	records.CauseEvents = slices.DeleteFunc(slices.Clone(records.CauseEvents),
+		func(e store.Event) bool { return !items[*e.Item] })
+	var err error
+	// keep says whether an event of a repository is for the reader.
+	keep := func(ev store.Event, bug bool) bool {
+		var p struct {
+			Repo string `json:"repo"`
+			Item int    `json:"item"`
+		}
+		if e := json.Unmarshal(ev.Payload, &p); e != nil {
+			err = fmt.Errorf("event %d (%s): %w", ev.Position, ev.Type, e)
+			return false
+		}
+		if !bug {
+			return sees(p.Repo)
+		}
+		// A bug issue goes with its cause; without a stored one, it goes with
+		// the repository. Flows holds every stored issue.
+		cause := store.ItemRef{Repo: p.Repo, Number: p.Item}
+		if _, stored := records.Flows[cause]; stored || items[cause] {
+			return items[cause]
+		}
+		return sees(p.Repo)
+	}
+	records.RepoEvents = slices.DeleteFunc(slices.Clone(records.RepoEvents),
+		func(e store.Event) bool { return !keep(e, false) })
+	records.Defects = slices.DeleteFunc(slices.Clone(records.Defects),
+		func(e store.Event) bool { return !keep(e, true) })
+	return records, err
 }
 
 // ofItems keeps of the sessions, events and reviews those of the items. It
@@ -476,6 +540,7 @@ func build(records store.Records, since, until time.Time, repo string) (Report, 
 	for _, name := range slices.Sorted(maps.Keys(workerSessions)) {
 		out.Workers = append(out.Workers, buildWorker(name, slots[name], workerSessions[name], period))
 	}
+	out.Rates = rates(out)
 	return out, nil
 }
 
@@ -665,6 +730,8 @@ func buildItem(ref store.ItemRef, evs []store.Event, sessions []store.SessionRec
 				item.Reason = p.Action.Reason
 				if in {
 					item.reasons = append(item.reasons, p.Action.Reason)
+					// A handover from before there were codes has none.
+					item.codes = append(item.codes, cmp.Or(p.Action.Code, unknown))
 				}
 			}
 		}

@@ -1,0 +1,389 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/read-report.schema.json",
+  "title": "read report",
+  "type": "object",
+  "required": [
+    "version",
+    "since",
+    "until",
+    "read_at",
+    "merged",
+    "merged_by_hand",
+    "reverted",
+    "handovers",
+    "conflicts",
+    "repair_sessions",
+    "repairs_gave_back",
+    "stopped_sessions",
+    "lease_losses",
+    "faults_after_merge",
+    "items_with_fault",
+    "median_merge_to_report_seconds",
+    "faults",
+    "unknown_causes",
+    "without_cause",
+    "bases",
+    "flaky_checks",
+    "rates",
+    "items"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "since": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "until": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "repo": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "read_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "merged": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "merged_by_hand": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reverted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "handovers": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "conflicts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "repair_sessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "repairs_gave_back": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stopped_sessions": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lease_losses": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "faults_after_merge": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "items_with_fault": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "median_merge_to_report_seconds": {
+      "description": "Negative when the cause was merged again after the bug issue was created.",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bug"
+      }
+    },
+    "unknown_causes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bug"
+      }
+    },
+    "without_cause": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bug"
+      }
+    },
+    "bases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "red_times",
+          "red_seconds",
+          "red_at_end"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "red_times": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "red_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "red_at_end": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "flaky_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "check",
+          "commits",
+          "fix_sessions"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "check": {
+            "type": "string"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fix_sessions": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "rates": {
+      "type": "object",
+      "required": [
+        "first_round_reviews",
+        "first_round_approvals",
+        "first_round_approval_share",
+        "review_rounds_per_item",
+        "new_findings_per_merged_item",
+        "handover_rate",
+        "handover_codes",
+        "faults_per_merged_item",
+        "cost_usd_per_merged_item",
+        "cost_per_merged_item_coverage"
+      ],
+      "properties": {
+        "first_round_reviews": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first_round_approvals": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "first_round_approval_share": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "review_rounds_per_item": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "new_findings_per_merged_item": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "findings_per_merged_item"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "findings_per_merged_item": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "handover_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "handover_codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "count"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "faults_per_merged_item": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cost_usd_per_merged_item": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "cost_per_merged_item_coverage": {
+          "type": "object",
+          "required": [
+            "known_sessions",
+            "sessions"
+          ],
+          "properties": {
+            "known_sessions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sessions": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repo",
+          "number",
+          "outcome",
+          "lead_seconds",
+          "sessions",
+          "cost_usd",
+          "sessions_without_cost",
+          "review_rounds"
+        ],
+        "properties": {
+          "repo": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "outcome": {
+            "enum": [
+              "merged",
+              "merged by hand",
+              "handed over",
+              "open",
+              "closed",
+              "reverted"
+            ]
+          },
+          "lead_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "sessions": {
+            "type": "object"
+          },
+          "cost_usd": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "sessions_without_cost": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "review_rounds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "bug": {
+      "type": "object",
+      "required": [
+        "repo",
+        "issue"
+      ],
+      "properties": {
+        "repo": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "issue": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "item": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "merge_to_report_seconds": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

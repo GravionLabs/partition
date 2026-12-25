@@ -13,8 +13,8 @@ const lookFirst = "Before you write, look for an open issue on the same fault wi
 
 func TestTheRedBaseAndRepairPromptsLookForAnOpenIssueFirst(t *testing.T) {
 	for role, prompt := range map[string]string{
-		flow.KindRedBase: flow.DefaultTaskPolicy("u", "main", flow.KindRedBase).Prompts[flow.KindRedBase],
-		"repair":         flow.DefaultPolicy("u", "main").Prompts["repair"],
+		flow.KindRedBase: flow.DefaultTaskPolicy("u", "main", flow.KindRedBase).Prompt(flow.KindRedBase),
+		"repair":         flow.DefaultPolicy("u", "main").Prompt("repair"),
 	} {
 		if !strings.Contains(prompt, lookFirst) {
 			t.Errorf("the prompt of %s lacks the rule", role)
@@ -30,7 +30,7 @@ func TestThePromptOfARedBaseSaysWhatToFindAndWhatNotToDo(t *testing.T) {
 		"`Caused by: #<item>`", "the label `bug` and no other label",
 		"no `gh run rerun`", "commit, push, rebase or revert anything",
 	} {
-		if !strings.Contains(p.Prompts[flow.KindRedBase], want) {
+		if !strings.Contains(p.Prompt(flow.KindRedBase), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}

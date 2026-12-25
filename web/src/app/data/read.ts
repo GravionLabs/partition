@@ -287,6 +287,81 @@ export interface ReadTotals {
   cost: { usd: number | null; sessions: number; sessions_with_cost: number };
 }
 
+/** A bug issue that counts, with the issue it names as its cause. */
+export interface ReadReportBug {
+  repo: string;
+  issue: number;
+  /** Absent for a bug issue without a cause. */
+  item?: number;
+  /** Set for a fault only. */
+  merge_to_report_seconds?: number;
+}
+
+/** An item of the period of a report. */
+export interface ReadReportItem {
+  repo: string;
+  number: number;
+  outcome: 'merged' | 'merged by hand' | 'handed over' | 'open' | 'closed' | 'reverted';
+  lead_seconds: number | null;
+  /** The sessions started in the period by role. */
+  sessions: Record<string, number>;
+  cost_usd: number | null;
+  sessions_without_cost: number;
+  review_rounds: number;
+}
+
+/** The rates of a report; a rate without data is null. */
+export interface ReadReportRates {
+  first_round_reviews: number;
+  first_round_approvals: number;
+  first_round_approval_share: number | null;
+  review_rounds_per_item: number | null;
+  new_findings_per_merged_item: { kind: string; findings_per_merged_item: number }[] | null;
+  handover_rate: number | null;
+  handover_codes: { code: string; count: number }[];
+  faults_per_merged_item: number | null;
+  cost_usd_per_merged_item: number | null;
+  cost_per_merged_item_coverage: { known_sessions: number; sessions: number };
+}
+
+/** The answer of GET /v1/report. */
+export interface ReadReport {
+  version: number;
+  since: string;
+  until: string;
+  repo?: string;
+  read_at: string;
+  merged: number;
+  merged_by_hand: number;
+  reverted: number;
+  handovers: number;
+  conflicts: number;
+  repair_sessions: number;
+  repairs_gave_back: number;
+  stopped_sessions: number;
+  lease_losses: number;
+  faults_after_merge: number;
+  items_with_fault: number;
+  median_merge_to_report_seconds: number | null;
+  faults: ReadReportBug[];
+  unknown_causes: ReadReportBug[];
+  without_cause: ReadReportBug[];
+  bases: {
+    repo: string;
+    red_times: number;
+    red_seconds: number;
+    red_at_end: boolean;
+  }[];
+  flaky_checks: {
+    repo: string;
+    check: string;
+    commits: string[];
+    fix_sessions: number;
+  }[];
+  rates: ReadReportRates;
+  items: ReadReportItem[];
+}
+
 /** The figures of a day or a repository; a figure without data is null. */
 export interface ReadTrendFigures {
   merged: number;
@@ -422,6 +497,16 @@ export interface ReadFinding {
   kind?: string;
 }
 
+/** What a review shows for one acceptance criterion. */
+export interface ReadEvidence {
+  criterion: string;
+  met: boolean;
+  test?: string;
+  path?: string;
+  symbol?: string;
+  note?: string;
+}
+
 /** The reviews of one item. */
 export interface ReadFindings {
   version: number;
@@ -433,6 +518,8 @@ export interface ReadFindings {
     verdict: string;
     commit: string;
     findings: ReadFinding[];
+    /** Absent when the review gave none that can be read. */
+    evidence?: ReadEvidence[];
   }[];
 }
 

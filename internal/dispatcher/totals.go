@@ -1,6 +1,7 @@
 // GET /v1/totals (docs/read.md): the figures of a period. A report reads the
 // whole log of the period, so an answer is kept for a short time, and requests
-// for the same one wait for one read. GET /v1/trends is kept in the same way.
+// for the same one wait for one read. GET /v1/trends and /v1/report are kept in
+// the same way.
 
 package dispatcher
 
@@ -17,8 +18,8 @@ import (
 	"github.com/GravionLabs/partition/internal/store"
 )
 
-// totalsKept is how long an answer of GET /v1/totals or /v1/trends is given
-// again.
+// totalsKept is how long an answer of GET /v1/totals, /v1/trends or /v1/report
+// is given again.
 const totalsKept = 30 * time.Second
 
 // totalsKey names a kept answer. It holds the whole reader, so nobody gets
@@ -99,6 +100,34 @@ func (s *Server) totals(w http.ResponseWriter, r *http.Request) {
 
 // writeTotals answers GET /v1/totals for a reader, on either listener.
 func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader store.Reader) {
+	s.writePeriod(w, r, reader, &s.keptTotals,
+		func(ctx context.Context, p keptPeriod) ([]byte, error) {
+			totals, err := report.ReadTotals(ctx, s.store, reader, p.users, p.since, p.until, p.repo)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(protocol.ReadTotals{
+				Version: protocol.ReadVersion, Since: p.since, Until: p.until, Repo: p.repo, ReadAt: p.readAt,
+				Merged: totals.Merged, MergedByHand: totals.MergedByHand, Handovers: totals.Handovers,
+				MedianLeadSeconds: wholeSeconds(totals.MedianLead),
+
+				MedianWaitedForStartSeconds: wholeSeconds(totals.MedianWait),
+				MedianStartToMergedSeconds:  wholeSeconds(totals.MedianDelivery),
+				Cost:                        readCost(totals.Cost),
+			})
+		})
+}
+
+// keptPeriod is what the figures of a period are worked out from.
+type keptPeriod struct {
+	since, until, readAt time.Time
+	repo                 string
+	users                map[string]string
+}
+
+// writePeriod answers for the figures of since, until and repo, kept in cache.
+func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader store.Reader, cache *totalsCache,
+	work func(context.Context, keptPeriod) ([]byte, error)) {
 	rec := recordOf(r.Context())
 	query := r.URL.Query()
 	since, errSince := time.Parse(time.RFC3339, query.Get("since"))
@@ -112,24 +141,12 @@ func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader stor
 	repo := query.Get("repo")
 	set := s.repositories()
 	key := totalsKey{reader: reader, since: since.UnixNano(), until: until.UnixNano(), repo: repo, repositories: set}
-	data, err := s.keptTotals.get(r.Context(), key, s.now, func() ([]byte, error) {
-		readAt := s.now().UTC()
+	data, err := cache.get(r.Context(), key, s.now, func() ([]byte, error) {
 		// Others wait for this read, so it outlasts the request that began it;
 		// the store bounds it.
-		totals, err := report.ReadTotals(context.WithoutCancel(r.Context()), s.store, reader, set.Users(), since, until, repo)
-		if err != nil {
-			return nil, err
-		}
-		out := protocol.ReadTotals{
-			Version: protocol.ReadVersion, Since: since, Until: until, Repo: repo, ReadAt: readAt,
-			Merged: totals.Merged, MergedByHand: totals.MergedByHand, Handovers: totals.Handovers,
-			MedianLeadSeconds: wholeSeconds(totals.MedianLead),
-
-			MedianWaitedForStartSeconds: wholeSeconds(totals.MedianWait),
-			MedianStartToMergedSeconds:  wholeSeconds(totals.MedianDelivery),
-			Cost:                        readCost(totals.Cost),
-		}
-		return json.Marshal(out)
+		return work(context.WithoutCancel(r.Context()), keptPeriod{
+			since: since, until: until, readAt: s.now().UTC(), repo: repo, users: set.Users(),
+		})
 	})
 	if err != nil {
 		s.internal(w, r, err)

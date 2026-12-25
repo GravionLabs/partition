@@ -464,6 +464,48 @@ func TestReviewsAreThoseOfTheKind(t *testing.T) {
 	}
 }
 
+// The evidence of a stored result can have any shape; it never takes the
+// verdict or the findings of a review away.
+func TestEvidenceThatCannotBeReadIsLeftOut(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker("owner", "mac", []string{repo}, claude(4))
+	full := protocol.Evidence{Criterion: "1", Met: true, Test: "T", Path: "a.go", Symbol: "F", Note: "n"}
+	cases := []struct {
+		evidence string
+		want     []protocol.Evidence
+	}{
+		{``, nil},
+		{`,"evidence":null`, nil},
+		{`,"evidence":"all met"`, nil},
+		{`,"evidence":{"criterion":"1","met":true}`, nil},
+		{`,"evidence":[]`, nil},
+		{`,"evidence":[null,3,"x",[],{},{"met":true},{"criterion":"","met":true},{"criterion":"2"},` +
+			`{"criterion":"3","met":null},{"criterion":"4","met":"yes"},{"criterion":"5","met":true,"test":7},` +
+			`{"criterion":"1","met":true,"test":"T","path":"a.go","symbol":"F","note":"n","other":1},` +
+			`{"criterion":"6","met":false}]`, []protocol.Evidence{full, {Criterion: "6"}}},
+	}
+	for i, c := range cases {
+		ref := ItemRef{Repo: repo, Number: 100 + i}
+		e.put(Item{Ref: ref, Owner: "owner", FlowName: "default", FlowVersion: 1, Step: "review"})
+		e.enqueueRef(ref)
+		job := e.claim(w, free(4))
+		if err := e.store.Complete(e.ctx, w.WorkerID, job.LeaseRef, Completion{
+			Outcome: protocol.OutcomeSucceeded,
+			Result: json.RawMessage(`{"verdict":"approve","commit":"c","findings":[{"text":"f"}]` +
+				c.evidence + `}`),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		reviews, err := e.store.ReadReviews(e.ctx, Reader{All: true}, nil, ref, "writer")
+		if err != nil || len(reviews) != 1 || reviews[0].Result.Verdict != "approve" || len(reviews[0].Result.Findings) != 1 {
+			t.Fatalf("%q: %+v, %v", c.evidence, reviews, err)
+		}
+		if got := reviews[0].Result.Evidence; !slices.Equal(got, c.want) {
+			t.Errorf("%q: %+v, want %+v", c.evidence, got, c.want)
+		}
+	}
+}
+
 // A task of the number of an issue in work does not count for the order by
 // paths, and its paths are not those of the issue.
 func TestOnlyIssuesAreInWorkForTheOrderByPaths(t *testing.T) {

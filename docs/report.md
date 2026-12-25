@@ -38,6 +38,19 @@ A time is a day or a minute in UTC, or RFC 3339 with an offset. Without `--until
 - **Cost** is what the harness reported. A session that was stopped or lost, or ran before the worker reported it, is counted as unknown, never as free, so the sum is a lower bound.
 - **Double takes** are two leases of one item at the same time. The store rules them out; the report checks it.
 
+### Rates
+
+In JSON the report has `rates`, which [`GET /v1/report`](read.md#report-of-a-period) serves too. A rate without data is `null`.
+
+| Field | What |
+| :-- | :-- |
+| `first_round_approval_share`, with `first_round_reviews` and `first_round_approvals` | Of the ended reviews that started in the period and were the first of their item to give a verdict, the share that approved, as in `--by model` |
+| `review_rounds_per_item`, `handover_rate` | The review rounds, and the share of items handed over, of the items in work in the period, without the ones merged before it, as in `--by flow` |
+| `new_findings_per_merged_item` | Per kind found in the period, `kind` and `findings_per_merged_item`, as in the table of the findings; `null` when no item was merged |
+| `handover_codes` | `code` and `count` of the handovers of the period, the most frequent first; a handover from before there were codes is `unknown` |
+| `faults_per_merged_item` | As under *Faults that got through* |
+| `cost_usd_per_merged_item`, with `cost_per_merged_item_coverage` (`known_sessions`, `sessions`) | As in a [comparison](#compare-two-periods) |
+
 ### By flow version or model
 
 `--by flow` and `--by model` add the figures of groups to the report; all other figures stay. A group counts no task.
