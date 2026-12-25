@@ -8,6 +8,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { HxStatusItem } from '@gravionlabs/helix-app';
+import { HxPopover } from '@gravionlabs/helix-ui';
+import { DOCUMENT } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import {
   HxNavigationState,
@@ -16,7 +18,10 @@ import {
   type HxStatusBarVersion,
   type HxTopbarActionConfig,
 } from '@gravionlabs/helix-app/web';
+import { Account } from './account';
 import { Session } from './auth/session';
+import { Docs } from './data/docs';
+import { Me } from './data/me';
 import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
@@ -35,7 +40,7 @@ const CONTROL_ROOM = 'control-room';
 /** The frame: navigation, top bar, status bar. The pages render in its router outlet, once there is a state. */
 @Component({
   selector: 'app-root',
-  imports: [Gate, HxStatusItem, HxWebLayout, PageLoad],
+  imports: [Account, Gate, HxPopover, HxStatusItem, HxWebLayout, PageLoad],
   host: { '[class.stale]': 'lost()' },
   styles: `
     /* While the connection is lost, what a page shows is old: the content panel says and frames it. */
@@ -95,25 +100,22 @@ const CONTROL_ROOM = 'control-room';
       clip-path: inset(50%);
       white-space: nowrap;
     }
+    /* The class of the top bar of helix-app/web is of a square of one icon: a name is wider. */
     .person {
-      max-width: 8rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    /* The class of the top bar of helix-app/web does not center a button of ours. */
-    .sign-out {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 2rem;
-      height: 2rem;
-      padding: 0;
+      width: auto;
+      max-width: 10rem;
+      padding: 0 var(--h-space-2);
       color: inherit;
       background: transparent;
       border: 0;
       border-radius: var(--h-border-radius-md);
       cursor: pointer;
+    }
+    .person span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -131,27 +133,31 @@ const CONTROL_ROOM = 'control-room';
           Not up to date
         }
       </span>
-      <span class="person" [title]="session.name()">{{ session.name() }}</span>
       <button
         type="button"
-        class="layout-topbar-action sign-out"
-        aria-label="Sign out"
-        title="Sign out"
-        (click)="session.signOut()"
+        class="layout-topbar-action person"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="account.open()"
+        [title]="session.name()"
+        (click)="me.read(); account.toggle($event)"
       >
-        <i class="pi pi-sign-out" aria-hidden="true"></i>
+        <span>{{ session.name() }}</span>
       </button>
+      <hx-popover #account ariaLabel="Your account">
+        <app-account />
+      </hx-popover>
     </ng-template>
     @if (store.view() === 'ready') {
       <hx-web-layout
         appTitle="partition"
         brandIcon="favicon.svg"
         statusBarBrand="partition"
-        [navGroups]="navGroups"
+        [navGroups]="navGroups()"
         [topbarActions]="topbarActions()"
         [statusBarNote]="connectionNote()"
         [statusBarTone]="lost() ? 'danger' : 'neutral'"
         [statusBarVersions]="versions()"
+        (keydown.enter)="activate($event)"
       >
         <ng-container hxStatusBarEnd>
           <hx-status-item>{{ slots() }}</hx-status-item>
@@ -178,6 +184,9 @@ const CONTROL_ROOM = 'control-room';
 })
 export class App {
   protected readonly session = inject(Session);
+  protected readonly me = inject(Me);
+  private readonly docs = inject(Docs);
+  private readonly window = inject(DOCUMENT).defaultView;
   protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
   private readonly connectionNote = viewChild.required<TemplateRef<unknown>>('connection');
@@ -231,9 +240,12 @@ export class App {
       detail: found.map((w, i) => `${names[i]}: ${w.version ?? 'unknown'}`).join(', '),
     };
   });
-  protected readonly navGroups: HxNavGroup[] = [
-    {
-      items: [
+  /** The pages of the app, and "Help" unless the links into the documentation are off. */
+  protected readonly navGroups = computed<HxNavGroup[]>(() => {
+    const help = this.docs.url();
+    return [
+      {
+        items: [
         {
           label: 'Control room',
           icon: 'pi pi-home',
@@ -294,13 +306,36 @@ export class App {
           path: 'settings',
           routerLink: '/settings',
         },
+        // It is no page of the app: the frame has no link for it, so a command opens it.
+        ...(help
+          ? [
+              {
+                label: 'Help',
+                icon: 'pi pi-question-circle',
+                path: 'help',
+                command: () => void this.window?.open(help, '_blank', 'noopener'),
+              },
+            ]
+          : []),
       ],
-    },
-  ];
+      },
+    ];
+  });
   protected readonly topbarActions = computed<HxTopbarActionConfig[]>(() => [
     { action: 'darkMode' },
     { action: { id: 'person', template: this.person() } },
   ]);
+  /**
+   * Enter on an entry of the navigation without a route, such as "Help": it has no `href`, so the
+   * browser does not click it, and the frame handles Enter only for an entry with entries below.
+   */
+  protected activate(event: Event): void {
+    const entry = event.target as HTMLElement;
+    if (entry.matches('a.helix-nav-rail-link:not([href]):not([role="button"])')) {
+      event.preventDefault();
+      entry.click();
+    }
+  }
   private readonly filter = injectRepoFilter();
   /** The number of entries of "Needs you", as the control room shows it. */
   private readonly waiting = computed(() => {

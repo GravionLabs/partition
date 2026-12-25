@@ -64,6 +64,9 @@ github:
 #   admin_role: partition-admin
 #   operator_role: partition-operator
 #   prompt_editor_role: partition-prompt-editor   # changes prompts
+#   # The documentation the web app links into; without the key the public
+#   # site, and an empty value ("") switches the links off.
+#   docs_url: https://gravionlabs.github.io/partition
 
 # A short message when an item is handed over or a worker falls silent; off
 # without this section. The file, mode 0600, holds one https address, which may

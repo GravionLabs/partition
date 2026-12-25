@@ -35,6 +35,9 @@ func keyTypes(t reflect.Type, prefix string, types map[string]string) {
 		switch {
 		case typ == reflect.TypeFor[Duration]():
 			types[key] = "duration"
+		case typ == reflect.TypeFor[yaml.Node]():
+			// A text whose missing key and empty value differ.
+			types[key] = "string"
 		case typ.Kind() == reflect.Struct:
 			types[key] = "section"
 			keyTypes(typ, key+".", types)
@@ -125,6 +128,7 @@ func keyDefaults() map[string]string {
 		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview),
 	}
 	defaults["web.prompt_editor_role"] = code(DefaultPromptEditorRole)
+	defaults["web.docs_url"] = code(DefaultDocsURL)
 	for _, key := range requiredKeys {
 		defaults[key] = "required"
 	}

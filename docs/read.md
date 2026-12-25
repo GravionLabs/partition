@@ -209,7 +209,7 @@ The [web listener](web-app.md#web-app) serves the same `GET /v1/state`, `GET /v1
 
 The `roles` of `GET /v1/me` are `admin`, `operator` and `prompt_editor`, whatever the provider calls them.
 
-Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id` and, when one is configured, `cli_client_id`. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
+Two requests are on the web listener only. `GET /config.json` needs no token and answers what a sign-in needs: `issuer`, `client_id`, when one is configured, `cli_client_id`, and `docs_url`, the address of the documentation the app links into ([`web.docs_url`](configuration.md#web-app)); it is not there when the links are off. `GET /v1/me` answers who is signed in, with `user` and the `roles` of the token.
 
 On this page `partition-admin`, `partition-operator` and `partition-prompt-editor` stand for the roles that [`web.admin_role`, `web.operator_role` and `web.prompt_editor_role`](configuration.md#web-app) name; those are the names of the example, and the last one is also the name without the key. `partition-prompt-editor` is given to a person, not for a repository, and only [changes prompts](#read-and-change-prompts).
 

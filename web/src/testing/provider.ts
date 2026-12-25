@@ -29,6 +29,8 @@ export class Provider implements HttpBackend {
   over = false;
   /** Nothing answers. */
   away = false;
+  /** `docs_url` of /config.json; not there while undefined. */
+  docsURL?: string;
   private issued = 0;
   private nonce = '';
 
@@ -84,7 +86,7 @@ export class Provider implements HttpBackend {
       return { status: 502, body: {} };
     }
     if (url === '/config.json') {
-      return { status: 200, body: { issuer, client_id: 'partition-web' } };
+      return { status: 200, body: { issuer, client_id: 'partition-web', docs_url: this.docsURL } };
     }
     if (url === `${issuer}/.well-known/openid-configuration`) {
       return {

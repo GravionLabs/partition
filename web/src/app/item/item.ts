@@ -41,6 +41,7 @@ import { poimenLink } from "../room/view";
 import { diagram } from "./diagram";
 import { FlowDiagram } from "./flow-diagram";
 import type { ReadItem } from "../data/read";
+import { HandoverHelp } from "../handover-help";
 import { GiveBack } from "./give-back";
 import { HandOver } from "./hand-over";
 import { ItemEvents } from "./item-events";
@@ -124,6 +125,7 @@ const address = /^(job|event)-\d+$/;
     FlowDiagram,
     GiveBack,
     HandOver,
+    HandoverHelp,
     HxButton,
   HxMessage,
     HxPageHeader,
@@ -385,6 +387,7 @@ const address = /^(job|event)-\d+$/;
           @if (reason().detail; as detail) {
             <app-more [text]="detail" />
           }
+          <app-handover-help [code]="item()?.handover_code" />
         </hx-message>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>

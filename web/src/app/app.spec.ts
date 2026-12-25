@@ -221,13 +221,10 @@ describe('App', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('shows the name of the person, and signs out', async () => {
+  it('shows the name of the person', async () => {
     const element = await render('/');
-    const button = element.querySelector<HTMLButtonElement>('[aria-label="Sign out"]');
 
-    expect(element.querySelector('hx-topbar')?.textContent).toContain('Alice Doe');
-    button!.click();
-    expect(session.signOuts).toBe(1);
+    expect(element.querySelector('hx-topbar button.person')?.textContent).toContain('Alice Doe');
   });
 
   it('says in the frame when the state could not be read while the stream lives', async () => {
