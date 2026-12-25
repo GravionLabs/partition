@@ -4,6 +4,8 @@
 
 It needs `git`, `gh` (logged in) and `claude` (logged in) on the machine.
 
+What the worker needs from a coding agent is an interface in [`internal/worker`](../internal/worker/harness.go): start a session with a prompt, a model and a directory, its events in the agent-events form, its usage, and whether the account is at its limit. Claude Code is the only implementation, in the files `claude*.go`; `harnesses[].harness` accepts no other name.
+
 ## Start
 
 ```sh

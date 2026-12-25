@@ -70,59 +70,29 @@ func environmentSecrets(environ []string) []string {
 	return out
 }
 
-// read sends what a line of stream-json holds. A line that cannot be read is
-// dropped.
-func (c *course) read(line []byte) {
+// take sends what an event of the session holds.
+func (c *course) take(e agentEvent) {
 	if c == nil {
 		return
 	}
-	var msg struct {
-		Type    string `json:"type"`
-		Result  string `json:"result"`
-		Message struct {
-			Content json.RawMessage `json:"content"`
-		} `json:"message"`
-	}
-	if json.Unmarshal(line, &msg) != nil {
-		return
-	}
-	if msg.Type == "result" {
-		c.last = msg.Result
-		return
-	}
-	if msg.Type != "assistant" && msg.Type != "user" {
-		return
-	}
-	var blocks []struct {
-		Type      string          `json:"type"`
-		Text      string          `json:"text"`
-		ID        string          `json:"id"`
-		Name      string          `json:"name"`
-		Input     map[string]any  `json:"input"`
-		ToolUseID string          `json:"tool_use_id"`
-		IsError   bool            `json:"is_error"`
-		Content   json.RawMessage `json:"content"`
-	}
-	// A prompt is a string or a text of the user; neither is sent.
-	if json.Unmarshal(msg.Message.Content, &blocks) != nil {
-		return
-	}
-	for _, b := range blocks {
-		switch {
-		case msg.Type == "assistant" && b.Type == "text" && b.Text != "":
-			c.log.Info("session text", "text", c.filter.Cut(b.Text, textLimit))
-		case msg.Type == "assistant" && b.Type == "tool_use" && b.Name != "":
-			call := toolCall{name: c.filter.Cut(b.Name, nameLimit), quiet: showsFiles(b.Name, b.Input)}
-			c.calls[b.ID] = call
-			c.log.Info("session tool call", "tool", call.name, "call", b.ID, "input", c.input(b.Name, b.Input))
-		case msg.Type == "user" && b.Type == "tool_result":
-			call, known := c.calls[b.ToolUseID]
-			output := notSent
-			if known && !call.quiet {
-				output = c.filter.Cut(resultText(b.Content), resultLimit)
-			}
-			c.log.Info("session tool result", "tool", call.name, "call", b.ToolUseID, "failed", b.IsError, "output", output)
+	switch e.Type {
+	case eventRunFinished:
+		c.last = e.Text
+	case eventText:
+		c.log.Info("session text", "text", c.filter.Cut(e.Text, textLimit))
+	case eventStepStarted:
+		// The output of a call nothing is known of may be a file.
+		quiet := e.Quiet == nil || e.Quiet()
+		call := toolCall{name: c.filter.Cut(e.Step.Name, nameLimit), quiet: quiet}
+		c.calls[e.Call] = call
+		c.log.Info("session tool call", "tool", call.name, "call", e.Call, "input", c.input(e.Step.Name, e.Input))
+	case eventStepFinished:
+		call, known := c.calls[e.Call]
+		output := notSent
+		if known && !call.quiet {
+			output = c.filter.Cut(e.Output, resultLimit)
 		}
+		c.log.Info("session tool result", "tool", call.name, "call", e.Call, "failed", e.Failed, "output", output)
 	}
 }
 
@@ -135,66 +105,13 @@ func (c *course) end(e ending) {
 		"summary", c.filter.Cut(e.summary, textLimit), "text", c.filter.Cut(c.last, textLimit))
 }
 
-// resultText is the text of the content of a tool result: a string, or blocks
-// of which only the texts count.
-func resultText(content json.RawMessage) string {
-	var text string
-	if json.Unmarshal(content, &text) == nil {
-		return text
-	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(content, &blocks) != nil {
-		return ""
-	}
-	var texts []string
-	for _, b := range blocks {
-		if b.Type == "text" {
-			texts = append(texts, b.Text)
-		}
-	}
-	return strings.Join(texts, "\n")
-}
-
-// fileTools read or write one file: of their input only the path is sent.
-var fileTools = []string{"Read", "Write", "Edit", "MultiEdit", "NotebookRead", "NotebookEdit"}
-
-// taskOutputTools fetch what a command in the background or a subagent wrote.
-// Their call does not say which command that was, so nothing of it is sent.
-var taskOutputTools = []string{"TaskOutput", "BashOutput", "AgentOutputTool"}
-
+// pathKeys are the keys of an input that name a file.
 var pathKeys = []string{"file_path", "notebook_path", "path"}
 
-// showsFiles reports whether the output of a call may be the content of a file.
-func showsFiles(tool string, input map[string]any) bool {
-	switch {
-	case slices.Contains(fileTools, tool), slices.Contains(taskOutputTools, tool), tool == "ReadMcpResourceTool":
-		return true
-	case tool == "Grep":
-		return input["output_mode"] == "content"
-	case tool == "Bash":
-		command, _ := input["command"].(string)
-		return printsFiles(command)
-	case strings.HasPrefix(tool, "mcp__"):
-		name := strings.ToLower(tool)
-		return strings.Contains(name, "file") || strings.Contains(name, "read")
-	}
-	return false
-}
-
-// input is the input of a tool call as it is sent.
-func (c *course) input(tool string, input map[string]any) string {
-	if slices.Contains(fileTools, tool) {
-		paths := map[string]any{}
-		for _, key := range pathKeys {
-			if path, ok := input[key].(string); ok {
-				paths[key] = path
-			}
-		}
-		input = paths
-	}
+// input is the input of a tool call as it is sent. What the coding agent knows
+// of its tools, such as that only the path of a file is sent, it has applied to
+// the event already.
+func (c *course) input(_ string, input map[string]any) string {
 	data, err := json.Marshal(c.clean(input))
 	if err != nil {
 		return notSent
