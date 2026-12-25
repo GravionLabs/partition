@@ -271,9 +271,13 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
 | `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
+| `commands` | calls of the shell tool the worker saw in the session, also those of subagents |
+| `command_ms` | how long those calls ran, as the worker read the call and its result; time that calls share counts once, so it is never above `duration_ms`. A command started in the background counts with the time until its answer, a call without a result until the session ended |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration, the effort it was started with and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+`commands` and `command_ms` are optional, also for a dispatcher: one that does not know them ignores them, and a result without them is accepted. A worker reports both only when the output of the harness gave usage; a session without shell calls then has 0 in both.
+
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -288,6 +292,8 @@ A session that was stopped has no final figures. It then reports the duration, t
     "turns": 41,
     "cost_usd": 1.84,
     "effort": "medium",
+    "commands": 23,
+    "command_ms": 121400,
     "models": [
       {
         "model": "claude-opus-5-6",

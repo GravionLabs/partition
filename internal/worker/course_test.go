@@ -181,7 +181,8 @@ func TestCourseDoesNotChangeTheSession(t *testing.T) {
 		if r.Usage == nil || r.Usage.DurationMS == nil {
 			t.Fatal("no usage")
 		}
-		r.Usage.DurationMS = nil
+		// How long it and its commands ran differs from run to run.
+		r.Usage.DurationMS, r.Usage.CommandMS = nil, nil
 		return seen{string(r.Outcome), string(r.Result), r.Summary, *r.Usage, f.dispatcher.afterLoss}
 	}
 	var on, off, down seen
