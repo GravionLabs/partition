@@ -125,8 +125,8 @@ const (
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
-	// The charts are drawn once the figures are read.
-	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
+	// The sections of the report and the charts are read apart.
+	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
 	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
 )
 

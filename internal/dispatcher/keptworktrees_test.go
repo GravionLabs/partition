@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/GravionLabs/partition/internal/protocol"
@@ -37,5 +38,24 @@ func TestTheStateNamesTheKeptWorktreesAWorkerRegistered(t *testing.T) {
 	}
 	if w := register(``); w.KeptWorktrees != nil || w.KeptBytes != nil {
 		t.Errorf("no report: %+v", w)
+	}
+}
+
+func TestTheStateNamesTheJobAndLeaseOfAKeptWorktree(t *testing.T) {
+	e := newEnv(t, Options{})
+	token := e.token("owner", "box", repo)
+	read, err := e.store.CreateReadToken(e.ctx, "owner", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body := e.post(protocol.PathRegister, token,
+		`{"protocol_version":1,"name":"box","tags":[],"harnesses":[{"harness":"claude","accounts":["a"]}],"slots":1,`+
+			`"kept_worktrees":1,"kept_bytes":5,"kept":[{"job":"job-7","lease":"lease-9"}]}`)
+	if status != http.StatusOK {
+		t.Fatalf("%d %s", status, body)
+	}
+	got := e.state(read).Workers[0].Kept
+	if want := []protocol.ReadKept{{Job: "job-7", Lease: "lease-9"}}; !slices.Equal(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
 	}
 }

@@ -7,11 +7,12 @@ import type {
   ReadPrompts,
   ReadIntake,
   ReadReachable,
+  ReadReport,
+  ReadReportRates,
   ReadSetting,
   ReadState,
   ReadTotals,
   ReadTrends,
-  ReadReport,
   ReadReportItem,
 } from '../app/data/read';
 
@@ -138,9 +139,11 @@ export const reportItem = (more: Partial<ReadReportItem> = {}): ReadReportItem =
   ...more,
 });
 
-export const report = (items: ReadReportItem[] = []): ReadReport => ({
+export const report = (
+  more: Partial<Omit<ReadReport, 'rates'>> & { rates?: Partial<ReadReportRates> } = {},
+): ReadReport => ({
   version: 1,
-  since: '2026-12-16T00:00:00Z',
+  since: '2026-12-22T00:00:00Z',
   until: '2026-12-23T00:00:00Z',
   read_at: '2026-12-22T10:00:00Z',
   merged: 0,
@@ -160,6 +163,8 @@ export const report = (items: ReadReportItem[] = []): ReadReport => ({
   without_cause: [],
   bases: [],
   flaky_checks: [],
+  items: [],
+  ...more,
   rates: {
     first_round_reviews: 0,
     first_round_approvals: 0,
@@ -171,8 +176,8 @@ export const report = (items: ReadReportItem[] = []): ReadReport => ({
     faults_per_merged_item: null,
     cost_usd_per_merged_item: null,
     cost_per_merged_item_coverage: { known_sessions: 0, sessions: 0 },
+    ...more.rates,
   },
-  items,
 });
 
 export const reachable = (
@@ -242,6 +247,8 @@ export class Dispatcher {
   report = report();
   /** The figures of a period that ended before today, when they differ. */
   earlier?: ReadTotals;
+  /** The report of a period that ended before today, when it differs. */
+  earlierReport?: ReadReport;
   /** Answers of GET /v1/report that come before the usual one, in order. */
   readonly reportAnswers: Answer[] = [];
   /** Answers of GET /v1/trends that come before the usual one, in order. */
@@ -503,7 +510,12 @@ export class Dispatcher {
       if (answer instanceof Error) {
         throw answer;
       }
-      return answer ?? json(this.report);
+      const until = Date.parse(url.searchParams.get('until') ?? '');
+      // The current period ends now; only the one before ends earlier.
+      return (
+        answer ??
+        json(this.earlierReport && until < Date.now() ? this.earlierReport : this.report)
+      );
     }
     if (url.pathname === '/v1/trends') {
       const answer = this.trendAnswers.shift();

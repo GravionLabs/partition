@@ -7,7 +7,11 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, type Params, Router, RouterLink } from "@angular/router";
-import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
+import {
+  HxPageHeader,
+  HxSkeleton,
+  HxStatCard,
+} from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
@@ -26,7 +30,9 @@ import { RepoFilter } from "../room/repo-filter";
 import { span } from "../room/time";
 import { splits, timeNames, TimesExplained } from "../room/times";
 import { readEvery } from "../room/today";
+import { FigureSection } from "./figure-section";
 import { type Days, noData, periods, quiet, ranges, shares } from "./figures";
+import { disturbances, type Figure, quality } from "./quality";
 import { RepoTable } from "./repo-table";
 import { type ItemsLink, TrendChart } from "./trend-chart";
 
@@ -34,8 +40,6 @@ interface Figures {
   trends: ReadTrends;
   totals: ReadTotals;
   before: ReadTotals;
-  /** The items of the period; null when they could not be read, and the links name no number. */
-  report: ReadReport | null;
   range: Range;
 }
 
@@ -61,7 +65,9 @@ const cents = (usd: number | null) =>
   selector: "app-dashboard-page",
   imports: [
     Ago,
+    FigureSection,
     HxPageHeader,
+    HxSkeleton,
     HxStatCard,
     FilterSelect,
     RepoFilter,
@@ -108,6 +114,14 @@ const cents = (usd: number | null) =>
     .note {
       font-size: 0.875rem;
       color: var(--h-text-muted-color);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   `,
   template: `
@@ -175,6 +189,26 @@ const cents = (usd: number | null) =>
         {{ note() }} Figures from
         <app-ago [at]="f.trends.read_at" [now]="now()" />
       </p>
+      @if (reportFailed()) {
+        <p role="alert">
+          The figures of quality and disturbances could not be read. They are
+          asked for again every minute.
+        </p>
+      }
+      @if (sections(); as s) {
+        <app-figure-section heading="Quality" [figures]="s.quality" />
+        <app-figure-section
+          heading="Disturbances"
+          [figures]="s.disturbances"
+        />
+      } @else if (!reportFailed()) {
+        <div class="cards" role="status">
+          <span class="sr-only">Reading quality and disturbances…</span>
+          @for (card of [1, 2, 3]; track card) {
+            <hx-skeleton height="8rem" />
+          }
+        </div>
+      }
       @if (nothing() !== "empty") {
         <p>
           <a
@@ -226,7 +260,7 @@ const cents = (usd: number | null) =>
           <app-repo-table
             [rows]="f.trends.repos"
             [range]="f.range"
-            [items]="f.report?.items ?? null"
+            [items]="items()"
           />
         }
       }
@@ -264,6 +298,66 @@ export class DashboardPage {
   });
   protected readonly figures = this.polled.value;
   protected readonly failed = this.polled.failed;
+  /** Read apart from the other figures, so that a failure of one leaves the others. */
+  private readonly report = injectPolled<{
+    now: ReadReport;
+    before: ReadReport;
+    range: Range;
+  }>(
+    readEvery,
+    () => {
+      const days = this.days();
+      const repo = this.filter.repo();
+      const { current, before } = ranges(Date.now(), days);
+      return {
+        key: `${current.since} ${days} ${repo}`,
+        read: async (signal) => {
+          // Up to now: the report counts a base that is red until the end of its period.
+          const upToNow = { ...current, until: new Date().toISOString() };
+          const [now, then] = await Promise.all(
+            [upToNow, before].map((range) =>
+              this.get<ReadReport>("/v1/report", range, repo, signal),
+            ),
+          );
+          return { now, before: then, range: current };
+        },
+      };
+    },
+  );
+  protected readonly reportFailed = this.report.failed;
+  /** The items of the period; null when they could not be read, and the links name no number. */
+  protected readonly items = computed(() =>
+    this.reportFailed() ? null : (this.report.value()?.now.items ?? null),
+  );
+  protected readonly sections = computed(() => {
+    const report = this.report.value();
+    if (!report) {
+      return null;
+    }
+    const days = this.days();
+    const repo = this.filter.repo();
+    const linked = (figures: Figure[]) =>
+      figures.map((figure) => {
+        const { outcome, label } = figure;
+        const items = outcome
+          ? counted(report.now.items, outcome).length
+          : 0;
+        return items
+          ? {
+              ...figure,
+              link: this.itemsLink(
+                periodParams(report.range, { repo, outcome }),
+                items,
+                `${label}:`,
+              ),
+            }
+          : figure;
+      });
+    return {
+      quality: linked(quality(report.now, report.before, days)),
+      disturbances: linked(disturbances(report.now, report.before, days)),
+    };
+  });
   /** The repositories of the last answers, also those without an item now. */
   private readonly seen = signal<string[]>([]);
   protected readonly repos = computed(() =>
@@ -298,7 +392,8 @@ export class DashboardPage {
     if (!figures) {
       return [];
     }
-    const { totals, before, report, range } = figures;
+    const { totals, before, range } = figures;
+    const items = this.items();
     const repo = this.filter.repo();
     const length = this.days();
     const past = `the ${number(length)} days before`;
@@ -335,7 +430,7 @@ export class DashboardPage {
           now && {
             link: this.itemsLink(
               periodParams(range, { repo, outcome }),
-              report && counted(report.items, outcome).length,
+              items && counted(items, outcome).length,
               `${label}:`,
             ),
           }),
@@ -381,6 +476,7 @@ export class DashboardPage {
   protected readonly deliveries = computed(() => {
     const figures = this.figures();
     const days = figures?.trends.days ?? [];
+    const items = this.items();
     const repo = this.filter.repo();
     // A count of a day is listed from the whole period, as it was counted there: a merge taken
     // back later in the period counts on no day.
@@ -389,8 +485,7 @@ export class DashboardPage {
         values[at]
           ? this.itemsLink(
               periodParams(figures!.range, { repo, outcome, day: d.day }),
-              figures!.report &&
-                counted(figures!.report.items, outcome, d.day).length,
+              items && counted(items, outcome, d.day).length,
               // The figure is all the cell shows, so the name has it too, as in the table per repository.
               `${shortDay(d.day)}: ${number(values[at])} ${label.toLowerCase()},`,
             )
@@ -455,37 +550,43 @@ export class DashboardPage {
     return { params, text, name: `${figure} ${text.toLowerCase()}` };
   }
 
+  private async get<T>(
+    path: string,
+    query: Record<string, string>,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<T> {
+    const named: Record<string, string> = repo ? { repo } : {};
+    const response = await this.api.get(
+      `${path}?${new URLSearchParams({ ...query, ...named })}`,
+      signal,
+    );
+    if (!response.ok) {
+      throw new Error(`${path}: ${response.status}`);
+    }
+    return (await response.json()) as T;
+  }
+
   private async read(
     current: Range,
     before: Range,
     repo: string,
     signal: AbortSignal,
   ): Promise<Figures> {
-    const named: Record<string, string> = repo ? { repo } : {};
-    const get = async <T>(
-      path: string,
-      query: Record<string, string>,
-    ): Promise<T> => {
-      const response = await this.api.get(
-        `${path}?${new URLSearchParams({ ...query, ...named })}`,
-        signal,
-      );
-      if (!response.ok) {
-        throw new Error(`${path}: ${response.status}`);
-      }
-      return (await response.json()) as T;
-    };
     const zone = browserZone();
-    const [trends, totals, earlier, report] = await Promise.all([
-      get<ReadTrends>("/v1/trends", { ...current, time_zone: zone }),
-      get<ReadTotals>("/v1/totals", current),
-      get<ReadTotals>("/v1/totals", before),
-      // The figures are shown without it too.
-      get<ReadReport>("/v1/report", current).catch(() => null),
+    const [trends, totals, earlier] = await Promise.all([
+      this.get<ReadTrends>(
+        "/v1/trends",
+        { ...current, time_zone: zone },
+        repo,
+        signal,
+      ),
+      this.get<ReadTotals>("/v1/totals", current, repo, signal),
+      this.get<ReadTotals>("/v1/totals", before, repo, signal),
     ]);
     if (!signal.aborted && !repo) {
       this.seen.set(trends.repos.map((r) => r.repo));
     }
-    return { trends, totals, before: earlier, report, range: current };
+    return { trends, totals, before: earlier, range: current };
   }
 }

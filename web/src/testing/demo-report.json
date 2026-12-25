@@ -34,7 +34,11 @@
     "review_rounds_per_item": 0.6153846153846154,
     "new_findings_per_merged_item": [
       {
-        "kind": "unknown",
+        "kind": "criterion-missed",
+        "findings_per_merged_item": 0
+      },
+      {
+        "kind": "test-missing",
         "findings_per_merged_item": 0.2
       }
     ],

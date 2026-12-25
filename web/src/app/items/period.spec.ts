@@ -94,7 +94,9 @@ describe('the items of a period', () => {
   });
 
   it('lists every item of the period without an outcome, for one repository when filtered', async () => {
-    dispatcher.report = report(demo.items.filter((i) => i.repo === 'acme/mobile'));
+    dispatcher.report = report({
+      items: demo.items.filter((i) => i.repo === 'acme/mobile'),
+    });
     await render(path({ repo: 'acme/mobile' }));
     expect(shown()).toHaveLength(4);
     const asked = dispatcher.requests.find((r) => r.url.pathname === '/v1/report')!.url.searchParams;
@@ -103,22 +105,24 @@ describe('the items of a period', () => {
   });
 
   it('names lead time, sessions, cost and rounds, and what else happened', async () => {
-    dispatcher.report = report([
-      reportItem({
-        number: 101,
-        outcome: 'merged',
-        merged_at: '2026-12-22T10:00:00Z',
-        lead_seconds: 3600,
-        sessions: { implement: 1, review: 2 },
-        cost_usd: 1.5,
-        sessions_without_cost: 1,
-        review_rounds: 2,
-        handed_over_at: ['2026-12-22T09:00:00Z'],
-        conflicts: 2,
-        lease_losses: 1,
-        reverted: true,
-      }),
-    ]);
+    dispatcher.report = report({
+      items: [
+        reportItem({
+          number: 101,
+          outcome: 'merged',
+          merged_at: '2026-12-22T10:00:00Z',
+          lead_seconds: 3600,
+          sessions: { implement: 1, review: 2 },
+          cost_usd: 1.5,
+          sessions_without_cost: 1,
+          review_rounds: 2,
+          handed_over_at: ['2026-12-22T09:00:00Z'],
+          conflicts: 2,
+          lease_losses: 1,
+          reverted: true,
+        }),
+      ],
+    });
     await render(path());
     const row = clean(rows()[0].closest('tr')!);
     for (const text of [
@@ -145,7 +149,9 @@ describe('the items of a period', () => {
           cost_usd: value,
           review_rounds: value ?? 0,
         });
-      dispatcher.report = report([figures(1, 2), figures(2, null), figures(3, 1), figures(4, 3)]);
+      dispatcher.report = report({
+        items: [figures(1, 2), figures(2, null), figures(3, 1), figures(4, 3)],
+      });
       await render(path());
       const numbers = () => shown().map((key) => Number(key.split('#')[1]));
       // Sessions and rounds have no missing value: an item without any has 0.
