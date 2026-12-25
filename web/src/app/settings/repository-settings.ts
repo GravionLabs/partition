@@ -24,6 +24,7 @@ import {
   sectionChanges,
   sectionField,
   switches,
+  withChanges,
 } from './repository';
 import { inForce } from './labels';
 import { formStyles, injectForm } from './setting-form';
@@ -610,10 +611,7 @@ export class RepositorySettings {
     }
     // Only what is refused now is marked, so that the focus goes there.
     Object.values(this.forms).forEach((form) => form.clear());
-    const over = (current: unknown) => ({
-      ...(current as Repository),
-      ...changes,
-    });
+    const over = (current: unknown) => withChanges(current as Repository, changes);
     this.sent.set(what);
     save.ask(over(this.value()), over);
   }

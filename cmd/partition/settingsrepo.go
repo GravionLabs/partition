@@ -7,7 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +33,21 @@ func labelList(s string) []string {
 		}
 	}
 	return out
+}
+
+var everyForm = regexp.MustCompile(`^([1-9][0-9]{0,3})([dw])$`)
+
+// parseEvery reads the number of a rhythm with its unit.
+func parseEvery(value string) (days, weeks int, err error) {
+	m := everyForm.FindStringSubmatch(value)
+	if m == nil {
+		return 0, 0, fmt.Errorf("%q is not a number of days or weeks, such as 1d or 2w, or 0", value)
+	}
+	n, err := strconv.Atoi(m[1])
+	if m[2] == "d" {
+		return n, 0, err
+	}
+	return 0, n, err
 }
 
 // repoCommand runs partition settings repo.
@@ -73,6 +90,17 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	reviewEvery := flags.Int("review-every", 0, "review the project every so many weeks, 1 to 26; 0 ends the rhythm")
 	reviewAt := flags.String("review-at", "", "the time of day of a review by rhythm, HH:MM")
 	reviewZone := flags.String("review-time-zone", "", "the time zone of --review-at, such as Europe/Berlin")
+	type logFlags struct {
+		kind, name      string
+		every, at, zone *string
+	}
+	var logRhythms []logFlags
+	for _, k := range []struct{ kind, name string }{{flow.KindObserve, "observe"}, {flow.KindLearn, "learn"}} {
+		logRhythms = append(logRhythms, logFlags{kind: k.kind, name: k.name,
+			every: flags.String(k.name+"-every", "", k.name+" every so many days or weeks, such as 1d or 2w; 0 ends the rhythm"),
+			at:    flags.String(k.name+"-at", "", "the time of day of "+k.name+" by rhythm, HH:MM"),
+			zone:  flags.String(k.name+"-time-zone", "", "the time zone of --"+k.name+"-at, such as Europe/Berlin")})
+	}
 	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, refine-at, review-proposals-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
@@ -194,26 +222,50 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.RefineAt = nil
 			}
 		}
-		if given["review-every"] || given["review-at"] || given["review-time-zone"] {
-			rhythm, held := r.Rhythms[flow.KindProjectReview]
-			if given["review-every"] && *reviewEvery == 0 {
-				if given["review-at"] || given["review-time-zone"] {
-					return errors.New("--review-every 0 ends the rhythm; it takes no other key of it")
+		// rhythm sets the rhythm of one kind: every takes the flag of its number
+		// into the rhythm, and ends says that it is 0.
+		rhythm := func(kind, name, what string, ends bool, at, zone string, every func(*config.Rhythm) error) error {
+			if !given[name+"-every"] && !given[name+"-at"] && !given[name+"-time-zone"] {
+				return nil
+			}
+			value, held := r.Rhythms[kind]
+			if given[name+"-every"] && ends {
+				if given[name+"-at"] || given[name+"-time-zone"] {
+					return fmt.Errorf("--%s-every 0 ends the rhythm; it takes no other key of it", name)
 				}
-				delete(r.Rhythms, flow.KindProjectReview)
-			} else {
-				if !held && !given["review-every"] {
-					return errors.New("there is no rhythm of reviews: name --review-every")
+				delete(r.Rhythms, kind)
+				return nil
+			}
+			if !held && !given[name+"-every"] {
+				return fmt.Errorf("there is no rhythm of %s: name --%s-every", what, name)
+			}
+			if given[name+"-every"] {
+				if err := every(&value); err != nil {
+					return err
 				}
-				if given["review-every"] {
-					rhythm.EveryWeeks = *reviewEvery
+			}
+			text(name+"-at", &value.At, at)
+			text(name+"-time-zone", &value.TimeZone, zone)
+			if r.Rhythms == nil {
+				r.Rhythms = map[string]config.Rhythm{}
+			}
+			r.Rhythms[kind] = value
+			return nil
+		}
+		if err := rhythm(flow.KindProjectReview, "review", "reviews", *reviewEvery == 0, *reviewAt, *reviewZone,
+			func(v *config.Rhythm) error { v.EveryWeeks = *reviewEvery; return nil }); err != nil {
+			return err
+		}
+		for _, f := range logRhythms {
+			if err := rhythm(f.kind, f.name, f.name, *f.every == "0", *f.at, *f.zone, func(v *config.Rhythm) error {
+				days, weeks, err := parseEvery(*f.every)
+				if err != nil {
+					return fmt.Errorf("--%s-every: %w", f.name, err)
 				}
-				text("review-at", &rhythm.At, *reviewAt)
-				text("review-time-zone", &rhythm.TimeZone, *reviewZone)
-				if r.Rhythms == nil {
-					r.Rhythms = map[string]config.Rhythm{}
-				}
-				r.Rhythms[flow.KindProjectReview] = rhythm
+				v.EveryDays, v.EveryWeeks = days, weeks
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
@@ -308,7 +360,15 @@ func showRhythms(ctx context.Context, s *store.Store, r config.Repo, stdout io.W
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "  %s every %d weeks: next due %s", st.Kind, st.EveryWeeks, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
+		number, unit := st.EveryWeeks, "week"
+		if st.EveryDays > 0 {
+			number, unit = st.EveryDays, "day"
+		}
+		every := fmt.Sprintf("%d %s", number, unit)
+		if number != 1 {
+			every += "s"
+		}
+		fmt.Fprintf(stdout, "  %s every %s: next due %s", st.Kind, every, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
 		if st.Reason != "" {
 			fmt.Fprintf(stdout, "; none starts: %s", clean(st.Reason))
 		}

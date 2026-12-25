@@ -41,9 +41,13 @@ type TaskRequest struct {
 	Limit int
 	// AllowCost starts a task past its cost limits, and Now is the clock of
 	// those limits and, of flow.KindObserve, of the day; nil is time.Now. Only
-	// the kinds flow.KindObserve and flow.KindProjectReview have them.
+	// the kinds flow.KindObserve, flow.KindLearn and flow.KindProjectReview
+	// have them.
 	AllowCost bool
 	Now       func() time.Time
+	// byRhythm says that a rhythm starts the task: its time, and not the 24
+	// hours since the last observation, says when the next one is.
+	byRhythm bool
 }
 
 // StartTask starts a task of a kind on the latest version of its flow. It
@@ -83,7 +87,9 @@ func StartTask(ctx context.Context, s *store.Store, flows *flow.Registry, reques
 	}
 	switch request.Kind {
 	case flow.KindObserve:
-		task.Check = observeLimits(s, request.AllowCost, now())
+		task.Check = observeLimits(s, request.AllowCost, request.byRhythm, now())
+	case flow.KindLearn:
+		task.Check = learnLimits(s, request.AllowCost, request.byRhythm, now())
 	case flow.KindProjectReview:
 		task.Check = projectReviewLimits(s, request.AllowCost, now())
 	}

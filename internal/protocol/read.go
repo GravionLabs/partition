@@ -548,13 +548,17 @@ const (
 	RhythmWaiting    = "waiting"
 	RhythmUnread     = "github_unread"
 	RhythmRefused    = "refused"
+	// RhythmProposals: too many proposals are open for an observation.
+	RhythmProposals = "open_proposals"
 )
 
 // ReadRhythm is the rhythm of a kind of task in a repository.
 type ReadRhythm struct {
-	Repo       string `json:"repo"`
-	Kind       string `json:"kind"`
-	EveryWeeks int    `json:"every_weeks"`
+	Repo string `json:"repo"`
+	Kind string `json:"kind"`
+	// One of EveryDays and EveryWeeks is set; a project review has weeks.
+	EveryDays  int    `json:"every_days,omitempty"`
+	EveryWeeks int    `json:"every_weeks,omitempty"`
 	At         string `json:"at"`
 	TimeZone   string `json:"time_zone"`
 	// NextDue is when the next task is due; in the past while it does not

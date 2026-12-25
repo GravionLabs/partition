@@ -1,5 +1,5 @@
-// The limits of the known cost of the kinds of task that have some: observe and
-// project-review. Both are of one repository.
+// The limits of the known cost of the kinds of task that have some: observe,
+// learn and project-review. All are of one repository.
 
 package dispatcher
 
@@ -37,6 +37,8 @@ type costKind struct {
 var costKinds = map[string]costKind{
 	flow.KindObserve: {EventObserveLimits, "observe-limits/", CostLimits{
 		RunCostUSD: flow.DefaultObserveRunCostUSD, WeekCostUSD: flow.DefaultObserveWeekCostUSD}},
+	flow.KindLearn: {EventLearnLimits, "learn-limits/", CostLimits{
+		RunCostUSD: flow.DefaultLearnRunCostUSD, WeekCostUSD: flow.DefaultLearnWeekCostUSD}},
 	flow.KindProjectReview: {EventProjectReviewLimits, "project-review-limits/", CostLimits{
 		RunCostUSD: flow.DefaultProjectReviewRunCostUSD, WeekCostUSD: flow.DefaultProjectReviewWeekCostUSD}},
 }

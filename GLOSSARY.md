@@ -298,9 +298,9 @@ _Avoid_: project audit, `flow:review` (which reviews an application for an issue
 
 ### Rhythm
 
-A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many weeks at a time of day of a time zone.
+A rhythm is how often, set per repository, the dispatcher starts a task of a kind by itself: every so many days or weeks at a time of day of a time zone, for `project-review` in weeks only, and also for `observe` and `learn`.
 
-Names: command line `settings repo set --review-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
+Names: command line `settings repo set --review-every`, `--observe-every` and `--learn-every`; protocol `rhythms` and `rhythm.noted`; labels none; web app "Review rhythm".
 
 _Avoid_: schedule (which is that of the slots of a worker), timer, cron
 

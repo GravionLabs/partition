@@ -31,6 +31,9 @@ const (
 	EventRulesAccepted = "rules.accepted"
 	// EventRuleRefused records a proposal that is not kept, and why.
 	EventRuleRefused = "rules.proposal_refused"
+	// EventLearnLimits records the cost limits of learn tasks in
+	// partition.yaml, as EventObserveLimits does those of observations.
+	EventLearnLimits = "learn.limits"
 )
 
 const (
@@ -56,6 +59,27 @@ func LearnSince(ctx context.Context, s *store.Store, repo string, now time.Time)
 		return err
 	})
 	return since, err
+}
+
+// learnLimits refuses the start of a learn task after a cost limit was passed,
+// unless a person allows it, and a start by a rhythm while one of the
+// repository runs.
+func learnLimits(s *store.Store, allowCost, byRhythm bool, now time.Time) func(context.Context, store.Tx, string) error {
+	return func(ctx context.Context, tx store.Tx, repo string) error {
+		runs, week, err := taskRuns(ctx, s, tx, repo, flow.KindLearn, now)
+		if err != nil {
+			return err
+		}
+		// By hand, an open one is the task that is asked for again, unless the
+		// cause names another: the store tells.
+		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return !taskEnded(r.Step) }); i >= 0 && byRhythm {
+			return fmt.Errorf("%s still runs for %s", runs[i].Ref, repo)
+		}
+		if allowCost {
+			return nil
+		}
+		return costPassed(ctx, s, flow.KindLearn, runs, week)
+	}
 }
 
 // LearnInput is what the prompt of a learn task says at {input}: the findings

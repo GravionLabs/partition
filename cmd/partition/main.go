@@ -177,7 +177,10 @@ Commands:
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended, --review-every,
-                                 --review-at, --review-time-zone
+                                 --review-at, --review-time-zone,
+                                 --observe-every, --observe-at,
+                                 --observe-time-zone, --learn-every,
+                                 --learn-at, --learn-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
@@ -212,6 +215,7 @@ Commands:
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
                                  which reports what went wrong since --since,
+                                 without it since the last one,
                                  learn, which proposes rules for findings that
                                  come back since --since, project-review,
                                  which reviews a repository as a project and
