@@ -95,4 +95,24 @@ fi
 # The tests of deploy start a demo, and the race detector slows them and the
 # random runs past the 10 minutes go test allows a package by default, on the
 # runner of CI above all.
-go test -race -timeout 30m "${packages[@]}"
+#
+# deploy comes last and alone: it starts and stops containers, and on Linux each
+# changes the networks of the machine, upon which Chrome gives up every request
+# that is open (ERR_NETWORK_CHANGED). The browser tests of other packages would
+# fail by it.
+listed=$(go list "${packages[@]}")
+beside=() alone=()
+while IFS= read -r package; do
+	case $package in
+	*/partition/deploy) alone+=("$package") ;;
+	*) beside+=("$package") ;;
+	esac
+done <<<"$listed"
+failed=0
+if [[ ${#beside[@]} -gt 0 ]]; then
+	go test -race -timeout 30m "${beside[@]}" || failed=1
+fi
+if [[ ${#alone[@]} -gt 0 ]]; then
+	go test -race -timeout 30m "${alone[@]}" || failed=1
+fi
+exit "$failed"

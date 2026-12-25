@@ -441,7 +441,10 @@ func fake(t *testing.T) (dir string, env []string) {
 	for _, name := range []string{"npm", "node", "gofmt"} {
 		files["bin/"+name] = script
 	}
-	files["bin/go"] = script + "if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n"
+	files["bin/go"] = "#!/bin/sh\nif [ \"$1\" = list ]; then shift; [ \"$*\" = ./... ] && set -- ./a ./deploy ./b; " +
+		"for p; do echo \"example.com/partition/${p#./}\"; done; exit; fi\n" + strings.TrimPrefix(script, "#!/bin/sh\n") +
+		"if [ \"$1\" = run ]; then printf '%s' \"$PLAN\"; exit \"${PLAN_STATUS:-0}\"; fi\n" +
+		"[ \"$1\" != test ] || exit \"${TEST_STATUS:-0}\"\n"
 	// Without Docker: no database is started.
 	files["bin/docker"] = "#!/bin/sh\nexit 1\n"
 	write(t, dir, files)
@@ -459,7 +462,11 @@ func TestVerify(t *testing.T) {
 	site := func(full string) []string {
 		return []string{"npm ci full=" + full + " in site", "npm test full=" + full + " in site", "npm run build full=" + full + " in site"}
 	}
-	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", "go test -race -timeout 30m ./... full=1"})
+	tested := func(packages ...string) string {
+		return "go test -race -timeout 30m example.com/partition/" + strings.Join(packages, " example.com/partition/") + " full="
+	}
+	// The containers of deploy take the network from the browsers of the others.
+	everything := slices.Concat(app, site("1"), []string{"go vet ./... full=1", tested("a", "b") + "1", tested("deploy") + "1"})
 	for _, c := range []struct {
 		name, plan, status string
 		args               []string
@@ -470,16 +477,18 @@ func TestVerify(t *testing.T) {
 		{name: "a selection that fails", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", status: "1", want: everything},
 		{name: "a selection that says nothing", args: []string{"--changed"}, want: everything},
 		{name: "packages", args: []string{"--changed", "abc"}, plan: "all=0\nweb=none\nsite=0\npackage=./a\npackage=./b\n",
-			want: []string{"go vet ./... full=", "go test -race -timeout 30m ./a ./b full="}},
+			want: []string{"go vet ./... full=", tested("a", "b")}},
+		{name: "deploy alone", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\npackage=./deploy\n",
+			want: []string{"go vet ./... full=", tested("deploy")}},
 		{name: "the site", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=1\npackage=./a\n",
-			want: slices.Concat(site(""), []string{"go vet ./... full=", "go test -race -timeout 30m ./a full="})},
+			want: slices.Concat(site(""), []string{"go vet ./... full=", tested("a")})},
 		// The selection of a base commit that does not know the site.
 		{name: "a selection without a word on the site", args: []string{"--changed"}, plan: "all=0\nweb=none\n",
 			want: slices.Concat(site(""), []string{"go vet ./... full="})},
 		{name: "the app for a test", args: []string{"--changed"}, plan: "all=0\nweb=build\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", "go test -race -timeout 30m ./a full="}},
+			want: []string{"npm ci full=", "npm run build full=", "go vet ./... full=", tested("a")}},
 		{name: "the web app", args: []string{"--changed"}, plan: "all=0\nweb=all\nsite=0\npackage=./a\n",
-			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", "go test -race -timeout 30m ./a full="}},
+			want: []string{"npm ci full=", "npm run lint full=", "npm test full=", "npm run build full=", "go vet ./... full=", tested("a")}},
 		{name: "no test", args: []string{"--changed"}, plan: "all=0\nweb=none\nsite=0\n", want: []string{"go vet ./... full="}},
 	} {
 		dir, env := fake(t)
@@ -509,8 +518,19 @@ func TestVerify(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
-	// Without Node.js the site and the web app are left out, and it says so.
+	// A failure of the first tests does not hide those of deploy, and is kept.
 	dir, env := fake(t)
+	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
+	git(t, dir, "init", "--quiet")
+	cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--changed")
+	cmd.Env = append(env, "PLAN=all=0\nweb=none\nsite=0\npackage=./deploy\npackage=./a\n", "TEST_STATUS=1")
+	out, err := cmd.CombinedOutput()
+	log, _ := os.ReadFile(filepath.Join(dir, "log"))
+	if err == nil || !strings.Contains(string(log), tested("a")) || !strings.Contains(string(log), tested("deploy")) {
+		t.Errorf("tests that fail: %v, %s\n%s", err, out, log)
+	}
+	// Without Node.js the site and the web app are left out, and it says so.
+	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script), "web/x": "", "site/x": ""})
 	git(t, dir, "init", "--quiet")
 	bin := filepath.Join(dir, "bin")
@@ -530,7 +550,7 @@ func TestVerify(t *testing.T) {
 	}
 	without := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"))
 	without.Env = append(env, "PATH="+bin)
-	out, err := without.CombinedOutput()
+	out, err = without.CombinedOutput()
 	for _, want := range []string{"the web app in web/ is not built", "the site in site/ is not built or tested"} {
 		if err != nil || !strings.Contains(string(out), want) {
 			t.Errorf("without Node.js: %v, not said: %q in %s", err, want, out)
@@ -539,7 +559,7 @@ func TestVerify(t *testing.T) {
 
 	dir, env = fake(t)
 	write(t, dir, map[string]string{"scripts/verify.sh": string(script)})
-	cmd := exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--change")
+	cmd = exec.Command("bash", filepath.Join(dir, "scripts/verify.sh"), "--change")
 	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "usage:") {
 		t.Errorf("an unknown argument: %v, %s", err, out)
