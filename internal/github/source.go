@@ -61,6 +61,8 @@ type Source struct {
 	releases map[string]releaseHeads
 	// pauses is nil until UsePauses.
 	pauses Pauses
+	// collecting is nil until UseCollecting.
+	collecting func(ctx context.Context, repo string) ([]int, error)
 	// due holds the repositories Wake named that no read has begun for since.
 	due map[string]bool
 	// blocked holds the issues that wait only for open blockers, read those
@@ -142,6 +144,13 @@ type Items interface {
 // first observation.
 func (s *Source) UseItems(items Items) {
 	s.items = items
+}
+
+// UseCollecting makes the source read the comments of the open collecting
+// issues of refine runs, whose numbers of returns for a repository, at each
+// read and webhook. It is called before the first observation.
+func (s *Source) UseCollecting(of func(ctx context.Context, repo string) ([]int, error)) {
+	s.collecting = of
 }
 
 // lock serializes the reads and appends of one item or pull request, so an
@@ -273,6 +282,9 @@ func (s *Source) ObserveItem(ctx context.Context, via Via, repo string, number i
 		return nil
 	}
 	if !gone {
+		if err := s.observeAnswers(ctx, via, repo, number, i); err != nil {
+			return err
+		}
 		if err := s.observePlan(ctx, via, repo, number, i); err != nil {
 			return err
 		}

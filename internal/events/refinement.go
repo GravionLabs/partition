@@ -6,7 +6,28 @@ package events
 import (
 	"fmt"
 	"strings"
+	"time"
 )
+
+// RefineCommented is the event of a comment of an author with write access in
+// an open collecting issue.
+const RefineCommented = "refine.commented"
+
+// RefineCommentKey is one per comment: a later edit appends nothing.
+func RefineCommentKey(repo string, issue int, comment int64) string {
+	return fmt.Sprintf("%s#%d/%s/%d", repo, issue, RefineCommented, comment)
+}
+
+// RefineComment is the payload of RefineCommented.
+type RefineComment struct {
+	Repo string `json:"repo"`
+	// Issue is the collecting issue.
+	Issue  int       `json:"issue"`
+	ID     int64     `json:"id"`
+	Author string    `json:"author"`
+	Text   string    `json:"text"`
+	At     time.Time `json:"at"`
+}
 
 // RefinementMark is the first line of the collecting issue of a run. of tells
 // runs of one number apart, for example those of two instances.
