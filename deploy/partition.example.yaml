@@ -87,6 +87,18 @@ github:
 #   acme/shop:
 #     release: {faults: propose}
 
+# Project reviews of one or several repositories start with
+#   partition task start project-review acme/website acme/shop
+# one task each, one at a time per repository. After a review whose known cost
+# passed run_cost_usd, or while those of 7 days passed week_cost_usd, a start in
+# that repository needs --allow-cost. The values here are the defaults; observe
+# has the same two keys, by default 5 and 20. Both are read at the start of the
+# dispatcher.
+# tasks:
+#   project-review:
+#     run_cost_usd: 25
+#     week_cost_usd: 100
+
 flows:
   standard:
     flow: default

@@ -80,8 +80,8 @@ routes: [{policy: standard}]
 `
 
 // startDispatcher builds version 1.0.0, sets up a migrated database and starts it
-// with the backup section.
-func startDispatcher(t *testing.T, backup string) *startedDispatcher {
+// with the further sections of partition.yaml.
+func startDispatcher(t *testing.T, sections string) *startedDispatcher {
 	t.Helper()
 	url := storetest.NewMigratedDatabase(t, store.Migrate)
 	t.Setenv(envDatabaseURL, url)
@@ -102,7 +102,7 @@ func startDispatcher(t *testing.T, backup string) *startedDispatcher {
 		t.Fatalf("cert init = %d: %s", code, errOut.String())
 	}
 	d.print = out.String()[strings.Index(out.String(), "sha256:"):][:len("sha256:")+64]
-	if err := os.WriteFile(d.config, []byte(exchangeConfig+backup), 0o600); err != nil {
+	if err := os.WriteFile(d.config, []byte(exchangeConfig+sections), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
