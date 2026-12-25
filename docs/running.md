@@ -248,6 +248,7 @@ Each worker needs its own `worker.yaml`, copied from `deploy/worker.example.yaml
 - `slots`, `tags`, `repositories`: as the machine has them;
 - `dispatcher_fingerprint`: the fingerprint of step 2;
 - `harnesses[].accounts`: exactly one account name of this machine's `claude` login.
+- `inherit` (optional): the variables a session takes over beyond the [default](worker.md#environment-of-a-session), such as `CARGO_HOME` or `GH_TOKEN`; `partition worker --check` prints those held back.
 - `max_slots`, `root` (both optional): the bounds of this machine for the [settings of the store](worker.md#settings-of-the-dispatcher). Without `root` no path of the store is taken.
 
 Slots, shares, time limits and paths can also be set on `server` with [`partition settings worker`](configuration.md#settings-of-the-workers); a running worker applies them without a restart, and its file holds for the rest.
@@ -361,6 +362,7 @@ A worker started with `--pid-file` need not be stopped in step 1 when the new ve
 
 Exceptions:
 
+- **From a version without `inherit`.** After the update a session no longer gets the whole environment of the worker, only a [default list](worker.md#environment-of-a-session), so a build or a login that needs another variable fails until you name it in `inherit` of `worker.yaml`. After you installed the new version, run `partition worker --check` with the arguments of the worker to see what is held back. An older worker refuses the key, so it cannot be started with it: add it once the new version is installed. A worker reads the file only at its start or exchange, so after a change of a running new worker, run `partition restart --pid-file worker.pid` or stop and start it. Remove the key before you go back.
 - **From a version without the kind of an item (before migration `0008`).** The dispatcher must be stopped (step 2) and the database dumped before step 4. An older binary does not run on the new schema, so the dump is the only way back. Dump while Postgres runs, from the directory of `deploy/`, into a file with mode 0600 outside the repository:
 
   ```sh

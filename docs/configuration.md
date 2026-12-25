@@ -66,6 +66,21 @@ routes:
 
 The key is known by `default` from v10 on; with `draft`, or with an older `version`, it is refused. What it changes is in [flow.md](flow.md#reproduction-of-a-bug). A binary from before the key refuses it.
 
+The review after a fix can be narrowed to the findings and what changed since. It costs less and can miss a fault the first review overlooked, so try it on one repository first:
+
+```yaml
+flows:
+  narrow:
+    flow: default
+    repeat_review: changes
+
+routes:
+  - {repo: acme/shop, policy: narrow}
+  - policy: standard
+```
+
+The key is known by `default` from v11 on and refused like the one before. What the review is told, and how much it can miss, is in [flow.md](flow.md#the-review-after-a-fix). A binary from before the key refuses it.
+
 The policies may run different flows. `draft` opens a pull request and hands it over to a person at once, without a review, a fix or a merge ([flow.md](flow.md)):
 
 ```yaml
@@ -129,8 +144,8 @@ routes:
 Check the file and restart the dispatcher. `config check` and the start of the dispatcher name the flow and version per repository and route:
 
 ```text
-New items of acme/shop: flow default v10 (flows.trial).
-New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v10).
+New items of acme/shop: flow default v11 (flows.trial).
+New items of acme/api: flow default v5 (flows.standard, version set there; the latest is v11).
 ```
 
 To go back, remove the route of the trial, or give `trial` the older `version`, and restart. Only new items change: an item keeps the version it started on, so those of the trial finish on the newer one. An older version lacks the fixes of the newer ones: remove `version` once the trial is over. A step or role the named version does not know is refused; `conflict_budget` and `base_timeout_minutes` are accepted and have no effect on a version from before them. A binary from before `version` refuses the key.
@@ -284,6 +299,7 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | `flows.<name>.budget` | integer | `5` | worker sessions per item |
 | `flows.<name>.conflict_budget` | integer | `5` | sessions per item that solve conflicts with the base; they do not count against `budget`. The one of the route of an issue without a label also bounds the sessions of a [conflicting release pull request](flow.md#a-conflicting-release-pull-request) |
 | `flows.<name>.reproduction` | string | none | `required`: the implement session shows that its test fails without the fix, or says why no test can, and the review runs the test without the fix ([reproduction](flow.md#reproduction-of-a-bug)); left out asks for nothing. `default` from v10 on; refused for another flow and version |
+| `flows.<name>.repeat_review` | string | none | `changes`: the review after a fix looks at the findings of the review before and at what the branch changed since ([the review after a fix](flow.md#the-review-after-a-fix)); left out it is a full review. `default` from v11 on; refused for another flow and version |
 | `flows.<name>.gates` | list of strings | none | gates a merge must pass on top of those of the flow (`checks-green`, `approved-commit`); none can be taken away. `draft` never merges and takes none |
 | `flows.<name>.merge_method` | string | `squash` | `merge`, `squash` or `rebase`; the [solution of a conflicting release pull request](flow.md#a-conflicting-release-pull-request) is always merged with `merge` |
 | `flows.<name>.checks_timeout_minutes` | integer | `60` | the wait for the checks of an approved head, with review off of the head of the pull request |
@@ -559,7 +575,7 @@ When a message goes out, and how often it is tried, is in [running.md](running.m
 
 At start the dispatcher checks the file and exits with the file, the key and the reason when a key is unknown, or a flow, version, role, gate, prompt file or user it names does not exist. The file of `notify.url_file` is read and checked. A `web` section is checked too: its required keys, its addresses and the certificates of `web.ca_file`; the provider is not contacted. `partition config check <file>` runs the same checks without starting. Both name the flow and version of new items per repository and route. Without `PARTITION_DATABASE_URL` it checks the file only and says so; with it, also the repositories of the store with their users. A name of `routes` or `repositories` that the store does not hold is a warning. Neither contacts GitHub; what a repository lacks there says [`partition repo check`](running.md#check-a-repository).
 
-The file of a worker has a check of its own: `partition worker --check` with the arguments of the worker reads the token file and `worker.yaml`, and ends without contacting the dispatcher ([check the files](worker.md#check-the-files)).
+The file of a worker has a check of its own: `partition worker --check` with the arguments of the worker reads the token file and `worker.yaml`, prints the names of the variables no session gets, and ends without contacting the dispatcher ([check the files](worker.md#check-the-files)).
 
 ## Changes
 

@@ -57,8 +57,8 @@ export const routes: Routes = [
       },
       {
         path: 'items/:owner/:name/:number',
+        // No title here: the page names its item (PageTitle).
         loadComponent: () => import('./item/item').then((m) => m.ItemPage),
-        title: 'Item',
       },
     ],
   },
