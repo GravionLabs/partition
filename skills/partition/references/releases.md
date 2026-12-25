@@ -19,7 +19,7 @@ A release takes one commit of the base of a repository with a `release` section 
 
 ## Tasks
 
-A task is a session that delivers no issue; it costs money like any session ([start a task](https://github.com/GravionLabs/partition/blob/main/docs/running.md#start-a-task)).
+A task is a session that delivers no issue; it costs money like any session ([start a task](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#start-a-task)).
 
 | Command | When to use it |
 | :-- | :-- |

@@ -13,7 +13,7 @@ cp deploy/worker.example.yaml worker.yaml       # set the fingerprint, tags and 
 partition worker --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
-An admin can also add the worker in the [web app](running.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
+An admin can also add the worker in the [web app](web-app.md#add-and-remove-workers), which shows the token once with a `worker.yaml` to begin with.
 
 The token file must have mode 0600, or the worker refuses to start. The token is the only credential the worker sends to the dispatcher. The session pushes and opens the pull request with the machine's own `gh` login, which stays on the machine.
 
@@ -27,7 +27,18 @@ After a change of `worker.yaml`, check it before the worker is started or exchan
 partition worker --check --dispatcher https://server.lan:8443 --token-file worker.token --config worker.yaml
 ```
 
-It reads the token file, `worker.yaml` and the files of the `--logs-` flags, prints nothing and ends with status 0, or names what is wrong. It contacts nobody, writes no pid file and pulls no job, so it also runs beside a running worker.
+It reads the token file, `worker.yaml` and the files of the `--logs-` flags and ends with status 0, or names what is wrong. It contacts nobody, writes no pid file and pulls no job, so it also runs beside a running worker.
+
+When the files are right it prints the names of the variables of its environment that [no session gets](#environment-of-a-session), never a value, and `Held back from sessions: none` when there are none. With a login variable among them it says what a session then needs:
+
+```text
+Held back from sessions:
+  CARGO_HOME
+  GH_TOKEN
+Among them GH_TOKEN: a session then needs a login stored on this machine, or the name in inherit of worker.yaml.
+```
+
+The names are those of the shell the command runs in. A worker that runs as a service has another environment: its log names them at each start.
 
 ## Exchange for the installed binary
 
@@ -75,6 +86,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `slots` | integer | required | sessions at once |
 | `max_slots` | integer | none | the most `slots` the [dispatcher](#settings-of-the-dispatcher) may send; `slots` may not be above it |
 | `root` | string | none | the folder below which [paths of the dispatcher](#paths) must lie; `~/` is the home directory; without it every such path is refused |
+| `inherit` | list of strings or `all` | none | names of variables a session takes over [beyond the default](#environment-of-a-session), or `all` of them |
 | `shares` | list | none | [divides the slots](#shares) among repositories |
 | `shares[].repo` | string | required | `owner/repo`, each once |
 | `shares[].slots` | integer | required | at least 1; the sum of all is at most `slots` |
@@ -97,7 +109,34 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
 
-`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots` and `root` are only in the file.
+`slots`, `shares`, `lend`, `time_limit`, `grace`, `repositories` and `worktree_dir` hold only as long as the dispatcher sends no value for them: see [settings of the dispatcher](#settings-of-the-dispatcher). `max_slots`, `root` and `inherit` are only in the file.
+
+## Environment of a session
+
+A session takes over a named list of variables from the environment of the worker. Every other one is held back. The default:
+
+| For | Variables |
+| :-- | :-- |
+| programs, home and temporary directories | `PATH`, `HOME`, `USERPROFILE`, `SystemRoot`, `TMPDIR`, `TMP`, `TEMP` |
+| certificates and proxies | `SSL_CERT_FILE`, `SSL_CERT_DIR`, `ALL_PROXY`, `all_proxy`, `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `NO_PROXY`, `no_proxy` |
+| user, shell, terminal and locale | `USER`, `LOGNAME`, `SHELL`, `TERM`, `TZ`, `LANG`, every `LC_` variable whose name does not contain `TOKEN`, `KEY`, `SECRET` or `PASSWORD` |
+| XDG base directories | `XDG_CACHE_HOME`, `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`, `XDG_DATA_DIRS`, `XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` |
+| the logins of `git`, `gh` and `claude` | `DBUS_SESSION_BUS_ADDRESS` (the key ring `gh` uses on Linux), `SSH_AUTH_SOCK`, `GH_HOST`, `GH_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` |
+
+The worker adds `PARTITION_RESULT`, `AGENT_EVENTS_DIR` and `PARTITION_TIER`.
+
+`inherit` adds names to the default:
+
+```yaml
+inherit: [CARGO_HOME, JAVA_HOME, DOCKER_HOST]
+```
+
+- Variables of a toolchain that is not at its usual place, such as `CARGO_HOME`, `JAVA_HOME` or `DOCKER_HOST`, are not in the default. Name them, else a build in a session does not find the toolchain.
+- A login of `gh` or of `claude` that exists only as a variable (`GH_TOKEN`, `GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`) is held back too. A session then needs a login stored on the machine, or the name in `inherit`. The worker's own calls of `git` and `gh` keep the whole environment, so the clone works and only the session fails.
+- A list may not name `PARTITION_DATABASE_URL` or `PARTITION_SERVICE`: no session gets them. An entry is the name of a variable, without a value or a pattern.
+- `inherit: all` hands a session the whole environment except those two, as before this key, and the worker warns at its start. It is kept for one release.
+
+At its start the worker logs the names it holds back (`variables held back from sessions`), never a value, and warns when a login variable is among them. [`partition worker --check`](#check-the-files) prints them.
 
 ## Settings of the dispatcher
 
@@ -158,7 +197,7 @@ Two workers on one machine need `repositories` folders of their own, also with p
 ## A job
 
 1. **Worktree.** The clone at `repositories` is made with `gh repo clone` when missing, then fetched. The worktree is `<clone>/<worktree_dir>/partition-<job>-<lease>`: detached at `ref` when it is a commit; on the branch `ref` when `origin` has it; else on a new branch `ref` from `origin/<base>`. The local branch is reset to that state; commits on it that no remote has get a [kept branch](#kept-branches) first. The job fails when a session that still runs, or a worktree partition did not make, has the branch.
-2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the environment of the worker without `PARTITION_DATABASE_URL` and the variable of its service, and with `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
+2. **Session.** `claude -p --output-format stream-json --verbose` runs in the worktree with the model of the job or of its tier. The prompt goes to stdin. The session gets the [variables it inherits](#environment-of-a-session) from the environment of the worker, and `PARTITION_RESULT`, `PARTITION_TIER` and `AGENT_EVENTS_DIR` ([what that opens](security.md#session)). An appended system prompt tells the session which shape to write and the time in UTC at which it is stopped, worked out from its start and the `time_limit` in force then. An implement, fix or repair session is also told that what is not pushed by then is lost to the next session; the others are told the time only. A worker that stops ([below](#stop)) may end a session earlier.
 3. **Result.** The file at `PARTITION_RESULT` holds the result object of `result_schema`, and may hold a `summary` of at most three sentences. A missing or invalid file, an error of the session or its time limit is `outcome: failed`; a session its account's limit ended is `cancelled` ([below](#account-limits)). A failure summary holds only fixed sentences, for a worktree that could not be prepared also the cause; the details, such as paths and the output of git, are in the log of the worker. With every result the worker reports what the session used: how long it ran, and turns, tokens and cost from the result line of its output ([protocol.md](protocol.md#result)).
 4. **Cleanup.** After the result the worktree is removed, with its uncommitted changes, unless the session left commits no remote has; then it is [kept](#kept-branches). A `.cleanup` file beside the worktree names it until this is done, so a failed cleanup, or that of a worker that died, is tried again at the next start and before the next job of the repository, at the paths in force then.
 
@@ -223,7 +262,7 @@ The worker writes a run in the [agent-events](https://github.com/GravionLabs/age
 
 While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
 
-A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
+A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [report.md](report.md#counted-figures).
 
 ## Command time
 

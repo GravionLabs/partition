@@ -139,6 +139,7 @@ func (w *Worker) harness(name string) (Harness, bool) {
 // at most its time limit, tries the installed binary and replaces itself with
 // it. When that fails it pulls jobs again.
 func (w *Worker) Run(ctx context.Context, now <-chan struct{}) error {
+	w.logInherited()
 	if err := w.register(ctx); err != nil {
 		if ctx.Err() != nil {
 			return nil

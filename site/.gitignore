@@ -5,6 +5,9 @@ dist/
 /src/content/docs/glossary.md
 /src/content/docs/running.md
 /src/content/docs/handover.md
+/src/content/docs/web-app.md
+/src/content/docs/tasks.md
+/src/content/docs/report.md
 /src/content/docs/issues.md
 /src/content/docs/commands.md
 /src/content/docs/environment.md

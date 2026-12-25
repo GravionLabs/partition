@@ -21,9 +21,10 @@ func bugPolicy() flow.Policy {
 	return p
 }
 
-// run is an item that goes through results of v10.
+// run is an item that goes through results of a version of the default flow.
 type run struct {
 	t        *testing.T
+	flow     flow.Flow
 	item     flow.Item
 	policy   flow.Policy
 	position int64
@@ -31,14 +32,19 @@ type run struct {
 
 func newRun(t *testing.T, policy flow.Policy) (*run, flow.Decision) {
 	t.Helper()
-	r := &run{t: t, policy: policy, item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
+	return newRunOf(t, flow.DefaultV10{}, policy)
+}
+
+func newRunOf(t *testing.T, f flow.Flow, policy flow.Policy) (*run, flow.Decision) {
+	t.Helper()
+	r := &run{t: t, flow: f, policy: policy, item: flow.Item{Repo: "o/r", Number: 7, Step: flow.StepNew}}
 	return r, r.event(flow.EventItemAccepted, `{}`)
 }
 
 func (r *run) event(typ, payload string) flow.Decision {
 	r.t.Helper()
 	r.position++
-	d := flow.DefaultV10{}.Decide(r.item, flow.Event{Position: r.position, Source: flow.SourceDispatcher,
+	d := r.flow.Decide(r.item, flow.Event{Position: r.position, Source: flow.SourceDispatcher,
 		Type: typ, Payload: json.RawMessage(payload)}, r.policy)
 	if err := flow.Check(r.item, r.policy, d); err != nil {
 		r.t.Fatal(err)
@@ -67,7 +73,12 @@ func (r *run) implemented(reproduction string) flow.Decision {
 // starts it.
 func (r *run) reviewed() flow.Decision {
 	r.t.Helper()
-	d := r.event(flow.EventPullRead, fmt.Sprintf(`{"request":%d,"pull":12,"head":"%s"}`, r.position, commitA))
+	return r.reviewedAt(commitA)
+}
+
+func (r *run) reviewedAt(head string) flow.Decision {
+	r.t.Helper()
+	d := r.event(flow.EventPullRead, fmt.Sprintf(`{"request":%d,"pull":12,"head":"%s"}`, r.position, head))
 	if len(d.Jobs) != 1 || d.Jobs[0].Role != flow.RoleReview {
 		r.t.Fatalf("decision %+v, want a review", d)
 	}

@@ -14,6 +14,8 @@ partition issue ready --check <owner/repo#n>
 
 It writes nothing and names every reason, such as the accept label, the mark, a skip label or an open blocker. It exits with 0 when the issue would be accepted. An issue that would be accepted and still does not run: see [state.md](state.md).
 
+Below `A session that delivers code will miss:` it, and `issue ready` before its question, name the parts the text lacks: a list of acceptance criteria, a `Touches:` line with a path, `Level: low|medium|high`, `Size: S|M|L`. They are warnings, not reasons why the issue is not taken. Tell the person of them before they accept; an issue for a report or a plan needs none of these parts. A changed text needs a new mark.
+
 ## Accept an issue
 
 ```sh
@@ -32,7 +34,7 @@ Without the database, name the label with `--label <label>`: the person says whi
 
 ## Refine
 
-A refine run checks several issues against the code and proposes new texts and questions ([refine runs](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs), [the commands](https://github.com/GravionLabs/partition/blob/main/docs/running.md#refine-several-issues)). Its sessions cost money. It changes no issue text and accepts nothing.
+A refine run checks several issues against the code and proposes new texts and questions ([refine runs](https://github.com/GravionLabs/partition/blob/main/docs/flow.md#refine-runs), [the commands](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-several-issues)). Its sessions cost money. It changes no issue text and accepts nothing.
 
 The repository needs `settings repo set --refine-issues` first, a change that needs its own yes:
 
@@ -48,7 +50,7 @@ partition refine discard <owner/repo>
 - `refine show` only reads: the open run, the state of each issue and, once its tasks ended, the collecting issue.
 - `refine discard` ends the open run, so that a new one can start.
 
-The person answers the questions in a comment on the collecting issue. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/running.md#refine-an-issue)).
+The person answers the questions in a comment on the collecting issue. For one issue only, without a run: `partition task start refine <owner/repo> --issue <n>`, then `partition task show <owner/repo#task-n>` ([refine an issue](https://github.com/GravionLabs/partition/blob/main/docs/tasks.md#refine-an-issue)).
 
 ## Priority
 
