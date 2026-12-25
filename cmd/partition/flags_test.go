@@ -12,8 +12,6 @@ import (
 )
 
 var (
-	// A flag set names its flags in this form when asked with -h.
-	helpFlag = regexp.MustCompile(`(?m)^  -([a-z][a-z-]*)`)
 	// A table of flags of docs/commands.md stands below a heading that names
 	// its commands.
 	flagHeading = regexp.MustCompile("^### (`partition [^`]+`(?:, `partition [^`]+`)*)$")
