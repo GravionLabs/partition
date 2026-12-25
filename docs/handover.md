@@ -34,7 +34,7 @@ Merge the pull request on GitHub with your own account. Do not give the item bac
 
 ### How it ends
 
-The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `close_issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
+The dispatcher sees the merge with its next read of GitHub (every 5 minutes by default) and records the item as `merged`. The page says that a person merged it after the handover, and the [report](running.md#report) counts it as merged by hand. Where `--close-issues` is on for the repository ([configuration.md](configuration.md)), the dispatcher closes the issue; else GitHub closes it only after a merge into the default branch, or you close it. The label `agent:handover` goes once the issue is closed.
 
 ![The page of the item acme/shop #103 in the step merged: it says that a person merged it after the handover, and the timeline shows the handover followed by the merge of pull request #206 by a person.](images/item-merged-by-person-light.png)
 

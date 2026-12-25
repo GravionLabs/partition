@@ -106,7 +106,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.
 - A person may run dispatcher, workers, database and sign-in as services of their own account ([ADR 0011](docs/adr/0011-dispatcher-and-workers-may-run-as-services-of-a-person.md)): partition brings example files in `deploy/`, installs and enables nothing, and has no system unit and no timer. The default compose files keep `restart: "no"`.
-- Name machines by role, `server` and `mac`, never by host name.
+- Name machines by role, `server` and `laptop`, never by host name.
 - An ADR stays `Proposed` until the owner accepts it. ADRs are not published on the site, and no page of it links to one.
 - Every finding is a new file `docs/research-log/<YYYY-MM-DD>-<slug>.md` in the [entry format](docs/research-log.md#entry-format); no index is edited. An issue or pull request that says a finding is in the research log means this folder.
 - GravionLabs/skills is read-only from here; the policy of its ADR 0029 is not changed from here.

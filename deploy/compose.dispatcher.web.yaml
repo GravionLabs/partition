@@ -1,5 +1,7 @@
 # Adds the web app to compose.dispatcher.yaml; partition.yaml needs its web
-# section, and the config directory web.crt and web.key.
+# section, and the config directory web.crt and web.key, made by
+# `partition cert server --cert web.crt --key web.key` with the CA of
+# `partition cert ca` (docs/running.md, "The dispatcher in a container").
 #   docker compose -f deploy/compose.dispatcher.yaml -f deploy/compose.dispatcher.web.yaml up -d
 services:
   dispatcher:
@@ -9,8 +11,8 @@ services:
       - --config=/etc/partition/partition.yaml
       - --cert=/etc/partition/dispatcher.crt
       - --key=/etc/partition/dispatcher.key
-      - --web-listen=dispatcher:8444
+      - --web-listen=dispatcher:8446
       - --web-cert=/etc/partition/web.crt
       - --web-key=/etc/partition/web.key
     ports:
-      - "${PARTITION_BIND_ADDRESS:-127.0.0.1}:${PARTITION_WEB_PORT-8444}:8444"
+      - "${PARTITION_BIND_ADDRESS:-127.0.0.1}:${PARTITION_WEB_PORT-8446}:8446"

@@ -73,6 +73,20 @@ func publishedPages(t *testing.T) []string {
 	return names
 }
 
+// ownPages returns the own pages of the site. The pages written from the
+// published files lie beside them.
+func ownPages(t *testing.T, published []string) []string {
+	t.Helper()
+	var own []string
+	for _, path := range filesBelow(t, "../site/src/content/docs") {
+		// The written glossary has another name than its source.
+		if name := filepath.Base(path); !slices.Contains(published, name) && name != "glossary.md" {
+			own = append(own, path)
+		}
+	}
+	return own
+}
+
 func read(t *testing.T, path string) string {
 	t.Helper()
 	content, err := os.ReadFile(path)
@@ -105,12 +119,8 @@ func TestPublishedTextsNameNothingOfOurs(t *testing.T) {
 	for _, page := range pages {
 		texts[page] = read(t, page)
 	}
-	// The own pages of the site; the pages written from docs/ lie beside them.
-	for _, path := range filesBelow(t, "../site/src/content/docs") {
-		// The written glossary lies there too, under another name than its source.
-		if !slices.Contains(pages, filepath.Base(path)) && filepath.Base(path) != "glossary.md" {
-			texts[path] = read(t, path)
-		}
+	for _, path := range ownPages(t, pages) {
+		texts[path] = read(t, path)
 	}
 	for _, path := range filesBelow(t, "../skills") {
 		texts[path] = read(t, path)
