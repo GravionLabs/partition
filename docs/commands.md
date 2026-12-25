@@ -67,8 +67,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings) |
-| `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `project-review` reviews a repository as a project | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings), [review a project](running.md#review-a-project) |
+| `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period), [review a project](running.md#review-a-project) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
 | `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](running.md#sign-in-at-the-command-line) |
