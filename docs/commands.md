@@ -343,4 +343,4 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
-| `--format <markdown|json>` | default `markdown` |
+| `--format <format>` | `markdown` or `json`, default `markdown` |

@@ -17,7 +17,9 @@ var (
 	// A table of flags of docs/commands.md stands below a heading that names
 	// its commands.
 	flagHeading = regexp.MustCompile("^### (`partition [^`]+`(?:, `partition [^`]+`)*)$")
-	flagRow     = regexp.MustCompile("^\\| `--([a-z][a-z-]*)(?:[ =][^`]*)?` \\|(.*)\\|$")
+	// A pipe in the code span of a flag is escaped: GitHub splits the cells
+	// of a table at it there too.
+	flagRow = regexp.MustCompile("^\\| `--([a-z][a-z-]*)(?:[ =](?:\\\\\\||[^`|])*)?` \\|(.*)\\|$")
 	// A flag that a command reads without a flag set is a string of its own.
 	handFlag = regexp.MustCompile(`"--([a-z][a-z-]*)"`)
 )
@@ -206,6 +208,19 @@ func TestFlagProblemsBothWays(t *testing.T) {
 	)
 	if len(got) != 3 {
 		t.Errorf("problems: %v", got)
+	}
+}
+
+func TestFlagRowRefusesAnUnescapedPipe(t *testing.T) {
+	t.Parallel()
+	for row, want := range map[string]bool{
+		"| `--format <format>` | `markdown` or `json` |": true,
+		"| `--format <markdown\\|json>` | the format |":  true,
+		"| `--format <markdown|json>` | the format |":    false,
+	} {
+		if got := flagRow.MatchString(row); got != want {
+			t.Errorf("%q: %v, want %v", row, got, want)
+		}
 	}
 }
 
