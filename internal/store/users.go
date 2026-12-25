@@ -109,6 +109,17 @@ func (s *Store) GrantedTx(ctx context.Context, tx Tx, user, repo string) (bool, 
 	return granted, err
 }
 
+// Granted reports whether a repository is granted to a user.
+func (s *Store) Granted(ctx context.Context, user, repo string) (bool, error) {
+	var granted bool
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		granted, err = s.GrantedTx(ctx, tx, user, repo)
+		return err
+	})
+	return granted, err
+}
+
 // GrantRepo lets the workers of a user take jobs of a repository (owner/name).
 // Granting twice is no error.
 func (s *Store) GrantRepo(ctx context.Context, user, repo string) error {

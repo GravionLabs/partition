@@ -212,7 +212,7 @@ partition settings repo on acme/shop --by alice
 (umask 077; partition token create alice laptop > laptop.token)
 ```
 
-A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels).
+A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
@@ -265,6 +265,33 @@ lend: true
 Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
+
+### Check a repository
+
+Before the first issue of a repository fails, ask what it lacks. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition repo check --config partition.yaml acme/shop
+partition repo check --config partition.yaml --base release/next acme/new   # not in the store yet
+```
+
+It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`; a line that is not `yes` says why, what to do and where that is documented. `unknown` is a read that failed or could not be made; the other lines are still answered. It ends with 0 when every required line is `yes` and with 1 otherwise; advice never changes that. A repository the store does not hold has no user, so it does not end with 0.
+
+| Required | |
+| :-- | :-- |
+| the app is installed for the repository | and not suspended |
+| each permission the switched-on features need | [settings of the app](github-app.md#settings-of-the-app); the line names the features |
+| the base branch exists | |
+| the user of the repository exists and has the grant | |
+| with a `release` section: each workflow it names is on the default branch, and the candidate workflow takes what partition sends | of [the candidate workflow](configuration.md#the-candidate-workflow) only what the file shows is read: the trigger `workflow_dispatch`, the inputs `commit` and `request`, no further required input, and `run-name` with `inputs.request` |
+
+| Advice | |
+| :-- | :-- |
+| the accept label and the labels partition writes exist | those of the switched-on features; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
+
+What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
 
 ## 5. Start the dispatcher on server
 
