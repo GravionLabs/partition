@@ -12,10 +12,10 @@ import {
 } from '@angular/core';
 import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import { Me } from '../data/me';
-import type { ReadItem, ReadMe } from '../data/read';
+import type { ReadItem } from '../data/read';
 
 /** A give-back without an answer after this long is taken as lost. */
 export const giveBackWithin = 30_000;
@@ -41,13 +41,9 @@ export const giveBackRefusals: Record<string, string> = {
 };
 
 /** Whether the item can be given back and the person may do it. */
-export function mayGiveBack(item: ReadItem, me: ReadMe | null): boolean {
+export function mayGiveBack(item: ReadItem, me: Me): boolean {
   return (
-    !!item.can_give_back &&
-    item.step === 'handover' &&
-    !item.inactive &&
-    !!me?.roles.includes('operator') &&
-    (me.roles.includes('admin') || item.user === me.user)
+    !!item.can_give_back && item.step === 'handover' && !item.inactive && me.operates(item.user)
   );
 }
 
@@ -113,7 +109,7 @@ const key = (item: { repo: string; number: number }) => `${item.repo}#${item.num
 export class GiveBack {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   private readonly me = inject(Me);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
@@ -133,7 +129,7 @@ export class GiveBack {
   protected readonly name = computed(() => `${this.asked()?.repo} #${this.asked()?.number}`);
   protected readonly offered = computed(() => {
     const item = this.item();
-    return !!item && mayGiveBack(item, this.me.me());
+    return !!item && mayGiveBack(item, this.me);
   });
 
   constructor() {

@@ -9,6 +9,8 @@ export const mergeRefusals: Record<string, string> = {
   closed: 'the pull request was closed',
   withdrawn: 'the issue was taken back',
   workflow_files: 'only a person may merge a change to workflow files',
+  gates: 'a gate of the flow does not hold',
+  not_the_sync: 'the pull request is not the one that was asked for to merge the branches',
 };
 
 /** A code of a refused merge in plain words; an unknown one as it is recorded. */

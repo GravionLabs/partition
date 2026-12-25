@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Ago } from './ago';
 import { KeepFocus } from './keep-focus';
 import { PriorityMark } from './priority-mark';
@@ -194,7 +194,7 @@ import { board } from './view';
   `,
 })
 export class Board {
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly view = computed(() => {

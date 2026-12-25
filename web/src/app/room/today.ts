@@ -1,15 +1,6 @@
-import { DOCUMENT } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  effect,
-  inject,
-  input,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { Api } from '../data/api';
+import { injectPolled } from '../data/poll';
 import type { ReadTotals } from '../data/read';
 import { Ago } from './ago';
 import { span } from './time';
@@ -102,32 +93,26 @@ export class Today {
   readonly now = input.required<number>();
 
   private readonly api = inject(Api);
-  private readonly document = inject(DOCUMENT);
-  protected readonly totals = signal<ReadTotals | null>(null);
-  protected readonly failed = signal(false);
-  /** The request that is out; a newer one ends it. */
-  private request = new AbortController();
-  /** The period and repository of what is shown. */
-  private shown = '';
-
-  constructor() {
-    effect(() => {
-      const repo = this.repo();
-      untracked(() => void this.read(repo));
-    });
-    const visible = () => {
-      if (this.document.visibilityState === 'visible') {
-        void this.read(this.repo());
-      }
+  private readonly figures = injectPolled<ReadTotals>(readEvery, () => {
+    const repo = this.repo();
+    const query = new URLSearchParams({
+      ...day(Date.now()),
+      ...(repo && { repo }),
+    }).toString();
+    return {
+      // Figures of another day or repository are not shown while these are read.
+      key: query,
+      read: async (signal) => {
+        const response = await this.api.get(`/v1/totals?${query}`, signal);
+        if (!response.ok) {
+          throw new Error(`totals: ${response.status}`);
+        }
+        return (await response.json()) as ReadTotals;
+      },
     };
-    const poll = setInterval(visible, readEvery);
-    this.document.addEventListener('visibilitychange', visible);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(poll);
-      this.document.removeEventListener('visibilitychange', visible);
-      this.request.abort();
-    });
-  }
+  });
+  protected readonly totals = this.figures.value;
+  protected readonly failed = this.figures.failed;
 
   protected readonly names = timeNames;
   protected readonly splits = splits;
@@ -139,37 +124,5 @@ export class Today {
   protected cost(totals: ReadTotals): string {
     const usd = totals.cost.usd;
     return usd === null ? 'missing' : dollars.format(usd);
-  }
-
-  private async read(repo: string): Promise<void> {
-    this.request.abort();
-    const request = (this.request = new AbortController());
-    const period = day(Date.now());
-    const query = new URLSearchParams({
-      ...period,
-      ...(repo && { repo }),
-    }).toString();
-    // Figures of another day or repository are not shown while these are read.
-    if (query !== this.shown) {
-      this.shown = query;
-      this.totals.set(null);
-      this.failed.set(false);
-    }
-    try {
-      const response = await this.api.get(`/v1/totals?${query}`, request.signal);
-      if (!response.ok) {
-        throw new Error(`totals: ${response.status}`);
-      }
-      const totals = (await response.json()) as ReadTotals;
-      if (!request.signal.aborted) {
-        this.totals.set(totals);
-        this.failed.set(false);
-      }
-    } catch {
-      // What was read before stays, with its age; an ended session shows with the next state.
-      if (!request.signal.aborted) {
-        this.failed.set(true);
-      }
-    }
   }
 }

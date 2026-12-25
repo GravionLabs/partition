@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { HxWebLayout, type HxNavGroup, type HxTopbarActionConfig } from '@gravionlabs/helix-app/web';
 import { Session } from './auth/session';
-import { DashboardStore } from './data/dashboard.store';
+import { StateStore } from './data/state.store';
 import { Follower } from './data/follower';
 import { Gate } from './gate';
 
@@ -42,8 +42,10 @@ import { Gate } from './gate';
   template: `
     <ng-template #person>
       <span role="status">
-        @if (dashboard.connection() === 'lost') {
+        @if (store.connection() === 'lost') {
           Connection lost
+        } @else if (store.stale()) {
+          Not up to date
         }
       </span>
       <span class="person" [title]="session.name()">{{ session.name() }}</span>
@@ -57,7 +59,7 @@ import { Gate } from './gate';
         <i class="pi pi-sign-out" aria-hidden="true"></i>
       </button>
     </ng-template>
-    @if (dashboard.view() === 'ready') {
+    @if (store.view() === 'ready') {
     <hx-web-layout
       appTitle="partition"
       brandIcon="favicon.svg"
@@ -72,7 +74,7 @@ import { Gate } from './gate';
 })
 export class App {
   protected readonly session = inject(Session);
-  protected readonly dashboard = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   private readonly person = viewChild.required<TemplateRef<unknown>>('person');
   protected readonly navGroups: HxNavGroup[] = [
     {

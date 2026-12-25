@@ -1,19 +1,16 @@
-import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
-  effect,
   inject,
   signal,
-  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HxPageHeader, HxStatCard } from '@gravionlabs/helix-ui';
 import { map } from 'rxjs';
 import { Api } from '../data/api';
+import { injectPolled } from '../data/poll';
 import type { ReadTotals, ReadTrends } from '../data/read';
 import { Ago } from '../room/ago';
 import { injectNow, injectRepoFilter } from '../room/page';
@@ -36,6 +33,9 @@ interface Card {
   value: string;
   change: string;
 }
+
+/** A period as a request names it. */
+type Range = ReturnType<typeof ranges>['current'];
 
 const shortDay = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -204,15 +204,24 @@ export class DashboardPage {
   protected readonly now = injectNow();
   private readonly api = inject(Api);
   private readonly router = inject(Router);
-  private readonly document = inject(DOCUMENT);
   protected readonly days = toSignal(
     inject(ActivatedRoute).queryParamMap.pipe(
       map((query): Days => (query.get('days') === '30' ? 30 : 7)),
     ),
     { initialValue: 7 as Days },
   );
-  protected readonly figures = signal<Figures | null>(null);
-  protected readonly failed = signal(false);
+  private readonly polled = injectPolled<Figures>(readEvery, () => {
+    const days = this.days();
+    const repo = this.filter.repo();
+    const { current, before } = ranges(Date.now(), days);
+    return {
+      // Figures of another period or repository are not shown while these are read.
+      key: `${current.since} ${days} ${repo}`,
+      read: (signal) => this.read(current, before, repo, signal),
+    };
+  });
+  protected readonly figures = this.polled.value;
+  protected readonly failed = this.polled.failed;
   /** The repositories of the last answers, also those without an item now. */
   private readonly seen = signal<string[]>([]);
   protected readonly repos = computed(() =>
@@ -332,31 +341,6 @@ export class DashboardPage {
       values: shares(worker, trends!.read_at),
     }));
   });
-  /** The request that is out; a newer one ends it. */
-  private request = new AbortController();
-  /** The period and repository of what is shown. */
-  private shown = '';
-
-  constructor() {
-    effect(() => {
-      const days = this.days();
-      const repo = this.filter.repo();
-      untracked(() => void this.read(days, repo));
-    });
-    const visible = () => {
-      if (this.document.visibilityState === 'visible') {
-        void this.read(this.days(), this.filter.repo());
-      }
-    };
-    const poll = setInterval(visible, readEvery);
-    this.document.addEventListener('visibilitychange', visible);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(poll);
-      this.document.removeEventListener('visibilitychange', visible);
-      this.request.abort();
-    });
-  }
-
   protected period(days: string): void {
     void this.router.navigate([], {
       queryParams: { days: days === '30' ? 30 : null },
@@ -364,47 +348,32 @@ export class DashboardPage {
     });
   }
 
-  private async read(days: Days, repo: string): Promise<void> {
-    this.request.abort();
-    const request = (this.request = new AbortController());
-    const { current, before } = ranges(Date.now(), days);
+  private async read(
+    current: Range,
+    before: Range,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<Figures> {
     const named: Record<string, string> = repo ? { repo } : {};
     const get = async <T>(path: string, query: Record<string, string>): Promise<T> => {
       const response = await this.api.get(
         `${path}?${new URLSearchParams({ ...query, ...named })}`,
-        request.signal,
+        signal,
       );
       if (!response.ok) {
         throw new Error(`${path}: ${response.status}`);
       }
       return (await response.json()) as T;
     };
-    // Figures of another period or repository are not shown while these are read.
-    const shown = `${current.since} ${days} ${repo}`;
-    if (shown !== this.shown) {
-      this.shown = shown;
-      this.figures.set(null);
-      this.failed.set(false);
-    }
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    try {
-      const [trends, totals, earlier] = await Promise.all([
-        get<ReadTrends>('/v1/trends', { ...current, time_zone: zone }),
-        get<ReadTotals>('/v1/totals', current),
-        get<ReadTotals>('/v1/totals', before),
-      ]);
-      if (!request.signal.aborted) {
-        this.figures.set({ trends, totals, before: earlier });
-        this.failed.set(false);
-        if (!repo) {
-          this.seen.set(trends.repos.map((r) => r.repo));
-        }
-      }
-    } catch {
-      // What was read before stays, with its age; an ended session shows with the next state.
-      if (!request.signal.aborted) {
-        this.failed.set(true);
-      }
+    const [trends, totals, earlier] = await Promise.all([
+      get<ReadTrends>('/v1/trends', { ...current, time_zone: zone }),
+      get<ReadTotals>('/v1/totals', current),
+      get<ReadTotals>('/v1/totals', before),
+    ]);
+    if (!signal.aborted && !repo) {
+      this.seen.set(trends.repos.map((r) => r.repo));
     }
+    return { trends, totals, before: earlier };
   }
 }

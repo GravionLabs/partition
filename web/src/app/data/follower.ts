@@ -3,7 +3,7 @@ import { DestroyRef, inject, Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Session } from '../auth/session';
 import { Api, SessionEnded } from './api';
-import { DashboardStore } from './dashboard.store';
+import { StateStore } from './state.store';
 import type { ReadEvent, ReadState } from './read';
 import { MessageParser } from './sse';
 
@@ -23,7 +23,7 @@ const answerWithin = 10_000;
 export class Follower {
   private readonly session = inject(Session);
   private readonly api = inject(Api);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   private readonly document = inject(DOCUMENT);
 
   /** Every event of the stream, also one the shown state already contains. */
@@ -116,6 +116,7 @@ export class Follower {
     this.again = false;
     this.failures = 0;
     this.store.rewind();
+    this.store.readFailed(false);
     this.store.connected('connecting');
     return this.run.signal;
   }
@@ -242,16 +243,20 @@ export class Follower {
         return;
       }
       if (response.status === 403) {
+        // Ends the view for an account without a link; any other refusal is a failed read.
+        this.store.readFailed(true);
         await this.refused(response);
         return;
       }
       if (!response.ok) {
+        this.store.readFailed(true);
         return;
       }
       const state = (await response.json()) as ReadState;
       if (signal.aborted) {
         return;
       }
+      this.store.readFailed(false);
       if (this.store.replace(state)) {
         this.cursor ??= state.position;
       } else {
@@ -259,8 +264,13 @@ export class Follower {
         setTimeout(() => !signal.aborted && void this.refresh(), 1_000);
       }
     } catch (error) {
-      if (error instanceof SessionEnded && !signal.aborted) {
+      if (signal.aborted) {
+        return;
+      }
+      if (error instanceof SessionEnded) {
         this.end('ended');
+      } else {
+        this.store.readFailed(true);
       }
     } finally {
       clearTimeout(unanswered);

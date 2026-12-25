@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Me } from '../data/me';
 import { GiveBack } from '../item/give-back';
 import { injectFolds } from './folds';
@@ -16,7 +16,6 @@ import { Workers } from './workers';
 @Component({
   selector: 'app-control-room',
   imports: [GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
-  providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -201,7 +200,7 @@ import { Workers } from './workers';
   `,
 })
 export class ControlRoom {
-  protected readonly store = inject(DashboardStore);
+  protected readonly store = inject(StateStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
   protected readonly folds = injectFolds();
@@ -217,4 +216,9 @@ export class ControlRoom {
       (r) => !this.filter.repo() || r === this.filter.repo(),
     ),
   );
+
+  constructor() {
+    // Roles may have changed since another page read them.
+    inject(Me).outdate();
+  }
 }

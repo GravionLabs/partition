@@ -7,6 +7,7 @@ import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
 import { Session } from '../auth/session';
 import { FETCH } from '../data/api';
+import { Me } from '../data/me';
 import { Follower } from '../data/follower';
 import type { ReadSetting, ReadWorker } from '../data/read';
 import {
@@ -193,6 +194,20 @@ describe('SettingsPage', () => {
     await open(server);
     expect(text(main())).toContain('No schedule');
     expect(text(main())).toContain('Never changed.');
+  });
+
+  it('takes who the person is from the one store, and stays when it is forgotten', async () => {
+    await render();
+
+    const me = TestBed.inject(Me);
+    expect(me.me()).toEqual(dispatcher.me);
+    expect(main().querySelector('app-cost-limit-form')).not.toBeNull();
+
+    me.forget();
+    TestBed.tick();
+    // Also what only an admin is shown.
+    expect(main().querySelector('app-cost-limit-form')).not.toBeNull();
+    expect(tree()).toContain('alice / mac');
   });
 
   it('has a page for the cost limit, one for the repositories and one per worker', async () => {

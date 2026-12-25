@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Me } from '../data/me';
 import { plainReason, Prose } from '../room/reason';
 import { exact, span } from '../room/time';
@@ -25,7 +25,7 @@ const outcomes: Record<Session['outcome'], string> = {
 @Component({
   selector: 'app-item',
   imports: [GiveBack, HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
-  providers: [ItemEvents, Me],
+  providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -222,7 +222,7 @@ const outcomes: Record<Session['outcome'], string> = {
 })
 export class ItemPage {
   protected readonly history = inject(ItemEvents);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
 
   protected readonly ref = computed(
@@ -274,6 +274,8 @@ export class ItemPage {
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,
   );
   constructor() {
+    // Roles may have changed since another page read them.
+    inject(Me).outdate();
     effect(() => {
       const { repo, number } = this.ref();
       untracked(() => this.history.open(repo, number));
