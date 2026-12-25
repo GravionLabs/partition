@@ -3,6 +3,7 @@ import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
 import { GiveBack } from '../item/give-back';
+import { number } from './format';
 import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
@@ -122,7 +123,7 @@ import { Workers } from './workers';
                   (click)="folds.toggle('needs')"
                 >
                   <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Needs you <span>{{ lists.needs.length }}</span>
+                  Needs you <span>{{ number(lists.needs.length) }}</span>
                 </button>
               </h2>
               <div id="needs-list" [hidden]="folds.closed('needs')">
@@ -146,7 +147,7 @@ import { Workers } from './workers';
                   (click)="folds.toggle('running')"
                 >
                   <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Running <span>{{ lists.running.length }}</span>
+                  Running <span>{{ number(lists.running.length) }}</span>
                 </button>
               </h2>
               <div id="running-list" [hidden]="folds.closed('running')">
@@ -167,7 +168,7 @@ import { Workers } from './workers';
                   (click)="folds.toggle('waiting')"
                 >
                   <i class="pi pi-chevron-down" aria-hidden="true"></i>
-                  Waiting <span>{{ lists.waiting.length }}</span>
+                  Waiting <span>{{ number(lists.waiting.length) }}</span>
                 </button>
               </h2>
               <div id="waiting-list" [hidden]="folds.closed('waiting')">
@@ -189,11 +190,15 @@ import { Workers } from './workers';
           <aside>
             <section aria-labelledby="workers">
               <h2 id="workers">
-                Workers <span>{{ state.workers.length }}</span>
+                Workers <span>{{ number(state.workers.length) }}</span>
               </h2>
               <app-workers [workers]="state.workers" [now]="now()" />
             </section>
-            <app-today [repo]="filter.repo()" [now]="now()" />
+            <app-today
+              [repo]="filter.repo()"
+              [now]="now()"
+              [limitZone]="state.cost_limit?.time_zone"
+            />
           </aside>
         </div>
       }
@@ -201,6 +206,7 @@ import { Workers } from './workers';
   `,
 })
 export class ControlRoom {
+  protected readonly number = number;
   protected readonly store = inject(DashboardStore);
   protected readonly filter = injectRepoFilter();
   protected readonly now = injectNow();
