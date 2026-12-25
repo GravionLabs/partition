@@ -736,6 +736,10 @@ type ReadItem struct {
 	User           string `json:"user"`
 	Step           string `json:"step"`
 	HandoverReason string `json:"handover_reason,omitempty"`
+	// HandoverCode is the kind of that reason (docs/handover.md); absent for a
+	// handover recorded before there were codes. A dispatcher of an older
+	// release does not send it.
+	HandoverCode string `json:"handover_code,omitempty"`
 	// HandoverSince is when the item was handed over, only for an item in the
 	// step handover. A dispatcher of an older release does not send it.
 	HandoverSince *time.Time `json:"handover_since,omitempty"`

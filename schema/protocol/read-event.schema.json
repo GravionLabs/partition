@@ -135,6 +135,9 @@
         "reason": {
           "$ref": "#/$defs/value"
         },
+        "code": {
+          "$ref": "#/$defs/value"
+        },
         "conflict": {
           "$ref": "#/$defs/value"
         },

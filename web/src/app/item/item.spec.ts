@@ -296,6 +296,42 @@ describe('ItemPage', () => {
     expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
   });
 
+  it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_code: 'budget_used',
+          handover_reason: 'the budget of 5 worker sessions is used',
+        },
+      ],
+    });
+    await render();
+
+    const needs = element.querySelector('app-item .needs')!;
+    expect(needs.querySelector('p')!.textContent).toContain(
+      'Needs you. The budget of worker sessions is used up.',
+    );
+    expect(needs.querySelector('p')!.textContent).not.toContain('of 5');
+    const more = needs.querySelector('details')!;
+    expect(more.open).toBe(false);
+    expect(more.textContent).toContain('the budget of 5 worker sessions is used');
+    more.querySelector('summary')!.click();
+    expect(more.open).toBe(true);
+
+    // It leaves the handover: the sentence and its detail go without a reload.
+    dispatcher.snapshot = state(17, { items: [working()] });
+    dispatcher.stream.send({
+      ...recorded[0],
+      position: 17,
+      type: 'item.step_changed',
+      data: { from: 'handover', to: 'review' },
+    });
+    await settle(15_000);
+    expect(element.querySelector('app-item .needs')).toBeNull();
+  });
+
   it('grows a running session live, and shows nothing twice', async () => {
     dispatcher.itemParts = { 0: part(recorded.slice(0, 5), 5) };
     dispatcher.snapshot = state(5, { items: [merged()] });
@@ -816,6 +852,12 @@ describe('ItemPage', () => {
     it('locks the button until the answer, then shows the handover with its link', async () => {
       let done!: (response: Response) => void;
       dispatcher.takeOvers.push(new Promise<Response>((resolve) => (done = resolve)));
+      // The code of an earlier handover is not that of this one.
+      dispatcher.snapshot.items[0] = {
+        ...dispatcher.snapshot.items[0],
+        handover_code: 'budget_used',
+        handover_reason: 'the budget of 5 worker sessions is used',
+      };
       await render();
       await confirm();
 

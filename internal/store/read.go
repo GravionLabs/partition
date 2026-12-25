@@ -204,6 +204,9 @@ type ItemState struct {
 	User           string
 	Step           string
 	HandoverReason string
+	// HandoverCode is the code of that reason (flow.HandoverCodes); empty for a
+	// handover recorded before there were codes.
+	HandoverCode string
 	// HandoverSince is when the item in the step handover was handed over; nil
 	// for every other item.
 	HandoverSince *time.Time
@@ -388,18 +391,13 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 
-		// The reason is that of the last handover write of the item, and the time
-		// of that write is since when an item in the step handover is handed over.
+		// The reason and its code are those of the last handover write of the item,
+		// and the time of that write is since when an item in the step handover is
+		// handed over.
 		rows, err = tx.Query(ctx, `
 			SELECT i.repo, i.number, coalesce(u.name, $3::jsonb ->> lower(i.repo), ''), i.step,
-				coalesce((SELECT e.payload->'action'->>'reason' FROM events e
-					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
-						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
-					ORDER BY e.position DESC LIMIT 1), ''),
-				CASE WHEN i.step = 'handover' THEN (SELECT e.created_at FROM events e
-					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
-						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
-					ORDER BY e.position DESC LIMIT 1) END,
+				coalesce(h.reason, ''), coalesce(h.code, ''),
+				CASE WHEN i.step = 'handover' THEN h.created_at END,
 				i.sessions_used,
 				CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
 				CASE WHEN jsonb_typeof(i.state->'pull') = 'number' THEN (i.state->>'pull')::bigint ELSE 0 END,
@@ -422,6 +420,12 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 				-- The flow keeps this deadline as long as the merge waits for a red base.
 				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false)
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
+				LEFT JOIN LATERAL (SELECT e.payload->'action'->>'reason' AS reason,
+						e.payload->'action'->>'code' AS code, e.created_at
+					FROM events e
+					WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+						AND e.type = 'tracker.write' AND e.payload->'action'->>'kind' = 'handover'
+					ORDER BY e.position DESC LIMIT 1) h ON true
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
 			EventItemWithdrawn, protocol.InactiveRepo, protocol.InactiveWithdrawn,
@@ -431,7 +435,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		}
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
-			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
+			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverCode, &i.HandoverSince,
 				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
 				&i.WaitsForRedBase)
 			return i, err

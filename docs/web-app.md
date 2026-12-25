@@ -61,7 +61,7 @@ An item whose merge waits for a red base says **Waits for the red base of owner/
 
 | Kind | Listed | The row opens |
 | :-- | :-- | :-- |
-| **Handover** | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
+| **Handover** ([sentence and reason](#a-handover-in-the-web-app)) | an item in `handover`, unless its issue was [closed or taken back](read.md#what-an-item-is) | the [page of the item](#the-page-of-an-item) |
 | **Release** | an open [release](running.md#releases) that only a person brings on (`needs_person`), with what it waits for | on GitHub the pull requests while it waits for the approval, the issues while it waits for fault issues, else its run or candidate, or the repository |
 | **Red base** | a repository whose base branch is [red](read.md#red-bases), with the branch, the commit and, as its age, since when | on GitHub the first failed check, else the commit |
 | **Failed task** | a task that ended as `failed`, with the reason and the command that prints its report; it stays in the list, as the state keeps it | the repository on GitHub, as a task has no page |
@@ -70,6 +70,10 @@ An item whose merge waits for a red base says **Waits for the red base of owner/
 | **Refused setting** | a worker refused [settings of the store](worker.md#settings-of-the-dispatcher), with each key and reason | the [page of the worker](#settings) |
 
 Handovers come first and the other kinds follow in the order of the table; within a kind the oldest comes first where the state has a time, which it has for handovers and silent workers only. The repository filter narrows handovers, releases and failed tasks; the other rows belong to the instance and are always shown. The number of rows stands before the title of the browser tab, as `(2) Control room`, on every page. When nothing waits, the list says **Nothing needs you.**
+
+#### A handover in the web app
+
+A [handover](../GLOSSARY.md#handover) is shown as one short sentence of its [code](handover.md#reasons-by-code), such as "The checks did not finish in time.", with the reason the dispatcher recorded behind **more**. **more** opens and closes with a click, a tap, or Enter or Space. This holds for **Needs you** here and on the [page of the item](#the-page-of-an-item), and for the entry of the handover in the timeline. A handover without a code, such as one recorded before there were codes, and one whose code this app does not know show the recorded reason itself, without **more**. A [notification](#notifications-of-the-browser) carries the same line as the row. When the item leaves `handover`, sentence and reason go by themselves.
 
 #### Notifications of the browser
 
@@ -149,7 +153,7 @@ Below the header, tags say the repository and number, the step, the flow and its
 - It follows live events. Once you zoomed or moved it, a step that is added does not move your view; **Fit** (or the key `0`) shows the whole flow again, and follows it from then on. The wheel, a double click beside the steps, `+` and `-` zoom, dragging and the arrow keys move.
 - Choosing a step, by click, Enter or space, marks its sessions in the timeline and brings the newest into view; **Clear** takes the marks away.
 
-On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), a bar stands there instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Diagram and bar appear once the whole history is read. For an item in `handover` the reason stands above the diagram, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
+On a narrower page, and for a flow the dispatcher does not describe (as one of an older release does not), a bar stands there instead, with the current step marked: for the flow `default` its main path (implement, review, fix, merge), for another flow or a step off that path the steps the item went through. A step of the bar is filled only when the item was there or is there now; a merged item shows the others as `not needed`, or `merge` as `by a person`. Diagram and bar appear once the whole history is read. For an item in `handover` the [sentence of its code](#a-handover-in-the-web-app), or else the reason, stands above the diagram, and in place of the bar, with how long ago it was handed over. When a person merged the item after a handover, the page says so.
 
 The texts of the event log are shown in another way, here and in the [control room](#the-control-room): the code of a refused merge in plain words, such as "only a person may merge a change to workflow files" for `workflow_files` (a code the app does not know stays as it is recorded), and what stands between backticks as code. They stay text; HTML in them is not read.
 

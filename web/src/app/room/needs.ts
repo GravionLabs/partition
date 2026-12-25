@@ -1,6 +1,6 @@
 import type { ReadState, ReadTask, ReadWaitingJob, ReadWorker } from '../data/read';
 import { dollars, number } from './format';
-import { plainReason } from './reason';
+import { handover } from './reason';
 import { itemRow, poimenLink, type Row, silent } from './view';
 
 /** What the kinds are built from. */
@@ -67,17 +67,15 @@ const kinds: Kind[] = [
     rows: ({ state }) =>
       state.items
         .filter((i) => i.step === 'handover' && !i.inactive)
-        .map((i) => ({
-          ...itemRow(
-            i,
-            i,
-            `${i.repo}#${i.number}`,
-            plainReason(i.handover_reason || 'No reason was recorded.'),
-            i.handover_since,
-          ),
-          poimen: poimenLink(i),
-          handedOver: i,
-        })),
+        .map((i) => {
+          const { line, detail } = handover(i.handover_code, i.handover_reason);
+          return {
+            ...itemRow(i, i, `${i.repo}#${i.number}`, line, i.handover_since),
+            detail,
+            poimen: poimenLink(i),
+            handedOver: i,
+          };
+        }),
   },
   {
     tag: 'Release',

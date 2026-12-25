@@ -28,7 +28,7 @@ import { Me } from "../data/me";
 import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
-import { plainReason, Prose } from "../room/reason";
+import { handover, More, Prose } from "../room/reason";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
@@ -112,6 +112,7 @@ const address = /^(job|event)-\d+$/;
     PriorityChoice,
     Prose,
     RouterLink,
+    More,
   ],
   providers: [ItemEvents],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -178,10 +179,12 @@ const address = /^(job|event)-\d+$/;
       border-radius: var(--h-border-radius-md);
       background: var(--h-amber-100);
       color: var(--h-amber-900);
+      --h-primary-color: var(--h-amber-900);
     }
     :host-context(.app-dark) .needs {
       background: var(--h-amber-950);
       color: var(--h-amber-200);
+      --h-primary-color: var(--h-amber-200);
     }
     h2 {
       font-size: 1.125rem;
@@ -334,12 +337,17 @@ const address = /^(job|event)-\d+$/;
         <app-priority [target]="item" tagged />
       }
       @if (item()?.step === "handover") {
-        <p class="needs">
-          <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
-          @if (item()?.handover_since; as since) {
-            &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
+        <div class="needs">
+          <p>
+            <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason().line" />
+            @if (item()?.handover_since; as since) {
+              &ngsp;·&ngsp;<app-ago [at]="since" [now]="now()" />
+            }
+          </p>
+          @if (reason().detail; as detail) {
+            <app-more [text]="detail" />
           }
-        </p>
+        </div>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
         }
@@ -424,6 +432,9 @@ const address = /^(job|event)-\d+$/;
                 </p>
                 @if (entry.kind === "note") {
                   <p><app-prose [text]="entry.text" /></p>
+                  @if (entry.reason) {
+                    <app-more [text]="entry.reason" />
+                  }
                   @if (entry.details.length) {
                     <details>
                       <summary class="more">
@@ -545,7 +556,13 @@ export class ItemPage {
     return item &&
       item.step !== "handover" &&
       this.taken() === `${item.repo}#${item.number}`
-      ? { ...item, step: "handover", handover_reason: "You took it over." }
+      ? {
+          ...item,
+          step: "handover",
+          handover_reason: "You took it over.",
+          // That of an earlier handover.
+          handover_code: undefined,
+        }
       : item;
   });
   /** The item as its priority is shown, at most one; an ended or inactive one keeps its value. */
@@ -638,7 +655,7 @@ export class ItemPage {
     () => !!mergedByPerson(this.history.events()),
   );
   protected readonly reason = computed(() =>
-    plainReason(this.item()?.handover_reason || "No reason was recorded."),
+    handover(this.item()?.handover_code, this.item()?.handover_reason),
   );
   protected readonly issueUrl = computed(
     () => `https://github.com/${this.ref().repo}/issues/${this.ref().number}`,

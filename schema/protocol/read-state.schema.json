@@ -228,6 +228,9 @@
           "handover_reason": {
             "$ref": "common.schema.json#/$defs/name"
           },
+          "handover_code": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
           "handover_since": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },

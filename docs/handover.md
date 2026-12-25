@@ -8,14 +8,14 @@ The pull request passed its review and its checks. The dispatcher still does not
 
 ### Where you see it
 
-- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with the reason.
+- **The control room** of the [web app](web-app.md#the-control-room) lists it first, under **Needs you**, with a short sentence; **more** opens the reason ([a handover in the web app](web-app.md#a-handover-in-the-web-app)).
 - **`partition status`** lists it under **Handed over**, with the reason and the title ([read the state](running.md#read-the-state)).
 - **On GitHub** the issue has the label `agent:handover` and a comment that starts with `Handed over to a person by the partition dispatcher:` and gives the reason.
 - **A notification**, when you [set one up](running.md#notifications): `partition: handover acme/mobile#44` with the link to the issue. It does not carry the reason.
 
 ### Read the reason and the timeline
 
-Open the item in the web app. Its actions, such as **Open in poimen** and **Give back to partition**, are in the header of the page. The reason stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
+Open the item in the web app. Its actions, such as **Open in poimen** and **Give back to partition**, are in the header of the page. A short sentence, with the reason behind **more**, stands below the tags and figures of the item, and below it the [timeline](web-app.md#the-page-of-an-item), the newest entry first: who implemented it, what the review said, and the handover, whose details hold that the merge was asked for and refused.
 
 ![The page of the handed-over item acme/mobile #44 in the step handover: its header has the way back to the control room, the main action Open in poimen, then Give back to partition, Open pull request #205 and Open issue; below are tags for repository, step, flow, priority and sessions used, figures, the choice of the priority and a box "Needs you" that says that only a person may merge a change to workflow files, above a timeline under a day heading with one entry for the handover with its details, the review session tagged Approved and the implement session tagged Succeeded.](images/item-handed-over-light.png)
 
@@ -62,7 +62,7 @@ When the change is not wanted: close the issue. The item ends as `closed`, the l
 
 ## Reasons by code
 
-The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The comment on the issue and `partition status` show the sentence only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
+The reason of a handover is a sentence of the dispatcher. Beside it every handover carries a code, which names the kind of the reason; the event `tracker.write` holds it as `code` ([events](events.md#merges-and-writes)). The web app shows one short sentence per code, with the reason behind **more**. The comment on the issue and `partition status` show the reason only, and a handover recorded before there were codes has none. Find the sentence in a section below; `<n>` and `<commit>` stand for what yours names. When each one happens is in [the default flow](flow.md#the-default-flow) and [repair sessions](flow.md#repair-sessions).
 
 A reason may go on after a semicolon or colon with what a repair session found or the last failed session: the code is that of its start. After a repair session that ended without a verdict, the code is that of the disturbance it looked at, such as `merge_failed`.
 

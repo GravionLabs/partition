@@ -41,6 +41,8 @@ export interface ReadItem {
   user: string;
   step: string;
   handover_reason?: string;
+  /** The kind of that reason; absent for a handover without one. */
+  handover_code?: string;
   /** Since when it is handed over; only in the step handover, and not from an older dispatcher. */
   handover_since?: string;
   /** Why nobody has to act on it: its issue is closed or taken back, or its repository is gone. */
@@ -319,6 +321,7 @@ export type ReadEventData = {
   to?: ReadValue;
   commit?: ReadValue;
   reason?: ReadValue;
+  code?: ReadValue;
   conflict?: ReadValue;
   conflicts?: ReadValue;
   repairs?: ReadValue;

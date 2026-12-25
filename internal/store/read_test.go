@@ -96,3 +96,47 @@ func TestTheReadMigrationKeepsWorkerTokensAndNumbersTheLog(t *testing.T) {
 		t.Errorf("stream %v", keys)
 	}
 }
+
+func TestTheStateTakesTheCodeOfAHandoverWithItsReason(t *testing.T) {
+	e := newEnv(t)
+	put := func(number int) ItemRef {
+		t.Helper()
+		ref := ItemRef{Repo: "o/r", Number: number}
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx Tx) error {
+			return e.store.PutItem(ctx, tx, Item{Ref: ref, FlowName: "default", FlowVersion: 2, Step: "handover"})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ref
+	}
+	handOver := func(ref ItemRef, key, action string) {
+		t.Helper()
+		if _, _, err := e.store.AppendEvent(e.ctx, NewEvent{Source: SourceDispatcher, Key: key, Type: "tracker.write", Item: &ref,
+			Payload: []byte(`{"id":"` + key + `","action":` + action + `}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A later handover says the reason and the code, also when it has none.
+	handOver(put(1), "a", `{"kind":"handover","reason":"old","code":"base_red"}`)
+	handOver(ItemRef{Repo: "o/r", Number: 1}, "b", `{"kind":"handover","reason":"new","code":"checks_timeout"}`)
+	handOver(put(2), "c", `{"kind":"handover","reason":"old","code":"base_red"}`)
+	handOver(ItemRef{Repo: "o/r", Number: 2}, "d", `{"kind":"handover","reason":"before there were codes"}`)
+	put(3)
+
+	state, err := e.store.ReadState(e.ctx, Reader{All: true}, nil, InWork{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]string{{"new", "checks_timeout"}, {"before there were codes", ""}, {"", ""}}
+	if len(state.Items) != len(want) {
+		t.Fatalf("items %+v", state.Items)
+	}
+	for i, item := range state.Items {
+		if got := [2]string{item.HandoverReason, item.HandoverCode}; got != want[i] {
+			t.Errorf("item %d: reason and code %q, want %q", item.Ref.Number, got, want[i])
+		}
+		if (item.HandoverSince != nil) != (i < 2) {
+			t.Errorf("item %d: since %v", item.Ref.Number, item.HandoverSince)
+		}
+	}
+}

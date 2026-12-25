@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { afterEveryRender, DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 
-const controls = (row: Element) => [...row.querySelectorAll<HTMLElement>('a[href], button')];
+const controls = (row: Element) => [...row.querySelectorAll<HTMLElement>('a[href], button, summary')];
 
 /**
  * Keeps the focus on an item while the lists change: a row that is moved in the

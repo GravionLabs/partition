@@ -518,7 +518,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 
-The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `last_seen` and `resets_at` are left out when there is none.
+The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `handover_reason`, `handover_code`, `last_seen` and `resets_at` are left out when there is none.
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
@@ -530,6 +530,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
 - The exchanges `findings`, `item events`, `totals`, `trends` and `flows`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
+- `handover_code` of an item and `code` in the `data` of the `tracker.write` of a handover: the [kind of its reason](handover.md#reasons-by-code). Both are optional, and absent for a handover recorded without one.
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.

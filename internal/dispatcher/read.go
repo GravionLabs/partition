@@ -307,7 +307,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			since = &at
 		}
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverSince: since, Inactive: i.Inactive,
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverCode: i.HandoverCode, HandoverSince: since, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 			WaitsForRedBase: i.WaitsForRedBase,
 		})
