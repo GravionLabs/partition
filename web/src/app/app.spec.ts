@@ -179,6 +179,8 @@ describe('App', () => {
       ['/flows/default/10', 'Flows'],
       ['/workers', 'Workers'],
       ['/items', 'Items'],
+      ['/tasks', 'Tasks'],
+      ['/tasks/acme/shop/3', 'Tasks'],
       ['/items?repo=acme%2Fshop&q=a', 'Items'],
       ['/dashboard', 'Dashboard'],
       ['/settings', 'Settings'],

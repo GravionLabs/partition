@@ -58,6 +58,10 @@ An admin lists the repositories the app can reach with [`GET /v1/github/reposito
 
 The token for that last read asks for **Metadata: read** and nothing else and names no repository, so it covers those of its installation. It is used for this read alone and is neither held nor logged. The permission is one the app has already; nothing is to be added to it.
 
+## Check a repository
+
+[`partition repo check`](running.md#check-a-repository) reads with the app and writes nothing: besides the two requests that mint the token (the installation and `POST /app/installations/{id}/access_tokens`), it sends only `GET`. The token is a read token. One check of a repository sends 8 requests: the installation for its permissions, the two that mint the token, then the head of the base, the labels, the check runs and the commit statuses of the head, and `AGENTS.md`. A `release` section that names both workflows makes it 10 requests, one more for each of them. Each further 100 labels of the repository are one request more. When the app is not installed, or suspended, the first request is the only one.
+
 ## Configuration
 
 The `github` section of `partition.yaml` ([configuration.md](configuration.md)):
