@@ -78,6 +78,29 @@ describe('room', () => {
     ]);
   });
 
+  it('puts the oldest handover first, and one without a time last', () => {
+    const handedOver = (n: number, since?: string) => ({
+      ...item(n, 'handover'),
+      handover_since: since,
+    });
+    const lists = room(
+      state(1, {
+        items: [
+          handedOver(1),
+          handedOver(2, '2026-12-22T09:00:00Z'),
+          handedOver(3, '2026-12-22T07:00:00Z'),
+        ],
+      }),
+      '',
+    );
+
+    expect(lists.needs.map((r) => [r.number, r.since])).toEqual([
+      [3, '2026-12-22T07:00:00Z'],
+      [2, '2026-12-22T09:00:00Z'],
+      [1, undefined],
+    ]);
+  });
+
   it('narrows the lists to a repository, and keeps the selected one to choose', () => {
     const s = state(1, {
       items: [item(1, 'handover'), { ...item(2, 'handover'), repo: 'acme/app' }],

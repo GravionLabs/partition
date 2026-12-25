@@ -4,6 +4,8 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
+import { Ago } from '../room/ago';
+import { injectNow } from '../room/page';
 import { plainReason, Prose } from '../room/reason';
 import { exact, span } from '../room/time';
 import { poimenLink } from '../room/view';
@@ -23,7 +25,7 @@ const outcomes: Record<Session['outcome'], string> = {
 /** The page of one item: what it is, where it stands and what happened to it. */
 @Component({
   selector: 'app-item',
-  imports: [HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
+  imports: [Ago, HandOver, HxPageHeader, PriorityChoice, Prose, RouterLink],
   providers: [ItemEvents, Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -132,6 +134,9 @@ const outcomes: Record<Session['outcome'], string> = {
       @if (item()?.step === 'handover') {
         <p class="needs">
           <strong>Needs you.</strong>&ngsp;<app-prose [text]="reason()" />
+          @if (item()?.handover_since; as since) {
+            &ngsp;<app-ago [at]="since" [now]="now()" />
+          }
         </p>
         @if (byPerson()) {
           <p>A person merged it after the handover.</p>
@@ -221,6 +226,7 @@ const outcomes: Record<Session['outcome'], string> = {
 export class ItemPage {
   protected readonly history = inject(ItemEvents);
   private readonly store = inject(DashboardStore);
+  protected readonly now = injectNow();
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
 
   protected readonly ref = computed(

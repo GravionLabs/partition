@@ -273,7 +273,13 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		out.Workers = append(out.Workers, worker)
 	}
 	for _, i := range st.Items {
+		var since *time.Time
+		if i.HandoverSince != nil {
+			at := i.HandoverSince.UTC()
+			since = &at
+		}
 		out.Items = append(out.Items, protocol.ReadItem{
+			HandoverSince: since,
 			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 		})

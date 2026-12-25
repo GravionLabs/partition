@@ -131,16 +131,19 @@ export function room(state: ReadState, repo: string): Room {
     [...list].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
 
   return {
-    needs: state.items
-      .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
-      .map((i) => ({
-        ...row(
-          i,
-          `${i.repo}#${i.number}`,
-          plainReason(i.handover_reason || 'No reason was recorded.'),
-        ),
-        poimen: poimenLink(i),
-      })),
+    needs: oldestFirst(
+      state.items
+        .filter((i) => i.step === 'handover' && !i.inactive && shown(i))
+        .map((i) => ({
+          ...row(
+            i,
+            `${i.repo}#${i.number}`,
+            plainReason(i.handover_reason || 'No reason was recorded.'),
+            i.handover_since,
+          ),
+          poimen: poimenLink(i),
+        })),
+    ),
     running: bySince(state.leases.filter(shown)).map((l) =>
       row(l, l.lease, `${l.role} on ${l.worker}`, l.since),
     ),
@@ -218,8 +221,9 @@ function byItem<T extends { repo: string; number: number; since: string }>(list:
 }
 
 /**
- * The cards with the oldest time first. Those without one follow in their order:
- * the state does not say since when an item without a job waits.
+ * The rows with the oldest time first; those without one follow in their order.
+ * A card of an item without a job has none, and an older dispatcher names none
+ * for a handover.
  */
 function oldestFirst(cards: Row[]): Row[] {
   const at = (card: Row) => (card.since ? Date.parse(card.since) : Number.MAX_VALUE);

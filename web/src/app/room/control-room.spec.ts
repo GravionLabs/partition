@@ -163,6 +163,26 @@ describe('ControlRoom', () => {
     expect(row(1).querySelector('b')).toBeNull();
   });
 
+  it('shows since when an item needs you, the oldest first', async () => {
+    await render(
+      state(10, {
+        items: [
+          { ...item(1, 'handover'), handover_since: '2026-12-22T09:55:00Z' },
+          { ...item(2, 'handover'), handover_since: '2026-12-22T07:00:00Z' },
+        ],
+      }),
+    );
+
+    const rows = element.querySelectorAll(
+      'section[aria-labelledby="needs"] a[data-key]:not(.poimen)',
+    );
+    expect([...rows].map((a) => a.getAttribute('data-key'))).toEqual(['acme/shop#2', 'acme/shop#1']);
+    const age = row(2).querySelector('app-ago time')!;
+    expect(age.getAttribute('datetime')).toBe('2026-12-22T07:00:00Z');
+    expect(age.querySelector('[aria-hidden="true"]')!.textContent).toBe('3 h ago');
+    expect(age.querySelector('.read')!.textContent).toContain('3 h ago, Dec 22, 2026');
+  });
+
   it('opens a handed-over item in poimen from its row, without writing anything', async () => {
     const snapshot = full();
     snapshot.items[0] = { ...snapshot.items[0], pull: 7 };
