@@ -57,7 +57,7 @@ func (d *decider) evidenceScope() string {
 func (d *decider) unproven(why string) Decision {
 	d.st.Approved = ""
 	if first := d.st.Unproven; first != "" {
-		return d.handover(fmt.Sprintf("two reviews approved #%d without showing that every criterion is met; first: %s; then: %s",
+		return d.handover(CodeCriteriaUnproven, fmt.Sprintf("two reviews approved #%d without showing that every criterion is met; first: %s; then: %s",
 			d.st.Pull, first, why))
 	}
 	d.st.Unproven = why

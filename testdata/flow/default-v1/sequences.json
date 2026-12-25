@@ -156,7 +156,7 @@
           "step": "handover",
           "state": { "branch": "agent/7-delivery" },
           "actions": [
-            { "kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started" },
+            { "kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started", "code": "budget_used" },
             { "kind": "mirror", "step": "handover" }
           ],
           "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T11:20:00Z" } }]
@@ -321,7 +321,7 @@
           "step": "handover",
           "state": { "branch": "agent/7-delivery" },
           "actions": [
-            { "kind": "handover", "reason": "the implement session ended failed: the tests do not build" },
+            { "kind": "handover", "reason": "the implement session ended failed: the tests do not build", "code": "session_failed" },
             { "kind": "mirror", "step": "handover" }
           ],
           "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "implement", "to": "handover", "at": "2030-01-02T15:00:00Z" } }]
@@ -350,7 +350,7 @@
           "step": "handover",
           "state": { "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
           "actions": [
-            { "kind": "handover", "reason": "pull request #12 was closed without a merge" },
+            { "kind": "handover", "reason": "pull request #12 was closed without a merge", "code": "pull_closed" },
             { "kind": "mirror", "step": "handover" }
           ],
           "events": [{ "type": "item.step_changed", "key": "step_changed", "payload": { "from": "merge", "to": "handover", "at": "2030-01-02T16:05:00Z" } }]
@@ -402,7 +402,7 @@
       },
       {
         "event": {"position": 93, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/92", "type": "item.merge_refused", "time": "2030-01-02T18:00:01Z", "payload": {"request": 92, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_pending", "error": "checks-green: the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa have not completed"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z", "expired": true}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T18:00:01Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T18:00:00Z", "expired": true}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa did not finish within 60 minutes", "code": "checks_timeout"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T18:00:01Z"}}]}
       }
     ]
   },
@@ -436,7 +436,7 @@
     "steps": [
       {
         "event": {"position": 111, "source": "dispatcher", "key": "refused/merge/GravionLabs/sandbox#7/110", "type": "item.merge_refused", "time": "2030-01-02T19:10:00Z", "payload": {"request": 110, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "reason": "checks_failed", "base_checks": "failure"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T19:10:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "failure", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "actions": [{"kind": "handover", "reason": "the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa failed, and the checks of the base main are red too", "code": "base_red"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T19:10:00Z"}}]}
       }
     ]
   },
@@ -462,7 +462,7 @@
       },
       {
         "event": {"position": 125, "source": "dispatcher", "key": "failed/merge/GravionLabs/sandbox#7/124", "type": "item.merge_failed", "time": "2030-01-02T20:04:00Z", "payload": {"request": 124, "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "error": "HTTP 405: Base branch was modified"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "merge_failures": 3}, "actions": [{"kind": "handover", "reason": "the merge of #12 failed 3 times; last: HTTP 405: Base branch was modified"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T20:04:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success", "approved": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "merge_failures": 3}, "actions": [{"kind": "handover", "reason": "the merge of #12 failed 3 times; last: HTTP 405: Base branch was modified", "code": "merge_failed"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "merge", "to": "handover", "at": "2030-01-02T20:04:00Z"}}]}
       }
     ]
   },
@@ -536,7 +536,7 @@
       },
       {
         "event": {"position": 3, "source": "github", "key": "checks.completed/3", "type": "checks.completed", "time": "2030-01-02T10:25:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "success"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green", "code": "review_off"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
       },
       {
         "event": {"position": 9, "source": "dispatcher", "key": "timer.fired/9", "type": "timer.fired", "time": "2030-01-02T10:50:00Z", "payload": {"name": "checks", "at": "2030-01-02T10:50:00Z"}},
@@ -559,7 +559,7 @@
       },
       {
         "event": {"position": 3, "source": "github", "key": "checks.completed/3", "type": "checks.completed", "time": "2030-01-02T10:25:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "conclusion": "failure"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "failure"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are red"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z", "checks": "failure"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are red", "code": "review_off"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:25:00Z"}}]}
       }
     ]
   },
@@ -578,7 +578,7 @@
       },
       {
         "event": {"position": 9, "source": "dispatcher", "key": "timer.fired/9", "type": "timer.fired", "time": "2030-01-02T10:50:00Z", "payload": {"name": "checks", "at": "2030-01-02T10:50:00Z"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa timed out after 30 minutes"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:50:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "deadline": "2030-01-02T10:50:00Z"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa timed out after 30 minutes", "code": "review_off"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:50:00Z"}}]}
       }
     ]
   },
@@ -605,7 +605,7 @@
       },
       {
         "event": {"position": 5, "source": "github", "key": "checks.completed/5", "type": "checks.completed", "time": "2030-01-02T10:23:00Z", "payload": {"pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "conclusion": "success"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:23:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "deadline": "2030-01-02T10:50:00Z", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb are green", "code": "review_off"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "checks", "to": "handover", "at": "2030-01-02T10:23:00Z"}}]}
       }
     ]
   },
@@ -624,7 +624,7 @@
       },
       {
         "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T10:20:00Z", "payload": {"job": 1, "lease": 1, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T10:20:00Z"}}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "checks": "success"}, "actions": [{"kind": "handover", "reason": "review is off, a person decides on the merge of #12; the checks of aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa are green", "code": "review_off"}, {"kind": "mirror", "step": "handover"}], "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T10:20:00Z"}}]}
       }
     ]
   },

@@ -88,6 +88,14 @@ Names: command line "Handed over" in `partition status`; protocol the step `hand
 
 _Avoid_: escalation, parked, blocked (an item that waits for a blocker)
 
+### Handover code
+
+A handover code is the word from a closed list that names the kind of the reason of a handover.
+
+Names: command line none; protocol `code` of the action `handover` in a flow decision and in the event `tracker.write`; labels none; web app none.
+
+_Avoid_: error code, reason code, category
+
 ### Harness
 
 A harness is the program that runs the agent of a session, such as Claude Code.

@@ -13,7 +13,7 @@
       },
       {
         "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": "opened #12"}},
-        "decision": {"step": "handover", "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"required_tags": ["gpu"], "branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "code": "person_merges"}, {"kind": "mirror", "step": "handover"}]}
       },
       {
         "event": {"position": 4, "source": "github", "key": "pull_request.merged/4", "type": "pull_request.merged", "time": "2030-01-02T08:04:00Z", "payload": {"pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
@@ -59,7 +59,7 @@
       },
       {
         "event": {"position": 6, "source": "dispatcher", "key": "job.result/6", "type": "job.result", "time": "2030-01-02T08:06:00Z", "payload": {"job": 6, "lease": 6, "outcome": "failed", "summary": "the build broke"}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:06:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; last: the implement session ended failed: the build broke"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:06:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; last: the implement session ended failed: the build broke", "code": "budget_used"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -73,7 +73,7 @@
       },
       {
         "event": {"position": 3, "source": "dispatcher", "key": "job.lease_lost/3", "type": "job.lease_lost", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "fencing_token": 3, "worker_id": 1}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "the budget of 5 worker sessions is used; the next implement session is not started", "code": "budget_used"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -87,7 +87,7 @@
       },
       {
         "event": {"position": 3, "source": "dispatcher", "key": "job.result/3", "type": "job.result", "time": "2030-01-02T08:03:00Z", "payload": {"job": 3, "lease": 3, "outcome": "succeeded", "result": {"number": 12, "head_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "summary": ""}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "pull": 12, "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:03:00Z"}}], "actions": [{"kind": "handover", "reason": "a person reviews and merges #12 at aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "code": "person_merges"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -105,7 +105,7 @@
       },
       {
         "event": {"position": 4, "source": "dispatcher", "key": "job.result/4", "type": "job.result", "time": "2030-01-02T08:04:00Z", "payload": {"job": 4, "lease": 4, "outcome": "cancelled", "summary": "The worker stopped the session."}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "cancelled": 3}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:04:00Z"}}], "actions": [{"kind": "handover", "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session."}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery", "cancelled": 3}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:04:00Z"}}], "actions": [{"kind": "handover", "reason": "3 sessions in a row were cancelled; last: the implement session ended cancelled: The worker stopped the session.", "code": "sessions_cancelled"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -137,7 +137,7 @@
     "steps": [
       {
         "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": {"branch": "agent/7-delivery"}, "summary": ""}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the implement session named no pull request"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the implement session named no pull request", "code": "result_unusable"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -147,7 +147,7 @@
     "steps": [
       {
         "event": {"position": 2, "source": "dispatcher", "key": "job.result/2", "type": "job.result", "time": "2030-01-02T08:02:00Z", "payload": {"job": 2, "lease": 2, "outcome": "succeeded", "result": "not an object", "summary": ""}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the result of the implement session cannot be read"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "implement", "to": "handover", "at": "2030-01-02T08:02:00Z"}}], "actions": [{"kind": "handover", "reason": "the result of the implement session cannot be read", "code": "result_unusable"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   },
@@ -168,7 +168,7 @@
     "steps": [
       {
         "event": {"position": 1, "source": "github", "key": "item.accepted/1", "type": "item.accepted", "time": "2030-01-02T08:01:00Z", "payload": {"number": 7, "body_sha256": "h1", "required_tags": []}},
-        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "handover", "at": "2030-01-02T08:01:00Z"}}], "actions": [{"kind": "handover", "reason": "the policy has no prompt for the implement session"}, {"kind": "mirror", "step": "handover"}]}
+        "decision": {"step": "handover", "state": {"branch": "agent/7-delivery"}, "events": [{"type": "item.step_changed", "key": "step_changed", "payload": {"from": "new", "to": "handover", "at": "2030-01-02T08:01:00Z"}}], "actions": [{"kind": "handover", "reason": "the policy has no prompt for the implement session", "code": "no_prompt"}, {"kind": "mirror", "step": "handover"}]}
       }
     ]
   }
