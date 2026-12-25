@@ -977,7 +977,26 @@ func TestTheItemsInABrowser(t *testing.T) {
 	}
 	t.Logf("2,000 items: first row %v ms after the start of the navigation", took)
 	b.Expect("one page of rows", `document.querySelectorAll('app-items-page [data-item]').length === 50`)
+	// The rows scroll within the table, between its headings and its page buttons.
+	b.Eval(`window.inTheTable = () => {
+		const box = (selector) => document.querySelector('app-items-page ' + selector).getBoundingClientRect();
+		const main = document.querySelector('.layout-main');
+		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
+		const panel = main.getBoundingClientRect();
+		return main.scrollHeight <= main.clientHeight && rows.scrollHeight > rows.clientHeight &&
+			rows.scrollWidth <= rows.clientWidth &&
+			Math.abs(box('thead th').top - rows.getBoundingClientRect().top) < 2 &&
+			box('.hx-data-table-paginator').bottom <= panel.bottom;
+	}`)
+	b.Expect("the rows scroll, not the page", `window.inTheTable()`)
+	b.Eval(`document.querySelector('app-items-page .hx-data-table-scroll').scrollTop = 600`)
+	b.Expect("the headings and the page buttons stay", `window.inTheTable() &&
+		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 600`)
 	b.Screenshot("items.png")
+	b.Eval(`[...document.querySelectorAll('app-items-page .hx-paginator button')]
+		.find((n) => n.textContent.trim() === '2').click()`)
+	b.Until("the next page starts at its first row", `location.search.includes('page=2') &&
+		document.querySelector('app-items-page .hx-data-table-scroll').scrollTop === 0`, 5*time.Second)
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
@@ -985,6 +1004,11 @@ func TestTheItemsInABrowser(t *testing.T) {
 	b.Until("no sideways scrolling at 400 px", `document.documentElement.scrollWidth <= 400 &&
 		[...document.querySelectorAll('app-items-page, app-items-page *:not(caption, caption *)')]
 			.every((n) => n.getBoundingClientRect().right <= 400.5)`, 5*time.Second)
+	b.Expect("the page scrolls at 400 px, not the table", `(() => {
+		const main = document.querySelector('.layout-main');
+		const rows = document.querySelector('app-items-page .hx-data-table-scroll');
+		return main.scrollHeight > main.clientHeight && rows.scrollHeight <= rows.clientHeight;
+	})()`)
 	b.Screenshot("items-narrow.png")
 	b.NoPolicyViolation()
 }
