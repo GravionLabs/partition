@@ -174,6 +174,10 @@ type Policy struct {
 	// PromptsAtJob has a role without a prompt in Prompts take the default of
 	// the running version when its job is made.
 	PromptsAtJob bool `json:"prompts_at_job,omitempty"`
+	// PromptVersions is the version of each role whose prompt in Prompts a
+	// person stored. The dispatcher sets it for a decision; it is in no stored
+	// policy.
+	PromptVersions map[string]int64 `json:"prompt_versions,omitempty"`
 	// MergeMethod is merge, squash or rebase; empty is squash.
 	MergeMethod string `json:"merge_method,omitempty"`
 	// ChecksTimeoutMinutes bounds the wait for the checks of an approved
@@ -246,6 +250,9 @@ type Job struct {
 	// Priority orders the jobs a worker may take, from PriorityFirst to
 	// PriorityLast; zero is PriorityFirst.
 	Priority int `json:"priority,omitempty"`
+	// PromptVersion is the version of the stored prompt Prompt was made from;
+	// zero for a default or a file.
+	PromptVersion int64 `json:"prompt_version,omitempty"`
 }
 
 // Bounds of Job.Priority.
@@ -278,6 +285,9 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
+	// Protected is set on a merge the rule of the protected paths holds for:
+	// default from v12 on.
+	Protected *ProtectedMerge `json:"protected,omitempty"`
 	// Pictures are the paths of Policy.Pictures on a merge: a pull request
 	// that changes one and links no picture is refused with RefusedNoPictures.
 	Pictures []string `json:"pictures,omitempty"`
@@ -292,6 +302,14 @@ type Action struct {
 	Task int `json:"task,omitempty"`
 	// Report is what a publish writes.
 	Report *protocol.Report `json:"report,omitempty"`
+}
+
+// ProtectedMerge is what the rule of the protected paths needs of the item. In
+// the repository that has a list of them the dispatcher leaves a protected path
+// to a person unless the accepted text names it.
+type ProtectedMerge struct {
+	// Touches are the paths of the Touches: line of the accepted text.
+	Touches []string `json:"touches,omitempty"`
 }
 
 // NewEvent is an event to append to the log of the item. The dispatcher makes

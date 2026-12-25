@@ -17,7 +17,8 @@ func TestAPullRequestWithoutPicturesIsSentBackAndMergedOnceItHasThem(t *testing.
 	e := newReactEnv(t, ReactorOptions{
 		Route: func(string, []string) (string, int, flow.Policy, error) { return "default", 0, policy, nil },
 	})
-	review := e.toReview()
+	// The accepted text names web/, a protected path of this repository.
+	review := e.toReview("web/")
 	if err := e.host.SetPull(repo, 12, "Closes #7", "web/home.ts"); err != nil {
 		t.Fatal(err)
 	}
