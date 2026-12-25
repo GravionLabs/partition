@@ -14,6 +14,9 @@ type ReactorRepositories interface {
 	Route(repo string, labels []string) (flowName string, version int, policy flow.Policy, err error)
 	TaskPolicy(repo, kind string) (flow.Policy, error)
 	ReleasePolicy(repo string) (flow.Policy, error)
+	// ReleaseRepositories and StartsByMilestone are those of *config.File.
+	ReleaseRepositories() []string
+	StartsByMilestone(repo string) bool
 	CloseIssues(repo string) bool
 	FlakyIssues(repo string) bool
 	// Accepting says whether new tasks start for the repository.
@@ -85,7 +88,11 @@ func (f fixedReactor) TaskPolicy(repo, kind string) (flow.Policy, error) {
 	return f.r.tasks(repo, kind)
 }
 func (f fixedReactor) ReleasePolicy(repo string) (flow.Policy, error) { return f.r.releases(repo) }
-func (f fixedReactor) CloseIssues(repo string) bool                   { return f.r.closeIssues(repo) }
+func (f fixedReactor) ReleaseRepositories() []string                  { return f.r.releaseRepos }
+func (f fixedReactor) StartsByMilestone(repo string) bool {
+	return slices.Contains(f.r.milestoneRepos, repo)
+}
+func (f fixedReactor) CloseIssues(repo string) bool { return f.r.closeIssues(repo) }
 func (f fixedReactor) FlakyIssues(repo string) bool {
 	return f.r.flakyIssues != nil && f.r.flakyIssues(repo)
 }

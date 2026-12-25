@@ -5,7 +5,7 @@ import {
   HttpRequest,
   HttpResponse,
 } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { NEVER, Observable } from 'rxjs';
 
 export const issuer = 'https://idp.example/realms/partition';
 
@@ -31,6 +31,8 @@ export class Provider implements HttpBackend {
   away = false;
   /** `docs_url` of /config.json; not there while undefined. */
   docsURL?: string;
+  /** Requests whose address ends so get no answer at all, neither good nor bad. */
+  silent: string | null = null;
   private issued = 0;
   private nonce = '';
 
@@ -67,6 +69,9 @@ export class Provider implements HttpBackend {
     const authorization = request.headers.get('Authorization');
     if (authorization) {
       this.authorizations.push(authorization);
+    }
+    if (this.silent !== null && request.url.endsWith(this.silent)) {
+      return NEVER;
     }
     return new Observable((subscriber) => {
       void this.answer(request).then(({ status, body }) => {

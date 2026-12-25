@@ -111,13 +111,14 @@ The figures are those of [`partition report`](report.md#report), worked out by t
 - `handovers` counts every handover in the period, also of an item that went on since.
 - `median_lead_seconds` is the median time from accepted to merged of the `merged` items.
 - `median_waited_for_start_seconds` and `median_start_to_merged_seconds` split that time at the start of the first session after the acceptance it counts from: how long an item waited for a session, and how long it took from there to the merge. For each item the two add up to its time from accepted to merged; the medians do not add up. A merged item without such a session has neither and is left out of both. An item accepted anew, after its merge was taken back, counts from its new acceptance, as its lead time does. Time behind a blocker is before the acceptance and in none of the three.
+- `p85_lead_seconds`, `p85_waited_for_start_seconds` and `p85_start_to_merged_seconds` are the 85th percentiles of the same three times: 85 of 100 such items took at most that long. A percentile lies between the two times around its place in proportion, as the median is the 50th. Each is `null` when its median is. A dispatcher of an older version of partition sends none of the three.
 - `cost` is of the sessions that started in the period and ended in it. `usd` is the sum of the known costs of `sessions_with_cost` of the `sessions`, so a lower bound.
 
-A figure without data is `null`, never 0. The period is at most 31 days. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
+A figure without data is `null`, never 0. The period is at most 90 days, and one hour more, which days of a time zone are longer when the clocks are set back within them. A report reads the whole period, so an answer is kept for 30 s for the same reader, period and repository, and requests that come while it is worked out wait for it. `read_at` says from when it is. No reader gets what was worked out for another.
 
 ## Trends of a period
 
-The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most 31 days, also 31 calendar days of the time zone that a change of the clocks makes an hour longer. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
+The trends are the [figures of a period](#figures-of-a-period) cut into days, for a page that shows how they develop. `time_zone` is a name of the time zone database, such as `Europe/Berlin` or `UTC`; `Local` is refused. The period is at most that of the totals: 90 days and an hour. The token, the rights and the keeping of an answer are those of the totals; one is kept for the same reader, period, time zone and repository, and the log is read once for it.
 
 ```js
 {
@@ -126,12 +127,14 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
   "days": [{
     "day": "2030-03-31", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
     "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
+    "p85_lead_seconds": 7200, "p85_waited_for_start_seconds": 900, "p85_start_to_merged_seconds": 6300,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
   "repos": [{
     "repo": "owner/name", "merged": 2, "merged_by_hand": 0, "handovers": 1, "median_lead_seconds": 5400,
     "median_waited_for_start_seconds": 600, "median_start_to_merged_seconds": 4800,
+    "p85_lead_seconds": 7200, "p85_waited_for_start_seconds": 900, "p85_start_to_merged_seconds": 6300,
     "cost": {"usd": 1.5, "sessions": 4, "sessions_with_cost": 3},
     "working_seconds": 3600, "waiting_seconds": 900
   }],
@@ -148,11 +151,11 @@ The trends are the [figures of a period](#figures-of-a-period) cut into days, fo
 - **`repos`** are the repositories with anything of this in the period.
 - **`workers`** are the workers the reader sees in the state: their own, or all for a token made with `--all` and for `partition-admin`. A revoked one is named only when it had a session in the period. `busy_seconds` is the time its slots were in use on the day, the time of all its sessions together, of tasks too. With `repo` it has only the sessions of that repository.
 - **`slots_last_registered`** are the slots of the last registration, not those of the day, so a share of use (`busy_seconds` by slots times the length of the day) is an estimate for older days.
-- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
+- A figure without data is `null`, never 0: `median_lead_seconds` when partition merged nothing, `median_waited_for_start_seconds` and `median_start_to_merged_seconds` also when none of the merged items had a session, each `p85_…` when its median is, `usd` when no cost is known, `working_seconds` and `waiting_seconds` when no item was open, `busy_seconds` when the worker had no session. Counts are counted from the log, so they are 0 when nothing happened.
 
 ## Report of a period
 
-The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 31 days, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
+The report has the quality and disturbance figures of [`partition report`](report.md#report), worked out by the same code, so who sees all gets the same numbers from `partition report --format json` for the same period and repository. The period, `repo`, the token and the keeping of an answer are those of the [totals](#figures-of-a-period): at most 90 days and an hour, kept for 30 s for the same reader, period and repository, and the log is read once for requests that come together.
 
 ```js
 {
@@ -638,7 +641,7 @@ A reader sees the repositories of its user, with `--all` every one. A repository
 
 ## Releases
 
-`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended and `ended_at`, the time of its last change of step. A released one has in `released_version` the version its release run published, absent where it is not known, as without a release workflow; the `version` of the `candidate` can be another one. An open one has in `commands` the names of the [commands of `partition release`](commands.md) that apply now, absent when none does: `approve` in the step `approval`, and in `asking` when the faults are what it asks about; `continue` in `asking`, but not when it asks about its release run; `stop` in every step in which the dispatcher takes it, so not while it merges and not while the release run of a merged one is followed. In `fixing` it waits for its fault issues, and no command approves it. A dispatcher of an older version of partition sends none of `ended_at`, `released_version` and `commands`.
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). One a [done milestone](flow.md#the-start-by-a-done-milestone) started has its `milestone` (`number`, `title`) and, once its pull request is opened, in `left` the issues of it that are not in the candidate. Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended and `ended_at`, the time of its last change of step. A released one has in `released_version` the version its release run published, absent where it is not known, as without a release workflow; the `version` of the `candidate` can be another one. An open one has in `commands` the names of the [commands of `partition release`](commands.md) that apply now, absent when none does: `approve` in the step `approval`, and in `asking` when the faults are what it asks about; `continue` in `asking`, but not when it asks about its release run; `stop` in every step in which the dispatcher takes it, so not while it merges and not while the release run of a merged one is followed. In `fixing` it waits for its fault issues, and no command approves it. A dispatcher of an older version of partition sends none of `ended_at`, `released_version` and `commands`.
 
 A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
 

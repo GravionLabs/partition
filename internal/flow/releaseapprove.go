@@ -47,10 +47,13 @@ type ReleaseApproval struct {
 
 // ReleaseOpened is the answer to ActionOpenRelease.
 type ReleaseOpened struct {
-	Request int64  `json:"request"`
-	Branch  string `json:"branch"`
-	Pull    int    `json:"pull,omitempty"`
-	URL     string `json:"url,omitempty"`
+	// Left are the issues of the milestone of the release that are not in the
+	// candidate, as #<n> or owner/repo#<n>.
+	Left    []string `json:"left,omitempty"`
+	Request int64    `json:"request"`
+	Branch  string   `json:"branch"`
+	Pull    int      `json:"pull,omitempty"`
+	URL     string   `json:"url,omitempty"`
 	// Refused says why GitHub does not let partition create the branch.
 	Refused string `json:"refused,omitempty"`
 	// Error says why nothing is known.
@@ -178,6 +181,7 @@ func (r Release) pullRequest(item Item, ev Event, policy Policy, st ReleaseState
 			return r.read(item, ev, st, item.Step, "", ReleaseChecksWait)
 		}
 		st.Pull, st.PullURL, st.Asks = opened.Pull, opened.URL, ""
+		st.Left = opened.Left
 		st.Waiting = "the checks of " + st.PullURL
 		return r.to(item, ev, st, StepPreparing, "", Action{Kind: ActionReadRelease, Pull: st.Pull, Head: st.Commit})
 	case EventReleaseRead, EventReleaseMergeAnswered:

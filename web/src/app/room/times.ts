@@ -46,7 +46,8 @@ export function splits(figures: Pick<ReadTotals, 'median_waited_for_start_second
       <p>
         Each is the median of the items partition merged; one merged without a session counts in the
         first only. Time behind a blocker is before the acceptance and in none of them. Medians do
-        not add up: the last two need not make the first.
+        not add up: the last two need not make the first. The dashboard also names the 85th
+        percentile: 85 of 100 such items took at most that long.
       </p>
     </hx-panel>
   `,

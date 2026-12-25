@@ -19,12 +19,22 @@ const count = (title: string, value: (row: Row) => number): Column => ({
   text: (row) => number(value(row)),
 });
 
-const duration = (title: string, pick: (row: Row) => number | null | undefined): Column => ({
+/** A time, and where `slow` picks one its 85th percentile; sorted by the first. */
+const duration = (
+  title: string,
+  pick: (row: Row) => number | null | undefined,
+  slow?: (row: Row) => number | null | undefined,
+): Column => ({
   title,
   value: (row) => pick(row) ?? null,
   text: (row) => {
     const seconds = pick(row) ?? null;
-    return seconds === null ? 'missing' : span(0, seconds * 1000);
+    if (seconds === null) {
+      return 'missing';
+    }
+    const high = slow?.(row) ?? null;
+    const text = span(0, seconds * 1000);
+    return high === null ? text : `${text} (85th percentile ${span(0, high * 1000)})`;
   },
 });
 
@@ -33,9 +43,21 @@ const columns: Column[] = [
   count('Merged', (r) => r.merged),
   count('Merged by hand', (r) => r.merged_by_hand),
   count('Handed over', (r) => r.handovers),
-  duration(timeNames.lead, (r) => r.median_lead_seconds),
-  duration(timeNames.wait, (r) => r.median_waited_for_start_seconds),
-  duration(timeNames.delivery, (r) => r.median_start_to_merged_seconds),
+  duration(
+    timeNames.lead,
+    (r) => r.median_lead_seconds,
+    (r) => r.p85_lead_seconds,
+  ),
+  duration(
+    timeNames.wait,
+    (r) => r.median_waited_for_start_seconds,
+    (r) => r.p85_waited_for_start_seconds,
+  ),
+  duration(
+    timeNames.delivery,
+    (r) => r.median_start_to_merged_seconds,
+    (r) => r.p85_start_to_merged_seconds,
+  ),
   {
     title: 'Known cost',
     value: (r) => r.cost.usd,

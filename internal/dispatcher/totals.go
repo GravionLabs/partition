@@ -113,6 +113,9 @@ func (s *Server) writeTotals(w http.ResponseWriter, r *http.Request, reader stor
 
 				MedianWaitedForStartSeconds: wholeSeconds(totals.MedianWait),
 				MedianStartToMergedSeconds:  wholeSeconds(totals.MedianDelivery),
+				P85LeadSeconds:              wholeSeconds(totals.P85Lead),
+				P85WaitedForStartSeconds:    wholeSeconds(totals.P85Wait),
+				P85StartToMergedSeconds:     wholeSeconds(totals.P85Delivery),
 				Cost:                        readCost(totals.Cost),
 			})
 		})
@@ -134,7 +137,7 @@ func (s *Server) writePeriod(w http.ResponseWriter, r *http.Request, reader stor
 	until, errUntil := time.Parse(time.RFC3339, query.Get("until"))
 	if errSince != nil || errUntil != nil || !until.After(since) || until.Sub(since) > protocol.MaxTotalsPeriod {
 		rec.set(func(r *record) { r.outcome = "invalid" })
-		httpError(w, http.StatusBadRequest, "since=<time> and a later until=<time> in RFC 3339, at most 31 days apart, are required")
+		httpError(w, http.StatusBadRequest, "since=<time> and a later until=<time> in RFC 3339, at most 90 days apart, are required")
 		return
 	}
 	since, until = since.UTC(), until.UTC()

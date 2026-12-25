@@ -713,6 +713,16 @@
           "open": { "type": "boolean" },
           "commit": { "type": "string" },
           "items": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+          "milestone": {
+            "type": "object",
+            "required": ["number", "title"],
+            "properties": {
+              "number": { "type": "integer", "minimum": 1 },
+              "title": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "left": { "type": "array", "items": { "type": "string" } },
           "candidate": {
             "type": "object",
             "required": ["commit"],

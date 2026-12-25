@@ -134,7 +134,8 @@ export class TrendChart {
       borderWidth: 2,
       borderDash: dashes[at % dashes.length],
       pointStyle: points[at % points.length],
-      pointRadius: 4,
+      // Smaller where the days of a long period stand close.
+      pointRadius: this.days().length > 31 ? 2 : 4,
     })),
   }));
   protected readonly options = computed(() => ({

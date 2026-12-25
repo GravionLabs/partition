@@ -151,6 +151,9 @@ type BaseRead struct {
 	// Commits are those of the base that the default branch and the last merged
 	// release do not have, the newest first.
 	Commits []ReleaseCommit `json:"commits"`
+	// Lacks says that the newest green commit does not hold every merge of the
+	// milestone that started the release.
+	Lacks bool `json:"lacks,omitempty"`
 	// Error says why nothing is known.
 	Error string `json:"error,omitempty"`
 }
@@ -210,6 +213,10 @@ type RunRead struct {
 
 // ReleaseState is the state of a release.
 type ReleaseState struct {
+	// Milestone is the one that started the release, nil for a start by a
+	// person. Left are the issues of it that are not in the candidate.
+	Milestone *ReleaseMilestone `json:"milestone,omitempty"`
+	Left      []string          `json:"left,omitempty"`
 	// Commit is the one the release took, Items are the items of the release.
 	Commit string `json:"commit,omitempty"`
 	Items  []int  `json:"items,omitempty"`
@@ -512,6 +519,10 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Waiting = fmt.Sprintf("green checks of a new commit of the base; at the head %s %s", short(head.Commit), state)
 		return r.to(item, ev, st, StepChoosing, "", again)
 	}
+	if read.Lacks && st.Milestone != nil {
+		st.Waiting = "green checks of a commit of the base that holds the merges of the milestone " + st.Milestone.Title
+		return r.to(item, ev, st, StepChoosing, "", again)
+	}
 	// The next candidate holds the fixes of the faults of the last one.
 	var missing []string
 	for _, n := range st.Fixed {
@@ -532,7 +543,8 @@ func (r Release) choose(item Item, ev Event, policy Policy, st ReleaseState) Dec
 		st.Candidate, st.Run, st.Report, st.Summary = nil, nil, nil, ""
 	}
 	st.Commit = read.Commits[green].Commit
-	st.Items = nil
+	// What an earlier candidate lacked says nothing about this one.
+	st.Items, st.Left = nil, nil
 	for _, c := range slices.Backward(read.Commits[green:]) {
 		if c.Item > 0 && !slices.Contains(st.Items, c.Item) {
 			st.Items = append(st.Items, c.Item)

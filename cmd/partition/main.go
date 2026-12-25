@@ -186,7 +186,7 @@ Commands:
                                  --refine-on-label,
                                  --refine-clears, --release,
                                  --candidate-workflow, --release-workflow,
-                                 --release-check, --test, --test-needs,
+                                 --release-check, --release-start, --test, --test-needs,
                                  --inherit,
                                  --old-labels-ended, --review-every,
                                  --review-at, --review-time-zone,

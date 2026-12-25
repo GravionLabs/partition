@@ -105,21 +105,21 @@ func TestARequestForTheTrendsIsChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := e.readToken("owner", false)
-	// October has 31 days, and in Berlin an hour more than 31 times 24.
-	october := time.Date(2029, 9, 30, 22, 0, 0, 0, time.UTC)
-	november := time.Date(2029, 10, 31, 23, 0, 0, 0, time.UTC)
-	month := 31 * 24 * time.Hour
+	// The 90 days of Berlin over the night the clocks are set back are an hour
+	// more than 90 times 24.
+	from := time.Date(2029, 7, 31, 22, 0, 0, 0, time.UTC)
+	to := time.Date(2029, 10, 29, 23, 0, 0, 0, time.UTC)
+	period := 90 * 24 * time.Hour
 	for path, want := range map[string]int{
-		trendsPath(start, start.Add(month), "UTC", ""):              http.StatusOK,
-		trendsPath(october, november, "Europe/Berlin", ""):          http.StatusOK,
-		trendsPath(october, november, "UTC", ""):                    http.StatusBadRequest,
-		trendsPath(start, start.Add(month+time.Second), "UTC", ""):  http.StatusBadRequest,
-		trendsPath(start, start, "UTC", ""):                         http.StatusBadRequest,
-		trendsPath(start, start.Add(time.Hour), "", ""):             http.StatusBadRequest,
-		trendsPath(start, start.Add(time.Hour), "Local", ""):        http.StatusBadRequest,
-		trendsPath(start, start.Add(time.Hour), "Mars/Base", ""):    http.StatusBadRequest,
-		trendsPath(start, start.Add(time.Hour), "../etc/hosts", ""): http.StatusBadRequest,
-		protocol.PathTrends + "?time_zone=UTC":                      http.StatusBadRequest,
+		trendsPath(start, start.Add(period), "UTC", ""):                       http.StatusOK,
+		trendsPath(from, to, "Europe/Berlin", ""):                             http.StatusOK,
+		trendsPath(start, start.Add(period+time.Hour+time.Second), "UTC", ""): http.StatusBadRequest,
+		trendsPath(start, start, "UTC", ""):                                   http.StatusBadRequest,
+		trendsPath(start, start.Add(time.Hour), "", ""):                       http.StatusBadRequest,
+		trendsPath(start, start.Add(time.Hour), "Local", ""):                  http.StatusBadRequest,
+		trendsPath(start, start.Add(time.Hour), "Mars/Base", ""):              http.StatusBadRequest,
+		trendsPath(start, start.Add(time.Hour), "../etc/hosts", ""):           http.StatusBadRequest,
+		protocol.PathTrends + "?time_zone=UTC":                                http.StatusBadRequest,
 	} {
 		resp := get(t, e.ctx, e.http.Client(), e.http.URL+path, token)
 		resp.Body.Close()
