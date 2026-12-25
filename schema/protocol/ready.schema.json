@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/ready.schema.json",
+  "title": "ready request",
+  "type": "object",
+  "required": ["repo", "number", "title", "body_sha256"],
+  "properties": {
+    "repo": { "$ref": "setting.schema.json#/$defs/repo" },
+    "number": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 1024 },
+    "body_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

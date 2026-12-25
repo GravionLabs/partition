@@ -168,6 +168,14 @@ Names: command line "running" in `partition status`; protocol `lease_id`, `lease
 
 _Avoid_: lock, claim, reservation
 
+### Palette
+
+The palette is the search of the web app that Ctrl K opens and that jumps to an item, a page, a worker, the settings of a repository or a control of the current page, and writes nothing.
+
+Names: command line none; protocol none; labels none; web app "Search" in the top bar.
+
+_Avoid_: command palette, quick search
+
 ### Part
 
 A part is one of the stretches the time from accepted to merged of an item is split into: waiting for the first session, the sessions of a role, waiting for a worker of a role, handed over to a person, and without a job or session.
