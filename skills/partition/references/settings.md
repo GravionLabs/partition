@@ -10,6 +10,8 @@ partition settings worker <user> <worker>
 partition settings worker-defaults
 ```
 
+With the [write tools](../SKILL.md#mcp-tools) a signed-in person's agent can do a part of this from elsewhere: `pause`, `unpause`, `set_slots`, `set_cost_limit` and `set_schedule`. They need the same yes.
+
 ## Slots of a worker
 
 For now ([limit the slots](../../../docs/running.md#limit-the-slots-of-a-worker)): a number from 0 to the maximum of the worker. Running sessions go on.
@@ -74,8 +76,8 @@ partition settings cost-limit <usd> --time-zone <zone> --by <user>
 partition settings cost-limit --clear --by <user>
 ```
 
-Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again.
+Without `--time-zone` the day is that of UTC, also when the limit before had another zone: read it in `partition settings show` and pass it again. The tool `set_cost_limit` without `time_zone` keeps the zone of the limit before, and takes UTC when there is none.
 
 ## Only after a yes
 
-Unpause, and every other change here: it starts or stops work, or spends money. Say what will start or stop with it.
+Unpause, and every other change here, by command or by write tool: it starts or stops work, or spends money. Say what will start or stop with it.
