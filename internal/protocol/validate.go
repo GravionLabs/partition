@@ -131,7 +131,7 @@ func Encode(m Message) ([]byte, error) {
 func ValidateResult(resultSchema string, result []byte) error {
 	switch resultSchema {
 	case ResultPullRequest, ResultVerdict, ResultCommits, ResultReport, ResultCandidateReport, ResultProposals,
-		ResultInvestigation, ResultReportCheck:
+		ResultInvestigation, ResultReportCheck, ResultProjectReview:
 	default:
 		return fmt.Errorf("unknown result schema %q", resultSchema)
 	}

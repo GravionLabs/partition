@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gravionlabs.github.io/partition/schema/protocol/result-project_review.schema.json",
+  "title": "result shape project_review",
+  "type": "object",
+  "required": ["report"],
+  "additionalProperties": false,
+  "properties": {
+    "report": {
+      "type": "object",
+      "required": ["summary", "findings", "projects", "sources", "untried"],
+      "additionalProperties": false,
+      "properties": {
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "findings": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": ["part", "severity", "security", "title", "evidence", "proposal", "size"],
+            "additionalProperties": false,
+            "properties": {
+              "part": { "enum": ["state", "gap", "improvement", "comparison"] },
+              "severity": { "enum": ["critical", "high", "medium", "low"] },
+              "security": { "type": "boolean" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "evidence": { "type": "string", "minLength": 1, "maxLength": 600 },
+              "proposal": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "size": { "enum": ["S", "M", "L"] },
+              "url": { "type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 300 },
+              "path": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "commit": { "$ref": "common.schema.json#/$defs/commit" }
+            },
+            "if": { "properties": { "part": { "const": "comparison" } }, "required": ["part"] },
+            "then": { "required": ["url"] },
+            "else": { "required": ["path", "commit"] }
+          }
+        },
+        "projects": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": ["name", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "url": { "type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 300 }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+        },
+        "untried": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "summary": {
+      "description": "The summary of the result file; a worker takes it out before it sends the result.",
+      "type": "string"
+    }
+  }
+}

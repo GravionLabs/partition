@@ -224,6 +224,14 @@ Names: command line `partition task`; protocol `tasks`; labels none; web app non
 
 _Avoid_: item, job
 
+### Project review
+
+A project review is a task that reports where a repository stands as a project, what is missing and what comparable projects offer; a second session checks the report.
+
+Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
+
+_Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
 ### Tier
 
 A tier is the model strength a session runs with, `standard` or `strong`.

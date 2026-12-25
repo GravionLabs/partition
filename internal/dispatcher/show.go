@@ -103,6 +103,15 @@ func ShowTask(ctx context.Context, s *store.Store, ref store.ItemRef, w io.Write
 		fmt.Fprintf(&b, "Summary: %s\n", oneLine(summary))
 	}
 	switch {
+	case item.FlowName == flow.KindProjectReview:
+		// The report is that of the state, with the marks of the check.
+		report, checked, err := flow.ProjectReviewState(item.State)
+		if err != nil {
+			return err
+		}
+		if report != nil {
+			showProjectReport(&b, *report, checked)
+		}
 	case item.FlowName == flow.KindObserve && accepted != nil:
 		if len(accepted.Entries) == 0 {
 			b.WriteString("\nThe report has no entry.\n")

@@ -25,3 +25,19 @@ func TestASessionReportsOnACandidate(t *testing.T) {
 		t.Errorf("%s, %q, %v", result, summary, err)
 	}
 }
+
+func TestASessionReportsOnAProject(t *testing.T) {
+	s := protocol.Session{Role: "project-review", ResultSchema: protocol.ResultProjectReview}
+	if got := instructions(s, "/r.json", time.Now()); !strings.Contains(got, `"part"`) || !strings.Contains(got, `"projects"`) {
+		t.Errorf("instructions: %s", got)
+	}
+	path := filepath.Join(t.TempDir(), "result.json")
+	written := `{"report":{"summary":"s","findings":[],"projects":[],"sources":[],"untried":[]},"summary":"Looked."}`
+	if err := os.WriteFile(path, []byte(written), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, summary, err := readResult(path, s.ResultSchema)
+	if err != nil || summary != "Looked." || protocol.ValidateResult(s.ResultSchema, result) != nil {
+		t.Errorf("%s, %q, %v", result, summary, err)
+	}
+}

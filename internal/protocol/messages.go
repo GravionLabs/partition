@@ -64,6 +64,9 @@ const (
 	ResultInvestigation = "investigation"
 	// ResultReportCheck is what the second session says about that report.
 	ResultReportCheck = "report_check"
+	// ResultProjectReview is the report of a session of the flow
+	// project-review; its check has the shape ResultReportCheck.
+	ResultProjectReview = "project_review"
 )
 
 // Message is a request or response of the protocol.
