@@ -263,26 +263,51 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 
 	// An item in work is taken over from its page, narrow and dark.
 	put(store.ItemRef{Repo: repo, Number: 201}, "implement", "Take me", "")
-	if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
-		return e.store.PutItem(ctx, tx, store.Item{
-			Ref: store.ItemRef{Repo: repo, Number: 201}, Owner: "owner", FlowName: "default", FlowVersion: 7, Step: "implement",
-		})
-	}); err != nil {
-		t.Fatal(err)
+	// With a pull request, so that the header has more actions than fit one line.
+	taken := store.ItemRef{Repo: repo, Number: 201}
+	inStep := func(step string) {
+		if err := e.store.InTx(e.ctx, func(ctx context.Context, tx store.Tx) error {
+			if err := e.store.PutItem(ctx, tx, store.Item{
+				Ref: taken, Owner: "owner", FlowName: "default", FlowVersion: 7, Step: step,
+				State: json.RawMessage(`{"pull":7}`),
+			}); err != nil {
+				return err
+			}
+			// The app reads the state anew for this event; the row alone tells it nothing.
+			_, _, err := e.store.AppendEventTx(ctx, tx, store.NewEvent{
+				Source: store.SourceDispatcher, Key: step + ":" + taken.String(), Type: "item.step_changed",
+				Item: &taken, Payload: json.RawMessage(`{"to":"` + step + `"}`),
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	inStep("implement")
 	b.Call("Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": 400, "height": 800, "deviceScaleFactor": 1, "mobile": false,
 	})
 	b.Call("Page.navigate", map[string]any{"url": app.URL + "/items/" + repo + "/201"})
 	button := `document.querySelector('app-hand-over button')`
 	b.Until("the button", button+` !== null`, 30*time.Second)
-	// Every action of the header is inside the window.
-	reachable := `document.documentElement.scrollWidth <= 400 &&
-		[...document.querySelectorAll('app-item .actions :is(a, button), app-item .facts hx-tag')].every((n) => {
-			const box = n.getBoundingClientRect();
-			return box.width > 0 && box.left >= 0 && box.right <= 400.5;
-		})`
-	b.Expect("the actions of an item in work at 400 px", reachable)
+	// The header has these actions, each inside the window, and neither the page nor
+	// an element of it scrolls sideways: the layout scrolls in an element of its own.
+	reachable := func(actions string) string {
+		return `(() => {
+			const page = document.querySelector('app-item');
+			const main = document.querySelector('.layout-main');
+			const found = [...page.querySelectorAll('.actions :is(a, button)')];
+			const tags = [...page.querySelectorAll('.facts hx-tag')];
+			return found.map((n) => n.textContent.trim()).join() === '` + actions + `' && tags.length === 5
+				&& document.documentElement.scrollWidth <= innerWidth && main.scrollWidth <= main.clientWidth
+				&& [page, ...page.querySelectorAll('*')].every((n) => !['auto', 'scroll'].includes(getComputedStyle(n).overflowX) || n.scrollWidth <= n.clientWidth)
+				&& [...found, ...tags].every((n) => {
+					const box = n.getBoundingClientRect();
+					return box.width > 0 && box.left >= 0 && box.right <= innerWidth + 0.5;
+				});
+		})()`
+	}
+	b.Expect("the actions of an item in work at 400 px", reachable("Hand over to poimen,Open pull request #7,Open issue"))
 	key := func(name string, code int) {
 		for _, kind := range []string{"keyDown", "keyUp"} {
 			b.Call("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": name, "windowsVirtualKeyCode": code})
@@ -309,7 +334,10 @@ func TestTheControlRoomInABrowser(t *testing.T) {
 	b.Expect("the keyboard reaches Hand over", `document.activeElement.textContent.trim() === 'Hand over'`)
 	b.Eval(`document.activeElement.click()`)
 	b.Until("the handover", `document.querySelector('app-item a[href^="poimen:"]') !== null && `+button+` === null`, 10*time.Second)
-	b.Expect("the actions of a handed-over item at 400 px", reachable)
+	// The flow of the test does not run: the step the take-over leads to is written here.
+	inStep("handover")
+	b.Until("the give-back", `document.querySelector('app-give-back button') !== null`, 10*time.Second)
+	b.Expect("the actions of a handed-over item at 400 px", reachable("Open in poimen,Give back to partition,Open pull request #7,Open issue"))
 	b.Screenshot("hand-over-done.png")
 
 	// The priority of an issue that waits for a blocker is set from its row,
