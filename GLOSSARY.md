@@ -200,6 +200,14 @@ Names: command line the table of the parts of `partition report`; protocol none;
 
 _Avoid_: phase, stage
 
+### Pass
+
+A pass is one stay of an item in a step, from the time it came into it, or began in it, to the time it left; a step can have several sessions in one pass, or none.
+
+Names: command line none; protocol none, counted from `item.step_changed`; labels none; web app "pass".
+
+_Avoid_: visit, round (of a step)
+
 ### Picture
 
 A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one, and its review names each it looked at.
