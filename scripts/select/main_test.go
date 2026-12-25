@@ -110,7 +110,7 @@ func TestADocumentationChangeReachesTheSite(t *testing.T) {
 	}
 	_, list, _ = bytes.Cut(list, []byte("export const pages = {"))
 	list, _, _ = bytes.Cut(list, []byte("\n};"))
-	reached := []string{"GLOSSARY.md", "README.md", "docs/images/control-room-light.png", "docs/gone.md",
+	reached := []string{"GLOSSARY.md", "README.md", "docs/gone.md",
 		"site/pages.mjs", "site/src/components/Loop.astro"}
 	for _, m := range regexp.MustCompile(`(?m)^  '?([a-z-]+)'?:`).FindAllSubmatch(list, -1) {
 		if name := string(m[1]); name != "glossary" {

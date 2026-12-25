@@ -58,7 +58,7 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
-| `docs/images/`         | pictures of the web app, shown on the site   |
+| `docs/images/`         | pictures of `scripts/screenshots.sh`, ignored by git |
 | `docs/configuration.md` | `partition.yaml`; its table of keys is written by hand and tested, as that of `docs/worker.md` |
 | `docs/environment.md`  | every `PARTITION_` variable and who reads it, written by hand and tested |
 | `docs/ports.md`        | every listener and default port, written by hand and tested |
@@ -109,7 +109,7 @@ CI runs the gate in GitHub Actions (`.github/workflows/ci.yml`) on every pull re
 - Every code change ships with tests. Tests against GitHub are live tests: they skip unless `PARTITION_LIVE=1` is set. Tests that need Postgres skip unless `PARTITION_TEST_DATABASE_URL` is set.
 - Run `scripts/verify.sh --changed` before a commit. Never use `--no-verify`. Everything runs before a merge into `main`, for a release and for a candidate.
 - Work in `web/`: follow [docs/STYLEGUIDE.md](docs/STYLEGUIDE.md) and the base guide it names; look for a component or a view in Helix, in its docs and its demo, before writing markup or styles; use its tokens (`--h-*`) for color, space and font; when Helix lacks something, say so in the pull request instead of copying it. Steps: [web-page](.agents/skills/web-page/SKILL.md).
-- A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with.
+- A changed page: look at it in a browser, light and dark, wide and at 400 px, before the pull request; show it there and name the page of Helix or of the app it was compared with. Commit no picture: push them to the branch `partition/pictures` and link them by that branch ([web-page](.agents/skills/web-page/SKILL.md)).
 - Standard library first. A new dependency is named and justified in the pull request.
 - A migration is compatible with the version before unless there is a reason, and what is removed goes one release later; its first line says it, and the pull request of one marked compatible names a run of `scripts/check-previous.sh` ([store.md](docs/store.md#compatible-migrations)).
 - Never log or store a token. Key files are written with mode 0600.

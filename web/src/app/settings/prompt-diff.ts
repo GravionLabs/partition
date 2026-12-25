@@ -31,7 +31,7 @@ import { changedLines } from './line-diff';
       clip-path: inset(50%);
     }
     .skipped {
-      opacity: 0.6;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `

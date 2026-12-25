@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "pages": "node pages.mjs",
-    "predev": "npm run pages",
+    "predev": "npm run pages && node pictures.mjs --placeholders",
     "dev": "astro dev",
-    "prebuild": "npm run pages",
+    "prebuild": "npm run pages && node pictures.mjs --placeholders",
     "build": "astro build",
     "preview": "astro preview",
     "test": "vitest run"
