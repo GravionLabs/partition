@@ -164,12 +164,15 @@ func startWorker(t *testing.T, session bool) *startedWorker {
 		command(t, dir, "git", "clone", "-q", origin, clone)
 		command(t, clone, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first")
 		command(t, clone, "git", "push", "-q", "origin", "HEAD:main")
+		// The server runs already and reads the jobs under the lock.
+		w.mu.Lock()
 		w.jobs = []protocol.Job{{
 			JobID: "job-1", LeaseID: "lease-1", FencingToken: 1, LeaseExpiresAt: time.Now().Add(2 * time.Minute), User: "owner",
 			Session: protocol.Session{Repo: "owner/repo", Item: "1", Role: "writer", Prompt: "p", Ref: "feat/x", Base: "main",
 				Tier: "standard", Harness: "claude", ResultSchema: protocol.ResultCommits},
 		}}
 		w.first = w.jobs[0]
+		w.mu.Unlock()
 	}
 
 	w.launch(server.URL, token)
