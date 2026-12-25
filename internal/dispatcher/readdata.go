@@ -61,7 +61,7 @@ var (
 		"item.step_changed":    named("from to"),
 		"item.merge_requested": mergeFields, "item.merge_done": mergeFields,
 		"item.merge_refused": mergeFields, "item.merge_failed": mergeFields,
-		"item.merge_held": mergeFields,
+		"item.merge_held": mergeFields, EventMergeWaits: named("pull head behind"),
 		"dispatch.paused": named("repo reason by"), "dispatch.unpaused": named("repo by"),
 		"worker.slots_limited": named("user worker limit until by"), "worker.slots_unlimited": named("user worker by"),
 		"worker.added": named("user worker by"), "worker.token_replaced": named("user worker by"),
