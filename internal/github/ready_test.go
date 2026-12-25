@@ -106,7 +106,7 @@ func TestSetReadyWritesAMarkTheReaderHoldsAndOnlyOnce(t *testing.T) {
 	}
 	equal(t, *writes, "POST /issues/7/comments", "POST /issues/7/labels")
 	// The check of the reader, with the app.
-	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7))
+	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
 	if err != nil || !holds {
 		t.Errorf("the mark does not hold: %v %v", holds, err)
 	}
@@ -126,7 +126,7 @@ func TestAMarkOfTheScriptHolds(t *testing.T) {
 	const sum = "c057872824f13e8c9cda4c70b51448080130e36fd18e3a971b858391594edc63"
 	f := readyFake(t, body7, "ready")
 	writes := f.writable("owner", m{"id": 1, "body": fmt.Sprintf(script, sum), "author_association": "OWNER", "user": m{"login": "owner"}})
-	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7))
+	holds, err := newAppClient(t, f).markHolds(context.Background(), repo, 7, bodyHash(body7), nil)
 	if err != nil || !holds {
 		t.Fatalf("the mark does not hold: %v %v", holds, err)
 	}

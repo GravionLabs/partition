@@ -18,11 +18,12 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/events"
+	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
 // textHash is the hash of the title and text of an issue.
-func textHash(i issue) string { return bodyHash(i.Title + "\n" + i.Body) }
+func textHash(i issue) string { return protocol.TextSHA256(i.Title, i.Body) }
 
 // observePlan appends plan.requested for an open issue with the plan label of
 // its repository, under any of its names, unless the last request of the issue

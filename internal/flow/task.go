@@ -49,6 +49,10 @@ const (
 	// that a second session checks (see ProjectReview). It writes nothing.
 	// Only a person starts it.
 	KindProjectReview = "project-review"
+	// KindRefine compares one issue with the code of the base and returns a
+	// version of its text as a protocol.Refinement. It writes nothing. Only a
+	// person starts it.
+	KindRefine = "refine"
 )
 
 // The default limits of the known cost of the sessions of KindObserve, past
@@ -194,6 +198,8 @@ func (t Task) resultSchema() string {
 		return protocol.ResultProposals
 	case KindSync:
 		return resultPullRequest
+	case KindRefine:
+		return protocol.ResultRefinement
 	}
 	return resultVerdict
 }
@@ -344,6 +350,12 @@ func (t Task) result(item Item, ev Event, st taskState) Decision {
 			}
 			return t.end(item, ev, st, StepDone, "")
 		}
+		if t.Kind == KindRefine {
+			if err := protocol.ValidateResult(protocol.ResultRefinement, p.Result); err != nil {
+				return t.end(item, ev, st, StepFailed, "the session gave no refinement")
+			}
+			return t.end(item, ev, st, StepDone, "")
+		}
 		var r sessionResult
 		if err := json.Unmarshal(p.Result, &r); err != nil || (r.Verdict != "approve" && r.Verdict != "changes") {
 			return t.end(item, ev, st, StepFailed, "the session gave no verdict")
@@ -413,9 +425,10 @@ func DefaultTaskPolicy(user, base, kind string) Policy {
 	}
 	// Judging a cause takes the strong tier, as a repair does, a plan replaces
 	// planning by hand, an observation judges the system it is part of,
-	// learning generalizes from findings, solving a conflict takes it too, and
-	// the review of a project decides what is proposed.
-	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview}, kind) {
+	// learning generalizes from findings, solving a conflict takes it too, the
+	// review of a project decides what is proposed, and a refined text is what
+	// later sessions work from.
+	if slices.Contains([]string{KindRedBase, KindPlan, KindObserve, KindLearn, KindSync, KindProjectReview, KindRefine}, kind) {
 		p.Tier = p.StrongTier
 	}
 	return p

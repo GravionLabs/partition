@@ -137,6 +137,7 @@ describe('ControlRoom', () => {
     TestBed.inject(Follower).stop();
     element.remove();
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it('shows a reason in plain words, with code between backticks and HTML as text', async () => {
@@ -403,6 +404,51 @@ describe('ControlRoom', () => {
       since: query.get('since'),
       until: query.get('until'),
     });
+  });
+
+  it('names both time zones when the cost limit counts its day in another one', async () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    const limit = (time_zone: string) => ({
+      ...full(),
+      cost_limit: {
+        day: '2026-12-22',
+        time_zone,
+        limit_usd: 10,
+        spent_usd: 0,
+        state: 'below' as const,
+        sessions_without_cost: 0,
+        without_cost: [],
+      },
+    });
+    await render(limit('America/New_York'));
+
+    expect(today()).toContain(
+      'Today is the day in Europe/Berlin; the cost limit counts its day in America/New_York.',
+    );
+  });
+
+  it.each([
+    ['no cost limit', undefined],
+    ['a cost limit in the zone of the browser', 'Europe/Berlin'],
+  ])('names no time zone with %s', async (_, time_zone) => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    await render({
+      ...full(),
+      ...(time_zone && {
+        cost_limit: {
+          day: '2026-12-22',
+          time_zone,
+          limit_usd: 10,
+          spent_usd: 0,
+          state: 'below' as const,
+          sessions_without_cost: 0,
+          without_cost: [],
+        },
+      }),
+    });
+
+    expect(today()).toContain('Merged');
+    expect(today()).not.toContain('the cost limit counts');
   });
 
   it('shows a figure without data as missing, not as 0', async () => {

@@ -393,3 +393,38 @@ func TestTaskStartProjectReviewGivesWhatIsKnown(t *testing.T) {
 		t.Errorf("%d tasks, %v", tasks, err)
 	}
 }
+
+func TestTaskStartRefineStartsOneTaskPerIssueAndShowsItsResult(t *testing.T) {
+	url := storetest.NewMigratedDatabase(t, store.Migrate)
+	t.Setenv(envDatabaseURL, url)
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode {
+			t.Fatalf("partition %s = %d, want %d; stderr %q", strings.Join(args, " "), code, wantCode, stderr.String())
+		}
+		return stdout.String() + stderr.String()
+	}
+	for _, args := range [][]string{
+		{"task", "start", "refine", "o/r"}, {"task", "start", "refine", "o/r", "--issue", "0"},
+		{"task", "start", "refine", "o/r", "--issue", "-1"}, {"task", "start", "answer", "o/r", "--issue", "12"},
+	} {
+		if out := cmd(2, args...); !strings.Contains(out, "--issue") {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+	if out := cmd(0, "task", "start", "refine", "o/r", "--issue", "12"); !strings.Contains(out, "Started o/r#task-1 of kind refine") {
+		t.Errorf("first: %q", out)
+	}
+	if out := cmd(0, "task", "start", "refine", "o/r", "--issue", "13"); !strings.Contains(out, "Started o/r#task-2") {
+		t.Errorf("another issue: %q", out)
+	}
+	for n, want := range map[string]string{"12": "o/r#task-1 is that task already", "13": "o/r#task-2 is that task already"} {
+		if out := cmd(0, "task", "start", "refine", "o/r", "--issue", n); !strings.Contains(out, want) {
+			t.Errorf("issue %s again: %q", n, out)
+		}
+	}
+	if out := cmd(1, "task", "show", "o/r#task-1"); !strings.Contains(out, "has not ended") {
+		t.Errorf("show: %q", out)
+	}
+}

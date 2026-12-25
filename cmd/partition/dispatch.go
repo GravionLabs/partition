@@ -262,7 +262,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	var proposals dispatcher.ProposalTracker
 	var releases dispatcher.ReleaseHost
 	var sync dispatcher.SyncHost
+	var marks dispatcher.MarkTracker
 	if gh != nil {
+		marks = gh.client
 		tracker, host, closed, issues, plans = gh.client, gh.client, source.Wake, gh.client, gh.client
 		dependencies = gh.client
 		proposals = gh.client
@@ -272,7 +274,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	reactor, err := dispatcher.NewReactor(dispatcher.ReactorOptions{
 		Store: s, Repositories: func() dispatcher.ReactorRepositories { return repos.Current() },
 		Tracker: tracker, CodeHost: host, Logger: logger, Closed: closed, Releases: releases, Sync: sync,
-		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals,
+		Issues: issues, Dependencies: dependencies, Plans: plans, Proposals: proposals, Marks: marks,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)

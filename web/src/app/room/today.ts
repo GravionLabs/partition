@@ -1,10 +1,17 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
-import { Api } from '../data/api';
-import { injectPolled } from '../data/poll';
-import type { ReadTotals } from '../data/read';
-import { Ago } from './ago';
-import { span } from './time';
-import { splits, timeNames, TimesExplained } from './times';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+} from "@angular/core";
+import { Api } from "../data/api";
+import { injectPolled } from "../data/poll";
+import type { ReadTotals } from "../data/read";
+import { Ago } from "./ago";
+import { browserZone, dollars, number, sameZone } from "./format";
+import { span } from "./time";
+import { splits, timeNames, TimesExplained } from "./times";
 
 /** How often the figures are read while the page is visible. */
 export const readEvery = 60_000;
@@ -17,14 +24,9 @@ export function day(now: number): { since: string; until: string } {
   return { since: midnight(0), until: midnight(1) };
 }
 
-const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-});
-
 /** The figures of today, as plain lines of name and value. */
 @Component({
-  selector: 'app-today',
+  selector: "app-today",
   imports: [Ago, TimesExplained],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -56,16 +58,22 @@ const dollars = new Intl.NumberFormat('en-US', {
   `,
   template: `
     <h2 id="today">Today</h2>
+    @if (otherZone(); as zones) {
+      <p class="zones">
+        Today is the day in {{ zones.day }}; the cost limit counts its day in
+        {{ zones.limit }}.
+      </p>
+    }
     @if (totals(); as t) {
       <dl>
         <dt>Merged</dt>
-        <dd>{{ t.merged }}</dd>
+        <dd>{{ number(t.merged) }}</dd>
         @if (t.merged_by_hand) {
           <dt>Merged by hand</dt>
-          <dd>{{ t.merged_by_hand }}</dd>
+          <dd>{{ number(t.merged_by_hand) }}</dd>
         }
         <dt>Handed over</dt>
-        <dd>{{ t.handovers }}</dd>
+        <dd>{{ number(t.handovers) }}</dd>
         <dt>{{ names.lead }}</dt>
         <dd>{{ time(t.median_lead_seconds) }}</dd>
         @if (splits(t)) {
@@ -74,7 +82,10 @@ const dollars = new Intl.NumberFormat('en-US', {
           <dt>{{ names.delivery }}</dt>
           <dd>{{ time(t.median_start_to_merged_seconds) }}</dd>
         }
-        <dt>Cost, known for {{ t.cost.sessions_with_cost }} of {{ t.cost.sessions }} sessions</dt>
+        <dt>
+          Cost, known for {{ number(t.cost.sessions_with_cost) }} of
+          {{ number(t.cost.sessions) }} sessions
+        </dt>
         <dd>{{ cost(t) }}</dd>
       </dl>
       <p>Figures from <app-ago [at]="t.read_at" [now]="now()" /></p>
@@ -91,6 +102,14 @@ export class Today {
   readonly repo = input.required<string>();
   /** The time of the dispatcher, for the age of the figures. */
   readonly now = input.required<number>();
+  /** The time zone the cost limit counts its day in, without one if there is none. */
+  readonly limitZone = input<string>();
+  /** Both zones where the day shown here is not the day of the cost limit. */
+  protected readonly otherZone = computed(() => {
+    const limit = this.limitZone();
+    const day = browserZone();
+    return limit && !sameZone(limit, day) ? { day, limit } : null;
+  });
 
   private readonly api = inject(Api);
   private readonly figures = injectPolled<ReadTotals>(readEvery, () => {
@@ -115,14 +134,15 @@ export class Today {
   protected readonly failed = this.figures.failed;
 
   protected readonly names = timeNames;
+  protected readonly number = number;
   protected readonly splits = splits;
 
   protected time(seconds: number | null | undefined): string {
-    return seconds == null ? 'missing' : span(0, seconds * 1000);
+    return seconds == null ? "missing" : span(0, seconds * 1000);
   }
 
   protected cost(totals: ReadTotals): string {
     const usd = totals.cost.usd;
-    return usd === null ? 'missing' : dollars.format(usd);
+    return usd === null ? "missing" : dollars(usd);
   }
 }

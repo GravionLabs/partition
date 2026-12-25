@@ -8,7 +8,7 @@ The words of partition. Use them in documents, issues, pull requests and prompts
 
 | What is meant | Word |
 | :-- | :-- |
-| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready* |
+| A person accepts the text of an issue | [ready mark](#ready-mark): a person *marks an issue as ready*; a [release record](#release-record) when the dispatcher writes the mark for them |
 | The software of a repository is published | [release](#release) |
 | partition itself is published and installed | [version](#version) of partition |
 
@@ -154,11 +154,19 @@ _Avoid_: API alone, dashboard
 
 ### Ready mark
 
-A ready mark is the comment by which a person accepts the current text of an issue.
+A ready mark is the comment by which a person accepts the current text of an issue, written by that person or, with a [release record](#release-record), by partition's app for them.
 
 Names: command line `issue ready`; protocol none; labels none, it goes with the accept label; web app "ready mark".
 
 _Avoid_: release (of an issue), approval
+
+### Release record
+
+A release record is the event in which the dispatcher records that a person released the text of an issue, so that a ready mark of partition's app counts for it.
+
+Names: command line none; protocol none; labels none; web app none. In the log `issue.released`.
+
+_Avoid_: release alone
 
 ### Release
 
@@ -239,6 +247,14 @@ A project review is a task that reports where a repository stands as a project, 
 Names: command line `task start project-review`; protocol `project_review`; labels none; web app none.
 
 _Avoid_: project audit, `flow:review` (which reviews an application for an issue)
+
+### Refinement
+
+A refinement is what a `refine` task returns for one issue: a verdict, the title, body and blockers it should have, and the questions a person has to decide.
+
+Names: command line `task start refine`; protocol `refinement`; labels none; web app none.
+
+_Avoid_: plan (which is the comment of a planning task), review
 
 ### Tier
 

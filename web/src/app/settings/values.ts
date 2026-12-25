@@ -1,4 +1,5 @@
 /** The values of the settings: what the dispatcher sends, what a person types, and both as text. */
+import { dollars, number } from '../room/format';
 import type { ReadSetting } from '../data/read';
 import { describeLabels } from './labels';
 import { describeRepository, type Repository } from './repository';
@@ -108,7 +109,7 @@ export function describe(name: ReadSetting['name'], value: unknown): string[] {
   }
   if (name === 'daily_cost_limit') {
     const limit = value as CostLimit | null;
-    return limit ? [`${limit.usd} USD a day`, `Time zone ${limit.time_zone}`] : ['No limit'];
+    return limit ? [`${dollars(limit.usd)} a day`, `Time zone ${limit.time_zone}`] : ['No limit'];
   }
   const schedule = value as Schedule | null;
   if (!schedule) {
@@ -117,7 +118,7 @@ export function describe(name: ReadSetting['name'], value: unknown): string[] {
   return [
     ...schedule.schedule.map(
       (e) =>
-        `${e.days.join(', ')} ${e.from}–${e.to}: ${e.slots} ${e.slots === 1 ? 'slot' : 'slots'}`,
+        `${e.days.join(', ')} ${e.from}–${e.to}: ${number(e.slots)} ${e.slots === 1 ? 'slot' : 'slots'}`,
     ),
     `Time zone ${schedule.time_zone}`,
   ];
