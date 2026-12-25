@@ -109,6 +109,8 @@ export interface ReadState {
   tasks?: ReadTask[];
   /** Of each repository the open release and the last ended one. */
   releases?: ReadRelease[];
+  /** The rhythms of the reader's repositories; absent without one. */
+  rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
 }
@@ -128,6 +130,21 @@ export interface ReadCostLimit {
 }
 
 /** No new work starts in its scope. */
+export interface ReadRhythm {
+  repo: string;
+  kind: string;
+  every_weeks: number;
+  at: string;
+  time_zone: string;
+  /** In the past while a due start is held back. */
+  next_due: string;
+  /** Why none starts, as a code and in words. */
+  code?: string;
+  reason?: string;
+  /** Why the last due start was left out. */
+  skipped?: string;
+}
+
 export interface ReadPause {
   /** Absent for a pause of the instance. */
   repo?: string;
@@ -409,7 +426,12 @@ export interface ReadFlowVersion {
     optional?: boolean;
   }[];
   /** `from` is `*` for every step but the one it leads to and those that end an item. */
-  transitions: { from: string; to: string; cause: string; disturbance?: boolean }[];
+  transitions: {
+    from: string;
+    to: string;
+    cause: string;
+    disturbance?: boolean;
+  }[];
 }
 
 export interface ReadRoute {

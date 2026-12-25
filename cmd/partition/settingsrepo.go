@@ -9,9 +9,11 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/dispatcher"
+	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -66,6 +68,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	releaseWorkflow := flags.String("release-workflow", "", "the workflow followed after the merge of a release")
 	test := flags.Bool("test", true, "a session tries the candidate")
 	testNeeds := flags.String("test-needs", "", "the tags of a worker that tries a candidate, separated by commas")
+	reviewEvery := flags.Int("review-every", 0, "review the project every so many weeks, 1 to 26; 0 ends the rhythm")
+	reviewAt := flags.String("review-at", "", "the time of day of a review by rhythm, HH:MM")
+	reviewZone := flags.String("review-time-zone", "", "the time zone of --review-at, such as Europe/Berlin")
 	inherit := flags.String("inherit", "", "keys to take from the instance or the default again: accept-label, skip-labels, plan-label, refine-label, refine-limit, review-proposals-limit")
 	words, err := parseAnywhere(flags, args[1:])
 	if err != nil {
@@ -181,6 +186,28 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 				r.ReviewProposalsLimit = nil
 			}
 		}
+		if given["review-every"] || given["review-at"] || given["review-time-zone"] {
+			rhythm, held := r.Rhythms[flow.KindProjectReview]
+			if given["review-every"] && *reviewEvery == 0 {
+				if given["review-at"] || given["review-time-zone"] {
+					return errors.New("--review-every 0 ends the rhythm; it takes no other key of it")
+				}
+				delete(r.Rhythms, flow.KindProjectReview)
+			} else {
+				if !held && !given["review-every"] {
+					return errors.New("there is no rhythm of reviews: name --review-every")
+				}
+				if given["review-every"] {
+					rhythm.EveryWeeks = *reviewEvery
+				}
+				text("review-at", &rhythm.At, *reviewAt)
+				text("review-time-zone", &rhythm.TimeZone, *reviewZone)
+				if r.Rhythms == nil {
+					r.Rhythms = map[string]config.Rhythm{}
+				}
+				r.Rhythms[flow.KindProjectReview] = rhythm
+			}
+		}
 		section := given["candidate-workflow"] || given["release-workflow"] || given["test"] || given["test-needs"]
 		if given["release"] && !*release {
 			if section {
@@ -247,6 +274,9 @@ func showRepositories(ctx context.Context, s *store.Store, only []string, stdout
 			return err
 		}
 		fmt.Fprintf(stdout, "%s: %s %s\n", clean(r.Repo), state, clean(string(value)))
+		if err := showRhythms(ctx, s, r, stdout); err != nil {
+			return err
+		}
 	}
 	switch {
 	case shown:
@@ -254,6 +284,30 @@ func showRepositories(ctx context.Context, s *store.Store, only []string, stdout
 		return fmt.Errorf("the store does not hold %s", only[0])
 	default:
 		fmt.Fprintln(stdout, "The store holds no repository.")
+	}
+	return nil
+}
+
+// showRhythms says of each rhythm of r when it is due and why none starts.
+func showRhythms(ctx context.Context, s *store.Store, r config.Repo, stdout io.Writer) error {
+	file := &config.File{Repos: []config.Repo{r}}
+	statuses, err := dispatcher.RhythmStatuses(ctx, s, file.Rhythms, time.Now())
+	if err != nil {
+		return err
+	}
+	for _, st := range statuses {
+		location, err := time.LoadLocation(st.TimeZone)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "  %s every %d weeks: next due %s", st.Kind, st.EveryWeeks, st.NextDue.In(location).Format("2006-01-02 15:04 MST"))
+		if st.Reason != "" {
+			fmt.Fprintf(stdout, "; none starts: %s", clean(st.Reason))
+		}
+		if st.Skipped != "" {
+			fmt.Fprintf(stdout, "; the last one was skipped: %s", clean(st.Skipped))
+		}
+		fmt.Fprintln(stdout)
 	}
 	return nil
 }

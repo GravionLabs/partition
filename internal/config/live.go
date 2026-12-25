@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -73,6 +74,7 @@ func (r Repo) clone() Repo {
 	r.RefineLabel, r.RefineLimit = clonePointer(r.RefineLabel), clonePointer(r.RefineLimit)
 	r.ReviewProposalsLimit = clonePointer(r.ReviewProposalsLimit)
 	r.SkipLabels = slices.Clone(r.SkipLabels)
+	r.Rhythms = maps.Clone(r.Rhythms)
 	if r.Release != nil {
 		release := *r.Release
 		release.Test, release.TestNeeds = clonePointer(release.Test), slices.Clone(release.TestNeeds)

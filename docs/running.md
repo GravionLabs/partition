@@ -1802,6 +1802,15 @@ The command takes several repositories and starts one task for each, naming it. 
 
 One review runs per repository at a time. After a run that cost more than 25 USD, or while the runs of 7 days cost more than 100 USD in a repository, a start there needs `--allow-cost` ([settings](configuration.md#tasks)). A dropped task is no run.
 
+#### Review on a rhythm
+
+Instead of by hand, the dispatcher starts the review of a repository [every few weeks](configuration.md#rhythm-of-project-reviews), for [the reasons and limits](flow.md#reviews-on-a-rhythm) of a start. `partition settings repo show` says for each when the next one is due, in the time zone of the rhythm, and why none starts; the dialog of the repository in the web app says the same. A time in the past means that it is due and held back.
+
+```text
+acme/website: on {…}
+  project-review every 4 weeks: next due 2027-01-22 02:00 CET; none starts: the instance is paused
+```
+
 ### Try out the merged result
 
 Items are checked one by one. An `acceptance` task builds the head of the base and uses the product as a user would:
