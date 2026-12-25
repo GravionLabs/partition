@@ -48,8 +48,8 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition settings repo remove` | take a repository that is switched off and has nothing in work out of the store; its history stays | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition settings repo show` | print the repositories of the store | [repositories and labels](configuration.md#repositories-and-labels) |
 | `partition cert init` | make the self-signed certificate of the dispatcher and print the fingerprint workers pin; `--keep` leaves a pair that is there | [certificate](running.md#2-certificate-on-server) |
-| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](running.md#certificates-for-browsers) |
-| `partition cert server` | make or renew a certificate signed by that CA | [renew](running.md#renew) |
+| `partition cert ca` | make a CA for browsers, limited to one host name or IP address | [certificates for browsers](web-app.md#certificates-for-browsers) |
+| `partition cert server` | make or renew a certificate signed by that CA | [renew](web-app.md#renew) |
 
 ## Work with items
 
@@ -71,17 +71,17 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition release continue` | let a release that asks a person go on | [releases](running.md#releases) |
 | `partition release stop` | end the running release as stopped | [releases](running.md#releases) |
 | `partition release withdraw` | mark a release as faulty, make the version before the latest again and open an issue for the correction, with your own `gh` login | [withdraw a release](running.md#withdraw-a-release) |
-| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](running.md#start-a-task), [learn from findings](running.md#learn-from-findings), [review a project](running.md#review-a-project), [refine an issue](running.md#refine-an-issue) |
-| `partition task show` | print the report of an ended task | [observe a period](running.md#observe-a-period), [review a project](running.md#review-a-project) |
-| `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](running.md#refine-several-issues) |
-| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](running.md#refine-several-issues) |
-| `partition refine discard` | discard the open refine run of a repository | [refine several issues](running.md#refine-several-issues) |
+| `partition task start` | start a task, a session that delivers no issue; `learn` proposes rules for findings that come back, `refine` returns a new text of one issue, `project-review` reviews a repository as a project | [start a task](tasks.md#start-a-task), [learn from findings](tasks.md#learn-from-findings), [review a project](tasks.md#review-a-project), [refine an issue](tasks.md#refine-an-issue) |
+| `partition task show` | print the report of an ended task | [observe a period](tasks.md#observe-a-period), [review a project](tasks.md#review-a-project) |
+| `partition refine start` | start a refine run: one `refine` task for each open PBI or bug with the refine label, or for the named issues | [refine several issues](tasks.md#refine-several-issues) |
+| `partition refine show` | print the open refine run with the state of each issue, and when the next run starts or why none does | [refine several issues](tasks.md#refine-several-issues) |
+| `partition refine discard` | discard the open refine run of a repository | [refine several issues](tasks.md#refine-several-issues) |
 | `partition health` | ask a dispatcher whether it works and end with 0, or with 1 and the failing parts; it needs no token | [health](running.md#health) |
 | `partition status` | print what needs a person, what runs, what waits and which workers live | [read the state](running.md#read-the-state) |
 | `partition mcp` | speak MCP over stdio, so a coding agent reads the state, one item and the figures of a period; with `--write` and a sign-in it also pauses and unpauses, limits the slots of a worker, gives an item back and sets the cost limit and schedules | [ask from a coding agent](running.md#ask-from-a-coding-agent), [changes](running.md#let-the-agent-change-something) |
 | `partition login` | sign a person in at the identity provider with a code in the browser and keep the refresh token in a file with mode 0600 | [sign in](running.md#sign-in-at-the-command-line) |
 | `partition logout` | end that sign-in at the provider and remove its file | [sign in](running.md#sign-in-at-the-command-line) |
-| `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](running.md#report) |
+| `partition report` | print time, sessions, outcome, cost and review findings of the items of a period | [report](report.md#report) |
 
 ## The binary
 
@@ -344,7 +344,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 
 ### `partition task start`
 
-`project-review` takes several `<owner/repo>` and starts one task for each ([review a project](running.md#review-a-project)); every other kind takes one.
+`project-review` takes several `<owner/repo>` and starts one task for each ([review a project](tasks.md#review-a-project)); every other kind takes one.
 
 | Flag | Meaning |
 | :-- | :-- |
@@ -413,5 +413,5 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--compare-until <time>` | the end of the second period, excluded |
 | `--repo <owner/repo>` | only the items of this repository |
 | `--findings` | also list every finding of the reviews |
-| `--by <group>` | also the figures [by `flow` version or by role and `model`](running.md#by-flow-version-or-model) |
+| `--by <group>` | also the figures [by `flow` version or by role and `model`](report.md#by-flow-version-or-model) |
 | `--format <format>` | `markdown` or `json`, default `markdown` |
