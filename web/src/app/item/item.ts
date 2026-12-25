@@ -35,6 +35,7 @@ import { PageTitle } from "../page-title";
 import { Ago } from "../room/ago";
 import { injectNow } from "../room/page";
 import { handover, More, Prose } from "../room/reason";
+import { WaitsFor } from "../room/waits-for";
 import { dollars, number } from "../room/format";
 import { day, span, timeOfDay } from "../room/time";
 import { poimenLink } from "../room/view";
@@ -138,6 +139,7 @@ const address = /^(job|event)-\d+$/;
     Prose,
     RouterLink,
     More,
+    WaitsFor,
   ],
   providers: [ItemEvents],
   host: { "[class.fills]": "fills()" },
@@ -399,7 +401,9 @@ const address = /^(job|event)-\d+$/;
       @for (item of priority(); track item.repo + "#" + item.number) {
         <app-priority [target]="item" tagged />
       }
-      @if (item()?.step === "handover") {
+      @if (item()?.waits_for_blockers; as blockers) {
+        <p><app-waits-for [repo]="ref().repo" [blockers]="blockers" /></p>
+      } @else if (item()?.step === "handover") {
         <!-- The banner of the guide. Not live: its age would be read again with every minute. -->
         <hx-message class="needs" severity="warn" icon="pi pi-user" aria-live="off">
           <p>

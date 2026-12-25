@@ -123,6 +123,9 @@ type CodeHost interface {
 // and the step as a status. A tracker without a status returns nil from Mirror.
 type Tracker interface {
 	Handover(ctx context.Context, item store.ItemRef, reason string) error
+	// Mark adds the mark of a handover again, without a comment; one that is
+	// there already is no error.
+	Mark(ctx context.Context, item store.ItemRef) error
 	// Resume takes back the mark of a handover; one that is gone is no error.
 	Resume(ctx context.Context, item store.ItemRef) error
 	Mirror(ctx context.Context, item store.ItemRef, step string) error
@@ -184,6 +187,10 @@ type ReactorOptions struct {
 	// MilestoneRepos those where a done one starts a release.
 	ReleaseRepos   []string
 	MilestoneRepos []string
+	// BlockedOf gives the issues of the repositories that wait only for open
+	// blockers, and the repositories that were not read yet, see
+	// followBlockers; nil knows of none, and then no label is changed.
+	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
 	// Tracker receives the handover and mirror writes; nil fails each write,
 	// and the failure is recorded as an event.
 	Tracker Tracker
@@ -274,6 +281,8 @@ type Reactor struct {
 	tasks   func(repo, kind string) (flow.Policy, error)
 	tracker Tracker
 	host    CodeHost
+	// blockedOf is ReactorOptions.BlockedOf, nil without it.
+	blockedOf func(repos []string) ([]store.BlockedIssue, []string)
 
 	releases                     func(repo string) (flow.Policy, error)
 	releaseHost                  ReleaseHost
@@ -388,7 +397,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		alertsMissing: map[string]bool{},
 		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
 		secrets: opts.SecretScanning, secretRepos: opts.SecretScanningRepos,
-		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases, blockedOf: opts.BlockedOf,
 		releaseRepos: opts.ReleaseRepos, milestoneRepos: opts.MilestoneRepos,
 		milestoneNext: map[string]time.Time{}, onDefault: map[string]bool{},
 		plans: opts.Plans, planRetries: map[string]retry{},
@@ -519,7 +528,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx), r.startMilestones(ctx), r.followBlockers(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -596,6 +605,11 @@ func (r *Reactor) processAll(ctx context.Context) error {
 		return errors.Join(failed, err)
 	}
 	closes = append(closes, unmarks...)
+	marks, err := r.store.OpenWrites(ctx, EventTrackerWrite, writeMark, keyWriteDone)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	closes = append(closes, marks...)
 	closes = append(closes, drops...)
 	publishes, err := r.store.OpenWrites(ctx, EventTrackerWrite, flow.ActionPublishReport, keyWriteDone)
 	if err != nil {
@@ -1695,12 +1709,19 @@ func (r *Reactor) pending(ctx context.Context, tx store.Tx, ref store.ItemRef) (
 		if done[w.ID] {
 			continue
 		}
-		// A later handover sets the label anew: its removal asked for before
-		// it is over.
-		if w.Action.Kind == flow.ActionHandover {
+		// A later handover or mark sets the label anew: its removal asked for
+		// before is over. So is a mark before a later removal.
+		var superseded string
+		switch w.Action.Kind {
+		case flow.ActionHandover, writeMark:
+			superseded = writeUnmark
+		case flow.ActionResume, writeUnmark:
+			superseded = writeMark
+		}
+		if superseded != "" {
 			var over []write
 			writes = slices.DeleteFunc(writes, func(o write) bool {
-				if o.Action.Kind != writeUnmark {
+				if o.Action.Kind != superseded {
 					return false
 				}
 				over = append(over, o)
@@ -2041,6 +2062,8 @@ func (r *Reactor) write(ctx context.Context, ref store.ItemRef, a flow.Action) e
 		return r.tracker.Handover(ctx, ref, a.Reason)
 	case flow.ActionResume, writeUnmark:
 		return r.tracker.Resume(ctx, ref)
+	case writeMark:
+		return r.tracker.Mark(ctx, ref)
 	case flow.ActionMirror:
 		return r.tracker.Mirror(ctx, ref, a.Step)
 	case writeClose:

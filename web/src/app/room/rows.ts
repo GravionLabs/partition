@@ -10,6 +10,7 @@ import { PriorityChoice } from '../item/priority';
 import { Ago } from './ago';
 import { PriorityMark } from './priority-mark';
 import { More, Prose } from './reason';
+import { WaitsFor } from './waits-for';
 import type { Row } from './view';
 
 /**
@@ -19,7 +20,7 @@ import type { Row } from './view';
  */
 @Component({
   selector: 'app-rows',
-  imports: [Ago, HandoverHelp, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink],
+  imports: [Ago, HandoverHelp, HxButton, HxTag, More, NgTemplateOutlet, PriorityChoice, PriorityMark, Prose, RouterLink, WaitsFor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -89,6 +90,13 @@ import type { Row } from './view';
       margin-left: 4.75rem;
       padding-bottom: 0.5rem;
     }
+    .waits {
+      display: block;
+      margin-left: 4.75rem;
+      padding-bottom: 0.5rem;
+      font-size: 0.875rem;
+      color: var(--h-text-muted-color);
+    }
     p {
       margin: 0;
       padding: 0.5rem 0;
@@ -105,7 +113,8 @@ import type { Row } from './view';
       app-more,
       app-handover-help,
       .give-back,
-      app-priority {
+      app-priority,
+      .waits {
         margin-left: 4rem;
       }
     }
@@ -126,7 +135,10 @@ import type { Row } from './view';
             Place {{ row.place }} ·
           }
           @if (repos() && row.repo) {
-            {{ row.repo }} ·
+            {{ row.repo }}
+            @if (row.line) {
+              ·
+            }
           }
           <app-prose [text]="row.line" />
         </span>
@@ -155,6 +167,9 @@ import type { Row } from './view';
               >
                 <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ row }" />
               </a>
+            }
+            @if (row.blockers) {
+              <app-waits-for class="waits" [repo]="row.repo" [blockers]="row.blockers" />
             }
             @if (row.detail) {
               <app-more
