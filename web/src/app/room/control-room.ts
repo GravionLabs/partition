@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { HxPageHeader } from '@gravionlabs/helix-ui';
 import { DashboardStore } from '../data/dashboard.store';
 import { Me } from '../data/me';
+import { GiveBack } from '../item/give-back';
 import { injectFolds } from './folds';
 import { KeepFocus } from './keep-focus';
 import { injectNow, injectRepoFilter } from './page';
@@ -14,7 +15,7 @@ import { Workers } from './workers';
 /** The start page: what needs a person, what runs, what waits, and the workers. */
 @Component({
   selector: 'app-control-room',
-  imports: [HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
+  imports: [GiveBack, HxPageHeader, KeepFocus, RepoFilter, Rows, Today, Workers],
   providers: [Me],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -130,8 +131,11 @@ import { Workers } from './workers';
                   empty="Nothing needs you."
                   [now]="now()"
                   [repos]="filter.named()"
+                  [sending]="giving.sending()"
+                  (giveBack)="giving.ask($event)"
                 />
               </div>
+              <app-give-back #giving />
             </section>
             <section aria-labelledby="running">
               <h2 id="running">
