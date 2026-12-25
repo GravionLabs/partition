@@ -38,7 +38,7 @@ The policy is `Policy` in `internal/web/web.go`: no inline script, and styles on
 
 ```sh
 (cd web && npm ci)          # once
-scripts/screenshots.sh board settings   # writes their pictures in docs/images/
+scripts/screenshots.sh board settings   # writes their pictures in docs/images/, which git ignores
 ```
 
 Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `intake`, `flows`, `workers`, `tasks`, `dashboard`, `settings`, `settings-workers`, `settings-worker`, `item-handed-over`, `item-flow`, `item-merged-by-person`. Each is taken in every theme and width it has, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
@@ -53,5 +53,16 @@ Only the control room, the board, the list of items, the releases, the intake, t
 
 1. Look at the changed page, light and dark, wide and at 400 pixels. Nothing is cut off or scrolls sideways, and text is readable in both themes.
 2. Compare it with a page of Helix (its demo) or of the app that does the same kind of thing: width, headings, cards, form fields, buttons, space.
-3. Commit only the pictures of the pages whose look your change altered. After a conflict in a picture, take the file of the base and retake your own pages.
-4. In the pull request, show the page and name what it was compared with. A committed picture is shown with `![settings](https://github.com/GravionLabs/partition/blob/<commit>/docs/images/settings-light.png?raw=true)`, with the full id of a pushed commit.
+3. Commit no picture: git ignores `docs/images/`, a test fails on a committed one, and the website shows those of the latest release, which the release takes.
+4. In the pull request, show the page and name what it was compared with. Put the pictures on the branch `partition/pictures`, which holds pictures and nothing of the code, in a folder of the issue, and link them by the name of the branch (the form a [policy that asks for pictures](../../../docs/flow.md#pictures-of-a-change) counts):
+
+```sh
+dir=$(mktemp -d)/pictures
+if git fetch origin partition/pictures; then git worktree add --detach "$dir" FETCH_HEAD
+else git worktree add --orphan -b partition/pictures "$dir"; fi   # the first time
+mkdir -p "$dir/<issue>" && cp docs/images/settings-*.png "$dir/<issue>/"
+git -C "$dir" add . && git -C "$dir" commit -m "chore: pictures of #<issue>" && git -C "$dir" push origin HEAD:partition/pictures
+git worktree remove "$dir"
+```
+
+`![settings](https://github.com/GravionLabs/partition/blob/partition/pictures/<issue>/settings-light.png?raw=true)`
