@@ -3,7 +3,6 @@ import { dropItemsChoice } from './items/choice';
 import { PauseFrame } from './pause/pause-frame';
 import { Board } from './room/board';
 import { ControlRoom } from './room/control-room';
-import { WorkersPage } from './room/workers-page';
 // Its type only: the code of the settings is loaded with its page.
 import type { SettingsPage } from './settings/settings-page';
 
@@ -21,8 +20,12 @@ export const routes: Routes = [
     children: [
       { path: '', component: ControlRoom, title: 'Control room' },
       { path: 'board', component: Board, title: 'Board' },
-      { path: 'workers', component: WorkersPage, title: 'Workers' },
-      // Items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      // Workers, items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      {
+        path: 'workers',
+        loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
+        title: 'Workers',
+      },
       {
         path: 'items',
         loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),

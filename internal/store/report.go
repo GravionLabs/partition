@@ -17,8 +17,10 @@ type SessionRecord struct {
 	Job   int64
 	Item  ItemRef
 	// Worker is <user>/<worker>.
-	Worker   string
-	Role     string
+	Worker string
+	Role   string
+	// Tier is that of the job of the lease.
+	Tier     string
 	LeasedAt time.Time
 	// ReleasedAt is nil while the lease is live. Expired says that it was
 	// lost.
@@ -38,6 +40,12 @@ type WorkerRecord struct {
 	User   string
 	// Revoked says that the worker may not sign in any more.
 	Revoked bool
+}
+
+// ItemFlow is the flow and version an item is on.
+type ItemFlow struct {
+	Name    string
+	Version int
 }
 
 // ReviewQuery names what Records reads for the findings of the reviews.
@@ -67,6 +75,8 @@ type Records struct {
 	// TaskEvents counts issues only.
 	Sessions []SessionRecord
 	Workers  []WorkerRecord
+	// Flows are those of every stored issue as of now, also after the period.
+	Flows map[ItemRef]ItemFlow
 	// Events are those of the asked types of every item that was active in
 	// the period, from its first event to the end of the period.
 	Events []Event
@@ -152,7 +162,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 
 	rows, err := tx.Query(ctx, `
 		SELECT l.id, l.job_id, l.item_repo, l.item_number, l.item_kind, u.name || '/' || w.name,
-			coalesce(j.args->'session'->>'role', ''), l.leased_at, l.released_at,
+			coalesce(j.args->'session'->>'role', ''), coalesce(j.args->'session'->>'tier', ''), l.leased_at, l.released_at,
 			EXISTS (SELECT 1 FROM events x WHERE x.source = $4 AND x.key = 'lease_lost/' || l.id),
 			coalesce(r.payload->>'outcome', ''), r.payload->'usage'
 		FROM leases l
@@ -170,7 +180,7 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	out.Sessions, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SessionRecord, error) {
 		var r SessionRecord
 		var usage []byte
-		if err := row.Scan(&r.Lease, &r.Job, &r.Item.Repo, &r.Item.Number, &r.Item.Kind, &r.Worker, &r.Role, &r.LeasedAt, &r.ReleasedAt,
+		if err := row.Scan(&r.Lease, &r.Job, &r.Item.Repo, &r.Item.Number, &r.Item.Kind, &r.Worker, &r.Role, &r.Tier, &r.LeasedAt, &r.ReleasedAt,
 			&r.Expired, &r.Outcome, &usage); err != nil {
 			return r, err
 		}
@@ -213,6 +223,21 @@ func (s *Store) Records(ctx context.Context, since, until time.Time, repo string
 	}
 	if out.Workers, err = pgx.CollectRows(rows, pgx.RowToStructByPos[WorkerRecord]); err != nil {
 		return out, fmt.Errorf("store: records: workers: %w", err)
+	}
+
+	rows, err = tx.Query(ctx, `
+		SELECT repo, number, flow_name, flow_version FROM items WHERE kind = 'issue' AND ($1 = '' OR repo = $1)`, repo)
+	if err != nil {
+		return out, fmt.Errorf("store: records: flows: %w", err)
+	}
+	var stored ItemRef
+	var on ItemFlow
+	out.Flows = map[ItemRef]ItemFlow{}
+	if _, err := pgx.ForEachRow(rows, []any{&stored.Repo, &stored.Number, &on.Name, &on.Version}, func() error {
+		out.Flows[stored] = on
+		return nil
+	}); err != nil {
+		return out, fmt.Errorf("store: records: flows: %w", err)
 	}
 
 	rows, err = tx.Query(ctx, `

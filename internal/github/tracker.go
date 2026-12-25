@@ -158,25 +158,35 @@ func (c *Client) countingMark(ctx context.Context, repo string, comments []comme
 			}
 			continue
 		}
-		if !slices.Contains(trusted, co.Association) {
-			continue
-		}
-		var answer struct {
-			Permission string `json:"permission"`
-		}
-		err := c.get(ctx, repo, "/collaborators/{login}/permission",
-			"/collaborators/"+url.PathEscape(co.User.Login)+"/permission", &answer)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
+		ok, err := c.writeAccess(ctx, repo, co)
 		if err != nil {
 			return -1, err
 		}
-		if answer.Permission == "write" || answer.Permission == "admin" {
+		if ok {
 			return i, nil
 		}
 	}
 	return -1, nil
+}
+
+// writeAccess reports whether the author of a comment, who has a login, may
+// write to the repository: by the association and then the permission.
+func (c *Client) writeAccess(ctx context.Context, repo string, co comment) (bool, error) {
+	if !slices.Contains(trusted, co.Association) {
+		return false, nil
+	}
+	var answer struct {
+		Permission string `json:"permission"`
+	}
+	err := c.get(ctx, repo, "/collaborators/{login}/permission",
+		"/collaborators/"+url.PathEscape(co.User.Login)+"/permission", &answer)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return answer.Permission == "write" || answer.Permission == "admin", nil
 }
 
 // markedHash is the hash of a marker comment, empty for any other comment.

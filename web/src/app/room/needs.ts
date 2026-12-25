@@ -39,7 +39,7 @@ const waitingJobs = (state: ReadState) => [
 const workerName = (w: ReadWorker) => `${w.user} / ${w.name}`;
 
 /** The page of a worker, which is one of the settings. */
-const workerPage = (w: ReadWorker) => ['/settings', 'workers', w.user, w.name, 'schedule'];
+export const workerPage = (w: ReadWorker) => ['/settings', 'workers', w.user, w.name, 'schedule'];
 
 /** A row of what is no item and so has no number of an issue. */
 const entry = (key: string, repo: string, title: string, line: string) => ({

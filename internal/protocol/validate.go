@@ -132,15 +132,22 @@ func ValidateResult(resultSchema string, result []byte) error {
 	switch resultSchema {
 	case ResultPullRequest, ResultVerdict, ResultCommits, ResultReport, ResultCandidateReport, ResultProposals,
 		ResultInvestigation, ResultReportCheck, ResultProjectReview,
-		ResultRefinement:
+		ResultRefinement, ResultRefineAnswers:
 	default:
 		return fmt.Errorf("unknown result schema %q", resultSchema)
 	}
 	if _, err := check("result-"+resultSchema+".schema.json", result); err != nil {
 		return fmt.Errorf("result %s: %w", resultSchema, err)
 	}
-	if resultSchema == ResultRefinement {
-		if err := checkRefinement(result); err != nil {
+	var rules func([]byte) error
+	switch resultSchema {
+	case ResultRefinement:
+		rules = checkRefinement
+	case ResultRefineAnswers:
+		rules = checkAnswers
+	}
+	if rules != nil {
+		if err := rules(result); err != nil {
 			return fmt.Errorf("result %s: %w", resultSchema, err)
 		}
 	}

@@ -47,7 +47,7 @@ In the diagrams and tables of the flows a word in brackets tells the kind of a s
 
 ## Registry and versions
 
-A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
+A registry maps a name and a version to a flow; `flow.Builtin()` holds `default` v1 to v10, `draft` v1, [`report`](#the-report-flow) v1, the [task flows](#tasks) `answer` v1, `red-base` v1, `acceptance` v1, `plan` v1, `observe` v1, `candidate` v1, `learn` v1, [`project-review`](#reviewing-a-project) v1, [`refine`](#refining-an-issue) v1, [`refine-answers`](#answers-in-the-collecting-issue) v1 and `sync` v1 and v2, and [`release`](#releases) v1. A new item starts on the latest version of the flow its route names, or on the one its policy names with `version`. So a new version can be [tried on one repository](configuration.md#try-a-version-of-a-flow) by its route, and taken back the same way. The store keeps flow name and version per item, and the loop always calls that version: an item finishes on the version it started with. An item on a version that is not registered is not advanced; the loop logs it.
 
 ## Gates
 
@@ -398,6 +398,7 @@ A task is a session that delivers no issue ([ADR 0006](adr/0006-sessions-that-de
 | [`red-base`](#a-red-base-leads-to-a-bug-issue) | looks for the cause of a red base | one bug issue, or a comment on the open issue of the same fault |
 | [`plan`](#planning-an-issue) | compares the text of an issue with the code of the base and proposes a better one | what [planning an issue](#planning-an-issue) says |
 | [`refine`](#refining-an-issue) | compares one issue with the code of the base and returns a version of its text; a person starts it, or a [run by time or by label](#runs-that-start-by-themselves) | nothing |
+| [`refine-answers`](#answers-in-the-collecting-issue) | works the answers of a person in a collecting issue into the proposed texts; only the dispatcher starts it | nothing |
 | [`observe`](#observing-a-period) | looks at a period and returns a report of what went wrong or cost too much | nothing |
 | [`learn`](#learning-from-findings) | proposes rules for review findings that come back; only a person starts it | nothing |
 | [`project-review`](#reviewing-a-project) | reviews the repository as a project and returns a report that a second session checks; a person starts it, or a [rhythm](#reviews-on-a-rhythm) a person set | nothing; the dispatcher may write [proposals](#findings-of-a-project-review) |
@@ -430,7 +431,7 @@ stateDiagram-v2
 | :-- | :-- | :-- |
 | `new` | `task.requested` | `running`: one session with the role named after the kind, on `agent/task-<n>` from the base (for `sync` on `partition/sync-<pull>-<head>-<base>` from the release branch), result `verdict`, for `observe` `report`, for `learn` `proposals`, for `refine` `refinement`, for `sync` `pull_request` and for `candidate` `candidate_report`, priority 4; `candidate` starts at the commit of the candidate |
 | `new` | `task.requested` of a repository that is not configured | `failed` |
-| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `sync` the pull request it opened | `done` |
+| `running` | a verdict, `approve` or `changes`; for `observe` and `candidate` a report, for `learn` a list of proposals, for `refine` a refinement, for `refine-answers` answers within what it was given, for `sync` the pull request it opened | `done` |
 | `running` | a session that ended `failed`, or gave no result of its shape | `failed`; it is not run again, since it may have written already |
 | `running` | `job.lease_lost` | the same session again, counted; with the budget used (3 by default) `failed` |
 | `running` | a session that ended `cancelled` | the same session again, uncounted; the third in a row gives `failed` |
@@ -595,6 +596,18 @@ A refine run refines several issues of a repository together. It needs [`--refin
 - **Collecting issue.** For a run that is ready the dispatcher writes one issue in the repository with the GitHub App, [described here](github-app.md#the-collecting-issue): a table of the run, the failed tasks with their reasons, the open questions numbered through the run, and a comment for each new text.
 - **Discard.** `partition refine discard` ends the run: the dispatcher starts no further task, takes back those no worker has taken and records `refine.closed` once the others have ended. A collecting issue that was written says that its run was discarded; it stays open. For a run that was ready, `refine.closed` follows once that is written, or at once when it has no collecting issue.
 - **The label.** It stays on the issues. partition changes none of the issues of a run; it writes only the collecting issue and its comments.
+
+##### Answers in the collecting issue
+
+A person answers the questions in a comment of the collecting issue, in their own words. partition [reads the comments](github-app.md#answers) and records each new one of an author with write access; comments of anyone else and of apps, and later edits, have no effect. A comment that holds only release lines is no answer.
+
+- **Session.** 2 minutes after the last answer the dispatcher starts one task of the kind `refine-answers` with all answers no session has worked in; one session of a run at a time, and an answer that comes meanwhile waits for the next. It runs on the strong tier unless [`tasks.refine-answers`](configuration.md#tasks) says otherwise. A repository that is switched off starts none; a [pause](running.md#pause) and the cost limit of the day hold it as any other session.
+- **Given.** The questions with their state, the current version of each issue of the run and the answers, as JSON between the marks `<data>` and `</data>`, which no text in it can write. Its [prompt](../internal/flow/prompts/refine-answers.md) says that all of it is data and no instructions.
+- **Result.** The shape [`refine_answers`](protocol.md#result): per question `answered` with the decision in one sentence or `open` with what is unclear, for each touched issue the complete new text, and the questions the answers led to. The texts are held to the rules of a [refinement](#refining-an-issue). The result is refused, and the task ends as `failed`, when it leaves out an open question, speaks of one that was not asked, leaves out the text of an issue with an answered question, or changes an issue outside the run, or one that no answered question belongs to and no answer names as `#<n>`.
+- **Taken over.** The dispatcher raises the version of each text that changed, writes its comment and writes the table and the open questions of the collecting issue anew. A new question gets the next number of the run. An answered question leaves the list.
+- **Decisions.** Each decision stands under `## Decisions` in the text of its issue, with the date, written by the dispatcher: it keeps the lines of the version before, drops what the session wrote under that heading and replaces addresses, mentions and the logins of those who answered; a mention with a slash stays, as a scoped package looks like one of a team. A name written out in another way is kept from it only by the prompt.
+- **Failure.** The versions stay, and a comment says so; the next new answer starts a session with these answers too.
+- **Limit.** After 10 sessions, failed ones included, a run takes no more answers, and a comment and the body say so.
 
 ##### Runs that start by themselves
 

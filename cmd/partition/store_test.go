@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,7 @@ func TestStoreCommandsCheckTheirArguments(t *testing.T) {
 		{[]string{"token", "revoke-read"}, 2, "usage: partition token revoke-read"},
 		{[]string{"report"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--format", "csv"}, 2, "usage: partition report --since"},
+		{[]string{"report", "--since", "2026-12-22", "--by", "tier"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "yesterday"}, 2, "is not a time"},
 		{[]string{"report", "--since", "2026-12-22", "--compare-until", "2026-12-21"}, 2, "usage: partition report --since"},
 		{[]string{"report", "--since", "2026-12-22", "--compare", "before"}, 2, "is not a time"},
@@ -168,6 +170,23 @@ func TestStoreCommands(t *testing.T) {
 			"--compare", now.Add(-3 * time.Hour).Format(time.RFC3339), "--format", "json"}, option...)
 		if out, _ := cmd(0, both...); strings.Contains(out, `"finding_list"`) != listed {
 			t.Errorf("finding_list present, want %t: %s", listed, out)
+		}
+	}
+	// --by adds the groups, of one period and of both of a comparison.
+	for by, title := range map[string]string{"flow": "### By flow version", "model": "### By role and model"} {
+		now := time.Now().UTC()
+		one := []string{"report", "--since", now.Add(-time.Hour).Format(time.RFC3339), "--by", by}
+		both := append(slices.Clone(one), "--compare", now.Add(-3*time.Hour).Format(time.RFC3339))
+		for _, args := range [][]string{one, both} {
+			if out, _ := cmd(0, args...); !strings.Contains(out, title) {
+				t.Errorf("partition %s printed %q", strings.Join(args, " "), out)
+			}
+		}
+		if out, _ := cmd(0, append(one, "--format", "json")...); !strings.Contains(out, `"by": "`+by+`"`) {
+			t.Errorf("--by %s as JSON: %s", by, out)
+		}
+		if out, _ := cmd(0, append(both, "--format", "json")...); !strings.Contains(out, `"group_differences"`) {
+			t.Errorf("--by %s compared as JSON: %s", by, out)
 		}
 	}
 	compare := []string{"report", "--since", "2026-12-22", "--until", "2026-12-23", "--repo", "acme/website", "--compare", "2026-12-21"}
