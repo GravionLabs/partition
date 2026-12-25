@@ -10,24 +10,24 @@ import type { Figure } from './quality';
   styles: `
     :host {
       display: block;
-      margin-bottom: 1.5rem;
+      margin-bottom: var(--h-space-6);
     }
     h2 {
-      font-size: 1.125rem;
+      font-size: var(--h-font-size-lg);
     }
     .cards {
       display: grid;
-      gap: 1rem;
+      gap: var(--h-space-4);
       grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     }
     p,
     ul {
-      margin: 0.75rem 0 0;
-      font-size: 0.875rem;
+      margin: var(--h-space-3) 0 0;
+      font-size: var(--h-font-size-sm);
       overflow-wrap: anywhere;
     }
     ul {
-      padding-left: 1.25rem;
+      padding-left: var(--h-space-5);
     }
     .counts {
       color: var(--h-text-muted-color);

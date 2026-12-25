@@ -7,7 +7,11 @@ import {
 } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
-import { HxPageHeader, HxStatCard } from "@gravionlabs/helix-ui";
+import {
+  HxPageHeader,
+  HxSkeleton,
+  HxStatCard,
+} from "@gravionlabs/helix-ui";
 import { map } from "rxjs";
 import { Api } from "../data/api";
 import { injectPolled } from "../data/poll";
@@ -54,6 +58,7 @@ const cents = (usd: number | null) =>
     Ago,
     FigureSection,
     HxPageHeader,
+    HxSkeleton,
     HxStatCard,
     FilterSelect,
     RepoFilter,
@@ -92,6 +97,14 @@ const cents = (usd: number | null) =>
     .note {
       font-size: 0.875rem;
       color: var(--h-text-muted-color);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   `,
   template: `
@@ -161,7 +174,12 @@ const cents = (usd: number | null) =>
           [figures]="s.disturbances"
         />
       } @else if (!reportFailed()) {
-        <p role="status">Reading quality and disturbances…</p>
+        <div class="cards" role="status">
+          <span class="sr-only">Reading quality and disturbances…</span>
+          @for (card of [1, 2, 3]; track card) {
+            <hx-skeleton height="8rem" />
+          }
+        </div>
       }
       @if (nothing() !== "empty") {
         <div class="charts">

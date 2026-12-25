@@ -52,10 +52,12 @@ const percent = (share: number) =>
 const ratio = (value: number) =>
   new Intl.NumberFormat(locales(), { maximumFractionDigits: 2 }).format(value);
 
+const noneSeen = 'None seen';
+
 /** A time a base was red: in minutes below an hour, else in hours. */
 const redTime = (seconds: number) => {
   if (!seconds) {
-    return 'None seen';
+    return noneSeen;
   }
   if (seconds < 3600) {
     return span(0, seconds * 1000);
@@ -64,7 +66,7 @@ const redTime = (seconds: number) => {
   return `${hours.format(seconds / 3600)} h`;
 };
 
-const seen = (count: number) => (count ? number(count) : 'None seen');
+const seen = (count: number) => (count ? number(count) : noneSeen);
 
 interface Spec {
   label: string;
@@ -98,7 +100,11 @@ function figure(spec: Spec, now: ReadReport, before: ReadReport, days: number): 
   } else {
     const word = value > then === (spec.better === 'higher') ? 'Better' : 'Worse';
     const way = value > then ? 'up' : 'down';
-    change = `${word}: ${way} from ${spec.text(then)} in ${past}.`;
+    const from = spec.text(then);
+    change =
+      from === noneSeen
+        ? `${word}: none was seen in ${past}.`
+        : `${word}: ${way} from ${from} in ${past}.`;
   }
   return {
     label: spec.label,
@@ -180,8 +186,11 @@ export function quality(now: ReadReport, before: ReadReport, days: number): Figu
         const what =
           'Bug issues that name an item merged in the period as their cause, divided by the ' +
           'number of these items';
+        const faults = r.faults_after_merge;
         const found =
-          r.rates.faults_per_merged_item === null ? '' : `: ${number(r.faults_after_merge)} faults`;
+          r.rates.faults_per_merged_item === null
+            ? ''
+            : `: ${number(faults)} ${faults === 1 ? 'fault' : 'faults'}`;
         return `${what}${found}. Later faults still count, so a young period looks better than it is.`;
       },
     },

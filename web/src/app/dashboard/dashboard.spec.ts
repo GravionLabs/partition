@@ -586,7 +586,7 @@ describe('the dashboard', () => {
       ],
     ]);
     expect(quality['Reviews passed at the first try'].counts).toContain('approved: 3 of 4.');
-    expect(quality['Faults after the merge per merged item'].counts).toContain(': 1 faults.');
+    expect(quality['Faults after the merge per merged item'].counts).toContain(': 1 fault.');
     for (const figure of Object.values(quality)) {
       expect(figure.counts.length).toBeGreaterThan(20);
     }
@@ -612,8 +612,8 @@ describe('the dashboard', () => {
       ['Repair sessions', '1', `Worse: up from 0 ${before}`],
       ['Stopped sessions', '2', `Worse: up from 0 ${before}`],
       ['Lease losses', '0', `Better: down from 1 ${before}`],
-      ['Time a base was red', '1.5 h', `Worse: up from None seen ${before}`],
-      ['Flaky checks', '1', `Worse: up from None seen ${before}`],
+      ['Time a base was red', '1.5 h', `Worse: none was seen ${before}`],
+      ['Flaky checks', '1', `Worse: none was seen ${before}`],
     ]);
     expect(found['Handover rate'].reasons).toEqual([
       'A session failed. (4)',
@@ -660,6 +660,15 @@ describe('the dashboard', () => {
       [current.since, expect.stringMatching(/^2026-12-22T10:00:00/), 'acme/shop'],
       [before.since, before.until, 'acme/shop'],
     ]);
+  });
+
+  it('shows skeletons until the report is read, with the text for screen readers', async () => {
+    // An answer that never comes.
+    dispatcher.reportAnswers.push(new Promise<Response>(() => {}) as unknown as Response);
+    await render();
+    const loading = page().querySelector('[role="status"]:has(hx-skeleton)')!;
+    expect(clean(loading.querySelector('.sr-only')!)).toBe('Reading quality and disturbances…');
+    expect(cards()).toHaveLength(6);
   });
 
   it('keeps the other figures when the report cannot be read, and reads it again', async () => {
