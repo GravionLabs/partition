@@ -211,10 +211,12 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	run, week := settings.ObserveCostLimits()
-	if err := dispatcher.RecordObserveLimits(ctx, s, dispatcher.ObserveLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
-		fmt.Fprintf(stderr, "partition: %v\n", err)
-		return 1
+	for _, kind := range []string{flow.KindObserve, flow.KindProjectReview} {
+		run, week := settings.TaskCostLimits(kind)
+		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
+			fmt.Fprintf(stderr, "partition: %v\n", err)
+			return 1
+		}
 	}
 	var source *github.Source
 	if gh != nil {

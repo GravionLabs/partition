@@ -63,6 +63,12 @@ const (
 	DefaultObserveWeekCostUSD = 20.0
 )
 
+// The same of KindProjectReview, whose sessions cost more.
+const (
+	DefaultProjectReviewRunCostUSD  = 25.0
+	DefaultProjectReviewWeekCostUSD = 100.0
+)
+
 // MaxReportEntries bounds the entries of the report of an observe task.
 const MaxReportEntries = 3
 

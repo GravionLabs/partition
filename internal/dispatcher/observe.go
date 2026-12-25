@@ -1,4 +1,5 @@
-// The watching session (ADR 0009): the limits of its starts, what it is given
+// The watching session (ADR 0009): the limits of its starts (see costlimits.go
+// for those of cost), what it is given
 // and the check of the report it returns. It writes nothing to GitHub; the
 // issues from a report are written by proposal.go.
 
@@ -9,10 +10,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -37,54 +36,7 @@ const (
 const (
 	// observeSpan is the least time between two observations of a repository.
 	observeSpan = 24 * time.Hour
-	// observeWeek is the span of the limit of the cost of several runs.
-	observeWeek = 7 * 24 * time.Hour
 )
-
-// ObserveLimits are the limits of the known cost of the watching session in one
-// repository.
-type ObserveLimits struct {
-	RunCostUSD  float64 `json:"run_cost_usd"`
-	WeekCostUSD float64 `json:"week_cost_usd"`
-}
-
-// DefaultObserveLimits are the limits without a setting.
-func DefaultObserveLimits() ObserveLimits {
-	return ObserveLimits{RunCostUSD: flow.DefaultObserveRunCostUSD, WeekCostUSD: flow.DefaultObserveWeekCostUSD}
-}
-
-// lastObserveLimits returns the last recorded limits and the position of their
-// event, the defaults and zero without one.
-func lastObserveLimits(ctx context.Context, s *store.Store) (ObserveLimits, int64, error) {
-	all, err := s.RepoEventsSince(ctx, store.SourceDispatcher, EventObserveLimits, time.Time{})
-	if err != nil || len(all) == 0 {
-		return DefaultObserveLimits(), 0, err
-	}
-	last := all[len(all)-1]
-	var limits ObserveLimits
-	if err := json.Unmarshal(last.Payload, &limits); err != nil {
-		return ObserveLimits{}, 0, fmt.Errorf("event %d: %w", last.Position, err)
-	}
-	return limits, last.Position, nil
-}
-
-// RecordObserveLimits writes the limits to the log when they differ from the
-// ones that hold.
-func RecordObserveLimits(ctx context.Context, s *store.Store, limits ObserveLimits) error {
-	held, position, err := lastObserveLimits(ctx, s)
-	if err != nil || held == limits {
-		return err
-	}
-	payload, err := json.Marshal(limits)
-	if err != nil {
-		return err
-	}
-	_, _, err = s.AppendEvent(ctx, store.NewEvent{
-		Source: store.SourceDispatcher, Key: "observe-limits/" + strconv.FormatInt(position, 10),
-		Type: EventObserveLimits, Payload: payload,
-	})
-	return err
-}
 
 // observeLimits refuses the start of an observation with too many open
 // proposals, while one of the repository runs, within a day of the last one, and after a cost limit was passed unless
@@ -99,21 +51,10 @@ func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.C
 			return fmt.Errorf("%d proposals of %s are open, and with %d no watching session starts: close or finish some",
 				open, repo, maxOpenProposals)
 		}
-		// Read outside the transaction: the limits change only when the
-		// dispatcher starts.
-		limits, _, err := lastObserveLimits(ctx, s)
+		runs, week, err := taskRuns(ctx, s, tx, repo, flow.KindObserve, now)
 		if err != nil {
 			return err
 		}
-		runs, err := s.TaskRunsTx(ctx, tx, repo, flow.KindObserve, flow.EventTaskRequested, now.Add(-observeWeek))
-		if err != nil {
-			return err
-		}
-		var week float64
-		for _, run := range runs {
-			week += run.RecentUSD
-		}
-		runs = slices.DeleteFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDropped })
 		if len(runs) == 0 {
 			return nil
 		}
@@ -130,17 +71,7 @@ func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.C
 		if allowCost {
 			return nil
 		}
-		var passed []string
-		if last.CostUSD > limits.RunCostUSD {
-			passed = append(passed, fmt.Sprintf("%s cost $%.2f, more than $%.2f a run", last.Ref, last.CostUSD, limits.RunCostUSD))
-		}
-		if week > limits.WeekCostUSD {
-			passed = append(passed, fmt.Sprintf("the runs of the last 7 days cost $%.2f, more than $%.2f", week, limits.WeekCostUSD))
-		}
-		if len(passed) > 0 {
-			return errors.New(strings.Join(passed, "; ") + ": a person allows the next one with --allow-cost")
-		}
-		return nil
+		return costPassed(ctx, s, flow.KindObserve, runs, week)
 	}
 }
 

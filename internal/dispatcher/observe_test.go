@@ -180,7 +180,7 @@ func TestACostPastALimitStopsFurtherObservationsUntilAllowed(t *testing.T) {
 	t.Run("a setting", func(t *testing.T) {
 		e := newReactEnv(t, ReactorOptions{TaskPolicy: configured})
 		for range 2 {
-			if err := RecordObserveLimits(e.ctx, e.store, ObserveLimits{RunCostUSD: 1, WeekCostUSD: 20}); err != nil {
+			if err := RecordCostLimits(e.ctx, e.store, flow.KindObserve, CostLimits{RunCostUSD: 1, WeekCostUSD: 20}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -188,7 +188,7 @@ func TestACostPastALimitStopsFurtherObservationsUntilAllowed(t *testing.T) {
 		if _, err := e.observe(false, day(2)); err == nil || !strings.Contains(err.Error(), "more than $1.00 a run") {
 			t.Errorf("past the limit of the setting: %v", err)
 		}
-		if err := RecordObserveLimits(e.ctx, e.store, DefaultObserveLimits()); err != nil {
+		if err := RecordCostLimits(e.ctx, e.store, flow.KindObserve, DefaultCostLimits(flow.KindObserve)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.observe(false, day(2)); err != nil {

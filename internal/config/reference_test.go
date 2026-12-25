@@ -121,8 +121,8 @@ func keyDefaults() map[string]string {
 		"tasks.<kind>.tier":                        code(policy.Tier) + "; " + code(policy.StrongTier) + " for " + strings.Join(strong, ", "),
 		"tasks.<kind>.harness":                     code(task.Harness),
 		"tasks.<kind>.budget":                      code(task.Budget),
-		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD),
-		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD),
+		"tasks.<kind>.run_cost_usd":                code(flow.DefaultObserveRunCostUSD) + "; " + code(flow.DefaultProjectReviewRunCostUSD) + " for " + code(flow.KindProjectReview),
+		"tasks.<kind>.week_cost_usd":               code(flow.DefaultObserveWeekCostUSD) + "; " + code(flow.DefaultProjectReviewWeekCostUSD) + " for " + code(flow.KindProjectReview),
 	}
 	for _, key := range requiredKeys {
 		defaults[key] = "required"
