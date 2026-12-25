@@ -317,6 +317,9 @@ func TestTheExampleFileLoads(t *testing.T) {
 	if err != nil || name != "default" || p.User != "alice" || p.Base != "release/next" {
 		t.Errorf("route %s %+v, %v", name, p, err)
 	}
+	if !slices.Equal(p.Pictures, []string{"web/"}) {
+		t.Errorf("pictures %q, want web/", p.Pictures)
+	}
 }
 
 func TestLoadGitHubApp(t *testing.T) {
