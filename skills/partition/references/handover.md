@@ -34,6 +34,8 @@ On the machine of the dispatcher ([give an item back](../../../docs/running.md#g
 partition item resume <user> <owner/repo#n>
 ```
 
+From elsewhere, the [write tool](../SKILL.md#mcp-tools) `give_back` with `repo` and `number` does the same for a signed-in person. When it answers without an `after`, do not call it again: read the state later.
+
 With an open pull request it goes on with a review of the current head and **merges it when the review approves**, with a new budget. Without one it implements again. Say this when you ask for the yes.
 
 Nothing has to be given back after a merge by the person or after closing the issue. It is refused, with the reason, for an item that is not handed over, is withdrawn or merged, is on a flow whose handover is final, still has a session running, or whose repository the user has no grant for. Then report the reason; do not work around it.
@@ -54,4 +56,4 @@ partition item revert --reason <text> <owner/repo#n>
 
 ## Only after a yes
 
-Giving back with `partition item resume`, taking over, reverting and accepting an issue again. Ask for each item on its own. `partition item revert` shows what it will do and asks: the person answers it, or sees that text and agrees to `--yes`.
+Giving back with `partition item resume` or the tool `give_back`, taking over, reverting and accepting an issue again. Ask for each item on its own. `partition item revert` shows what it will do and asks: the person answers it, or sees that text and agrees to `--yes`.
