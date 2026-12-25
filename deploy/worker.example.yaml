@@ -41,9 +41,14 @@ harnesses:
     # A session is unattended: without a permission mode claude denies what it
     # would ask about.
     args: [--permission-mode, auto]
-    # The model of a tier, used when a job names none.
+    # The model of a tier, used when a job names none, and its effort, passed
+    # as --effort. Without effort the settings of claude of the user on this
+    # machine decide, which can differ per machine and per model. A tier with
+    # effort may not have --effort in its args or in those of the harness.
     tiers:
       standard:
         model: sonnet
+        effort: medium
       strong:
         model: opus
+        effort: high
