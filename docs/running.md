@@ -831,7 +831,7 @@ The token is shown once; a new one replaces the older one, and `partition token 
 partition status --dispatcher https://<server name>:8443 --token-file alice.read-token --fingerprint sha256:<64 hex>
 ```
 
-The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher and then these sections, in this order:
+The URL and the fingerprint are those of the workers (step 2). It prints the version of the dispatcher, the [last good backup](#back-up-the-database) and then these sections, in this order:
 
 - **Paused:** the [pauses](#pause), with since when, who asked and the reason. Only while something is paused.
 - **Cost:** the known [cost of the day](#daily-cost-limit) against the limit, and the sessions without a known cost. Only with a limit.
