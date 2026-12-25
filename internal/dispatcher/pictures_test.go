@@ -38,6 +38,7 @@ func TestAPullRequestWithoutPicturesIsSentBackAndMergedOnceItHasThem(t *testing.
 		t.Fatal(err)
 	}
 	e.finish(fix, string(result))
+	e.react()
 	e.approve(e.take(), headA)
 	if e.step() != flow.StepMerged || len(e.host.Merges()) != 1 {
 		t.Errorf("step %s, merges %+v", e.step(), e.host.Merges())

@@ -135,7 +135,7 @@ func TestAPolicyNamesThePathsThatNeedPictures(t *testing.T) {
 		`{flow: default, pictures: [""]}`:                `flows.trial.pictures[0]: "" is not`,
 		"{flow: default, pictures: [web/, /web]}":        `flows.trial.pictures[1]: "/web" is not`,
 		`{flow: default, pictures: ["web/**"]}`:          `flows.trial.pictures[0]: "web/**" is not`,
-		`{flow: default, pictures: [../web]}`:            `flows.trial.pictures[0]: "../web" is not`,
+		`{flow: default, pictures: [../pages]}`: `flows.trial.pictures[0]: "../pages" is not`,
 		`{flow: default, pictures: [./web]}`:             `flows.trial.pictures[0]: "./web" is not`,
 		`{flow: default, pictures: [.]}`:                 `flows.trial.pictures[0]: "." is not`,
 	} {
