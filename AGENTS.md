@@ -49,6 +49,9 @@ partition delivers ready GitHub issues as reviewed, merged code with the coding 
 | `docs/worker.md`       | the headless worker                          |
 | `docs/running.md`      | running the dispatcher and workers           |
 | `docs/commands.md`     | every command and flag, written by hand; tests compare it with usage and flags |
+| `docs/events.md`                       | reference of event types; a test compares it with the sources |
+| `docs/endpoints.md`                    | reference of HTTP routes; a test compares it with the routes |
+| `docs/mcp-tools.md`                    | reference of MCP tools; a test compares it with the tools |
 | `docs/flow.md`         | flows and the reaction loop                  |
 | `docs/handover.md`     | what a person does with a handed-over item   |
 | `docs/issues.md`       | what partition reads from an issue; tests compare it with the code |
