@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -10,13 +12,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type Params, Router, RouterLink } from '@angular/router';
 import {
   HxCell,
-  HxCheckbox,
   type HxColumn,
+  HxColumnHeader,
   HxDataTable,
   HxEmptyState,
   HxInput,
   HxPageHeader,
   HxSelect,
+  HxTableEmpty,
 } from '@gravionlabs/helix-ui';
 import { Me } from '../data/me';
 import { StateStore } from '../data/state.store';
@@ -31,6 +34,9 @@ import { entry, fitting, type ItemEntry } from './list';
 /** The rows of one page of the table. */
 export const pageSize = 50;
 
+/** The choice "Mine" among the users. No user is named so: Postgres takes no NUL in a text. */
+const own = '\0mine';
+
 /**
  * Every item the person may see in one table, the merged and closed ones too, searched, filtered
  * and sorted as the address says. A row opens the page of its item. In a narrow window a row is a
@@ -40,12 +46,13 @@ export const pageSize = 50;
   selector: 'app-items-page',
   imports: [
     HxCell,
-    HxCheckbox,
+    HxColumnHeader,
     HxDataTable,
     HxEmptyState,
     HxInput,
     HxPageHeader,
     HxSelect,
+    HxTableEmpty,
     PriorityMark,
     RepoFilter,
     RouterLink,
@@ -53,33 +60,59 @@ export const pageSize = 50;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
       container-type: inline-size;
       min-width: 0;
+      /* The page is as high as the window leaves it; the rows scroll within the table. */
+      height: 100%;
+      min-height: 0;
       overflow-wrap: anywhere;
     }
-    .filters {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0 var(--h-space-6);
+    :host > * {
+      flex: none;
     }
-    .filter {
+    /* In a very low window the page scrolls, so that some rows stay to be seen. */
+    :host > hx-data-table {
       display: flex;
-      align-items: center;
-      gap: var(--h-space-2);
-      min-height: 2.5rem;
-      max-width: 100%;
-      margin-bottom: var(--h-space-4);
+      flex: 0 1 auto;
+      flex-direction: column;
+      min-height: 20rem;
     }
-    label {
-      white-space: nowrap;
+    :host ::ng-deep .hx-data-table-frame {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    :host ::ng-deep .hx-data-table-scroll {
+      min-height: 0;
+      /* A row that gets the focus is not left behind the headings. */
+      scroll-padding-top: 5rem;
+    }
+    :host ::ng-deep .hx-data-table-paginator {
+      flex: none;
+    }
+    /* A heading breaks between words only; the cells may break a long name. */
+    :host ::ng-deep th {
+      overflow-wrap: normal;
+      vertical-align: top;
+    }
+    /* The filter of a column stands below its heading. */
+    :host ::ng-deep .hx-data-table-header-content {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--h-space-1);
     }
     input[type='search'] {
+      width: 100%;
       min-width: 0;
+      max-width: 20rem;
+      font-weight: normal;
     }
     hx-select {
       min-width: 0;
+      max-width: 100%;
+      font-weight: normal;
     }
     .count {
       margin: 0 0 var(--h-space-2);
@@ -109,6 +142,13 @@ export const pageSize = 50;
       color: var(--h-text-muted-color);
     }
     @container (width < 56rem) {
+      /* The headings take much of a narrow window: there the page scrolls, not the table. */
+      :host > hx-data-table {
+        flex: none;
+      }
+      :host ::ng-deep .hx-table-sticky thead th {
+        position: static;
+      }
       :host ::ng-deep :is(table, thead, tbody, tr, td, th) {
         display: block;
         box-sizing: border-box;
@@ -145,42 +185,6 @@ export const pageSize = 50;
   template: `
     <hx-page-header title="Items" subtitle="What was delivered, and what is on its way?" />
     <app-repo-filter [repo]="filter.repo()" [repos]="filter.repos()" [reset]="{ page: null }" />
-    <div class="filters">
-      <div class="filter">
-        <label for="search">Search</label>
-        <input
-          hx-input
-          id="search"
-          type="search"
-          placeholder="Number or title"
-          [value]="choice().q"
-          (input)="change({ q: $any($event.target).value })"
-        />
-      </div>
-      @for (select of selects(); track select.name) {
-        <div class="filter">
-          <label [for]="select.name">{{ select.label }}</label>
-          <hx-select
-            [inputId]="select.name"
-            optionLabel="label"
-            optionValue="value"
-            [options]="select.options"
-            [value]="select.value"
-            (valueChange)="pickOption(select.name, $any($event))"
-          />
-        </div>
-      }
-      <label class="filter">
-        <input
-          hx-checkbox
-          type="checkbox"
-          id="mine"
-          [checked]="choice().mine"
-          (change)="change({ mine: $any($event.target).checked ? 1 : null })"
-        />
-        Mine
-      </label>
-    </div>
     <p class="count" role="status">
       @if (rows().length === entries().length) {
         {{ number(rows().length) }} {{ rows().length === 1 ? 'item' : 'items' }}
@@ -188,13 +192,14 @@ export const pageSize = 50;
         {{ number(rows().length) }} of {{ number(entries().length) }} items
       }
     </p>
-    @if (!rows().length) {
+    @if (!entries().length) {
       <hx-empty-state icon="pi pi-list" [title]="empty()" />
     } @else {
     <hx-data-table
       ariaLabel="Items"
       size="small"
       dataKey="key"
+      scrollHeight="100%"
       [columns]="columns"
       [value]="rows()"
       [sortField]="choice().sort"
@@ -208,6 +213,36 @@ export const pageSize = 50;
       selectionMode="single"
       (selectionChange)="open($event)"
     >
+      <ng-template hxColumnHeader="title">
+        <input
+          hx-input
+          size="small"
+          id="search"
+          type="search"
+          placeholder="Number or title"
+          aria-label="Search by number or title"
+          [value]="choice().q"
+          (input)="change({ q: $any($event.target).value })"
+        />
+      </ng-template>
+      @for (select of selects(); track select.name) {
+        <ng-template [hxColumnHeader]="select.column">
+          <hx-select
+            size="small"
+            [inputId]="select.name"
+            [ariaLabel]="select.label"
+            optionLabel="label"
+            optionValue="value"
+            [options]="select.options"
+            [value]="select.value"
+            (valueChange)="pickOption(select.name, $any($event))"
+          />
+        </ng-template>
+      }
+      <!-- The headings stay when nothing fits: the filters are in them. -->
+      <ng-template hxTableEmpty>
+        <hx-empty-state icon="pi pi-list" [title]="empty()" />
+      </ng-template>
       <ng-template hxCell="number" let-row>
         <span class="number" [attr.data-item]="row.key">#{{ row.number }}</span>
       </ng-template>
@@ -261,6 +296,7 @@ export const pageSize = 50;
 export class ItemsPage {
   private readonly store = inject(StateStore);
   private readonly me = inject(Me);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly filter = injectRepoFilter();
@@ -291,19 +327,21 @@ export class ItemsPage {
   });
 
   protected readonly selects = computed(() => {
-    const { step, user, priority } = this.choice();
+    const { step, user, priority, mine } = this.choice();
     // What the address chose stays to be seen, also when no item has it.
     const of = (values: string[], chosen: string) =>
       [...new Set([...values, chosen])].filter(Boolean).sort();
     // The empty value is the choice of all.
-    const offered = (all: string, values: string[]) => [
+    const offered = (all: string, values: string[], before: { value: string; label: string }[] = []) => [
       { value: '', label: all },
+      ...before,
       ...values.map((value) => ({ value, label: value })),
     ];
     return [
       {
         name: 'step',
-        label: 'Step',
+        column: 'step',
+        label: 'Filter by step',
         value: step,
         options: offered(
           'All steps',
@@ -315,19 +353,22 @@ export class ItemsPage {
       },
       {
         name: 'user',
-        label: 'User',
-        value: user,
+        column: 'user',
+        label: 'Filter by user',
+        value: mine ? own : user,
         options: offered(
           'All users',
           of(
             this.entries().map((e) => e.user),
             user,
           ),
+          [{ value: own, label: 'Mine' }],
         ),
       },
       {
         name: 'priority',
-        label: 'Priority',
+        column: 'level',
+        label: 'Filter by priority',
         value: priority,
         options: offered('All priorities', ['high', 'normal', 'low']),
       },
@@ -356,6 +397,14 @@ export class ItemsPage {
       this.store.state();
       untracked(() => void this.me.read());
     });
+    // Other rows are read from the first one on.
+    afterRenderEffect(() => {
+      this.choice();
+      const scroller = this.host.querySelector('.hx-data-table-scroll');
+      if (scroller) {
+        scroller.scrollTop = 0;
+      }
+    });
   }
 
   protected page(row: ItemEntry): string[] {
@@ -370,7 +419,11 @@ export class ItemsPage {
   }
 
   protected pickOption(name: string, value: string): void {
-    this.change({ [name]: value });
+    if (name === 'user') {
+      this.change(value === own ? { user: null, mine: 1 } : { user: value, mine: null });
+    } else {
+      this.change({ [name]: value });
+    }
   }
 
   protected turn(first: number): void {

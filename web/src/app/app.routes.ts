@@ -10,6 +10,16 @@ function settingsPages(segments: UrlSegment[]) {
   return segments[0]?.path === 'settings' ? { consumed: segments } : null;
 }
 
+/** `/tasks` and `/tasks/:owner/:name/:number`, which opens one of them. */
+function taskPages(segments: UrlSegment[]) {
+  const [first, owner, name, number] = segments;
+  if (first?.path !== 'tasks' || (segments.length !== 1 && segments.length !== 4)) {
+    return null;
+  }
+  const posParams: Record<string, UrlSegment> = segments.length === 4 ? { owner, name, number } : {};
+  return { consumed: segments, posParams };
+}
+
 /** `/flows/<name>` and `/flows/<name>/<version>`: one route, so that the page stays between versions. */
 function flowPage(segments: UrlSegment[]) {
   if (segments[0]?.path !== 'flows' || segments.length < 2 || segments.length > 3) {
@@ -41,6 +51,17 @@ export const routes: Routes = [
         path: 'workers',
         loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
         title: 'Workers',
+      },
+      // One route with and without an opened task, so that the component stays.
+      {
+        matcher: taskPages,
+        loadComponent: () => import('./tasks/tasks-page').then((m) => m.TasksPage),
+        title: 'Tasks',
+      },
+      {
+        path: 'intake',
+        loadComponent: () => import('./intake/intake-page').then((m) => m.IntakePage),
+        title: 'Intake',
       },
       {
         path: 'items',

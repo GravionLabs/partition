@@ -102,6 +102,9 @@ type CodeHost interface {
 	// branch. It returns the reason of the refusal and why, both empty when the
 	// dispatcher may merge.
 	SyncNeedsPerson(ctx context.Context, repo string, number int, facts events.PullState, sync flow.SyncMerge) (string, string, error)
+	// MissingPictures says why the pull request with these facts lacks the
+	// pictures the change of one of the paths needs, empty when it lacks none.
+	MissingPictures(ctx context.Context, repo string, number int, facts events.PullState, paths []string) (string, error)
 	// Merge merges the pull request only when head is its head, and returns
 	// the commit the merge made.
 	Merge(ctx context.Context, repo string, number int, head, method string) (string, error)
@@ -183,6 +186,10 @@ type ReactorOptions struct {
 	DependencyRepos []string
 	DependencyBase  func(repo string) string
 	Dependencies    DependencyTracker
+	// CodeScanningRepos are the repositories whose old code scanning alerts get
+	// an issue, which CodeScanning writes; nil, of either, writes none.
+	CodeScanningRepos map[string]config.CodeScanning
+	CodeScanning      CodeScanningTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -267,10 +274,12 @@ type Reactor struct {
 	dependencyRepos   []string
 	// alertsMissing holds the repositories whose alerts could not be read
 	// since the start, for one line in the log each.
-	alertsMissing  map[string]bool
-	dependencyBase func(repo string) string
-	redBaseRepos   []string
-	syncHost       SyncHost
+	alertsMissing     map[string]bool
+	scanning          CodeScanningTracker
+	codeScanningRepos map[string]config.CodeScanning
+	dependencyBase    func(repo string) string
+	redBaseRepos      []string
+	syncHost          SyncHost
 	// syncRetries holds the calls of the sync of releases that failed, by the
 	// key of what is owed.
 	syncRetries     map[string]retry
@@ -339,7 +348,8 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		dependencyRepos: opts.DependencyRepos, dependencyBase: opts.DependencyBase,
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
-		releases:      opts.ReleasePolicy, releaseHost: opts.Releases,
+		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
+		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
@@ -468,7 +478,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
@@ -558,7 +568,7 @@ func (r *Reactor) processAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.showRefines(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.advanceAnswers(ctx), r.releaseRefines(ctx), r.showRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,
@@ -1730,6 +1740,17 @@ func (r *Reactor) merge(ctx context.Context, ref store.ItemRef, m mergeRequest) 
 	}
 	if typ, decided := judge(state, m, &o); decided {
 		return typ, o
+	}
+	// Before the question whether a person merges: a person sees the pictures too.
+	if len(m.Pictures) > 0 {
+		switch why, err := r.host.MissingPictures(ctx, ref.Repo, m.Pull, state, m.Pictures); {
+		case err != nil:
+			o.Error = err.Error()
+			return flow.EventMergeFailed, o
+		case why != "":
+			o.Reason, o.Error = flow.RefusedNoPictures, why
+			return flow.EventMergeRefused, o
+		}
 	}
 	reason, why := flow.RefusedWorkflowFiles, ""
 	if m.Sync != nil {

@@ -132,6 +132,96 @@ describe('ItemPage', () => {
     expect(page()).toContain('basket.go:27');
   });
 
+  describe('of a review', () => {
+    const commit = 'a'.repeat(40);
+    const links = (id: string) =>
+      [...entry(id).querySelectorAll<HTMLAnchorElement>('a[target="_blank"]')].map((a) => [
+        a.textContent!.trim(),
+        a.getAttribute('href'),
+      ]);
+    const texts = (root: Element, selector: string) =>
+      [...root.querySelectorAll(selector)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+
+    const review = (job: string, given: Partial<(typeof findings.reviews)[number]>) => ({
+      ...findings.reviews[0],
+      job,
+      ...given,
+    });
+
+    it('shows the commit and each finding with its kind, its place and whether it is repeated', async () => {
+      const total = { text: 'The total is wrong.', path: 'basket.go', line: 27, kind: 'design' };
+      dispatcher.findings = {
+        ...findings,
+        reviews: [
+          review('job-2', { findings: [total] }),
+          review('job-3', {
+            findings: [
+              total,
+              { text: 'No test.', path: 'basket_test.go', kind: 'test-missing' },
+              { text: 'Somewhere.' },
+            ],
+          }),
+        ],
+      };
+      await render();
+
+      expect(links('job-3')).toEqual([
+        ['aaaaaaa', `https://github.com/acme/shop/commit/${commit}`],
+        ['basket.go:27', `https://github.com/acme/shop/blob/${commit}/basket.go#L27`],
+        ['basket_test.go', `https://github.com/acme/shop/blob/${commit}/basket_test.go`],
+      ]);
+      const [first, second, third] = entry('job-3').querySelectorAll('.findings li');
+      expect(texts(first, 'hx-tag')).toEqual(['design', 'Repeated']);
+      expect(texts(second, 'hx-tag')).toEqual(['test-missing']);
+      expect(texts(third, 'hx-tag')).toEqual([]);
+      expect(third.querySelector('a')).toBeNull();
+      expect(texts(entry('job-2'), '.findings hx-tag')).toEqual(['design']);
+    });
+
+    it('shows each criterion with met or not met and its evidence', async () => {
+      dispatcher.findings = {
+        ...findings,
+        reviews: [
+          review('job-3', {
+            findings: [],
+            evidence: [
+              { criterion: '1 a total', met: true, test: 'TestTotal' },
+              {
+                criterion: '2 <i>docs</i>',
+                met: false,
+                path: 'docs/a.md',
+                symbol: 'Totals',
+                note: 'Not written.',
+              },
+            ],
+          }),
+        ],
+      };
+      await render();
+
+      expect(entry('job-3').querySelector('h4')!.textContent).toBe('Criteria');
+      const criteria = [...entry('job-3').querySelectorAll('.criteria li')];
+      expect(criteria.map((li) => texts(li, 'hx-tag, .more'))).toEqual([
+        ['Met', 'Test: TestTotal'],
+        ['Not met', 'In: docs/a.md Totals', 'Not written.'],
+      ]);
+      expect(criteria[0].textContent).toContain('1 a total');
+      expect(criteria[1].textContent).toContain('2 <i>docs</i>');
+      expect(page()).not.toContain('gave no evidence');
+      // A session that is no review has no such block.
+      expect(entry('job-1').querySelector('h4')).toBeNull();
+    });
+
+    it('says when a review gave no evidence', async () => {
+      await render();
+
+      expect(texts(entry('job-3'), 'h4 + p')).toEqual([
+        'This review gave no evidence for the criteria.',
+      ]);
+      expect(entry('job-2').querySelector('h4')).toBeNull();
+    });
+  });
+
   it('puts the entries under their day, with the time of day and a relative time', async () => {
     dispatcher.itemParts = {
       0: part(
@@ -294,6 +384,61 @@ describe('ItemPage', () => {
     expect(age.getAttribute('datetime')).toBe('2026-12-22T09:00:00Z');
     expect(age.querySelector('[aria-hidden="true"]')!.textContent).toMatch(/ ago$/);
     expect(age.querySelector('.read')!.textContent).toContain('Dec 22, 2026');
+  });
+
+  it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
+    dispatcher.snapshot = state(16, {
+      items: [
+        {
+          ...merged(),
+          step: 'handover',
+          handover_code: 'budget_used',
+          handover_reason: 'the budget of 5 worker sessions is used',
+        },
+      ],
+    });
+    await render();
+
+    const needs = element.querySelector('app-item .needs')!;
+    expect(needs.querySelector('p')!.textContent).toContain(
+      'Needs you. The budget of worker sessions is used up.',
+    );
+    expect(needs.querySelector('p')!.textContent).not.toContain('of 5');
+    const more = needs.querySelector('details')!;
+    expect(more.open).toBe(false);
+    expect(more.textContent).toContain('the budget of 5 worker sessions is used');
+    more.querySelector('summary')!.click();
+    expect(more.open).toBe(true);
+
+    // The entry of the handover in the timeline says the same.
+    dispatcher.stream.send({
+      ...recorded[0],
+      position: 17,
+      type: 'tracker.write',
+      data: {
+        kind: 'handover',
+        code: 'budget_used',
+        reason: 'the budget of 5 worker sessions is used',
+      },
+    });
+    await settle();
+    const entry = element.querySelector('app-item [data-entry="event-17"]')!;
+    expect(entry.querySelector('p:not(.when)')!.textContent).toBe(
+      'Handed over to a person. The budget of worker sessions is used up.',
+    );
+    expect(entry.querySelector('details')!.open).toBe(false);
+    expect(entry.querySelector('app-more')!.textContent).toContain('of 5 worker sessions');
+
+    // It leaves the handover: the sentence and its detail go without a reload.
+    dispatcher.snapshot = state(18, { items: [working()] });
+    dispatcher.stream.send({
+      ...recorded[0],
+      position: 18,
+      type: 'item.step_changed',
+      data: { from: 'handover', to: 'review' },
+    });
+    await settle(15_000);
+    expect(element.querySelector('app-item .needs')).toBeNull();
   });
 
   it('grows a running session live, and shows nothing twice', async () => {
@@ -816,6 +961,12 @@ describe('ItemPage', () => {
     it('locks the button until the answer, then shows the handover with its link', async () => {
       let done!: (response: Response) => void;
       dispatcher.takeOvers.push(new Promise<Response>((resolve) => (done = resolve)));
+      // The code of an earlier handover is not that of this one.
+      dispatcher.snapshot.items[0] = {
+        ...dispatcher.snapshot.items[0],
+        handover_code: 'budget_used',
+        handover_reason: 'the budget of 5 worker sessions is used',
+      };
       await render();
       await confirm();
 

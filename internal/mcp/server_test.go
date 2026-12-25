@@ -191,7 +191,8 @@ func fake(t *testing.T) *httptest.Server {
 			}
 			out = state
 		case protocol.PathFindings:
-			out = protocol.ReadFindings{Version: 1, Reviews: []protocol.ReadReview{{Verdict: "changes"}}}
+			out = protocol.ReadFindings{Version: 1, Reviews: []protocol.ReadReview{{Verdict: "changes",
+				Evidence: []protocol.Evidence{{Criterion: "1 the total", Test: "TestDiscount"}}}}}
 		case protocol.PathItemEvents:
 			after, _ := strconv.Atoi(r.URL.Query().Get("after"))
 			page := protocol.ReadItemEvents{Version: 1, More: after < 400}
@@ -235,7 +236,8 @@ func TestAnswersAreCutAndSaySo(t *testing.T) {
 	// The newest events stay.
 	if isError || !strings.Contains(item, `"event-600."`) || strings.Contains(item, `"event-1."`) ||
 		!strings.Contains(item, "the oldest 500 entries of events") || !strings.Contains(item, `"verdict":"changes"`) ||
-		!strings.Contains(item, `"step":"handover"`) {
+		!strings.Contains(item, `"step":"handover"`) ||
+		!strings.Contains(item, `"evidence":[{"criterion":"1 the total","met":false,"test":"TestDiscount"}]`) {
 		t.Errorf("item: %v %.900s", isError, item)
 	}
 
@@ -265,5 +267,31 @@ func TestTheStateLeavesOutAnAnsweredReport(t *testing.T) {
 	state, isError := result(t, answers[0])
 	if isError || !strings.Contains(state, "waiting-title") || strings.Contains(state, "answered-title") {
 		t.Errorf("%v: %s", isError, state)
+	}
+}
+
+func TestTheStateNamesTheRepositoriesThatCannotBeRead(t *testing.T) {
+	since := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.ReadState{Version: 1, UnreadableRepos: []protocol.ReadUnreadableRepo{
+			{Repo: "o/r", Code: protocol.UnreadableBaseBranchMissing, Reason: "the base branch does not exist", Branch: "release/next", Since: since},
+			{Repo: "o/other", Code: protocol.UnreadableReadFailed, Reason: "elsewhere", Since: since},
+		}})
+	}))
+	t.Cleanup(server.Close)
+	answers := session(t, server.URL, pinOf(server), call(1, "state", "{}"), call(2, "state", `{"repo":"O/R"}`))
+
+	want := []string{`"repositories_unreadable":[{`, `"repo":"o/r"`, `"code":"base_branch_missing"`,
+		`"reason":"the base branch does not exist"`, `"branch":"release/next"`, `"since":"2026-12-25T10:00:00Z"`}
+	for i, others := range []bool{true, false} {
+		state, isError := result(t, answers[i])
+		for _, part := range want {
+			if isError || !strings.Contains(state, part) {
+				t.Errorf("call %d: no %s in %s", i+1, part, state)
+			}
+		}
+		if strings.Contains(state, "o/other") != others {
+			t.Errorf("call %d: %s", i+1, state)
+		}
 	}
 }

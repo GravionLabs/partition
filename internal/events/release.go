@@ -31,6 +31,9 @@ type Release struct {
 	Reason string `json:"reason"`
 	// Ended says why nothing is written, in IssueReleaseEnded.
 	Ended string `json:"ended,omitempty"`
+	// NoAccept writes the mark without the accept label, for an issue a person
+	// works on.
+	NoAccept bool `json:"no_accept,omitempty"`
 }
 
 // ErrReleaseEnded says that a release can never be written: the issue is no

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strconv"
@@ -71,6 +72,11 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	flaky := flags.Bool("flaky-issues", false, "create an issue for a flaky check")
 	redBase := flags.Bool("red-base-issues", false, "look into a base that turns red")
 	dependencies := flags.Bool("dependency-issues", false, "write issues for red dependency updates and open dependency alerts")
+	scanningOn := flags.Bool("code-scanning-issues", false, "write an issue for code scanning alerts that stayed open; false removes the section; needs --config to switch on")
+	scanningSeverity := flags.String("code-scanning-severity", "", "the lowest severity that counts: low, medium, high (default) or critical")
+	scanningDays := flags.Int("code-scanning-days", 0, "how many days an alert stays open before it counts, 1 to 365, default 7")
+	scanningLabel := flags.String("code-scanning-label", "", "the label of the issue, default security")
+	configPath := flags.String("config", "", "partition.yaml with the github section, to check the permission of --code-scanning-issues")
 	proposals := flags.Bool("proposals", false, "write proposals as issues")
 	reviewLimit := flags.Int("review-proposals-limit", 0, "the most open proposals of project reviews, 1 to 50")
 	refineProposals := flags.Bool("refine-proposals", false, "proposals of project reviews get the refine label and pbi")
@@ -81,6 +87,7 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	refineLimit := flags.Int("refine-limit", 0, "the most issues of one refine run, 1 to 50")
 	refineAt := flags.String("refine-at", "", `the time of day a refine run starts at, such as "07:00 Europe/Berlin"`)
 	refineOnLabel := flags.Bool("refine-on-label", false, "a refine run starts 10 minutes after the last refine label was set")
+	refineClears := flags.String("refine-clears", "", "labels a release of a refine run takes off, separated by commas; empty for none")
 	oldEnded := flags.Bool("old-labels-ended", false, "the old label names agent:<action> no longer count")
 	release := flags.Bool("release", false, "make releases; false removes the release section")
 	candidate := flags.String("candidate-workflow", "", "the workflow that builds a candidate")
@@ -110,6 +117,10 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	keys := len(given)
 	if given["by"] {
+		keys--
+	}
+	// Elsewhere --config is a key too many, and is refused as one.
+	if given["config"] && given["code-scanning-issues"] {
 		keys--
 	}
 
@@ -184,6 +195,28 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		boolean("red-base-issues", &r.RedBaseIssues, *redBase)
 		boolean("dependency-issues", &r.DependencyIssues, *dependencies)
 		boolean("proposals", &r.Proposals, *proposals)
+		scanningKeys := given["code-scanning-severity"] || given["code-scanning-days"] || given["code-scanning-label"]
+		switch {
+		case given["code-scanning-issues"] && !*scanningOn:
+			if scanningKeys {
+				return errors.New("--code-scanning-issues=false removes the section; it takes no key of it")
+			}
+			r.CodeScanning = nil
+		case given["code-scanning-issues"] || scanningKeys:
+			if r.CodeScanning == nil {
+				if !given["code-scanning-issues"] {
+					return errors.New("set --code-scanning-issues to switch code scanning issues on")
+				}
+				r.CodeScanning = &config.CodeScanning{}
+			}
+			text("code-scanning-severity", &r.CodeScanning.Severity, *scanningSeverity)
+			if given["code-scanning-days"] {
+				r.CodeScanning.Days = scanningDays
+			}
+			if given["code-scanning-label"] {
+				r.CodeScanning.Label = scanningLabel
+			}
+		}
 		if given["review-proposals-limit"] {
 			r.ReviewProposalsLimit = reviewLimit
 		}
@@ -204,6 +237,9 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 			r.RefineAt = refineAt
 		}
 		boolean("refine-on-label", &r.RefineOnLabel, *refineOnLabel)
+		if given["refine-clears"] {
+			r.RefineClears = labelList(*refineClears)
+		}
 		for _, key := range inherited {
 			switch key {
 			case "accept-label":
@@ -292,8 +328,21 @@ func repoCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	}
+	var refusal error
+	if given["code-scanning-issues"] && *scanningOn && config.ValidRepository(words[0]) {
+		refusal = codeScanningRefusal(context.Background(), *configPath, words[0])
+	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
-		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, edit)
+		changed, after, err := dispatcher.ChangeRepository(ctx, s, words[0], *by, func(r *config.Repo, exists bool) error {
+			had := r.CodeScanning != nil
+			if err := edit(r, exists); err != nil {
+				return err
+			}
+			if !had && r.CodeScanning != nil {
+				return refusal
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
@@ -445,4 +494,30 @@ func labelsCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		return nil
 	})
+}
+
+// codeScanningRefusal asks GitHub with the app of the partition.yaml at path
+// whether code scanning issues can be switched on for repo.
+func codeScanningRefusal(ctx context.Context, path, repo string) error {
+	if path == "" {
+		return errors.New("switching code scanning issues on needs --config <partition.yaml>, to check the permission Code scanning alerts: read of the GitHub App")
+	}
+	file, err := config.Load(path, flow.Builtin())
+	if err != nil {
+		return err
+	}
+	return scanningRefusalOf(ctx, file, repo)
+}
+
+// scanningRefusalOf is codeScanningRefusal with a file that is read.
+func scanningRefusalOf(ctx context.Context, file *config.File, repo string) error {
+	if file.GitHub == nil {
+		return dispatcher.CodeScanningRefusal(ctx, repo, nil)
+	}
+	gh, err := loadGitHub(*file.GitHub, slog.New(slog.DiscardHandler))
+	if err != nil {
+		// The error can name the path of the key file, which is not printed.
+		return errors.New("the GitHub App cannot be loaded; partition config check says why")
+	}
+	return dispatcher.CodeScanningRefusal(ctx, repo, installations(gh))
 }

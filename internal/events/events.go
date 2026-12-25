@@ -137,6 +137,10 @@ type Item struct {
 	// Paths are those of the Touches: line of the issue at acceptance, the
 	// files it plans to change; absent counts as no overlap with any item.
 	Paths []string `json:"paths,omitempty"`
+	// CostLimitUSD is the amount of the Cost limit: line of the issue at
+	// acceptance; absent without a line that parses. It bounds what a report
+	// may cost.
+	CostLimitUSD float64 `json:"cost_limit_usd,omitempty"`
 }
 
 // Closed is the payload of ItemClosed.
@@ -522,4 +526,42 @@ type RefineLabel struct {
 // RefineLabelKey is the key of RefineLabeled.
 func RefineLabelKey(repo string, issue int, labelEvent int64) string {
 	return subject(repo, issue) + RefineLabeled + "/" + strconv.FormatInt(labelEvent, 10)
+}
+
+// CodeScanningAlert is an open code scanning alert. Rule, Path and Line say
+// where a flaw is: they go into no public place.
+type CodeScanningAlert struct {
+	Number int
+	// Severity is critical, high, medium or low, empty for a note of no
+	// severity.
+	Severity  string
+	Rule      string
+	Path      string
+	Line      int
+	CreatedAt time.Time
+}
+
+// CodeScanningAlerts is what a read of the code scanning alerts of a
+// repository gave.
+type CodeScanningAlerts struct {
+	Alerts []CodeScanningAlert
+	// Missing says what has to be added before they can be read, empty when
+	// they were.
+	Missing string
+}
+
+// CodeScanningReport is what the dispatcher tells the tracker about code
+// scanning alerts that are due.
+type CodeScanningReport struct {
+	// Batch names the issue, so that one written before a stop is found again.
+	Batch  string
+	Label  string
+	Alerts []CodeScanningAlert
+}
+
+// CodeScanningIssue is an issue of code scanning alerts that the app wrote.
+type CodeScanningIssue struct {
+	Number int
+	Batch  string
+	Open   bool
 }

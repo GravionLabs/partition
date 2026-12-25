@@ -124,7 +124,7 @@ _Avoid_: liveness, status (that is `partition status`, the state of the items)
 
 The intake is what waits before it can be an item: the open proposals and the issues with the accept label that are not accepted.
 
-Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked` and `requires`; labels none; web app none.
+Names: command line none; protocol `/v1/intake`, with the codes `proposal`, `skip_label`, `no_mark`, `mark_outdated`, `blocked`, `requires` and `kind_refused`; labels none; web app "Intake".
 
 _Avoid_: backlog, inbox
 
@@ -144,11 +144,19 @@ Names: command line "waiting" and "running" in `partition status`; protocol `job
 
 _Avoid_: task, run, work item
 
+### Kept worktree
+
+A kept worktree is the worktree of a stopped session that stays on the machine of its worker because the session left commits no remote has.
+
+Names: command line `partition worker kept` and "kept worktrees" in `partition status`; protocol `kept_worktrees` and `kept_bytes`; labels none; web app "kept worktree".
+
+_Avoid_: leftover, orphaned worktree
+
 ### Kind of work
 
 A kind of work is what an issue asks for, such as a delivery or a report, and decides which flow and policy it takes.
 
-Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
+Names: command line none; protocol none; labels `flow:research` and `flow:review` where a route names them, `flow:risky`, `flow:bug` and `flow:docs` (named kinds with labels of their own are planned, [#380](https://github.com/GravionLabs/partition/issues/380)); web app none.
 
 _Avoid_: issue type, category
 
@@ -167,6 +175,14 @@ A part is one of the stretches the time from accepted to merged of an item is sp
 Names: command line the table of the parts of `partition report`; protocol none; labels none; web app none.
 
 _Avoid_: phase, stage
+
+### Picture
+
+A picture is an image of what a change shows, committed to the branch `partition/pictures`, which is never merged, and linked in the pull request; a policy names the paths whose change needs one.
+
+Names: command line `flows.<name>.pictures` in `partition.yaml`; protocol none; labels none; web app none.
+
+_Avoid_: screenshot (those of `scripts/screenshots.sh` are of the web app for the site), attachment
 
 ### Place
 
@@ -314,9 +330,9 @@ _Avoid_: plan (which is the comment of a planning task), review
 
 ### Collecting issue
 
-A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run.
+A collecting issue is the one issue of a repository in which the dispatcher shows the results and questions of a refine run, and in whose comments a person answers and releases.
 
-Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered` and the reason `refinement`; labels `partition:refinement`; web app none.
+Names: command line none; protocol `refine.listed`, `refine.shown`, `refine.commented`, `refine.answered`, `refine.release_asked`, `refine.released`, `refine.release_answered` and the reason `refinement`; labels `partition:refinement`; web app none.
 
 _Avoid_: summary issue, refinement issue
 
@@ -332,7 +348,7 @@ _Avoid_: reply, feedback
 
 A refine run is the refinement of several issues of one repository together, with one `refine` task for each, started by a person, at a time of day or shortly after the refine label was set.
 
-Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label" and "Issues of a refine run".
+Names: command line `refine start`, `refine show` and `refine discard`; protocol `refine.requested` and the other `refine.` events; labels `partition:refine`; web app the switches "Refine runs" and "Refine runs shortly after the label" and the fields "Refine at", "Refine label", "Issues of a refine run" and "Labels a refine release takes off".
 
 _Avoid_: batch, refinement (which is the result for one issue)
 

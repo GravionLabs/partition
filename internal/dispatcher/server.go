@@ -26,8 +26,10 @@ import (
 
 	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
+	"github.com/GravionLabs/partition/internal/github"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -78,6 +80,9 @@ type Options struct {
 	// BlockedOf is Blocked for the repositories the answer is about; with
 	// Repositories it replaces Blocked.
 	BlockedOf func(repos []string) ([]store.BlockedIssue, []string)
+	// UnreadableOf gives those of the repositories whose last read failed, see
+	// github.Source.UnreadableOf; nil says that none is read.
+	UnreadableOf func(repos []string) []store.UnreadableRepo
 	// ReleaseRepos are the repositories with a release section; a start of the
 	// dispatcher records them for partition release start.
 	ReleaseRepos []string
@@ -96,6 +101,10 @@ type Options struct {
 	// ReachableRepositories reads the repositories the GitHub App can reach,
 	// see github.Client.ReachableRepositories; nil without a GitHub App.
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
+	// Installation reads the installation of the GitHub App on a repository,
+	// see github.Client.Installation; nil without a GitHub App, and code
+	// scanning issues are then switched on for no repository.
+	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.
 	WorkerListener WorkerListener
@@ -138,6 +147,7 @@ type Server struct {
 	repositories func() ReadRepositories
 	blocked      func() ([]store.BlockedIssue, []string)
 	blockedOf    func(repos []string) ([]store.BlockedIssue, []string)
+	unreadableOf func(repos []string) []store.UnreadableRepo
 	held         func(repos []string) ([]store.HeldIssue, []string)
 	seenProposal func(repo string, number int) (SeenProposal, bool)
 	// recorded are the release repositories of the last recorded start.
@@ -150,8 +160,13 @@ type Server struct {
 	flows       *flow.Registry
 	keptTotals  totalsCache
 	keptTrends  totalsCache
-	costLogged  costLogged
+	keptReports totalsCache
+	// readReport reads the report of GET /v1/report.
+	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
+		time.Time, time.Time, string) (report.Report, error)
+	costLogged costLogged
 	// listReachable reads GitHub for reachable; nil without a GitHub App.
+	installation   func(context.Context, string) (github.Installation, error)
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
 	workerListener WorkerListener
@@ -186,9 +201,11 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
+		readReport:   report.ReadFor,
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
+		unreadableOf: opts.UnreadableOf,
 		held:         opts.Held,
 		seenProposal: opts.SeenProposal,
 		keepAlive:    opts.KeepAlive,
@@ -196,6 +213,7 @@ func New(opts Options) (*Server, error) {
 		viewerEvery:  opts.ViewerEvery,
 		flows:        flow.Builtin(),
 
+		installation:   opts.Installation,
 		listReachable:  opts.ReachableRepositories,
 		workerListener: opts.WorkerListener,
 
@@ -245,6 +263,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
 	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
+	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
 	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
@@ -756,6 +775,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
+		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes,
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)

@@ -76,3 +76,33 @@ func TestTheLabelOfACollectingIssueIsNoOtherLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLabelsAReleaseTakesOffAreChecked(t *testing.T) {
+	stored := func(r Repo) (*File, error) {
+		r.Repo, r.Base, r.User = "o/r", "main", "u"
+		return new(File).WithStored(Stored{Repos: []Repo{r}})
+	}
+	f, err := stored(Repo{RefineIssues: true, RefineClears: []string{"needs-refinement", "needs-decision"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if label, clears := f.RefineLabels("O/R"); label != DefaultRefineLabel || len(clears) != 2 {
+		t.Errorf("%q %q", label, clears)
+	}
+	if label, clears := f.RefineLabels("o/other"); label != DefaultRefineLabel || clears != nil {
+		t.Errorf("%q %q", label, clears)
+	}
+	for name, c := range map[string]struct {
+		repo Repo
+		want string
+	}{
+		"empty":          {Repo{RefineIssues: true, RefineClears: []string{" "}}, "empty label"},
+		"accept":         {Repo{RefineIssues: true, RefineClears: []string{"Ready"}}, "accept label"},
+		"collecting":     {Repo{RefineIssues: true, RefineClears: []string{RefinementLabel}}, "collecting issue"},
+		"without refine": {Repo{RefineClears: []string{"x"}}, "without refine_issues"},
+	} {
+		if _, err := stored(c.repo); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "refine_clears") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

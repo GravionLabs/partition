@@ -19,7 +19,7 @@
           "title": { "type": "string" },
           "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
           "read_at": { "$ref": "common.schema.json#/$defs/timestamp" },
-          "code": { "enum": ["proposal", "skip_label", "no_mark", "mark_outdated", "blocked", "requires"] }
+          "code": { "enum": ["proposal", "skip_label", "no_mark", "mark_outdated", "blocked", "requires", "kind_refused"] }
         },
         "additionalProperties": false
       }

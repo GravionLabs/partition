@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import { pick as pickOption } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -81,27 +82,7 @@ async function search(text: string): Promise<void> {
   await settle();
 }
 
-async function select(id: string, value: string): Promise<void> {
-  const list = field<HTMLSelectElement>(id);
-  list.value = value;
-  list.dispatchEvent(new Event('change'));
-  await settle();
-}
-
-/** Picks in one of the Helix selects of the page the option with this label. */
-async function pick(id: string, label: string): Promise<void> {
-  field(id).click();
-  await settle();
-  [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-    .find((o) => clean(o) === label)!
-    .click();
-  await settle();
-}
-
-async function mine(): Promise<void> {
-  field<HTMLInputElement>('mine').click();
-  await settle();
-}
+const pick = (id: string, label: string) => pickOption(id, label, settle);
 
 async function sortBy(header: string): Promise<void> {
   [...table().querySelectorAll<HTMLButtonElement>('thead button')]
@@ -208,10 +189,31 @@ describe('the list of items', () => {
     expect(shown()).toHaveLength(4);
   });
 
+  it('has each filter in the heading of its column, and the repository above the table', async () => {
+    await render('/items');
+
+    const heading = (id: string) =>
+      clean(field(id).closest('th')!.querySelector('.hx-data-table-header-content > :first-child')!);
+    expect(heading('search')).toBe('Title');
+    expect(heading('step')).toBe('Step');
+    expect(heading('user')).toBe('User');
+    expect(heading('priority')).toBe('Priority');
+    expect(field('repo').closest('hx-data-table')).toBeNull();
+  });
+
+  it('does not sort when a filter is used', async () => {
+    await render('/items');
+
+    field('search').click();
+    await pick('step', 'merged');
+
+    expect(params().has('sort')).toBe(false);
+  });
+
   it('filters by repository', async () => {
     await render('/items');
 
-    await select('repo', 'acme/app');
+    await pick('repo', 'acme/app');
 
     expect(shown()).toEqual(['#41']);
     expect(params().get('repo')).toBe('acme/app');
@@ -221,15 +223,21 @@ describe('the list of items', () => {
   it('shows the items of the person alone with "mine", also after a reload', async () => {
     await render('/items');
 
-    await mine();
+    await pick('user', 'Mine');
 
     expect(shown()).toEqual(['#41', '#12', '#7']);
     expect(params().get('mine')).toBe('1');
     await reload();
     expect(shown()).toEqual(['#41', '#12', '#7']);
-    expect(field<HTMLInputElement>('mine').checked).toBe(true);
+    expect(clean(field('user'))).toBe('Mine');
 
-    await mine();
+    // It is one choice with the users: another one takes its place, and the other way round.
+    await pick('user', 'bob');
+    expect(Object.fromEntries(params())).toEqual({ user: 'bob' });
+    expect(shown()).toEqual(['#3']);
+    await pick('user', 'Mine');
+    expect(Object.fromEntries(params())).toEqual({ mine: '1' });
+    await pick('user', 'All users');
     expect(params().has('mine')).toBe(false);
     expect(shown()).toHaveLength(4);
   });
@@ -330,7 +338,7 @@ describe('the list of items', () => {
   it('starts at the first page with another repository', async () => {
     await render('/items?page=3', [...many(), { ...item(1), repo: 'acme/app' }]);
 
-    await select('repo', 'acme/shop');
+    await pick('repo', 'acme/shop');
 
     expect(params().has('page')).toBe(false);
     expect(shown()[0]).toBe('#2000');
@@ -357,6 +365,10 @@ describe('the list of items', () => {
       'No item fits the search and the filters.',
     );
     expect(count()).toBe('0 of 4 items');
+
+    // The search is still there to be changed.
+    await search('login');
+    expect(shown()).toEqual(['#7']);
   });
 
   it('keeps a chosen value no item has, and passes over what it does not know', async () => {

@@ -2,7 +2,7 @@
 
 Every command of the `partition` binary, with [its flags](#flags). `partition help` prints them with their arguments. What the words mean is in the [glossary](../GLOSSARY.md), such as [version](../GLOSSARY.md#version) of partition and [release](../GLOSSARY.md#release) of software.
 
-`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
+`db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `repo check`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
 The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
@@ -37,6 +37,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | `partition notify test` | send one message to the address of `notify.url_file` | [configuration.md](configuration.md#notifications) |
 | `partition demo load` | fill an empty database with the invented data of the demo; it refuses one that holds any event, item or user, with `--once` it leaves one that holds the demo; for the demo only, never for operation | [demo](running.md#a-demo) |
 | `partition config check` | check a `partition.yaml` as `dispatch` does, without starting; for `worker.yaml` it is `partition worker --check` | [checks](configuration.md#checks) |
+| `partition repo check` | list what a repository lacks to be delivered; it reads GitHub with the app and the database, and changes nothing | [check a repository](running.md#check-a-repository) |
 | `partition config import` | write the settings of a `partition.yaml` that moved into the store, all or none, without changing the file | [take the settings over](running.md#take-the-settings-over-into-the-store) |
 | `partition settings show` | print the settings of the store, with who changed each and when | [settings in the store](configuration.md#settings-in-the-store) |
 | `partition settings cost-limit` | set or end the cost limit of a day, without a restart | [daily cost limit](configuration.md#daily-cost-limit) |
@@ -189,6 +190,13 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--since-midnight <duration>` | how long ago the day of the demo began; what is finished lies within it; default `24h` |
 | `--once` | leave a database that holds the demo already as it is |
 
+### `partition repo check`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | [`partition.yaml`](configuration.md) with the GitHub App; required |
+| `--base <branch>` | the base branch to check, needed for a repository the store does not hold yet; for one it holds it replaces the stored base |
+
 ### `partition user revoke`, `partition user disable`, `partition user enable`
 
 | Flag | Meaning |
@@ -244,6 +252,11 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--flaky-issues` | create an issue for a flaky check; default `false` |
 | `--red-base-issues` | look into a base that turns red; default `false` |
 | `--dependency-issues` | write issues for red dependency updates and open dependency alerts; default `false` |
+| `--code-scanning-issues` | write an issue for code scanning alerts that stayed open; `false` removes it; default off; needs `--config` to switch on |
+| `--code-scanning-severity` | the lowest severity that counts; default `high` |
+| `--code-scanning-days` | days an alert stays open before it counts; default 7 |
+| `--code-scanning-label` | the label of that issue; default `security` |
+| `--config` | `partition.yaml`, to check the permission of `--code-scanning-issues` |
 | `--proposals` | write proposals as issues; default `false` |
 | `--review-proposals-limit <n>` | the most open proposals of project reviews, 1 to 50, default 10 |
 | `--refine-proposals` | proposals of project reviews get the refine label and `pbi`; default `false` |
@@ -254,6 +267,7 @@ It takes one `<job>-<lease>` or `--older-than`.
 | `--refine-limit <n>` | the most issues of one refine run, 1 to 50, default 10 |
 | `--refine-at <"HH:MM zone">` | the time of day at which a refine run starts by itself, such as `"07:00 Europe/Berlin"`; default none |
 | `--refine-on-label` | a refine run starts 10 minutes after the last refine label was set; default `false` |
+| `--refine-clears <a,b>` | labels of others that a release of a refine run takes off; default none, and empty for none |
 | `--release` | make releases; `--release=false` removes the release section |
 | `--candidate-workflow <file>` | the workflow that builds a candidate |
 | `--release-workflow <file>` | the workflow followed after the merge of a release |

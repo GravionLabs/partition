@@ -11,6 +11,7 @@ export const mergeRefusals: Record<string, string> = {
   workflow_files: 'only a person may merge a change to workflow files',
   gates: 'a gate of the flow does not hold',
   not_the_sync: 'the pull request is not the one that was asked for to merge the branches',
+  no_pictures: 'the change needs pictures and the pull request links none',
 };
 
 /** A code of a refused merge in plain words; an unknown one as it is recorded. */
@@ -23,6 +24,53 @@ export const plainReason = (reason: string) =>
     /^(the merge was refused: )(\w+)/,
     (_, start: string, code: string) => start + refusalWords(code),
   );
+
+/**
+ * The sentence of each code of a handover (HandoverCodes of the dispatcher, docs/handover.md);
+ * codes.spec.ts holds the two lists to each other.
+ */
+export const handoverSentences: Record<string, string> = {
+  workflow_files: 'The pull request changes a workflow file, so a person has to merge it.',
+  merge_refused: 'The merge was refused.',
+  merge_failed: 'The merge failed too often.',
+  cost_limit: 'The cost limit of the issue is reached.',
+  budget_used: 'The budget of worker sessions is used up.',
+  conflict_budget_used: 'The sessions that solve conflicts are used up.',
+  session_failed: 'A session failed.',
+  sessions_cancelled: 'Sessions were cancelled too often.',
+  result_unusable: 'The result of a session cannot be used.',
+  criteria_unproven: 'The reviews did not show that every criterion is met.',
+  no_reproduction: 'No session named a reproduction of the bug.',
+  repair_escalated: 'A repair session says that a person has to decide.',
+  checks_timeout: 'The checks did not finish in time.',
+  base_red: 'The checks of the pull request and of its base are red.',
+  pull_closed: 'The pull request was closed without a merge.',
+  withdrawn: 'The issue was taken back.',
+  taken_over: 'A person took the item over.',
+  review_off: 'Review is off, so a person decides on the merge.',
+  switched_off: 'A step the item needs is switched off with the review.',
+  person_merges: 'This flow leaves the merge to a person.',
+  state_unreadable: 'The state of the item cannot be read.',
+  no_prompt: 'The policy has no prompt for a session.',
+  no_verdict: 'A review gave no verdict.',
+  unknown_session: 'The flow got the result of a session it does not know.',
+  head_unknown: 'The pull request has a new head that the merge did not name.',
+  repair_unexpected: 'A repair session ran with nothing to repair.',
+  report_withheld: 'The report names a security flaw of a public repository and is withheld.',
+};
+
+/**
+ * A handover as the app shows it: `line` is the sentence of its code, and `detail` the recorded
+ * reason, shown on demand. Without a code the app knows, the line is the recorded reason.
+ * `coded` says which of the two the line is.
+ */
+export function handover(code: string | undefined, reason: string | undefined) {
+  const recorded = reason ? plainReason(reason) : '';
+  if (code && Object.hasOwn(handoverSentences, code)) {
+    return { line: handoverSentences[code], detail: recorded || undefined, coded: true };
+  }
+  return { line: recorded || 'No reason was recorded.', detail: undefined, coded: false };
+}
 
 /**
  * A text from GitHub or a session, with what stands between backticks as code.
@@ -50,4 +98,42 @@ export class Prose {
   readonly text = input.required<string>();
   /** The odd parts stood between backticks. */
   protected readonly parts = computed(() => this.text().split(/`([^`\n]+)`/));
+}
+
+/** A recorded text behind "more": closed at first, and opened by click, touch or keyboard. */
+@Component({
+  selector: 'app-more',
+  imports: [Prose],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    :host {
+      display: block;
+      font-size: 0.875rem;
+      overflow-wrap: anywhere;
+    }
+    summary {
+      width: fit-content;
+      padding: 0.25rem 0;
+      color: var(--h-primary-color);
+      cursor: pointer;
+    }
+    summary:focus-visible {
+      outline: 2px solid var(--h-primary-color);
+      outline-offset: 2px;
+    }
+    p {
+      margin: 0.25rem 0;
+    }
+  `,
+  template: `
+    <details>
+      <summary [attr.aria-label]="label() || null">more</summary>
+      <p><app-prose [text]="text()" /></p>
+    </details>
+  `,
+})
+export class More {
+  readonly text = input.required<string>();
+  /** The name of the control where "more" alone does not say of what; it begins with "more". */
+  readonly label = input('');
 }

@@ -20,7 +20,9 @@ import (
 //
 // The label LabelReview of the item gives the session the role RoleReviewApp,
 // every other item RoleResearch. Lost, failed and cancelled sessions and the
-// budget follow the rules of Draft; every session counts. No reason of a
+// budget follow the rules of Draft; every session counts. An item accepted with
+// a cost limit starts no further session once the known cost of its sessions
+// reaches it: it is handed over. A session in flight is not stopped. No reason of a
 // handover holds text of a session, which could tell of a security flaw.
 type Report struct{}
 
@@ -130,6 +132,7 @@ func (d *decider) investigate() Decision {
 	var p struct {
 		RequiredTags []string `json:"required_tags"`
 		Labels       []string `json:"labels"`
+		CostLimitUSD float64  `json:"cost_limit_usd"`
 	}
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
 		return d.stay()
@@ -138,7 +141,7 @@ func (d *decider) investigate() Decision {
 	if slices.ContainsFunc(p.Labels, func(l string) bool { return strings.EqualFold(l, LabelReview) }) {
 		role = RoleReviewApp
 	}
-	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.reportBranch()}
+	d.st = defaultState{RequiredTags: p.RequiredTags, Branch: d.reportBranch(), CostLimit: p.CostLimitUSD}
 	job, ok := d.job(role, d.st.Branch, protocol.ResultInvestigation, "")
 	if !ok {
 		return d.handover(CodeNoPrompt, "the policy has no prompt for the "+role+" session")
@@ -155,6 +158,16 @@ func (d *decider) reportResult() Decision {
 		return d.stay()
 	}
 	role := d.st.Job.Role
+	// What a session cost counts whatever its outcome; one without a known
+	// cost counts as nothing.
+	var spent struct {
+		Usage struct {
+			CostUSD float64 `json:"cost_usd"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(d.ev.Payload, &spent) == nil {
+		d.st.Cost += spent.Usage.CostUSD
+	}
 	var p resultPayload
 	if err := json.Unmarshal(d.ev.Payload, &p); err != nil {
 		return d.handover(CodeResultUnusable, "the result of the "+role+" session cannot be read")

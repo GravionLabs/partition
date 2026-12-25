@@ -203,6 +203,9 @@ type Policy struct {
 	// the findings and what changed since, else empty for a full review; see
 	// PolicyRepeatReview.
 	RepeatReview string `json:"repeat_review,omitempty"`
+	// Pictures are the paths whose change needs pictures linked in the pull
+	// request; see PolicyPictures and NeedsPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Release is the section release of the repository; only the flow of a
 	// release has it.
 	Release *ReleaseSettings `json:"release,omitempty"`
@@ -282,6 +285,9 @@ type Action struct {
 	Method string   `json:"method,omitempty"`
 	// Sync is set on the merge of the solution of a conflict.
 	Sync *SyncMerge `json:"sync,omitempty"`
+	// Pictures are the paths of Policy.Pictures on a merge: a pull request
+	// that changes one and links no picture is refused with RefusedNoPictures.
+	Pictures []string `json:"pictures,omitempty"`
 	// Name and At are a timer: the dispatcher appends timer.fired with both
 	// once At has passed, once per item, name and time. A claim and a release
 	// have the name of the claim and its end.
@@ -460,7 +466,7 @@ func NewRegistry(flows ...Flow) (*Registry, error) {
 
 // Builtin returns the registry of the flows of this repository.
 func Builtin() *Registry {
-	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, Draft{}, Report{}, Task{Kind: KindAnswer},
+	r, err := NewRegistry(Default{}, DefaultV2{}, DefaultV3{}, DefaultV4{}, DefaultV5{}, DefaultV6{}, DefaultV7{}, DefaultV8{}, DefaultV9{}, DefaultV10{}, DefaultV11{}, DefaultV12{}, Draft{}, Report{}, Task{Kind: KindAnswer},
 		Task{Kind: KindRedBase}, Task{Kind: KindPlan}, Task{Kind: KindAcceptance},
 		Task{Kind: KindObserve}, Task{Kind: KindCandidate}, Task{Kind: KindLearn}, Task{Kind: KindRefine}, Task{Kind: KindRefineAnswers}, Task{Kind: KindSync}, Sync{},
 		ProjectReview{}, Release{})

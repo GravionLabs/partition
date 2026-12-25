@@ -234,6 +234,19 @@ import { type Refusal, SettingSave } from './setting-save';
             />
           </hx-field>
           <hx-field
+            label="Labels a refine release takes off"
+            hint="Separated by commas, such as needs-refinement; empty is none"
+            [error]="labels.errors()['refine_clears']"
+          >
+            <input
+              hx-input
+              name="refine_clears"
+              autocomplete="off"
+              [value]="labels.draft().refineClears"
+              (input)="labels.edit({ refineClears: $any($event.target).value })"
+            />
+          </hx-field>
+          <hx-field
             label="Open proposals of project reviews"
             hint="1 to 50; empty is 10"
             [error]="labels.errors()['review_proposals_limit']"

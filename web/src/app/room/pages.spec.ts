@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Dispatcher, event, FakeSession, item, origin, state } from '../../testing/dispatcher';
+import { chosen, pick } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -371,24 +372,19 @@ describe('Board, grouped', () => {
     return s;
   };
   const groups = () => [...element.querySelectorAll('app-board .lane-name h2')].map(clean);
-  const choose = async (value: string) => {
-    const select = element.querySelector<HTMLSelectElement>('app-board #group')!;
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    await settle();
-  };
+  const choose = (label: string) => pick('group', label, settle);
 
   it('has a heading per repository, and keeps the choice in the address', async () => {
     await render(mixed(), '/board');
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
 
-    await choose('repo');
+    await choose('Repository');
     expect(TestBed.inject(Router).url).toBe('/board?group=repo');
     expect(groups()).toEqual(['acme/app 1', 'acme/shop 4']);
     expect(element.querySelector('app-board .repo')).toBeNull();
     expect(element.querySelector('app-board ul[aria-label="review, acme/app"]')).not.toBeNull();
 
-    await choose('');
+    await choose('Running and waiting');
     expect(TestBed.inject(Router).url).toBe('/board');
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
   });
@@ -397,7 +393,7 @@ describe('Board, grouped', () => {
     await render(mixed(), '/board?group=user');
 
     expect(groups()).toEqual(['alice 4', 'bob 1']);
-    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe('User');
+    expect(chosen('group')).toBe('User');
     expect(element.querySelectorAll('app-board li').length).toBe(5);
     expect(reachable()).toBe(5);
     expect(element.querySelector('app-board')!.textContent).toContain('Started');
@@ -407,7 +403,7 @@ describe('Board, grouped', () => {
     await render(mixed(), '/board?group=moon');
 
     expect(groups()).toEqual(['Running 2', 'Waiting 3']);
-    expect(element.querySelector('app-board #group option:checked')!.textContent).toBe(
+    expect(chosen('group')).toBe(
       'Running and waiting',
     );
   });
@@ -653,6 +649,26 @@ describe('Workers page: cards', () => {
     expect(bar(1)).toEqual(['used', 'used', 'used', 'held']);
   });
 
+  it('shows the kept worktrees of a worker that has any, with their size', async () => {
+    await render(
+      state(1, {
+        workers: [
+          of('two', { kept_worktrees: 2, kept_bytes: 1_400_000_000 }),
+          of('one', { kept_worktrees: 1, kept_bytes: 512 }),
+          of('none', { kept_worktrees: 0, kept_bytes: 0 }),
+          of('silent'),
+        ],
+      }),
+      '/workers',
+    );
+
+    const [two, one, none, silent] = cards().map((c) => clean(c).replace(/\s/g, ' '));
+    expect(two).toContain('2 kept worktrees, 1.4 GB on disk');
+    expect(one).toContain('1 kept worktree, 512 bytes on disk');
+    expect(none).not.toContain('kept');
+    expect(silent).not.toContain('kept');
+  });
+
   it('lists tasks with the sessions, and counts what others use under a filter', async () => {
     const s = state(1, {
       workers: [of('mac', { slots: 4, used: 3, free: 1 }), of('server')],
@@ -765,12 +781,9 @@ describe('Filter', () => {
     link('Workers').click();
     await settle();
     expect(TestBed.inject(Router).url).toBe('/workers?repo=acme%2Fapp');
-    expect(element.querySelector('select')!.value).toBe('acme/app');
+    expect(chosen('repo')).toBe('acme/app');
 
-    const select = element.querySelector('select')!;
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(TestBed.inject(Router).url).toBe('/workers');
   });
 });

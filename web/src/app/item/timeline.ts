@@ -1,5 +1,6 @@
-import type { ReadEvent, ReadFinding, ReadFindings } from '../data/read';
-import { plainReason, refusalWords } from '../room/reason';
+import type { ReadEvent, ReadFindings } from '../data/read';
+import { handover, plainReason, refusalWords } from '../room/reason';
+import { reviewsOf, type Review, type ReviewFinding } from './review';
 
 export type Outcome = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
 
@@ -26,7 +27,9 @@ export interface Session {
   pull?: number;
   tools: number;
   lastTool: string;
-  findings: ReadFinding[];
+  findings: ReviewFinding[];
+  /** What the findings say of a review; absent for every other session. */
+  review?: Review;
   /** The types of events the app does not know, by name. */
   others: string[];
   /** The step the item was in when the session began; empty when no event says. */
@@ -59,6 +62,8 @@ export interface Note {
   time: string;
   /** What the most telling of its events says. */
   text: string;
+  /** The recorded reason behind the sentence of a handover, shown on demand. */
+  reason?: string;
   /** Every folded event, the oldest first; empty for an entry of one event. */
   details: Detail[];
   /** The step the item was in after the transition; empty when no event says. */
@@ -82,6 +87,9 @@ export const bookkeeping: ReadonlySet<string> = new Set([
   'item.pull_read',
   'partition.quota',
   'github.calls',
+  // Of the collecting issue of a refine run, which is no item.
+  'refine.commented',
+  'refine.answered',
 ]);
 
 /**
@@ -205,6 +213,10 @@ function mergedWithdrawals(events: ReadEvent[]): Set<ReadEvent> {
   return hidden;
 }
 
+/** The handover an event asks to be written. */
+const handoverOf = (event: ReadEvent) =>
+  handover(text(event.data['code']), text(event.data['reason']));
+
 /** What an event says; null for one that is not shown, the type for one the app does not know. */
 function describe(event: ReadEvent, byPerson: boolean): string | null {
   const data = event.data;
@@ -244,10 +256,16 @@ function describe(event: ReadEvent, byPerson: boolean): string | null {
       return 'A session solves the conflicts with the base.';
     case 'item.repair_session':
       return `A session repairs ${request}${because(data['cause'])}`;
-    case 'tracker.write':
-      return data['kind'] === 'handover'
-        ? `Handed over to a person${because(plainReason(text(data['reason'])))}`
-        : null;
+    case 'tracker.write': {
+      if (data['kind'] !== 'handover') {
+        return null;
+      }
+      const { line, coded } = handoverOf(event);
+      if (coded) {
+        return `Handed over to a person. ${line}`;
+      }
+      return `Handed over to a person${because(plainReason(text(data['reason'])))}`;
+    }
     case 'tracker.write_failed':
       return `Writing to GitHub failed: ${text(data['kind'])}.`;
     case 'job.dropped':
@@ -305,7 +323,7 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   /** The entry that the next event of a transition is folded into. */
   let open: { note: Note; rank: number; last: number; handedOver: boolean } | undefined;
   let step = '';
-  const reviews = new Map(findings?.reviews.map((r) => [r.job, r.findings]));
+  const reviews = reviewsOf(findings);
 
   const person = mergedByPerson(events);
   const sorted = inOrder(events);
@@ -342,6 +360,10 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
       const note: Note = { kind: 'note', id, position, time, text: said, details: [], step };
       notes.push(note);
       open = found >= 0 ? { note, rank, last: at, handedOver: type === 'tracker.write' } : undefined;
+    }
+    // The one write that is said, and the most telling event: it names the entry.
+    if (type === 'tracker.write') {
+      open!.note.reason = handoverOf(event).detail;
     }
   };
 
@@ -417,7 +439,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
     }
   }
   for (const session of sessions.values()) {
-    session.findings = reviews.get(session.id) ?? [];
+    session.review = reviews.get(session.id);
+    session.findings = session.review?.findings ?? [];
   }
   return [...sessions.values(), ...notes].sort((a, b) => b.position - a.position);
 }

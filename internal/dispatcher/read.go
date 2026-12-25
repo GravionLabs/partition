@@ -190,8 +190,8 @@ func readBackup(last *time.Time, warnAfter time.Duration, now time.Time) *protoc
 	return &protocol.ReadBackup{At: &at, TooOld: warnAfter > 0 && now.Sub(at) > warnAfter}
 }
 
-// addBlocked adds to the state what the reader may see of the blocked issues
-// and the unread repositories: each belongs to the user of its repository.
+// addBlocked adds to the state what the reader may see of the blocked issues,
+// the unread repositories and those that cannot be read: each belongs to the user of its repository.
 func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set ReadRepositories,
 	users map[string]string) {
 	var issues []store.BlockedIssue
@@ -225,6 +225,16 @@ func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set Re
 	for _, repo := range unread {
 		if visible(repo) {
 			out.UnreadRepos = append(out.UnreadRepos, repo)
+		}
+	}
+	if s.unreadableOf == nil {
+		return
+	}
+	for _, r := range s.unreadableOf(set.Accepted()) {
+		if visible(r.Repo) {
+			out.UnreadableRepos = append(out.UnreadableRepos, protocol.ReadUnreadableRepo{
+				Repo: r.Repo, Code: r.Code, Reason: r.Reason, Branch: r.Branch, Since: r.Since.UTC(),
+			})
 		}
 	}
 }
@@ -265,6 +275,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		worker := protocol.ReadWorker{
 			User: w.User, Name: w.Name, UserDisabled: w.UserDisabled, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
+			KeptWorktrees: w.KeptWorktrees, KeptBytes: w.KeptBytes,
 		}
 		worker.SlotsBy = protocol.SlotsByMaximum
 		if w.Applied != nil {
@@ -307,7 +318,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 			since = &at
 		}
 		out.Items = append(out.Items, protocol.ReadItem{
-			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverSince: since, Inactive: i.Inactive,
+			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverCode: i.HandoverCode, HandoverSince: since, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
 			WaitsForRedBase: i.WaitsForRedBase,
 		})
@@ -325,6 +336,17 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		task := protocol.ReadTask{
 			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
 			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+		}
+		if t.RequestedAt != nil {
+			at := t.RequestedAt.UTC()
+			task.RequestedAt = &at
+		}
+		if t.EndedAt != nil {
+			at := t.EndedAt.UTC()
+			task.EndedAt = &at
+		}
+		for _, w := range t.Wrote {
+			task.Wrote = append(task.Wrote, protocol.ReadWritten{Type: w.Type, Number: w.Number})
 		}
 		if t.Waiting != nil {
 			job := readWaitingJob(*t.Waiting)
@@ -454,6 +476,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
 			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
 			Findings: append([]protocol.Finding{}, review.Result.Findings...),
+			Evidence: review.Result.Evidence,
 		})
 	}
 	data, err := json.Marshal(out)

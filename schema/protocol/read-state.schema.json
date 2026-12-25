@@ -163,6 +163,8 @@
           "slots_by": {
             "enum": ["maximum", "schedule", "by_hand"]
           },
+          "kept_worktrees": { "type": "integer", "minimum": 0 },
+          "kept_bytes": { "type": "integer", "minimum": 0 },
           "slots_until": {
             "$ref": "common.schema.json#/$defs/timestamp"
           },
@@ -231,6 +233,9 @@
             "$ref": "common.schema.json#/$defs/name"
           },
           "handover_reason": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "handover_code": {
             "$ref": "common.schema.json#/$defs/name"
           },
           "handover_since": {
@@ -452,6 +457,21 @@
         "$ref": "common.schema.json#/$defs/name"
       }
     },
+    "unreadable_repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "code", "reason", "since"],
+        "properties": {
+          "repo": { "$ref": "common.schema.json#/$defs/name" },
+          "code": { "enum": ["base_branch_missing", "not_reachable", "no_permission", "read_failed"] },
+          "reason": { "type": "string", "minLength": 1 },
+          "branch": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" }
+        },
+        "additionalProperties": false
+      }
+    },
     "tasks": {
       "type": "array",
       "items": {
@@ -491,6 +511,37 @@
           "budget": {
             "type": "integer",
             "minimum": 1
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "wrote": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "number"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "issue",
+                    "pull"
+                  ]
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
           },
           "flow": {
             "type": "object",

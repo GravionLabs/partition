@@ -75,6 +75,11 @@ func (s *Server) webHandler(opts *WebOptions) http.Handler {
 				s.writeTotals(w, r, reader)
 			}
 		})
+		mux.HandleFunc("GET "+protocol.PathReport, func(w http.ResponseWriter, r *http.Request) {
+			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
+				s.writeReport(w, r, reader)
+			}
+		})
 		mux.HandleFunc("GET "+protocol.PathTrends, func(w http.ResponseWriter, r *http.Request) {
 			if reader, _, ok := s.person(w, r, opts.Verifier); ok {
 				s.writeTrends(w, r, reader)

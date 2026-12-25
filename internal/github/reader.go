@@ -65,7 +65,8 @@ func (s *Source) reconcile(ctx context.Context) error {
 }
 
 // reconcileRepo is Reconcile for one repository. It is the read a Wake before
-// it asked for; one during it asks for another.
+// it asked for; one during it asks for another. How it ended is noted for
+// UnreadableOf, unless it met a rate limit.
 func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 	s.mu.Lock()
 	delete(s.due, repo)
@@ -81,7 +82,9 @@ func (s *Source) reconcileRepo(ctx context.Context, repo string) error {
 			failures = append(failures, fmt.Errorf("%s: %w", repo, err))
 		}
 	}
-	return errors.Join(failures...)
+	err := errors.Join(failures...)
+	s.noteRead(ctx, repo, err)
+	return err
 }
 
 // Wake makes Run read a repository at once instead of at the next interval. It
@@ -317,6 +320,10 @@ func (s *Source) listLabeled(ctx context.Context, repo string, names ...string) 
 
 func (s *Source) reconcilePulls(ctx context.Context, repo string) error {
 	open, err := list[pull](ctx, s.client, repo, "/pulls", "/pulls?state=open&per_page=100")
+	// Every repository has this list, so without it the repository is not there.
+	if errors.Is(err, ErrNotFound) {
+		return unreachableError{err}
+	}
 	if err != nil {
 		return err
 	}

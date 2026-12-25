@@ -227,6 +227,12 @@ export class App {
           routerLink: '/board',
         },
         {
+          label: 'Intake',
+          icon: 'pi pi-inbox',
+          path: 'intake',
+          routerLink: '/intake',
+        },
+        {
           label: 'Items',
           icon: 'pi pi-list',
           path: 'items',
@@ -243,6 +249,12 @@ export class App {
           icon: 'pi pi-sitemap',
           path: 'flows',
           routerLink: '/flows',
+        },
+        {
+          label: 'Tasks',
+          icon: 'pi pi-bolt',
+          path: 'tasks',
+          routerLink: '/tasks',
         },
         {
           label: 'Workers',

@@ -513,11 +513,19 @@ func (r *Reactor) answeredVersions(ctx context.Context, run *refineRun, log refi
 		}
 		decisions[was.issue] = append(decisions[was.issue], "- "+date+": "+nameless(q.Text, authors))
 	}
-	record.New = result.NewQuestions
+	for _, q := range result.NewQuestions {
+		if !log.released[q.Issue] && !log.asked[q.Issue] {
+			record.New = append(record.New, q)
+		}
+	}
 	for _, v := range result.Issues {
 		i := slices.IndexFunc(entries, func(e refineEntry) bool { return e.number == v.Issue })
 		if i < 0 {
 			return fmt.Errorf("#%d is not an issue of the run", v.Issue)
+		}
+		// A released issue, or one about to be, gets no new version.
+		if log.released[v.Issue] || log.asked[v.Issue] {
+			continue
 		}
 		e := entries[i]
 		previous, read := e.now.Body, run.issues[i].TextSHA256

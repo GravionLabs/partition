@@ -977,6 +977,23 @@ describe('the repositories on the page', () => {
     expect(text(sheet())).toContain('Refine proposals of project reviews');
   });
 
+  it('sets the labels a refine release takes off', async () => {
+    await openShop();
+
+    await type(box('refine_clears'), ' needs-refinement, ,needs-decision ');
+    await press('Save labels', sheet());
+    await press('Change', dialog()!);
+
+    expect(posts()[0]).toMatchObject({
+      value: { refine_clears: ['needs-refinement', 'needs-decision'] },
+    });
+    expect(box('refine_clears').value).toBe('needs-refinement, needs-decision');
+    expect(
+      describeRepository({ ...newRepository('main', 'alice'), refine_clears: ['a', 'b'] }),
+    ).toContain('A refine release takes off a, b');
+    expect(repositoryField('repos[0].refine_clears: holds an empty label')).toBe('refine_clears');
+  });
+
   it('sets when refine runs start by themselves, at a time and after the label', async () => {
     await openShop();
 

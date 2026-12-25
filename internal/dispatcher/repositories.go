@@ -25,6 +25,9 @@ type ReactorRepositories interface {
 	// Base is the base branch of a repository.
 	Base(repo string) string
 	DependencyRepositories() []string
+	// CodeScanningRepositories and CodeScanning are those of *config.File.
+	CodeScanningRepositories() []string
+	CodeScanning(repo string) (config.CodeScanning, bool)
 	ProposalRepositories() []string
 	// Labels are the accept and skip labels of a repository.
 	Labels(repo string) config.Labels
@@ -38,6 +41,8 @@ type ReactorRepositories interface {
 	Name(repo string) (string, bool)
 	Refinement(repo string) (config.Refinement, bool)
 	RefineTrigger(repo string) (config.RefineTrigger, bool)
+	// RefineLabels are the labels a release of a refine run takes off.
+	RefineLabels(repo string) (string, []string)
 	// Rhythms are those of a kind of task, of the repositories that start new
 	// tasks.
 	Rhythms(kind string) []config.RepoRhythm
@@ -81,6 +86,9 @@ func (f fixedReactor) Name(repo string) (string, bool) {
 func (f fixedReactor) Refinement(string) (config.Refinement, bool) {
 	return config.Refinement{}, false
 }
+func (f fixedReactor) RefineLabels(string) (string, []string) {
+	return config.DefaultRefineLabel, nil
+}
 func (f fixedReactor) RefineTrigger(string) (config.RefineTrigger, bool) {
 	return config.RefineTrigger{}, false
 }
@@ -92,6 +100,13 @@ func (f fixedReactor) Labels(string) config.Labels {
 }
 func (f fixedReactor) DependencyRepositories() []string {
 	return f.r.dependencyRepos
+}
+func (f fixedReactor) CodeScanningRepositories() []string {
+	return slices.Sorted(maps.Keys(f.r.codeScanningRepos))
+}
+func (f fixedReactor) CodeScanning(repo string) (config.CodeScanning, bool) {
+	c, ok := f.r.codeScanningRepos[repo]
+	return c.WithDefaults(), ok
 }
 func (f fixedReactor) Base(repo string) string {
 	if f.r.dependencyBase == nil {

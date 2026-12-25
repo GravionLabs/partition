@@ -39,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return pauseCommand(args, stdout, stderr)
 	case "priority":
 		return priorityCommand(args, stdout, stderr)
+	case "repo":
+		return repoCheckCommand(args[1:], stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
@@ -149,6 +151,9 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
+  repo check --config <file> [--base <branch>] <owner/repo>
+                                 list what a repository lacks to be delivered;
+                                 reads and changes nothing
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -169,11 +174,16 @@ Commands:
                                  --accept-label, --skip-labels, --close-issues,
                                  --flaky-issues, --red-base-issues,
                                  --dependency-issues, --proposals,
+                                 --code-scanning-issues, --code-scanning-severity,
+                                 --code-scanning-days, --code-scanning-label,
+                                 --config (to switch code scanning issues
+                                 on),
                                  --review-proposals-limit, --refine-proposals,
                                  --plan-issues, --plan-label,
                                  --refine-issues, --refine-label,
                                  --refine-limit, --refine-at,
-                                 --refine-on-label, --release,
+                                 --refine-on-label,
+                                 --refine-clears, --release,
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended, --review-every,
@@ -310,5 +320,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

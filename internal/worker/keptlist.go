@@ -44,6 +44,9 @@ type Kept struct {
 	markers []string
 	// unlisted is set for the worktree of a session with nothing kept.
 	unlisted bool
+	// pending is set while a marker says that the worktree is that of a session
+	// or of a cleanup to come.
+	pending bool
 }
 
 // KeptBranch is one kept branch and its last commit.
@@ -118,12 +121,17 @@ func (r *repositories) worktreeList(ctx context.Context, clone string) ([]gitWor
 // With sizes the files of the worktrees are added up. What could not be read
 // is in the error; the rest is returned beside it.
 func ListKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
+	return gitRepositories().listKept(ctx, config, nil, sizes)
+}
+
+// listKept is ListKept, also at the paths of more. It takes no lock of a clone.
+func (r *repositories) listKept(ctx context.Context, config Config, more []places, sizes bool) ([]Kept, error) {
 	var failed []error
 	recorded, err := readRecord(config.source)
 	if err != nil {
 		failed = append(failed, fmt.Errorf("former paths not read: %w", err))
 	}
-	all := append([]places{config.fromFile().places}, recorded...)
+	all := append(append([]places{config.fromFile().places}, more...), recorded...)
 	var dirs []string
 	for _, p := range all {
 		dirs = append(dirs, p.WorktreeDir)
@@ -131,7 +139,6 @@ func ListKept(ctx context.Context, config Config, sizes bool) ([]Kept, error) {
 	slices.Sort(dirs)
 	dirs = slices.Compact(dirs)
 
-	r := gitRepositories()
 	// Two paths may lead to one repository, as may a linked worktree a person
 	// made beside its clone.
 	var repos []string
@@ -302,7 +309,7 @@ func (r *repositories) keptIn(ctx context.Context, clone, repo string, markerDir
 					}
 				}
 				if sizes {
-					k.Worktree.Size = size(k.entry.path)
+					k.Worktree.Size = size(ctx, k.entry.path)
 				}
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return nil, err
@@ -311,7 +318,7 @@ func (r *repositories) keptIn(ctx context.Context, clone, repo string, markerDir
 				continue
 			}
 		}
-		k.unlisted = len(k.Branches) == 0 && pending
+		k.unlisted, k.pending = len(k.Branches) == 0 && pending, pending
 		out = append(out, *k)
 	}
 	return out, nil
@@ -331,10 +338,13 @@ func (r *repositories) committedAt(ctx context.Context, clone, commit string) (t
 func (k Kept) Listed() bool { return !k.unlisted }
 
 // size adds up the files below path. Links are not followed, and a file that
-// cannot be read counts nothing.
-func size(path string) int64 {
+// cannot be read counts nothing. It stops when ctx ends.
+func size(ctx context.Context, path string) int64 {
 	var total int64
 	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return filepath.SkipAll
+		}
 		if err != nil || d.IsDir() {
 			return nil
 		}

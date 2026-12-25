@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -154,6 +156,9 @@ type Repo struct {
 	// update pull request of a bot whose checks are red, and one for the
 	// dependency alerts that stayed open.
 	DependencyIssues bool `yaml:"dependency_issues" json:"dependency_issues"`
+	// CodeScanning is the section code_scanning; nil writes no issue of code
+	// scanning alerts.
+	CodeScanning *CodeScanning `yaml:"code_scanning" json:"code_scanning,omitempty"`
 	// PlanIssues makes the plan label start a planning session.
 	PlanIssues bool `yaml:"plan_issues" json:"plan_issues"`
 	// PlanLabel is that label; nil is DefaultPlanLabel.
@@ -172,6 +177,9 @@ type Repo struct {
 	// RefineOnLabel starts a refine run shortly after the refine label was set.
 	// It has no effect while RefineIssues is off.
 	RefineOnLabel bool `yaml:"refine_on_label" json:"refine_on_label,omitempty"`
+	// RefineClears are labels of others, such as needs-refinement, that are
+	// taken off an issue when a refine run releases it.
+	RefineClears []string `yaml:"refine_clears" json:"refine_clears,omitempty"`
 	// OldLabelsEnded makes the old names agent:<action> of the labels of
 	// partition no longer count in the repository (LabelNames).
 	OldLabelsEnded bool `yaml:"old_labels_ended" json:"old_labels_ended,omitempty"`
@@ -318,6 +326,9 @@ type FlowSpec struct {
 	// findings and what changed since, for a flow that knows it; nil leaves it
 	// a full review.
 	RepeatReview *string `yaml:"repeat_review"`
+	// Pictures are the paths whose change needs pictures linked in the pull
+	// request, for a flow that knows it; nil asks for none.
+	Pictures []string `yaml:"pictures"`
 }
 
 // Role is one role of a flows entry; what it leaves out stays as the flow has
@@ -545,10 +556,13 @@ func (f *File) checkRepos() (map[string]bool, error) {
 		case r.PlanIssues && strings.EqualFold(r.planLabels()[0], ProposalLabel):
 			return nil, fmt.Errorf("%s: the plan label %q is the label of a proposal", key, r.planLabel())
 		}
-		if err := r.checkRefine(key, labels); err != nil {
+		if err := cmp.Or(r.checkRefine(key, labels), r.checkRefineClears(key, labels)); err != nil {
 			return nil, err
 		}
 		if err := r.checkReviewProposals(key, labels); err != nil {
+			return nil, err
+		}
+		if err := r.checkCodeScanning(key, labels); err != nil {
 			return nil, err
 		}
 		if r.Release != nil {
@@ -582,6 +596,8 @@ func (r Repo) checkRefine(key string, labels Labels) error {
 		return fmt.Errorf("%s.refine_limit: has no effect without refine_issues: true", key)
 	case r.RefineLimit != nil && (*r.RefineLimit < 1 || *r.RefineLimit > MaxRefineLimit):
 		return fmt.Errorf("%s.refine_limit: %d is not between 1 and %d", key, *r.RefineLimit, MaxRefineLimit)
+	case len(r.RefineClears) > 0 && !r.RefineIssues:
+		return fmt.Errorf("%s.refine_clears: has no effect without refine_issues: true", key)
 	case !r.RefineIssues:
 		return nil
 	}
@@ -607,6 +623,31 @@ func (r Repo) refineLabel() string {
 		return *r.RefineLabel
 	}
 	return DefaultRefineLabel
+}
+
+// checkRefineClears checks the labels that a release of a refine run takes off.
+func (r Repo) checkRefineClears(key string, labels Labels) error {
+	for _, name := range r.RefineClears {
+		switch {
+		case strings.TrimSpace(name) == "":
+			return fmt.Errorf("%s.refine_clears: holds an empty label", key)
+		case slices.ContainsFunc(labels.Accepts(), func(l string) bool { return strings.EqualFold(l, name) }):
+			return fmt.Errorf("%s.refine_clears: %q is the accept label", key, name)
+		case strings.EqualFold(name, RefinementLabel):
+			return fmt.Errorf("%s.refine_clears: %q is the label of a collecting issue", key, name)
+		}
+	}
+	return nil
+}
+
+// RefineLabels returns the refine label of a repository and the other labels a
+// release takes off, also while refine runs are switched off.
+func (f *File) RefineLabels(repo string) (label string, clears []string) {
+	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
+	if i < 0 {
+		return DefaultRefineLabel, nil
+	}
+	return f.Repos[i].refineLabel(), slices.Clone(f.Repos[i].RefineClears)
 }
 
 // refinedProposalLabel is the label beside the refine label with which a
@@ -812,6 +853,23 @@ func (f *File) resolve(key string, spec FlowSpec, flows *flow.Registry) (resolve
 			return none, fmt.Errorf("%s.repeat_review: %q is not %s; leave the key out for a full review", key, *r, flow.RepeatReviewChanges)
 		}
 		p.RepeatReview = *r
+	}
+	if spec.Pictures != nil {
+		if _, ok := fl.(flow.PolicyPictures); !ok {
+			return none, fmt.Errorf("%s.pictures: flow %s does not know it", key, named)
+		}
+		if len(spec.Pictures) == 0 {
+			return none, fmt.Errorf("%s.pictures: names no path; leave the key out to ask for no pictures", key)
+		}
+		for i, pattern := range spec.Pictures {
+			// A pattern that can match no file would switch the rule off unseen.
+			clean := strings.TrimSuffix(pattern, "/")
+			if clean == "" || clean != path.Clean(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, "/") ||
+				strings.HasPrefix(clean, "../") || strings.ContainsAny(clean, "*?[\\") {
+				return none, fmt.Errorf("%s.pictures[%d]: %q is not a folder or file of the repository, such as web/; patterns are not read", key, i, pattern)
+			}
+		}
+		p.Pictures = slices.Clone(spec.Pictures)
 	}
 	if spec.Budget != nil {
 		if *spec.Budget < 1 || *spec.Budget > maxBudget {
@@ -1094,27 +1152,37 @@ func (f *File) PlanLabels(repo string) []string {
 // Route returns the flow and the policy of an item of a repository, whose issue
 // has the labels at its acceptance: the named policy of the first route that
 // matches, with the user and base of the repository. The version is the one the
-// policy names; zero is the latest.
+// policy names; zero is the latest. Of the labels flow:risky, flow:bug and
+// flow:docs only the strictest counts, whatever the order of the routes.
 func (f *File) Route(repo string, labels []string) (string, int, flow.Policy, error) {
 	i := slices.IndexFunc(f.Repos, func(r Repo) bool { return strings.EqualFold(r.Repo, repo) })
 	if i < 0 {
 		return "", 0, flow.Policy{}, fmt.Errorf("config %s: repository %s is not listed", f.path, repo)
 	}
-	for _, route := range f.Routes {
-		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
-			continue
-		}
-		if route.Label != "" && !slices.ContainsFunc(LabelNames(route.Label, f.Repos[i].OldLabelsEnded), func(name string) bool {
-			return slices.ContainsFunc(labels, func(l string) bool { return strings.EqualFold(l, name) })
-		}) {
-			continue
-		}
+	if route := f.routeOf(repo, strictest(labels)); route != nil {
 		r := f.policies[route.Policy]
 		p := r.policy
 		p.User, p.Base = f.Repos[i].User, f.Repos[i].Base
 		return r.flow, r.version, p, nil
 	}
 	return "", 0, flow.Policy{}, fmt.Errorf("config %s: no route for %s", f.path, repo)
+}
+
+// routeOf returns the first route that matches an issue of a repository with
+// these labels, nil without one.
+func (f *File) routeOf(repo string, labels []string) *Route {
+	for i, route := range f.Routes {
+		if route.Repo != "" && !strings.EqualFold(route.Repo, repo) {
+			continue
+		}
+		if route.Label != "" && !slices.ContainsFunc(LabelNames(route.Label, f.OldLabelsEnded(repo)), func(name string) bool {
+			return hasLabel(labels, name)
+		}) {
+			continue
+		}
+		return &f.Routes[i]
+	}
+	return nil
 }
 
 // RouteStart is one entry of routes with what its policy says about the flow.

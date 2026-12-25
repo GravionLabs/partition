@@ -22,6 +22,7 @@ A worker sends its worker token, a reader its [read token](read.md#read-token), 
 | `GET /v1/item-events` | a read token | — | [`read-item-events`](../schema/protocol/read-item-events.schema.json) |
 | `GET /v1/totals` | a read token | — | [`read-totals`](../schema/protocol/read-totals.schema.json) |
 | `GET /v1/trends` | a read token | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
+| `GET /v1/report` | a read token | — | [`read-report`](../schema/protocol/read-report.schema.json) |
 | `GET /v1/flows` | a read token | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a read token | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `POST /webhooks/github` | GitHub, with the signature of the [webhook secret](github-app.md#configuration); there is the route only when GitHub is configured | a delivery of GitHub | — |
@@ -43,6 +44,7 @@ A person sends the access token of their sign-in as `Authorization: Bearer <toke
 | `GET /v1/item-events` | a linked person | — | [`read-item-events`](../schema/protocol/read-item-events.schema.json) |
 | `GET /v1/totals` | a linked person | — | [`read-totals`](../schema/protocol/read-totals.schema.json) |
 | `GET /v1/trends` | a linked person | — | [`read-trends`](../schema/protocol/read-trends.schema.json) |
+| `GET /v1/report` | a linked person | — | [`read-report`](../schema/protocol/read-report.schema.json) |
 | `GET /v1/flows` | a linked person | — | [`read-flows`](../schema/protocol/read-flows.schema.json) |
 | `GET /v1/intake` | a linked person | — | [`read-intake`](../schema/protocol/read-intake.schema.json) |
 | `GET /v1/settings` | a linked person, who sees [what their role allows](read.md#read-and-change-settings) | — | [`settings`](../schema/protocol/settings.schema.json) |

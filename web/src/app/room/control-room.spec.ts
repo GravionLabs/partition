@@ -9,6 +9,7 @@ import {
   state,
   totals,
 } from '../../testing/dispatcher';
+import { chosen, pick } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -165,6 +166,46 @@ describe('ControlRoom', () => {
     expect(row(1).querySelector('b')).toBeNull();
   });
 
+  it('shows the sentence of the code of a handover, with the recorded reason behind "more"', async () => {
+    await render(
+      state(10, {
+        items: [
+          {
+            ...item(1, 'handover'),
+            handover_code: 'checks_timeout',
+            handover_reason: 'the checks of `abc` did not finish within 60 minutes <b>x</b>',
+          },
+          { ...item(2, 'handover'), handover_code: 'moon_phase', handover_reason: 'Unknown one.' },
+          { ...item(3, 'handover'), handover_reason: 'Before there were codes.' },
+        ],
+      }),
+    );
+
+    expect(row(1).textContent).toContain('The checks did not finish in time.');
+    expect(row(1).textContent).not.toContain('within 60 minutes');
+    const more = element.querySelector<HTMLDetailsElement>(
+      'app-more[data-key="acme/shop#1 more"] details',
+    )!;
+    // Not in the link of the row, so that it can be opened by itself.
+    expect(more.closest('a')).toBeNull();
+    expect(more.open).toBe(false);
+    const summary = more.querySelector('summary')!;
+    expect(summary.textContent).toBe('more');
+    expect(summary.getAttribute('aria-label')).toBe('more about acme/shop #1');
+    expect(more.querySelector('p')!.textContent).toContain('within 60 minutes <b>x</b>');
+    expect(more.querySelector('code')!.textContent).toBe('abc');
+    expect(more.querySelector('b')).toBeNull();
+    // A click, which a tap and Enter or Space on the focused summary are, opens it.
+    summary.click();
+    expect(more.open).toBe(true);
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+
+    expect(row(2).textContent).toContain('Unknown one.');
+    expect(row(3).textContent).toContain('Before there were codes.');
+    expect(element.querySelectorAll('app-more')).toHaveLength(1);
+  });
+
   it('shows since when an item needs you, the oldest first', async () => {
     await render(
       state(10, {
@@ -306,22 +347,17 @@ describe('ControlRoom', () => {
 
   it('filters by repository, and keeps the filter in the address', async () => {
     await render(full(), '/?repo=acme%2Fapp');
-    const select = element.querySelector('select')!;
 
-    expect(select.value).toBe('acme/app');
+    expect(chosen('repo')).toBe('acme/app');
     expect(section('waiting')).toContain('Other');
     expect(section('waiting')).not.toContain('Waits');
     expect(section('needs')).toContain('Nothing needs you.');
 
-    select.value = 'acme/shop';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'acme/shop', settle);
     expect(TestBed.inject(Router).url).toBe('/?repo=acme%2Fshop');
     expect(section('waiting')).toContain('Waits');
 
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
@@ -451,7 +487,7 @@ describe('ControlRoom', () => {
     ).toEqual([
       ['Handover', '/items/acme/shop/1'],
       ['Release', 'https://github.com/acme/shop/pulls'],
-      ['Failed task', 'https://github.com/acme/shop'],
+      ['Failed task', '/tasks/acme/shop/2'],
       ['Silent worker', '/settings/workers/alice/mac/schedule'],
       ['Cost limit', '/settings/cost-limit'],
       ['Refused setting', '/settings/workers/alice/mac/schedule'],
@@ -472,10 +508,7 @@ describe('ControlRoom', () => {
     await render(full(), '/?repo=acme%2Fapp');
     expect(document.title).toBe('Control room');
 
-    const select = element.querySelector('select')!;
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'All repositories', settle);
     expect(document.title).toBe('(1) Control room');
 
     // On another page too.
@@ -640,10 +673,7 @@ describe('ControlRoom', () => {
     await render(full(), '/?repo=acme%2Fapp');
     expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/app');
 
-    const select = element.querySelector('select')!;
-    select.value = 'acme/shop';
-    select.dispatchEvent(new Event('change'));
-    await settle();
+    await pick('repo', 'acme/shop', settle);
     expect(asked().at(-1)!.url.searchParams.get('repo')).toBe('acme/shop');
 
     dispatcher.figures = totals({ merged: 7 });

@@ -11,6 +11,7 @@ import {
   trendFigures,
   trends,
 } from '../../testing/dispatcher';
+import { chosen, pick } from '../../testing/select';
 import { App } from '../app';
 import { appConfig } from '../app.config';
 import { BROWSER } from '../auth/browser';
@@ -86,13 +87,11 @@ const header = (title: string) =>
   )!;
 const asked = (path: string) =>
   dispatcher.requests.filter((r) => r.url.pathname === path).map((r) => r.url.searchParams);
-const select = async (id: string, value: string) => {
-  const box = page().querySelector<HTMLSelectElement>(id)!;
-  box.value = value;
-  box.dispatchEvent(new Event('change'));
-  await settle(1);
-  await settle(1);
-};
+const select = (id: string, label: string) =>
+  pick(id, label, async () => {
+    await settle(1);
+    await settle(1);
+  });
 
 const day = (date: string, more = {}) => ({ day: date, ...trendFigures(more) });
 
@@ -191,8 +190,8 @@ describe('the dashboard', () => {
 
   it('takes period and repository from the address', async () => {
     await render('/dashboard?days=30&repo=acme/shop');
-    expect(page().querySelector<HTMLSelectElement>('#days')!.value).toBe('30');
-    expect(page().querySelector<HTMLSelectElement>('#repo')!.value).toBe('acme/shop');
+    expect(chosen('days')).toBe('Last 30 days');
+    expect(chosen('repo')).toBe('acme/shop');
     const query = asked('/v1/trends').at(-1)!;
     expect(query.get('repo')).toBe('acme/shop');
     expect(query.get('since')).toBe(ranges(Date.now(), 30).current.since);
@@ -204,15 +203,15 @@ describe('the dashboard', () => {
     await render();
     expect(asked('/v1/trends').at(-1)!.get('since')).toBe(ranges(Date.now(), 7).current.since);
 
-    await select('#days', '30');
-    await select('#repo', 'acme/app');
+    await select('days', 'Last 30 days');
+    await select('repo', 'acme/app');
 
     const url = TestBed.inject(Router).url;
     expect(url).toContain('days=30');
     expect(url).toContain('repo=acme%2Fapp');
     expect(asked('/v1/trends').at(-1)!.get('repo')).toBe('acme/app');
 
-    await select('#days', '7');
+    await select('days', 'Last 7 days');
     expect(TestBed.inject(Router).url).not.toContain('days');
   });
 
@@ -282,7 +281,7 @@ describe('the dashboard', () => {
       'the slots of the last registration of each worker';
     expect(note()).toContain(`${start}. Today counts up to now. Figures from `);
 
-    await select('#repo', 'acme/app');
+    await select('repo', 'acme/app');
     expect(note()).toContain(
       `${start}, and counts the sessions of this repository only. ` +
         'Today counts up to now. Figures from ',
