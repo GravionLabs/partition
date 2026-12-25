@@ -130,7 +130,7 @@ func Encode(m Message) ([]byte, error) {
 // ValidateResult checks a result object against the shape a session asked for.
 func ValidateResult(resultSchema string, result []byte) error {
 	switch resultSchema {
-	case ResultPullRequest, ResultVerdict, ResultCommits, ResultReport, ResultCandidateReport, ResultProposals,
+	case ResultPullRequest, ResultVerdict, ResultCommits, ResultReport, ResultCandidateReport, ResultReleasePoints, ResultProposals,
 		ResultInvestigation, ResultReportCheck, ResultProjectReview,
 		ResultRefinement, ResultRefineAnswers:
 	default:

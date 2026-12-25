@@ -20,6 +20,7 @@ export const kindSentences: Record<string, string> = {
     "Compares one issue with the code and returns a new version of its text.",
   "refine-answers":
     "Works the answers of a person into the texts of a refine run.",
+  "release-check": "Checks what a release published, point by point.",
   sync: "Resolves the conflict of a release pull request in a pull request of its own.",
 };
 

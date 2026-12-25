@@ -269,6 +269,8 @@ func (r *Reactor) requestRun(ctx context.Context, tx store.Tx, ref store.ItemRef
 	}
 	typ, prefix := EventReleaseStartRequested, "start/"
 	switch a.Kind {
+	case flow.ActionStartCheck:
+		typ, prefix = EventReleaseCheckRequested, "check/"
 	case flow.ActionReadRun:
 		typ, prefix = EventReleaseRunRequested, "run/"
 	case flow.ActionReadReleaseRun:

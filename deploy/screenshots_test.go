@@ -126,7 +126,8 @@ const (
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
 	// The sections of the report and the charts are read apart.
-	dashboardData = `document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
+	dashboardData       = `document.querySelectorAll('app-dashboard-page hx-stat-card').length > 3 && document.querySelectorAll('app-dashboard-page app-figure-section').length === 2 && document.querySelector('app-dashboard-page app-trend-chart canvas') !== null`
+	settingsWorkersData = `document.querySelector('app-settings-page app-worker-table tbody tr') !== null`
 )
 
 // picturePages are the pages scripts/screenshots.sh takes; it names them too. A
@@ -139,13 +140,15 @@ var picturePages = []struct {
 	{"board", "/board", boardData, true},
 	{"items", "/items", itemsData, true},
 	{"releases", "/releases", releasesData, true},
-	{"dashboard", "/dashboard", dashboardData, true},
 	{"intake", "/intake", intakeData, true},
 	{"flows", "/flows/default", flowsData, true},
 	{"workers", "/workers", workersData, true},
 	{"tasks", "/tasks", tasksData, true},
+	{"dashboard", "/dashboard", dashboardData, true},
 	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
-	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},
+	{"settings-workers", "/settings/all-workers", settingsWorkersData, true},
+	{"settings-worker", "/settings/workers/demo/atlas/schedule", `document.querySelector('app-worker-slots .heartbeat app-ago') !== null`, true},
+	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, true},
 	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData, false},
 	{"item-merged-by-person", "/items/acme/shop/103",
 		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, false},

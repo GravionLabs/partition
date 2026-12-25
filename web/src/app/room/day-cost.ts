@@ -30,7 +30,7 @@ const states: Record<ReadCostLimit['state'], string> = {
     }
     .scope {
       font-size: 0.875rem;
-      opacity: 0.8;
+      color: var(--h-text-muted-color);
     }
   `,
   template: `
