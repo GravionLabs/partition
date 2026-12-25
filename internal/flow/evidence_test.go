@@ -111,6 +111,28 @@ func TestEveryReviewOfV6IsAskedForItsEvidence(t *testing.T) {
 	}
 }
 
+// A review runs what shows a criterion and leaves the rest to the checks, for
+// which the merge waits. The evidence, which comes after it, offers the gate or
+// the tests that matter, so the prompt says which of the two to take.
+func TestAReviewLeavesTheGateToTheChecks(t *testing.T) {
+	prompt := startReview(t, flow.DefaultV10{}, flow.DefaultPolicy("owner", "main"))
+	own, evidence, found := strings.Cut(prompt, "## Evidence")
+	if !found || !strings.Contains(evidence, "or at least the tests that matter for the criteria") {
+		t.Fatalf("the evidence does not follow with its choice:\n%s", prompt)
+	}
+	for _, want := range []string{
+		"run only the tests that show a criterion", "what this task asks you to take back", "Run nothing else",
+		"not the gate the repository names in its AGENTS.md", "not its full suite", "not its end-to-end tests", "not a release build",
+		"The checks of the pull request run them, and nothing is merged before they are green",
+		"the choice between the gate and the tests that matter, take the tests",
+		"Say in the `note` of a criterion what you did not run",
+	} {
+		if !strings.Contains(own, want) {
+			t.Errorf("the review prompt lacks %q:\n%s", want, own)
+		}
+	}
+}
+
 // What a review writes goes into a comment, so it is bounded.
 func TestTheReasonOfAMissingEvidenceIsBounded(t *testing.T) {
 	entries := make([]string, 200)
