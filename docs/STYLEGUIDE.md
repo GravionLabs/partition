@@ -117,7 +117,7 @@ A section that follows another one has `--h-space-6` above its heading.
 
 ## A page at 400 px
 
-- Nothing scrolls sideways, the page or a table in it. The board is the exception: its columns scroll inside the board.
+- Nothing scrolls sideways, the page or a table in it. Below 640 px the board is one list per step instead of its columns.
 - Columns become one column, in the order of their weight: what needs a person first.
 - A row of a table becomes a block, and each value names its column.
 - The actions of the header stay visible and wrap; none moves out of reach.

@@ -144,6 +144,7 @@ func TestTakeScreenshots(t *testing.T) {
 		{"control-room", "/", room, pictureWidth},
 		{"control-room-narrow", "/", room, narrowWidth},
 		{"board", "/board", `document.querySelectorAll('app-board a').length > 0`, pictureWidth},
+		{"board-narrow", "/board", `document.querySelectorAll('app-board a').length > 0`, narrowWidth},
 		{"items", "/items", items, pictureWidth},
 		{"items-narrow", "/items", items, narrowWidth},
 		{"releases", "/releases", releases, pictureWidth},

@@ -37,6 +37,7 @@ type WebOptions struct {
 func (s *Server) webHandler(opts *WebOptions) http.Handler {
 	var connect []string
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+protocol.PathHealth, s.healthz)
 	if opts != nil {
 		connect = []string{opts.IssuerOrigin}
 		mux.HandleFunc("GET "+pathWebConfig, func(w http.ResponseWriter, _ *http.Request) {
