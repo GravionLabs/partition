@@ -1039,6 +1039,13 @@ The notifier runs beside the reaction loop: a receiver that is slow or down hold
 
 This section is on the page [The web app](web-app.md#web-app).
 
+Its page **Dashboard** (`/dashboard`) has, below the figures of the period, two sections with the figures of [`partition report`](report.md#report) for the same period and repository: [the dashboard](web-app.md#the-dashboard).
+
+- **Quality:** reviews passed at the first try, review rounds per item, new findings per merged item by kind, faults after the merge per merged item, reverted merges and the cost per merged item, with the number of sessions it is known for.
+- **Disturbances:** the handover rate with its three most frequent reasons, conflicts, repair sessions, stopped sessions, lease losses, the time a base was red and flaky checks.
+
+Each figure says what it counts and whether it is better or worse than in the period of the same length before. A figure without data says `No data`, never 0.
+
 Its page **Intake** (`/intake`) lists, per repository, the open proposals and the issues with the accept label that are not accepted, each with the reason and a link to GitHub. Where a ready mark is what is missing, it names [`partition issue ready`](#mark-an-issue-as-ready) to copy: [the intake](web-app.md#the-intake).
 
 ## Certificates for browsers
