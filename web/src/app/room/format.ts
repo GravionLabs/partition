@@ -9,6 +9,13 @@ export const locale = 'en-US';
 
 export const number = (value: number) => new Intl.NumberFormat(locale).format(value);
 
+/**
+ * The rows of a page of a table: "1 - 50 of 1,234". Helix writes the figures of its own report
+ * with String().
+ */
+export const pageRange = (first: number, size: number, total: number) =>
+  `${number(total ? first + 1 : 0)} - ${number(Math.min(total, first + size))} of ${number(total)}`;
+
 /** An amount in US dollars: "$3.56". */
 export const dollars = (usd: number) =>
   new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(usd);

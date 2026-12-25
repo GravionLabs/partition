@@ -13,7 +13,7 @@ import { Api } from '../data/api';
 import { injectPolled } from '../data/poll';
 import type { ReadReport, ReadReportItem } from '../data/read';
 import { StateStore } from '../data/state.store';
-import { dollars, number } from '../room/format';
+import { dollars, number, pageRange } from '../room/format';
 import { injectRepoFilter } from '../room/page';
 import { RepoFilter } from '../room/repo-filter';
 import { date, span } from '../room/time';
@@ -115,6 +115,7 @@ function row(item: ReadReportItem, title: string): Row {
           (sortFieldChange)="change({ sort: $event, page: null })"
           (sortOrderChange)="change({ dir: $event === -1 ? 'desc' : null, page: null })"
           paginator
+          [showCurrentPageReport]="false"
           [rows]="size"
           [first]="first()"
           (firstChange)="change({ page: $event ? $event / size + 1 : null })"
@@ -154,6 +155,7 @@ function row(item: ReadReportItem, title: string): Row {
             <span class="label">Review rounds</span>{{ number(row.rounds) }}
           </ng-template>
         </hx-data-table>
+        <p class="range" aria-live="polite">{{ pageRange(first(), size, rows.length) }}</p>
       }
     } @else if (!failed()) {
       <p role="status">Reading the items…</p>
@@ -172,6 +174,7 @@ export class PeriodItems {
   });
   protected readonly filter = injectRepoFilter();
   protected readonly number = number;
+  protected readonly pageRange = pageRange;
   protected readonly dollars = dollars;
   protected readonly size = size;
   protected readonly leadName = timeNames.lead;
