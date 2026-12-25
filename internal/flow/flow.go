@@ -252,8 +252,10 @@ const PriorityStart = 3
 // the end of a job that waits, or a claim and its end.
 type Action struct {
 	Kind string `json:"kind"`
-	// Reason says why a handover happens.
+	// Reason says why a handover happens, Code which kind of reason it is: one
+	// of HandoverCodes. A handover recorded before there were codes has none.
 	Reason string `json:"reason,omitempty"`
+	Code   string `json:"code,omitempty"`
 	// Step is the step a mirror sets.
 	Step string `json:"step,omitempty"`
 	// Pull, Head and Gates name what a merge merges and what must hold first,
@@ -379,6 +381,8 @@ func Check(item Item, policy Policy, d Decision) error {
 			return errors.New("flow: a publish needs a report")
 		case a.Kind == ActionHandover && a.Reason == "":
 			return errors.New("flow: a handover needs a reason")
+		case a.Kind == ActionHandover && !slices.Contains(HandoverCodes, a.Code):
+			return fmt.Errorf("flow: a handover needs a known code, not %q", a.Code)
 		case a.Kind == ActionMirror && a.Step == "":
 			return errors.New("flow: a mirror needs a step")
 		case a.Kind != ActionMerge && a.Kind != ActionHandover && a.Kind != ActionMirror && a.Kind != ActionTimer && a.Kind != ActionReadPull && a.Kind != ActionResume && a.Kind != ActionDropJob && a.Kind != ActionClaim && a.Kind != ActionRelease && a.Kind != ActionReadBase && a.Kind != ActionStartRun && a.Kind != ActionReadRun && a.Kind != ActionReadReleaseRun && a.Kind != ActionStartTest && a.Kind != ActionDropTest && a.Kind != ActionWriteFaults && a.Kind != ActionReadFaults &&
