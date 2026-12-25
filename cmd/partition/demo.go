@@ -55,6 +55,11 @@ func demoCommand(args []string, stdout, stderr io.Writer) int {
 			return fail(errors.New("--account-file: the file is empty"))
 		}
 	}
+	clock, err := demo.Clock(os.Getenv(demo.EnvClock))
+	if err != nil {
+		return fail(err)
+	}
+	options = options.At(clock)
 	url := os.Getenv(envDatabaseURL)
 	if url == "" {
 		return fail(fmt.Errorf("%s is not set", envDatabaseURL))

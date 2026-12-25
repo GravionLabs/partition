@@ -54,7 +54,15 @@ Every variable of partition that starts with `PARTITION_`, with who reads it. Th
 | `PARTITION_DEMO_SINCE_MIDNIGHT` | `compose.demo.yaml`: [`compose.demo.yaml`](../deploy/compose.demo.yaml) | how long ago the day of the demo began; `demo.sh` sets it |
 | `PARTITION_SCREENSHOTS_DIR` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | where the pictures go, default `docs/images` |
 | `PARTITION_SCREENSHOTS_PROJECT` | `screenshots.sh`: [`screenshots.sh`](../scripts/screenshots.sh) | the Compose project, which must not exist |
-| `PARTITION_CHROME` | `screenshots.sh` and the browser tests: [`screenshots.sh`](../scripts/screenshots.sh), [`browser.go`](../internal/browsertest/browser.go) | the Chrome to drive, else one on the `PATH` |
+| `PARTITION_CHROME` | the browser tests: [`browser.go`](../internal/browsertest/browser.go) | the Chrome to drive, else one on the `PATH` |
+| `PARTITION_DEMO_CLOCK` | `demo load`, the dispatcher of a demo and `compose.demo.yaml`: [`clock.go`](../internal/demo/clock.go), [`compose.demo.yaml`](../deploy/compose.demo.yaml) | an RFC 3339 time the clock of a demo stands at; empty, the clock of the machine; `screenshots.sh` sets it |
+| `PARTITION_PICTURES_CHROME` | `screenshots.sh` and the picture test of `deploy`: [`screenshots.sh`](../scripts/screenshots.sh), [`screenshots_test.go`](../deploy/screenshots_test.go) | another Chrome than the pinned one, for a look; `--check` ignores it |
+| `PARTITION_PICTURES_CLOCK` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the time the clock of the pages starts at; `screenshots.sh` sets it |
+| `PARTITION_PICTURES_AGAINST` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the folder whose pictures are compared, none when empty; `screenshots.sh --check` sets it |
+| `PARTITION_PICTURES_KEEP` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the folder that gets the new pictures that differ; `screenshots.sh --check` sets it |
+| `PARTITION_PICTURES_NETWORK` | `pictures-chrome.sh`: [`pictures-chrome.sh`](../scripts/pictures-chrome.sh) | the network of the demo; `screenshots.sh` sets it |
+| `PARTITION_PICTURES_PORT` | `pictures-chrome.sh`: [`pictures-chrome.sh`](../scripts/pictures-chrome.sh) | the port the demo is known by; `screenshots.sh` sets it |
+| `PARTITION_PICTURES_LABEL` | `pictures-chrome.sh`: [`pictures-chrome.sh`](../scripts/pictures-chrome.sh) | the label of the container of the Chrome; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_ADDRESS` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the address of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_USER` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the user of the demo; `screenshots.sh` sets it |
 | `PARTITION_PICTURES_PASSWORD` | the picture test of `deploy`: [`screenshots_test.go`](../deploy/screenshots_test.go) | the password of the demo, made for one run; `screenshots.sh` sets it |

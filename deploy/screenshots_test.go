@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"bytes"
 	"fmt"
 	"net/url"
 	"os"
@@ -115,8 +116,9 @@ const (
 	boardData = `document.querySelectorAll('app-board a').length > 0`
 	itemsData = `document.querySelectorAll('app-items-page [data-item]').length > 3`
 	itemData  = `document.querySelectorAll('app-item [data-entry]').length > 3`
-	// The diagram is behind a tab, which is opened as soon as it is there.
-	flowData = `(document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
+	// The diagram is behind a tab, which is opened as soon as it is there. A
+	// narrow page has neither: the app draws the diagram from 48rem on.
+	flowData = `(!matchMedia('(min-width: 48rem)').matches || document.querySelector('app-item hx-flow [data-node-id="handover"]') !== null || (document.querySelector('app-item [role="tab"][aria-selected="false"]')?.click(), false))`
 	// The commands come with the state, the repository without an open release with the settings.
 	releasesData = `document.querySelectorAll('app-releases-page [data-repo]').length === 2 && document.querySelector('app-releases-page .command') !== null`
 	// The diagram is drawn and a route is named once the flows are read.
@@ -124,26 +126,30 @@ const (
 	// The link to the settings comes with the answer of who is signed in.
 	workersData = `document.querySelectorAll('app-workers-page li a.settings').length > 0`
 	tasksData   = `document.querySelectorAll('app-tasks-page li[data-task]').length >= 3`
+	// The figures are read and their charts are on the page.
+	dashboardData = `document.querySelector('app-dashboard-page hx-stat-card') !== null && document.querySelector('app-dashboard-page canvas') !== null`
+	flowListData  = `document.querySelectorAll('app-flows-page li[data-flow]').length > 0`
 )
 
-// picturePages are the pages scripts/screenshots.sh takes; it names them too. A
-// narrow page is also taken at narrowWidth.
+// picturePages are the pages scripts/screenshots.sh takes; it names them too.
+// Every route of the web app has one of them.
 var picturePages = []struct {
 	name, path, data string
-	narrow           bool
 }{
-	{"control-room", "/", roomData, true},
-	{"board", "/board", boardData, true},
-	{"items", "/items", itemsData, true},
-	{"releases", "/releases", releasesData, true},
-	{"flows", "/flows/default", flowsData, true},
-	{"workers", "/workers", workersData, true},
-	{"tasks", "/tasks", tasksData, true},
-	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`, false},
-	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`, false},
-	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData, false},
+	{"control-room", "/", roomData},
+	{"board", "/board", boardData},
+	{"items", "/items", itemsData},
+	{"releases", "/releases", releasesData},
+	{"flow-list", "/flows", flowListData},
+	{"flows", "/flows/default", flowsData},
+	{"dashboard", "/dashboard", dashboardData},
+	{"workers", "/workers", workersData},
+	{"tasks", "/tasks", tasksData},
+	{"settings", "/settings/repositories", `document.querySelector('app-settings-page app-repository-table [data-repo]') !== null`},
+	{"item-handed-over", "/items/acme/mobile/44", itemData + ` && document.querySelector('app-item .needs') !== null`},
+	{"item-flow", "/items/acme/mobile/44", itemData + " && " + flowData},
 	{"item-merged-by-person", "/items/acme/shop/103",
-		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`, false},
+		itemData + ` && document.querySelector('app-item').textContent.includes('A person merged it after the handover.')`},
 }
 
 // picture is one file to take.
@@ -153,7 +159,7 @@ type picture struct {
 }
 
 // picturesOf lists the pictures of the named pages, of all pages without a name:
-// each theme and width a page has, a theme after the other.
+// each theme and width, a theme after the other.
 func picturesOf(names []string) ([]picture, error) {
 	known := map[string]bool{}
 	for _, p := range picturePages {
@@ -170,41 +176,46 @@ func picturesOf(names []string) ([]picture, error) {
 			if len(names) > 0 && !slices.Contains(names, p.name) {
 				continue
 			}
-			pictures = append(pictures, picture{p.name + "-" + theme + ".png", p.path, p.data, theme, pictureWidth})
-			if p.narrow {
-				pictures = append(pictures, picture{p.name + "-narrow-" + theme + ".png", p.path, p.data, theme, narrowWidth})
-			}
+			pictures = append(pictures, picture{p.name + "-" + theme + ".png", p.path, p.data, theme, pictureWidth},
+				picture{p.name + "-narrow-" + theme + ".png", p.path, p.data, theme, narrowWidth})
 		}
 	}
 	return pictures, nil
 }
 
 // TestTakeScreenshots takes the pictures for scripts/screenshots.sh, which
-// starts the demo it needs; go test alone skips it.
+// starts the demo it needs; go test alone skips it. With
+// PARTITION_PICTURES_AGAINST it compares what it takes with the pictures there.
 func TestTakeScreenshots(t *testing.T) {
 	address := os.Getenv("PARTITION_PICTURES_ADDRESS")
 	if address == "" {
 		t.Skip("run scripts/screenshots.sh to take pictures")
 	}
-	chrome, dir := browsertest.Find(), os.Getenv("PARTITION_PICTURES_DIR")
+	chrome, dir := os.Getenv("PARTITION_PICTURES_CHROME"), os.Getenv("PARTITION_PICTURES_DIR")
 	if chrome == "" || dir == "" {
 		t.Fatal("no Chrome or no directory for the pictures")
+	}
+	clock, err := time.Parse(time.RFC3339, os.Getenv("PARTITION_PICTURES_CLOCK"))
+	if err != nil {
+		t.Fatalf("PARTITION_PICTURES_CLOCK: %v", err)
 	}
 	pictures, err := picturesOf(strings.Fields(os.Getenv("PARTITION_PICTURES_PAGES")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := browsertest.Start(t, chrome)
+	b := browsertest.StartFor(t, chrome, 25*time.Minute)
 	b.Call("Page.enable", map[string]any{})
 	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": countRequests})
 	b.Call("Emulation.setScrollbarsHidden", map[string]any{"hidden": true})
 	viewport(b, pictureWidth, pictureHeight)
 	fixLocale(t, b)
 	signInDemo(b, address, os.Getenv("PARTITION_PICTURES_USER"), os.Getenv("PARTITION_PICTURES_PASSWORD"))
-
 	if err := waitFor(b, roomData, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	fixClock(b, clock)
+	var differ []string
+	against := os.Getenv("PARTITION_PICTURES_AGAINST")
 	for _, p := range pictures {
 		b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []any{
 			map[string]any{"name": "prefers-color-scheme", "value": p.theme}}})
@@ -226,7 +237,7 @@ func TestTakeScreenshots(t *testing.T) {
 				t.Fatalf("%s: %v", p.file, err)
 			}
 		}
-		shot, err := shrink(b.Capture())
+		shot, err := shrink(still(b))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +247,57 @@ func TestTakeScreenshots(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, p.file), shot, 0o644); err != nil {
 			t.Fatal(err)
 		}
+		if against != "" {
+			why, err := mismatch(filepath.Join(against, p.file), shot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if why != "" {
+				differ = append(differ, p.file)
+				t.Errorf("%s %s", p.file, why)
+			}
+		}
 	}
+	if len(differ) > 0 {
+		keep(t, os.Getenv("PARTITION_PICTURES_KEEP"), dir, differ)
+		t.Errorf("renew them with: scripts/screenshots.sh %s", strings.Join(pagesOf(differ), " "))
+	}
+}
+
+// fixClock gives the pages loaded from now on, from their first read of the API
+// on, a clock that starts at the time and goes on, so that what moves on a page
+// still ends. Until then the clock is that of the machine: a page signs in anew
+// when it loads, and the sign-in refuses a token of another time.
+func fixClock(b *browsertest.Browser, at time.Time) {
+	source := fmt.Sprintf(`(() => {
+		const Real = Date, start = %d;
+		const now = () => start + Math.floor(performance.now());
+		class Fixed extends Real {
+			constructor(...args) { if (args.length) super(...args); else super(now()); }
+			static now() { return now(); }
+		}
+		const fetch = window.fetch;
+		window.fetch = (...args) => {
+			if (String(args[0]?.url ?? args[0]).includes('/v1/')) window.Date = Fixed;
+			return fetch.apply(window, args);
+		};
+	})()`, at.UnixMilli())
+	b.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source})
+}
+
+// still returns a picture of the page once two in a row are the same, or the
+// last one of a page that goes on moving.
+func still(b *browsertest.Browser) []byte {
+	shot := b.Capture()
+	for range 20 {
+		time.Sleep(300 * time.Millisecond)
+		next := b.Capture()
+		if bytes.Equal(shot, next) {
+			break
+		}
+		shot = next
+	}
+	return shot
 }
 
 // The pictures do not change with the locale and time zone of the machine.
@@ -297,4 +358,24 @@ func TestPictureWaitsForDataAndRefusesAnError(t *testing.T) {
 			t.Errorf("%s: %v", body, err)
 		}
 	}
+}
+
+// A page goes by the clock of the machine until it reads the API, and then by
+// one that starts at the fixed time, goes on, and leaves a given time alone.
+func TestPicturesHaveAFixedClock(t *testing.T) {
+	b := browsertest.Start(t, browsertest.Chrome(t))
+	b.Call("Page.enable", map[string]any{})
+	at := time.Date(2026, 1, 15, 14, 0, 0, 0, time.UTC)
+	fixClock(b, at)
+	b.Call("Page.navigate", map[string]any{"url": "data:text/html,<body>clock</body>"})
+	b.Until("the page", `document.readyState === 'complete' && document.body.innerText === 'clock'`, time.Minute)
+	machine := fmt.Sprintf(`Math.abs(Date.now() - %d) < 3600000`, time.Now().UnixMilli())
+	b.Expect("the clock of the machine before a read", machine)
+	b.Eval(`fetch('data:text/plain,/config.json')`)
+	b.Expect("the clock of the machine after another read", machine)
+	b.Eval(`fetch('data:text/plain,/v1/state')`)
+	b.Expect("the clock starts at the time", fmt.Sprintf(`[Date.now(), new Date().getTime()].every((t) => t >= %d && t < %d)`,
+		at.UnixMilli(), at.Add(time.Minute).UnixMilli()))
+	b.Until("the clock goes on", fmt.Sprintf(`Date.now() > %d`, at.UnixMilli()+100), time.Minute)
+	b.Expect("a given time stays", `new Date(0).getTime() === 0 && Date.parse('1970-01-01T00:00:01Z') === 1000`)
 }

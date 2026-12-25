@@ -51,13 +51,18 @@ The pictures in `docs/images/` are taken from the demo, so they show invented na
 ```sh
 scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
+scripts/screenshots.sh --check           # compare the committed pictures, write nothing
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `flow-list`, `flows`, `dashboard`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow` and `item-merged-by-person`; together they cover every route of the web app, which a test checks. Each is taken light and dark, at 1280 and at 400 pixels, at twice the density. Below 48rem an item has no flow diagram, so the narrow pictures of `item-flow` show its timeline. With names, the script takes each named page and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the tasks, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go. It starts a demo in a project of its own on a free port, signs in, takes the pages and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
-After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
+The same pages give the same pictures: the locale is `en-US`, the time zone UTC, the clock of the demo and of its pages is fixed, and Chrome and fonts are those of an image pinned by its digest ([`pictures-chrome.sh`](../scripts/pictures-chrome.sh)), run as `linux/amd64` as on CI. CI decides what the pixels are; on an arm64 machine Docker emulates it. `PARTITION_PICTURES_CHROME` takes another Chrome, for a look only.
+
+The gate compares them: `scripts/verify.sh` runs `--check` after the tests, with `--changed` when `web/`, the demo or the pictures changed ([`changed-paths.json`](../scripts/changed-paths.json)). A picture differs when more than 100 of its pixels do, or its size does. The check fails with the names of those pictures and the command that renews them, and keeps the new ones in a folder it names, which CI uploads as the artifact `pictures`. Whether a changed picture is right stays with a person. Where Docker, npm or the pinned image is missing, the check says so and skips; on CI it fails.
+
+After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), renew the pictures the check names and commit them; the pull request shows each before and after. After a conflict in a picture, take the file of the base and retake your own pages.
 
 ## Not built yet
 

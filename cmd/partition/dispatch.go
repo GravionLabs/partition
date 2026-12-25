@@ -192,7 +192,9 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
 	}
-	s, err := store.New(pool, store.Options{})
+	// The clock of the machine, but for a demo with a fixed one.
+	now := time.Now
+	s, err := store.New(pool, store.Options{Now: func() time.Time { return now() }})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
 		return 1
@@ -253,6 +255,14 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if demoed {
+			at, err := demo.Clock(os.Getenv(demo.EnvClock))
+			if err != nil {
+				fmt.Fprintf(stderr, "partition: %v\n", err)
+				return 1
+			}
+			if !at.IsZero() {
+				now = func() time.Time { return at }
+			}
 			issues, err := demo.Blocked(ctx, s)
 			if err != nil {
 				fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -292,6 +302,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 		Issues: issues, Dependencies: dependencies, CodeScanning: scanning, Plans: plans, Proposals: proposals, Marks: marks, Refine: refine,
 		Rhythms:     rhythms,
 		Refinements: refinements,
+		Now:         now,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -324,6 +335,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 			BackupWarnAfter:       backupWarnAfter,
 			Reactor:               reactor.Loop(),
 			Reader:                readerLoop,
+			Now:                   now,
 		})
 		if err != nil {
 			return nil, err

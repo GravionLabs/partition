@@ -41,17 +41,15 @@ The policy is `Policy` in `internal/web/web.go`: no inline script, and styles on
 scripts/screenshots.sh board settings   # writes their pictures in docs/images/
 ```
 
-Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow`, `item-merged-by-person`. Each is taken in every theme and width it has, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
+Name the pages whose look your change altered: `control-room`, `board`, `items`, `releases`, `flow-list`, `flows`, `dashboard`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow`, `item-merged-by-person`. `scripts/screenshots.sh --check`, which the gate runs, names those that differ. Each is taken light and dark, at 1280 and at 400 pixels, and no other file is written. Without a name all are taken, for a change that alters the look of all, such as one of the frame of the app.
 
-The script builds the image of a demo with invented data from this tree, starts it in a project of its own, signs in, takes the named pages light and dark at 1280 pixels and removes the project again. It needs Docker with Compose, Go, Node.js and Chrome. More in [running.md](../../../docs/running.md#pictures-of-the-web-app).
+The script builds the image of a demo with invented data from this tree, starts it in a project of its own, signs in, takes the named pages with the Chrome of a pinned image and removes the project again. It needs Docker with Compose, Go and Node.js. More in [running.md](../../../docs/running.md#pictures-of-the-web-app).
 
-The list of pages is `picturePages` in `deploy/screenshots_test.go`; `scripts/screenshots.sh` names the same, and a test compares them. A new page is added to both, to its header and to the list here, and to the pictures the test of the script expects in `deploy/demo_test.go`; its picture waits for its data.
-
-Only the control room, the board, the list of items, the releases, the workers and the tasks are taken at 400 pixels. For another page, either set `narrow` on its entry for one run and take it out again with its pictures, or open the demo (`scripts/demo.sh`, which prints address and account; `scripts/demo.sh down --volumes` removes it) and use the device toolbar of the browser.
+The list of pages is `picturePages` in `deploy/screenshots_test.go`; `scripts/screenshots.sh` names the same, and a test compares them. A new route needs a page there, which a test checks; it is added to both, to the header of the script and to the list here, and its picture waits for its data.
 
 ## 4. Look, compare, show
 
 1. Look at the changed page, light and dark, wide and at 400 pixels. Nothing is cut off or scrolls sideways, and text is readable in both themes.
 2. Compare it with a page of Helix (its demo) or of the app that does the same kind of thing: width, headings, cards, form fields, buttons, space.
-3. Commit only the pictures of the pages whose look your change altered. After a conflict in a picture, take the file of the base and retake your own pages.
+3. Commit only the pictures of the pages whose look your change altered, and show each in the pull request before (the commit of the base) and after. After a conflict in a picture, take the file of the base and retake your own pages.
 4. In the pull request, show the page and name what it was compared with. A committed picture is shown with `![settings](https://github.com/GravionLabs/partition/blob/<commit>/docs/images/settings-light.png?raw=true)`, with the full id of a pushed commit.

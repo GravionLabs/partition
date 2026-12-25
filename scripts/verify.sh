@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests.
+# The gate of this repository (.agents/config.json): the web app, the site, format, vet, tests,
+# the pictures of the web app.
 # With Docker the tests get a throwaway Postgres (deploy/compose.test.yaml).
 # Usage: verify.sh                      everything, with PARTITION_TEST_FULL=1
 #        verify.sh --changed [<base>]   what the difference to <base> reaches,
@@ -21,7 +22,7 @@ if [[ $# -gt 0 ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-all=1 web=all site=1 packages=(./...)
+all=1 web=all site=1 pictures=1 packages=(./...)
 if ((changed)); then
 	selector=${PARTITION_GATE_SELECTOR:-scripts}
 	# Anything but a clear "all=0" means everything.
@@ -32,6 +33,7 @@ if ((changed)); then
 			case $key in
 			web) web=$value ;;
 			site) site=$value ;;
+			pictures) pictures=$value ;;
 			package) packages+=("$value") ;;
 			esac
 		done <<<"$plan"
@@ -75,8 +77,15 @@ if [[ -n "$unformatted" ]]; then
 fi
 go vet ./...
 
+# The committed pictures of the web app against its pages, after the tests. A plan
+# without a word on them leaves them in.
+check_pictures() {
+	[[ "$pictures" == 0 ]] || bash scripts/screenshots.sh --check
+}
+
 if [[ ${#packages[@]} -eq 0 ]]; then
 	echo "verify: no test is reached by this change"
+	check_pictures
 	exit 0
 fi
 
@@ -92,3 +101,4 @@ else
 fi
 
 go test "${packages[@]}"
+check_pictures

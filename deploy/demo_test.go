@@ -266,41 +266,45 @@ func screenshots(t *testing.T, env []string, image, running string) {
 		cmd.Env = append(slices.Clone(env), "PARTITION_DEMO_IMAGE="+image,
 			"PARTITION_SCREENSHOTS_PROJECT="+project, "PARTITION_SCREENSHOTS_DIR="+dir)
 		if chrome != "" {
-			cmd.Env = append(cmd.Env, "PARTITION_CHROME="+chrome)
+			cmd.Env = append(cmd.Env, "PARTITION_PICTURES_CHROME="+chrome)
 		}
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 
-	dir := t.TempDir()
-	if out, err := script(running+"-pictures", dir, ""); err != nil {
+	if err := exec.Command("bash", "../scripts/pictures-chrome.sh", "--available").Run(); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatalf("the pinned Chrome cannot run: %v", err)
+		}
+		t.Log("the pinned Chrome cannot run here: no pictures are taken")
+		return
+	}
+
+	// The pictures of the repository have the sizes of the script.
+	for _, name := range files(t) {
+		data, err := os.ReadFile(filepath.Join("../docs/images", name))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		width := pictureWidth
+		if strings.Contains(name, "narrow") {
+			width = narrowWidth
+		}
+		if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
+			t.Errorf("%s: %d pixels wide, %d bytes, %v", name, config.Width, len(data), err)
+		}
+	}
+
+	// Pages with relative and exact times and with charts, taken twice: here all
+	// into an empty directory, below again by their names.
+	pages := []string{"control-room", "dashboard", "item-handed-over"}
+	first := t.TempDir()
+	if out, err := script(running+"-pictures", first, "", pages...); err != nil {
 		t.Fatalf("screenshots.sh: %v\n%s", err, out)
 	}
 	left(running + "-pictures")
-	var want []string
-	for _, page := range []string{"control-room", "control-room-narrow", "board", "board-narrow", "items", "items-narrow", "releases", "releases-narrow", "flows", "flows-narrow", "workers", "workers-narrow", "tasks", "tasks-narrow", "settings", "item-handed-over", "item-flow", "item-merged-by-person"} {
-		for _, theme := range []string{"dark", "light"} {
-			want = append(want, page+"-"+theme+".png")
-		}
-	}
-	for _, name := range want {
-		// The pictures of the repository are those the script takes.
-		for _, d := range []string{dir, "../docs/images"} {
-			data, err := os.ReadFile(filepath.Join(d, name))
-			if err != nil {
-				t.Error(err)
-				continue
-			}
-			config, err := png.DecodeConfig(bytes.NewReader(data))
-			width := pictureWidth
-			if strings.Contains(name, "narrow") {
-				width = narrowWidth
-			}
-			if err != nil || config.Width != width*pictureScale || len(data) >= maxPicture {
-				t.Errorf("%s/%s: %d pixels wide, %d bytes, %v", d, name, config.Width, len(data), err)
-			}
-		}
-	}
 
 	// A browser that does not answer: the demo has started by then.
 	broken, err := exec.LookPath("false")
@@ -349,11 +353,20 @@ func screenshots(t *testing.T, env []string, image, running string) {
 		t.Errorf("a named page with a broken browser:\n%s", out)
 	}
 	check("a failed run", nil)
-	if out, err := script(running+"-named", named, "", "settings", "board"); err != nil {
-		t.Fatalf("screenshots.sh settings board: %v\n%s", err, out)
+	if out, err := script(running+"-named", named, "", pages...); err != nil {
+		t.Fatalf("screenshots.sh %v: %v\n%s", pages, err, out)
 	}
 	left(running + "-named")
-	check("settings and board", files(t, "settings", "board"))
+	// The page of others that was there before is renewed.
+	others = others[1:]
+	check("the named pages", files(t, pages...))
+	// Two runs with the fixed clock give the same pictures.
+	for _, name := range files(t, pages...) {
+		why, err := mismatch(filepath.Join(first, name), []byte(readFile(t, filepath.Join(named, name))))
+		if err != nil || why != "" {
+			t.Errorf("two runs: %s %s %v", name, why, err)
+		}
+	}
 
 	// A project that exists is not taken over, and so not removed.
 	if out, err := script(running, empty, ""); err == nil || !strings.Contains(out, "exists already") {

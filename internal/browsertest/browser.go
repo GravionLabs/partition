@@ -48,8 +48,15 @@ type Browser struct {
 	session string
 }
 
-// Start starts the Chrome of the path and closes it when the test ends.
+// Start starts the Chrome of the path and closes it when the test ends, or
+// after five minutes.
 func Start(t *testing.T, chrome string) *Browser {
+	t.Helper()
+	return StartFor(t, chrome, 5*time.Minute)
+}
+
+// StartFor is Start with a limit of its own.
+func StartFor(t *testing.T, chrome string, limit time.Duration) *Browser {
 	t.Helper()
 	commands, in, err := os.Pipe()
 	if err != nil {
@@ -63,7 +70,7 @@ func Start(t *testing.T, chrome string) *Browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	// The certificates are those of the test servers. The sandbox is not
 	// available on every runner, and the pages are our own.
 	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--remote-debugging-pipe", "--no-sandbox",

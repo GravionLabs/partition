@@ -35,15 +35,14 @@ func files(t *testing.T, names ...string) []string {
 }
 
 func TestPicturesOfNamedPages(t *testing.T) {
-	// A page with a narrow width has four pictures, the others two, also when
-	// it is named twice.
+	// A page has four pictures, also when it is named twice.
 	want := []string{"board-dark.png", "board-light.png", "board-narrow-dark.png", "board-narrow-light.png",
-		"settings-dark.png", "settings-light.png"}
+		"settings-dark.png", "settings-light.png", "settings-narrow-dark.png", "settings-narrow-light.png"}
 	if got := files(t, "settings", "board", "board"); !slices.Equal(got, want) {
 		t.Errorf("settings and board: %v", got)
 	}
 	// Without a name all of them.
-	if got := files(t); len(got) != 36 || !slices.Equal(got, files(t, pageNames()...)) {
+	if got := files(t); len(got) != 4*len(picturePages) || !slices.Equal(got, files(t, pageNames()...)) {
 		t.Errorf("%d pictures of all pages: %v", len(got), got)
 	}
 	if _, err := picturesOf([]string{"board", "board-narrow"}); err == nil {
@@ -66,11 +65,17 @@ func newScreenshotsScript(t *testing.T) *screenshotsScript {
 	s := &screenshotsScript{t: t, root: t.TempDir(), target: t.TempDir()}
 	s.write("scripts/screenshots.sh", readFile(t, "../scripts/screenshots.sh"))
 	s.write("scripts/demo.sh", "touch \"$STUB/called\"\nprintf 'Address: https://localhost:1\\nUser: u\\nPassword: p\\n'\n")
-	s.write("bin/docker", "#!/bin/sh\ntouch \"$STUB/called\"\n")
+	// A docker that runs no container when STUB_DOCKER says so.
+	s.write("bin/docker", `#!/bin/sh
+touch "$STUB/called"
+[ "$1" != run ] || exit "${STUB_DOCKER:-0}"
+`)
+	s.write("scripts/pictures-chrome.sh", readFile(t, "../scripts/pictures-chrome.sh"))
 	// The test of the pictures: one file a page, then the answer of STUB_EXIT.
 	s.write("bin/go", `#!/bin/sh
 touch "$STUB/called"
 printf '%s' "$PARTITION_PICTURES_PAGES" >"$STUB/pages"
+printf '%s|%s|%s' "$PARTITION_PICTURES_AGAINST" "$PARTITION_PICTURES_CHROME" "$PARTITION_DEMO_CLOCK" >"$STUB/given"
 for page in ${PARTITION_PICTURES_PAGES:-all}; do echo new >"$PARTITION_PICTURES_DIR/$page-light.png"; done
 exit "${STUB_EXIT:-0}"
 `)
@@ -94,12 +99,17 @@ func (s *screenshotsScript) write(name, text string) {
 }
 
 func (s *screenshotsScript) run(exit string, args ...string) (string, error) {
+	return s.runWith(nil, exit, args...)
+}
+
+func (s *screenshotsScript) runWith(env []string, exit string, args ...string) (string, error) {
 	cmd := exec.Command("bash", append([]string{filepath.Join(s.root, "scripts/screenshots.sh")}, args...)...)
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(s.root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"STUB="+s.root, "STUB_EXIT="+exit, "PARTITION_CHROME=chrome", "PARTITION_DEMO_IMAGE=image",
+		"STUB="+s.root, "STUB_EXIT="+exit, "CI=", "PARTITION_PICTURES_CHROME=chrome", "PARTITION_DEMO_IMAGE=image",
 		"PARTITION_SCREENSHOTS_PROJECT=stub", "PARTITION_SCREENSHOTS_DIR="+s.target,
 		// Pages of the caller must not reach the pictures.
 		"PARTITION_PICTURES_PAGES=settings")
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -119,7 +129,7 @@ func (s *screenshotsScript) contents() map[string]string {
 
 func TestScreenshotsRefusesAnUnknownPage(t *testing.T) {
 	list := "the pages are: " + strings.Join(pageNames(), " ") + "\n"
-	for _, args := range [][]string{{"boards"}, {"board", "board-narrow"}, {""}, {"board items"}, {"*"}, {"--help"}} {
+	for _, args := range [][]string{{"boards"}, {"board", "board-narrow"}, {""}, {"board items"}, {"*"}, {"--help"}, {"board", "--check"}} {
 		s := newScreenshotsScript(t)
 		out, err := s.run("0", args...)
 		if err == nil || !strings.HasSuffix(out, list) {
@@ -163,5 +173,50 @@ func TestScreenshotsWritesOnlyTheNamedPages(t *testing.T) {
 	}
 	if got := s.contents(); !maps.Equal(got, old) {
 		t.Errorf("after a failed run: %q", got)
+	}
+}
+
+// --check writes no picture, compares with the directory of the pictures and
+// takes the pinned Chrome, whatever another run would take.
+func TestScreenshotsCheckWritesNothing(t *testing.T) {
+	for _, exit := range []string{"0", "1"} {
+		s := newScreenshotsScript(t)
+		old := s.contents()
+		out, err := s.run(exit, "--check")
+		if (err == nil) != (exit == "0") {
+			t.Fatalf("exit %s: %v\n%s", exit, err, out)
+		}
+		if got := s.contents(); !maps.Equal(got, old) {
+			t.Errorf("exit %s: the pictures are %q", exit, got)
+		}
+		given := strings.Split(readFile(t, filepath.Join(s.root, "given")), "|")
+		if given[0] != s.target || !strings.HasSuffix(given[1], "/scripts/pictures-chrome.sh") || given[2] != "2026-01-15T14:00:00Z" {
+			t.Errorf("exit %s: the test got %q", exit, given)
+		}
+		if exit == "1" && !strings.Contains(out, "scripts/screenshots.sh <page>") {
+			t.Errorf("no command to renew:\n%s", out)
+		}
+	}
+	s := newScreenshotsScript(t)
+	if out, err := s.run("0", "--check", "board"); err == nil {
+		t.Errorf("--check with a page:\n%s", out)
+	}
+}
+
+// Without the pinned Chrome a check skips and says so, but not on CI, and
+// nothing else is taken.
+func TestScreenshotsWithoutThePinnedChrome(t *testing.T) {
+	for _, c := range []struct {
+		ci, arg string
+		ok      bool
+	}{{"", "--check", true}, {"true", "--check", false}, {"", "board", false}} {
+		s := newScreenshotsScript(t)
+		out, err := s.runWith([]string{"CI=" + c.ci, "STUB_DOCKER=1", "PARTITION_PICTURES_CHROME="}, "0", c.arg)
+		if (err == nil) != c.ok || !strings.Contains(out, "the pinned Chrome cannot run here") || strings.Contains(out, "skipped") != c.ok {
+			t.Errorf("CI=%q %s: %v\n%s", c.ci, c.arg, err, out)
+		}
+		if _, err := os.Stat(filepath.Join(s.root, "pages")); !os.IsNotExist(err) {
+			t.Errorf("CI=%q %s: pictures were taken", c.ci, c.arg)
+		}
 	}
 }
