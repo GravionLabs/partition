@@ -1,6 +1,6 @@
 import { effect, inject, Injectable, DestroyRef, signal, untracked } from '@angular/core';
 import { Api } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
 import type { ReadEvent, ReadFindings, ReadItemEvents } from '../data/read';
 
@@ -17,7 +17,7 @@ export type Loading = 'loading' | 'ready' | 'none';
 @Injectable()
 export class ItemEvents {
   private readonly api = inject(Api);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
 
   readonly events = signal<ReadEvent[]>([]);
   readonly findings = signal<ReadFindings | undefined>(undefined);

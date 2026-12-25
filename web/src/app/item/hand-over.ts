@@ -13,9 +13,10 @@ import {
 } from '@angular/core';
 import { HxButton, HxDialog } from '@gravionlabs/helix-ui';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
-import { DashboardStore } from '../data/dashboard.store';
+import { StateStore } from '../data/state.store';
 import { Follower } from '../data/follower';
-import type { ReadItem, ReadMe } from '../data/read';
+import { Me } from '../data/me';
+import type { ReadItem } from '../data/read';
 
 /** A take-over without an answer after this long is taken as lost. */
 export const takeOverWithin = 30_000;
@@ -92,7 +93,8 @@ export const refusals: Record<string, string> = {
 export class HandOver {
   private readonly api = inject(Api);
   private readonly follower = inject(Follower);
-  private readonly store = inject(DashboardStore);
+  private readonly store = inject(StateStore);
+  private readonly me = inject(Me);
   private readonly answer = viewChild.required<ElementRef<HTMLElement>>('answer');
 
   readonly item = input<ReadItem>();
@@ -101,29 +103,22 @@ export class HandOver {
   protected readonly open = signal(false);
   protected readonly sending = signal(false);
   protected readonly message = signal('');
-  private readonly me = signal<ReadMe | null>(null);
-  private reading = false;
 
   protected readonly name = computed(() => `${this.item()?.repo} #${this.item()?.number}`);
   private readonly takeable = computed(() => {
     const item = this.item();
     return !!item?.can_take_over && !item.inactive && !notInWork.includes(item.step);
   });
-  protected readonly offered = computed(() => {
-    const me = this.me();
-    return (
-      this.takeable() &&
-      !!me?.roles.includes('operator') &&
-      (me.roles.includes('admin') || this.item()?.user === me.user)
-    );
-  });
+  protected readonly offered = computed(
+    () => this.takeable() && this.me.operates(this.item()?.user),
+  );
 
   constructor() {
     // Who the person is, once it matters; a failed read is tried again with the next state.
     effect(() => {
       this.store.state();
       if (this.takeable()) {
-        untracked(() => void (this.me() ?? this.readMe()));
+        untracked(() => void this.me.read());
       }
     });
   }
@@ -180,7 +175,7 @@ export class HandOver {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     if (response.status === 403) {
       // The roles may have changed.
-      this.me.set(null);
+      this.me.forget();
     }
     if (response.status === 404) {
       return 'There is no such item, or you may not see it.';
@@ -192,22 +187,5 @@ export class HandOver {
       return `The dispatcher failed, so ${unknownOutcome}`;
     }
     return `The dispatcher refused the take-over (status ${response.status}).`;
-  }
-
-  private async readMe(): Promise<void> {
-    if (this.reading) {
-      return;
-    }
-    this.reading = true;
-    try {
-      const response = await this.api.get('/v1/me', AbortSignal.timeout(10_000));
-      if (response.ok) {
-        this.me.set((await response.json()) as ReadMe);
-      }
-    } catch {
-      // Without an answer there is no button.
-    } finally {
-      this.reading = false;
-    }
   }
 }

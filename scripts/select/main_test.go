@@ -52,9 +52,12 @@ func TestAChangeReachesWhatItCanAffect(t *testing.T) {
 		// The dispatcher embeds the web app, so its test needs the app built.
 		{name: "a document the dispatcher is compared with", files: []string{"docs/read.md"}, web: "build",
 			tests: []string{"docs", "internal/protocol", "internal/dispatcher"}, not: []string{"deploy", "scripts"}},
-		{name: "the flow", files: []string{"internal/flow/default.go"}, web: "build",
+		// A test of web/ reads the codes of the flows and of the dispatcher.
+		{name: "the flow", files: []string{"internal/flow/default.go"}, web: "all",
 			tests: []string{"internal/flow", "internal/dispatcher", "cmd/partition", "deploy", "scripts", "scripts/select", "docs"},
 			not:   []string{"internal/notify"}},
+		{name: "a code of the protocol", files: []string{"internal/protocol/read.go"}, web: "all",
+			tests: []string{"internal/protocol", "internal/dispatcher"}},
 		{name: "an embedded prompt", files: []string{"internal/flow/prompts/fix.md"}, web: "build",
 			tests: []string{"internal/flow", "cmd/partition", "deploy"}},
 		{name: "the web app", files: []string{"web/src/app/app.ts"}, web: "all",
