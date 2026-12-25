@@ -249,6 +249,13 @@ type Usage struct {
 	CostUSD *float64 `json:"cost_usd,omitempty"`
 	// Models has one entry per model, also those of subagents.
 	Models []ModelUsage `json:"models,omitempty"`
+	// Effort is the effort the worker passed to the harness; empty when the
+	// tier named none.
+	Effort string `json:"effort,omitempty"`
+	// Commands are the calls of the shell tool the worker saw, CommandMS the
+	// time they ran, time shared by calls that overlap counted once.
+	Commands  *int64 `json:"commands,omitempty"`
+	CommandMS *int64 `json:"command_ms,omitempty"`
 }
 
 // ModelUsage is the part of one model in a session. A nil value is not known.

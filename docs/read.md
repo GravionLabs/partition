@@ -46,6 +46,12 @@ curl --cacert dispatcher.crt -H "Authorization: Bearer $(cat alice.read-token)" 
 
 [`partition mcp`](running.md#ask-from-a-coding-agent) is a reader for a coding agent: it asks the state, the findings, the events of an item and the totals with a read token, not the stream, the trends or the flows, and answers the tool calls of the Model Context Protocol. With `--write` it also calls the [web listener](#a-signed-in-person), as the signed-in person, for its writes and what they need to read.
 
+## Backups
+
+`backup` of the state says how old the last good [backup](running.md#back-up-the-database) is: `at` is when the last run of `backup.command` that succeeded ended, and `too_old` is true when that is longer ago than [`backup.warn_after`](configuration.md#backup). A failed run and one without an end change nothing. Without a good backup `at` is absent; `too_old` is false then, and without `warn_after`. Every reader gets it. A dispatcher of an older release sends no `backup`.
+
+The events `backup.started` and `backup.finished` belong to no item, so the stream sends them to a reader with `--all` only; others see the new time with their next read of the state.
+
 ## Health
 
 `GET /healthz`, on the listener of the workers and on the web listener, says whether the dispatcher works. It takes **no token**, so its answer holds nothing but the names of the parts and `ok` or `failing`: no address, no version, no count.
@@ -395,6 +401,14 @@ A handed-over item whose issue is closed moves to the step `closed` ([flow.md](f
 
 An item and an entry of `blocked_issues` whose [priority](running.md#priority-of-an-issue) is not normal have `priority`, `high` or `low`; one that counts as high because it blocks a high issue also has `raised_by`, that issue as `owner/repo#n`. Both fields are absent else, also from a dispatcher of an older version of partition, and a client that does not know them goes on. A reader is named only priorities and raising issues of the repositories of its user. A change is the event `priority.changed` of no item, whose `data` has `repo`, `number`, `old`, `new`, `by` and, for an end without a person, `reason`; as with [pauses](#pauses) only a token with `--all` gets it on the stream; the others read the state again.
 
+## Red bases
+
+`red_bases` of the state lists the reader's repositories whose base branch is red: the newest of `base.red` and `base.green` of the repository ([github-app.md](github-app.md)) says it. A reader sees those of the repositories of its user, with `--all` every one. It is an empty list when none is red, and a dispatcher of an older version of partition sends none. Each has `repo`, `branch`, `commit` (the head of the base when it was seen red), `since` (when) and `url`, the link of the first failed check, absent when that has none.
+
+An item whose merge waits for the red base of its repository has `waits_for_red_base` `true`: it is in the step `merge`, its flow holds the wait, and the base is in `red_bases`. Every other item has no such field, also one in the same step that waits for something else.
+
+The two events belong to no item, so only a token with `--all` gets them on the stream; the others see the change with the next read of the state.
+
 ## Issues that wait for a blocker
 
 An issue with an open blocker is not accepted, so it is no item and has no job. `blocked_issues` lists those that only open blockers hold back: open, with the accept label, no skip label, a ready mark that holds and every `Requires:` line met. Each has its `repo`, `number`, `title`, the `user` of the repository, the open `blockers` as `owner/repo#n` and `read_at`, the time of the read that found it. A reader sees those of the repositories of its user, with `--all` every one. Both readers, `rest` and `pinax`, give the same list.
@@ -411,7 +425,7 @@ No event says that the list changed: read the state again.
 
 ## Releases
 
-`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended.
+`releases` of the state lists, of each repository, its open [release](adr/0008-releases-through-tested-candidates.md) and the last ended one, the newer first; a repository that never had one is not in it. A dispatcher of an older version of partition does not send it. Each has its `repo`, `number`, `user`, `step`, `open` (false once it has ended), the `commit` it took and its `items` (issue numbers, an empty list before it took a commit). Where there is one it also has the `candidate` (`commit`, `version` and the `url` of the pre-release or of the run) and a `run_url`: the run that builds or built the candidate, and after the merge the release run of the merge commit once one is seen. An open release says what it is `waiting` for, and `needs_person` is true when only a person brings it on. An ended one has the `reason` it ended and `ended_at`, the time of its last change of step. A released one has in `released_version` the version its release run published, absent where it is not known, as without a release workflow; the `version` of the `candidate` can be another one. An open one has in `commands` the names of the [commands of `partition release`](commands.md) that apply now, absent when none does: `approve` in the step `approval`, and in `asking` when the faults are what it asks about; `continue` in `asking`, but not when it asks about its release run; `stop` in every step in which the dispatcher takes it, so not while it merges and not while the release run of a merged one is followed. In `fixing` it waits for its fault issues, and no command approves it. A dispatcher of an older version of partition sends none of `ended_at`, `released_version` and `commands`.
 
 A release has numbers of its own, so `number` is not that of an issue. A reader sees the releases of the repositories it may see, by the rule of the items; no token and no secret is part of them.
 

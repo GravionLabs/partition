@@ -57,6 +57,8 @@ export interface ReadItem {
   priority?: 'high' | 'low';
   /** The high issue that makes this one count as high, as `owner/repo#n`. */
   raised_by?: string;
+  /** Its merge waits for the red base of its repository. */
+  waits_for_red_base?: boolean;
 }
 
 /** The answer of GET /v1/me: who the person is to the dispatcher. */
@@ -93,6 +95,16 @@ export interface ReadLease {
   expires_at: string;
 }
 
+export interface ReadRedBase {
+  repo: string;
+  branch: string;
+  /** The head of the base when it was seen red. */
+  commit: string;
+  since: string;
+  /** The link of the first failed check, if it has one. */
+  url?: string;
+}
+
 export interface ReadState {
   version: number;
   position: number;
@@ -117,6 +129,18 @@ export interface ReadState {
   rhythms?: ReadRhythm[];
   /** Absent without a limit for the cost of a day. */
   cost_limit?: ReadCostLimit;
+  /** The bases that are red; a dispatcher of an older release sends none. */
+  red_bases?: ReadRedBase[];
+  /** How old the last good backup is. A dispatcher of an older release sends none. */
+  backup?: ReadBackup;
+}
+
+/** The last good backup of the store. */
+export interface ReadBackup {
+  /** When it ended; absent when none is recorded. */
+  at?: string;
+  /** Older than `backup.warn_after`; false without that key and without a backup. */
+  too_old: boolean;
 }
 
 /** The cost of the current day against its limit. */
@@ -190,6 +214,12 @@ export interface ReadRelease {
   needs_person?: boolean;
   /** Why an ended release ended. */
   reason?: string;
+  /** When it ended. A dispatcher of an older release sends neither this nor `commands`. */
+  ended_at?: string;
+  /** The version the release run published, where known; the candidate's can be another one. */
+  released_version?: string;
+  /** The commands of `partition release` that apply to an open release now. */
+  commands?: ('approve' | 'continue' | 'stop')[];
 }
 
 /** An issue only open blockers hold back; it is no item. */

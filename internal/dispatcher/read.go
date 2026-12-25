@@ -128,6 +128,7 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 	out := readState(state, s.now())
 	addVersions(&out, s.version)
 	addTakeOver(&out, s.flows)
+	out.Backup = readBackup(state.LastBackup, s.backupWarn, s.now())
 	// After the database: an issue accepted in between shows as an event after
 	// the position of the state.
 	s.addBlocked(&out, reader, set, users)
@@ -178,6 +179,17 @@ func addVersions(out *protocol.ReadState, version string) {
 	}
 }
 
+// readBackup is the last good backup as the state names it. It is too old when
+// it ended longer ago than warnAfter; without one, or with a zero warnAfter,
+// nothing is.
+func readBackup(last *time.Time, warnAfter time.Duration, now time.Time) *protocol.ReadBackup {
+	if last == nil {
+		return &protocol.ReadBackup{}
+	}
+	at := last.UTC()
+	return &protocol.ReadBackup{At: &at, TooOld: warnAfter > 0 && now.Sub(at) > warnAfter}
+}
+
 // addBlocked adds to the state what the reader may see of the blocked issues
 // and the unread repositories: each belongs to the user of its repository.
 func (s *Server) addBlocked(out *protocol.ReadState, reader store.Reader, set ReadRepositories,
@@ -222,7 +234,12 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		Version: protocol.ReadVersion, Position: st.Position, ReadAt: now.UTC(),
 		Workers: []protocol.ReadWorker{}, Items: []protocol.ReadItem{},
 		WaitingJobs: []protocol.ReadWaitingJob{}, Leases: []protocol.ReadLease{}, Pauses: []protocol.ReadPause{},
-		Tasks: []protocol.ReadTask{}, Releases: readReleases(st.Releases),
+		Tasks: []protocol.ReadTask{}, Releases: readReleases(st.Releases), RedBases: []protocol.ReadRedBase{},
+	}
+	for _, b := range st.RedBases {
+		out.RedBases = append(out.RedBases, protocol.ReadRedBase{
+			Repo: b.Repo, Branch: b.Branch, Commit: b.Commit, Since: b.Since.UTC(), URL: b.URL,
+		})
 	}
 	for _, p := range st.Pauses {
 		out.Pauses = append(out.Pauses, protocol.ReadPause{Repo: p.Repo, Reason: p.Reason, By: p.By, Since: p.Since.UTC()})
@@ -292,6 +309,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		out.Items = append(out.Items, protocol.ReadItem{
 			Repo: i.Ref.Repo, Number: i.Ref.Number, Title: i.Title, User: i.User, Step: i.Step, HandoverReason: i.HandoverReason, HandoverSince: since, Inactive: i.Inactive,
 			SessionsUsed: i.SessionsUsed, Budget: i.Budget, Pull: i.Pull, Flow: protocol.ReadFlow{Name: i.FlowName, Version: i.FlowVersion},
+			WaitsForRedBase: i.WaitsForRedBase,
 		})
 	}
 	for i, item := range out.Items {
@@ -344,8 +362,17 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	}
 	var st flow.ReleaseState
 	// A state that cannot be read ends the release at its next event.
+	// No command takes it either.
+	readable := true
 	if len(row.State) > 0 && json.Unmarshal(row.State, &st) != nil {
-		st = flow.ReleaseState{}
+		st, readable = flow.ReleaseState{}, false
+	}
+	if release.Open && readable {
+		release.Commands = flow.ReleaseCommands(row.Step, st)
+	}
+	if !release.Open && row.StepChangedAt != nil {
+		at := row.StepChangedAt.UTC()
+		release.EndedAt = &at
 	}
 	release.Commit = st.Commit
 	release.Items = append(release.Items, st.Items...)
@@ -362,6 +389,9 @@ func readRelease(row store.ReleaseRow) protocol.ReadRelease {
 	switch {
 	case !release.Open:
 		release.Reason = st.Reason
+		if row.Step == flow.StepReleased {
+			release.ReleasedVersion = st.Version
+		}
 	case row.Step == flow.StepNew:
 		release.Waiting = "the dispatcher"
 	default:

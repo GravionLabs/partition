@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -103,6 +106,8 @@ type dispatcherExchange struct {
 	path, config, dir string
 	// backup is backup.command of partition.yaml, empty without it.
 	backup string
+	// store takes the events of a run of backup.
+	store *store.Store
 	// pidFile is empty without --pid-file; then nothing is exchanged.
 	pidFile string
 	pool    *pgxpool.Pool
@@ -201,7 +206,7 @@ func (e *dispatcherExchange) prepare(ctx context.Context, plan *exchangePlan) (m
 	}
 	e.report(restart.State{Phase: restart.PhaseMigrating, Migrations: plan.missing})
 	begin := time.Now()
-	if err := runBackup(ctx, backupTimeout, e.dir, e.backup); err != nil {
+	if err := recordedBackup(ctx, e.store, backupTimeout, e.dir, e.backup, nil, nil); err != nil {
 		return false, fmt.Errorf("nothing is migrated: backup.command: %w", err)
 	}
 	e.logger.Info("backed up", "duration", time.Since(begin).Round(time.Millisecond))
@@ -239,24 +244,86 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// recordedBackup is runBackup between the events backup.started and
+// backup.finished. It fails when one of them cannot be recorded; without the
+// first the command does not run.
+func recordedBackup(ctx context.Context, s *store.Store, timeout time.Duration, dir, command string, stdout, stderr io.Writer) error {
+	// Also an interrupted run has its start and its end in the log.
+	recording := context.WithoutCancel(ctx)
+	key := "backup/" + rand.Text() + "/"
+	record := func(typ, part string, payload any) error {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		_, _, err = s.AppendEvent(recording, store.NewEvent{Source: store.SourceDispatcher, Key: key + part, Type: typ, Payload: data})
+		return err
+	}
+	if err := record(store.EventBackupStarted, "started", struct{}{}); err != nil {
+		return fmt.Errorf("the start of the backup cannot be recorded, so it did not run: %w", err)
+	}
+	begin := time.Now()
+	err := runBackup(ctx, timeout, dir, command, stdout, stderr)
+	result := store.BackupResult{Result: store.BackupDone, DurationMS: time.Since(begin).Milliseconds()}
+	switch {
+	case errors.Is(err, errBackupTimedOut):
+		result.Result, result.Why = store.BackupFailed, store.BackupTimedOut
+	case errors.Is(err, errBackupInterrupted):
+		result.Result, result.Why = store.BackupFailed, store.BackupInterrupted
+	case err != nil:
+		result.Result = store.BackupFailed
+	}
+	if recordErr := record(store.EventBackupFinished, "finished", result); recordErr != nil {
+		recordErr = fmt.Errorf("the end of the backup cannot be recorded: %w", recordErr)
+		if err == nil {
+			return recordErr
+		}
+		return fmt.Errorf("%w; %w", err, recordErr)
+	}
+	return err
+}
+
+var (
+	errBackupTimedOut    = errors.New("did not end")
+	errBackupInterrupted = errors.New("was interrupted")
+)
+
 // runBackup runs command with /bin/sh in dir. Its process group is killed when
-// it takes longer than timeout or ctx ends.
-func runBackup(ctx context.Context, timeout time.Duration, dir, command string) error {
+// it takes longer than timeout, when ctx ends and when the command is done and
+// has left processes behind. What it writes goes to stdout and stderr; with a
+// nil stderr its end is part of the error.
+func runBackup(ctx context.Context, timeout time.Duration, dir, command string, stdout, stderr io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
-	var stderr tail
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return fmt.Errorf("did not end within %s", timeout)
-	case err != nil:
-		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(stderr)))
+	kill := func() error {
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); !errors.Is(err, syscall.ESRCH) {
+			return err
+		}
+		return os.ErrProcessDone
 	}
-	return nil
+	cmd.Cancel = kill
+	cmd.WaitDelay = time.Second
+	var end tail
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if stderr == nil {
+		cmd.Stderr = &end
+	}
+	err := cmd.Run()
+	if cmd.Process != nil {
+		_ = kill() // usually nothing is left
+	}
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return fmt.Errorf("%w within %s", errBackupTimedOut, timeout)
+	case ctx.Err() != nil:
+		return errBackupInterrupted
+	case stderr == nil:
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(end)))
+	}
+	return err
 }

@@ -174,6 +174,7 @@ describe('App', () => {
       ['/?repo=acme%2Fshop', 'Control room'],
       ['/board', 'Board'],
       ['/board?repo=acme%2Fshop', 'Board'],
+      ['/releases', 'Releases'],
       ['/workers', 'Workers'],
       ['/items', 'Items'],
       ['/items?repo=acme%2Fshop&q=a', 'Items'],
@@ -318,7 +319,7 @@ describe('App', () => {
     expect(element.querySelector('app-control-room h2')?.textContent).toBe('Nothing here yet');
   });
 
-  it('loads no chart code, no dashboard, settings or item with the first load', () => {
+  it('loads no chart code and no page but the control room with the first load', () => {
     const { files, packages } = firstLoad();
 
     // The walk is one that finds what is there.
@@ -326,11 +327,14 @@ describe('App', () => {
     expect(packages).toContain('@gravionlabs/helix-app/web');
     expect(packages.filter((name) => /chart/i.test(name))).toEqual([]);
     expect(
-      files.filter((file) => /\/(dashboard-page|trend-chart|settings-page|item\/item|items-page)\.ts$/.test(file)),
+      files.filter((file) =>
+        /\/(board|dashboard-page|trend-chart|settings-page|item\/item|items-page|workers-page|releases-page)\.ts$/.test(file),
+      ),
     ).toEqual([]);
   });
 
   it.each([
+    ['/board', 'app-board'],
     ['/dashboard', 'app-dashboard-page'],
     ['/items', 'app-items-page'],
     ['/settings', 'app-settings-page'],

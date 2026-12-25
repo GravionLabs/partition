@@ -92,6 +92,7 @@ A YAML file; an unknown field is refused. Example: [`deploy/worker.example.yaml`
 | `harnesses[].tiers` | map | none | what a tier of a job stands for, by name of the tier |
 | `harnesses[].tiers.<tier>` | section | none | one tier |
 | `harnesses[].tiers.<tier>.model` | string | none | the model, used when the job names none |
+| `harnesses[].tiers.<tier>.effort` | string | none | passed as `--effort` and [reported](protocol.md#result) with the usage; without it nothing is passed, and the settings of the harness of the user on the machine decide, which can differ per machine and per model; with it, `--effort` in the `args` of the tier or the harness is refused |
 | `harnesses[].tiers.<tier>.args` | list of strings | none | more arguments |
 | `session_logs` | string | `on` | `off` keeps the [course of sessions](#the-course-of-a-session) from the log viewer |
 | `session_logs_except` | list of strings | none | repositories, `owner/repo`, whose sessions are not sent; compared without case |
@@ -223,6 +224,10 @@ The worker writes a run in the [agent-events](https://github.com/GravionLabs/age
 While a session runs, the worker reads `gh api rate_limit`, a call that uses no quota: when the session starts, every five minutes, and when it ends. It sends `used`, `limit` and `reset` of `core` and `graphql`, and nothing else of the answer, as the event [`partition.quota`](protocol.md#the-partition-profile) of the session. Each session reads for itself, one reading at a time.
 
 A reading that fails or takes longer than 5 s is logged as `quota not read`, without the output of `gh`, and is not tried again before the next one is due. The session goes on; only the last reading can hold its result back, by those 5 s at most. After a lost lease nothing is read. How the figures are to be read: [running.md](running.md#counted-figures).
+
+## Command time
+
+With the usage of a session the worker sends two numbers about its shell commands: how many calls of the shell tool it saw (`commands`) and how long they ran (`command_ms`, [protocol.md](protocol.md#result)). These two numbers leave the machine for the dispatcher. No text of a command and nothing of its output goes with them.
 
 ## The course of a session
 

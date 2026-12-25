@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	// effortFlag is how Claude Code takes the effort of a session.
+	effortFlag = "--effort"
+
 	maxOutputLine = 8 << 20
 	stderrTail    = 8 << 10
 )
@@ -130,6 +133,9 @@ func (h harnessRun) command() *exec.Cmd {
 	if model != "" {
 		args = append(args, "--model", model)
 	}
+	if tier.Effort != "" {
+		args = append(args, effortFlag, tier.Effort)
+	}
 	args = append(args, h.harness.Args...)
 	args = append(args, tier.Args...)
 	cmd := exec.Command(h.harness.Command, args...)
@@ -167,6 +173,7 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 		return end
 	}
 	started := time.Now()
+	end.usage.effort = h.harness.Tiers[h.session.Tier].Effort
 	pid := cmd.Process.Pid
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -187,7 +194,9 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	}
 	// Nothing the session started outlives it.
 	_ = signalGroup(pid, syscall.SIGKILL)
-	end.err, end.duration = err, time.Since(started)
+	ended := time.Now()
+	end.err, end.duration = err, ended.Sub(started)
+	end.usage.commands.stop(ended)
 	if err != nil && end.resetsAt.IsZero() {
 		if reset, ok := parseLimit(stderr.String(), time.Now()); ok {
 			end.resetsAt = reset
@@ -196,8 +205,8 @@ func (h harnessRun) run(ctx context.Context) harnessEnd {
 	return end
 }
 
-// read takes the tool uses, the limit message and the usage from a line of
-// stream-json.
+// read takes the tool uses, the limit message, the usage and the time of the
+// commands from a line of stream-json.
 func (h harnessRun) read(line []byte, end *harnessEnd) {
 	var msg struct {
 		Type    string `json:"type"`
@@ -215,6 +224,7 @@ func (h harnessRun) read(line []byte, end *harnessEnd) {
 		return
 	}
 	end.usage.read(msg.Type, line)
+	end.usage.commands.read(msg.Type, line, time.Now())
 	h.course.read(line)
 	switch msg.Type {
 	case "assistant":

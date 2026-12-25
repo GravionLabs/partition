@@ -270,9 +270,14 @@ Ends a session. `outcome` is `succeeded`, `failed` or `cancelled`. `result` has 
 | `duration_ms` | how long the harness ran, measured by the worker |
 | `turns` | turns of the session |
 | `cost_usd` | cost of the session in US dollars, as the harness names it |
+| `effort` | the effort the worker passed to the harness, when [the tier names one](worker.md#configuration); otherwise left out |
+| `commands` | calls of the shell tool the worker saw in the session, also those of subagents |
+| `command_ms` | how long those calls ran, as the worker read the call and its result; time that calls share counts once, so it is never above `duration_ms`. A command started in the background counts with the time until its answer, a call without a result until the session ended |
 | `models` | one entry per model, also those of subagents: `model`, `input_tokens` (without the cache), `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd` |
 
-A session that was stopped has no final figures. It then reports the duration and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
+`commands` and `command_ms` are optional, also for a dispatcher: one that does not know them ignores them, and a result without them is accepted. A worker reports both only when the output of the harness gave usage; a session without shell calls then has 0 in both.
+
+A session that was stopped has no final figures. It then reports the duration, the effort it was started with, the two figures of its commands and, per model, the input and cache tokens of the answers seen so far; output tokens, turns and cost stay out.
 
 ```json result.request pull_request
 {
@@ -286,6 +291,9 @@ A session that was stopped has no final figures. It then reports the duration an
     "duration_ms": 184200,
     "turns": 41,
     "cost_usd": 1.84,
+    "effort": "medium",
+    "commands": 23,
+    "command_ms": 121400,
     "models": [
       {
         "model": "claude-opus-5-6",
@@ -514,6 +522,7 @@ The state snapshot. `version` of a worker, `version_differs`, `title`, `pull`, `
 
 Additions to version 1, which a reader of the first version ignores; a dispatcher of an older version of partition does not send them:
 
+- `backup`: the last good backup of the store with `at` and `too_old`, see [read.md](read.md#backups). `at` is absent without one.
 - `dispatcher_version`, the `version` of a worker and `version_differs`, see [read.md](read.md#versions). A worker without `version` is unknown.
 - `title` of an item: that of its last acceptance. Items accepted before have none.
 - `needs` of a waiting job: the tags a worker must have.
@@ -527,13 +536,14 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
+- `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
 - `pauses`: the pauses that hold, see [read.md](read.md#pauses), an empty list without one; and the `reason` `paused` of a waiting job.
 - `limit` and `limit_until` of a worker and the `reason` `slot_limit` of a waiting job, see [read.md](read.md#slot-limits). Both fields are left out without a limit.
 - `slots_by` and `slots_until` of a worker: why its number of slots holds and until when, see [read.md](read.md#slot-limits).
 - `follows_settings`, `settings_revision`, `settings_current`, `max_slots` and `refused_settings` of a worker, see [read.md](read.md#settings-of-the-workers).
 - `cost_limit`: the cost of the day against its limit, see [read.md](read.md#cost-of-the-day), only with a limit; and the `reason` `daily_cost_limit` of a waiting job.
 - The event `setting.changed` with `repo`, `user`, `worker`, `name`, `old`, `new` and `by` in `data`, see [read.md](read.md#settings).
-- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. In the stream, an event of a release has `item` `null` and names it in `release`.
+- `releases`: of each repository its open release and the last ended one, see [read.md](read.md#releases), an empty list without one. An open one names in `commands` what applies now (`approve`, `continue`, `stop`), an ended one has `ended_at`, a released one `released_version` where it is known; all three are optional. In the stream, an event of a release has `item` `null` and names it in `release`.
 
 
 ```js
@@ -542,6 +552,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "position": 128,
   "read_at": "2026-12-19T10:01:00Z",
   "dispatcher_version": "0.3.0",
+  "backup": { "at": "2026-12-19T03:00:04Z", "too_old": false },
   "workers": [{
     "user": "alice", "name": "laptop", "version": "0.2.0", "version_differs": true, "tags": ["macos"],
     "slots": 2, "used": 1, "free": 1, "last_seen": "2026-12-19T10:00:50Z",
@@ -580,7 +591,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
     "commit": "0123456789abcdef0123456789abcdef01234567", "items": [40, 41],
     "candidate": { "commit": "0123456789abcdef0123456789abcdef01234567", "version": "1.4.0-rc.1", "url": "https://github.com/acme/shop/releases/tag/candidate%2F1.4.0-rc.1" },
     "run_url": "https://github.com/acme/shop/actions/runs/77",
-    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true
+    "waiting": "a person: approve with partition release approve alice acme/shop 1.4.0-rc.1, or merge https://github.com/acme/shop/pull/44. Items: #40, #41.", "needs_person": true, "commands": ["approve", "stop"]
   }]
 }
 ```

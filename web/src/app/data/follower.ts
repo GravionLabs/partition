@@ -2,12 +2,13 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 import { Session } from '../auth/session';
+import { Notifications } from '../notify/notifications';
 import { Api, SessionEnded } from './api';
 import { StateStore } from './state.store';
 import type { ReadEvent, ReadState } from './read';
 import { MessageParser } from './sse';
 
-/** How often the state is read while the page is visible. */
+/** How often the state is read while the page is visible, or notifications are on. */
 export const pollEvery = 15_000;
 /** The waits before the next try, the last one repeated. */
 const waits = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
@@ -25,6 +26,7 @@ export class Follower {
   private readonly api = inject(Api);
   private readonly store = inject(StateStore);
   private readonly document = inject(DOCUMENT);
+  private readonly notifications = inject(Notifications);
 
   /** Every event of the stream, also one the shown state already contains. */
   readonly events = new Subject<ReadEvent>();
@@ -39,12 +41,18 @@ export class Follower {
   private wake: (() => void) | null = null;
 
   constructor() {
-    const visible = () => {
-      if (this.document.visibilityState === 'visible' && this.store.view() === 'ready') {
+    const read = () => {
+      if (this.store.view() === 'ready') {
         void this.refresh();
       }
     };
-    const poll = setInterval(visible, pollEvery);
+    const visible = () => {
+      if (this.document.visibilityState === 'visible') {
+        read();
+      }
+    };
+    // A hidden tab reads on the interval only to notify.
+    const poll = setInterval(() => (this.notifications.on() ? read() : visible()), pollEvery);
     this.document.addEventListener('visibilitychange', visible);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(poll);

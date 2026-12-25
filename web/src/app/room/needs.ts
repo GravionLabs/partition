@@ -102,6 +102,20 @@ const kinds: Kind[] = [
         })),
   },
   {
+    tag: 'Red base',
+    rows: ({ state }) =>
+      (state.red_bases ?? []).map((b) => ({
+        ...entry(
+          `red base ${b.repo}`,
+          b.repo,
+          `The base ${b.branch} is red`,
+          `Its checks failed at ${b.commit.slice(0, 7)}.`,
+        ),
+        since: b.since,
+        href: b.url || `https://github.com/${b.repo}/commit/${b.commit}`,
+      })),
+  },
+  {
     tag: 'Failed task',
     rows: ({ state }) =>
       (state.tasks ?? [])

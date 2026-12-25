@@ -260,4 +260,35 @@ describe('needsYou', () => {
 
     expect(repositories(s, '')).toEqual(['acme/released', 'acme/tasked']);
   });
+
+  it('lists a red base with its age, which opens the failed check, else the commit', () => {
+    const red = { repo: 'acme/shop', branch: 'main', commit: 'abcdef0123456789', since: at(300) };
+    const found = rows({
+      red_bases: [
+        { ...red, url: 'https://ci/run/1' },
+        { ...red, repo: 'acme/web', since: at(60) },
+      ],
+    });
+
+    expect(found.map((r) => [r.tag, r.repo, r.title, r.line, r.since, r.href])).toEqual([
+      [
+        'Red base',
+        'acme/shop',
+        'The base main is red',
+        'Its checks failed at abcdef0.',
+        at(300),
+        'https://ci/run/1',
+      ],
+      [
+        'Red base',
+        'acme/web',
+        'The base main is red',
+        'Its checks failed at abcdef0.',
+        at(60),
+        'https://github.com/acme/web/commit/abcdef0123456789',
+      ],
+    ]);
+    expect(tags({ red_bases: [red] }, 'acme/web')).toEqual([]);
+    expect(repositories(state(1, { red_bases: [red] }), '')).toEqual(['acme/shop']);
+  });
 });

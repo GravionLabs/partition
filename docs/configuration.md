@@ -261,8 +261,9 @@ Every key of `partition.yaml`. A section, map or list has a row of its own. "req
 | Key | Type | Default | Meaning |
 | :-- | :-- | :-- | :-- |
 | `request_timeout` | duration | `30s` | bounds every request |
-| `backup` | section | none | what the dispatcher does before it migrates the database itself, see [Backup](#backup) |
-| `backup.command` | string | required | a command the dispatcher runs before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
+| `backup` | section | none | how the database is backed up, see [Backup](#backup) |
+| `backup.command` | string | required | the command that backs up the database, run by [`partition db backup`](running.md#back-up-the-database) and by the dispatcher before it migrates the database itself, see [Backup](#backup); without it an [exchange](running.md#exchange-the-running-dispatcher) that needs migrations does not happen |
+| `backup.warn_after` | duration | none | the age of the last good backup above which the [state](read.md#backups) and `partition status` warn; without it nothing warns |
 | `github` | section | none | makes GitHub an event source of the [repositories](#repositories-and-labels), and the tracker and code host; without it events are not read, and every tracker write and merge is recorded as failed |
 | `github.app_id` | string | none | the App ID of your GitHub App ([create one](github-app.md#create-your-app)); `PARTITION_GITHUB_APP_ID` comes first |
 | `github.app_key_file` | string | none | the file with the private key of the app, mode 0600, or it is refused; `PARTITION_GITHUB_APP_KEY_FILE` comes first |
@@ -329,9 +330,15 @@ The order of the steps belongs to the flow. An item accepted before its `item.ac
 ```yaml
 backup:
   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+  warn_after: 26h
 ```
 
-`/bin/sh -c` runs the command in the directory of `partition.yaml`, with the environment of the dispatcher, only in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after the dispatcher stopped serving. It has 60 s; after that its processes are killed. It has to end with a status other than 0 when the backup fails. Its output is dropped, and the end of what it writes to stderr is logged when it fails. Put no password in the file. Like the rest of the file it is read at start.
+`/bin/sh -c` runs the command in the directory of `partition.yaml`. It runs at two times only:
+
+- [`partition db backup`](running.md#back-up-the-database) runs it by hand, with the environment of that call and its output, for at most 1 hour.
+- The dispatcher runs it in an [exchange](running.md#exchange-the-running-dispatcher) with missing migrations, after it stopped serving, with its own environment, for at most 60 s. Its output is dropped, and the end of what it writes to stderr is logged when it fails.
+
+After its time, and when it is interrupted, its processes are killed; so is what it left running in the background when it ended. It has to end with a status other than 0 when the backup fails. Put no password in the file. The dispatcher reads the file at start, `db backup` at each call. Both record each run as [events](events.md#the-instance-its-users-and-workers), without the command and its output, and the [state](read.md#backups) names the last good one.
 
 ## Settings in the store
 

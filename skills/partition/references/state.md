@@ -6,14 +6,14 @@ Reading changes nothing.
 
 With the MCP server: `state` for what needs a person, what runs and what waits; `item` with `repo` and `number` for one item; `workers` for slots, limits and heartbeats; `figures` for a period.
 
-Without it ([read the state](../../../docs/running.md#read-the-state)):
+Without it ([read the state](https://github.com/GravionLabs/partition/blob/main/docs/running.md#read-the-state)):
 
 ```sh
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...>
 partition status --dispatcher <url> --token-file <file> --fingerprint <sha256:...> --repo <owner/repo> --json
 ```
 
-Whether the dispatcher itself works, without a token ([health](../../../docs/running.md#health)):
+Whether the dispatcher itself works, without a token ([health](https://github.com/GravionLabs/partition/blob/main/docs/running.md#health)):
 
 ```sh
 partition health --dispatcher <url> --fingerprint <sha256:...>
@@ -30,7 +30,7 @@ partition report --since <time>
 
 ## Why an item waits
 
-A waiting job names a `reason` ([all of them](../../../docs/read.md#why-a-job-waits)):
+A waiting job names a `reason` ([all of them](https://github.com/GravionLabs/partition/blob/main/docs/read.md#why-a-job-waits)):
 
 | `reason` | Look at | Remedy |
 | :-- | :-- | :-- |
@@ -52,7 +52,7 @@ An issue that is not taken at all:
 partition issue ready --check <owner/repo#n>
 ```
 
-It writes nothing and names every reason.
+It writes nothing and names every reason. Accepting it: [issues.md](issues.md).
 
 ## Only after a yes
 

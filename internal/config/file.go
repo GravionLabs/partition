@@ -36,8 +36,9 @@ type File struct {
 	Web *Web `yaml:"web"`
 	// Notify sends messages to the owner; nil sends none.
 	Notify *Notify `yaml:"notify"`
-	// Backup is run before the dispatcher migrates its database in an exchange;
-	// without it the dispatcher does not migrate by itself.
+	// Backup is how the database is backed up: by partition db backup and by
+	// the dispatcher before it migrates in an exchange; without it the
+	// dispatcher does not migrate by itself.
 	Backup *Backup `yaml:"backup"`
 	// DailyCostLimit is a moved key: the limit is in the store (ADR 0010). Only
 	// LoadMoved returns a file that has it.
@@ -76,6 +77,9 @@ type File struct {
 type Backup struct {
 	// Command is run by /bin/sh in the directory of partition.yaml.
 	Command string `yaml:"command"`
+	// WarnAfter is the age of the last good backup above which the state
+	// warns; zero warns never.
+	WarnAfter Duration `yaml:"warn_after"`
 }
 
 // Dir is the directory of the file.

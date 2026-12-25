@@ -1,7 +1,6 @@
 import { RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
 import { dropItemsChoice } from './items/choice';
 import { PauseFrame } from './pause/pause-frame';
-import { Board } from './room/board';
 import { ControlRoom } from './room/control-room';
 // Its type only: the code of the settings is loaded with its page.
 import type { SettingsPage } from './settings/settings-page';
@@ -19,8 +18,12 @@ export const routes: Routes = [
     canActivateChild: [dropItemsChoice],
     children: [
       { path: '', component: ControlRoom, title: 'Control room' },
-      { path: 'board', component: Board, title: 'Board' },
-      // Workers, items, dashboard, settings and item load their code when they are opened; PageLoad says so.
+      // Every other page loads its code when it is opened; PageLoad says so.
+      {
+        path: 'board',
+        loadComponent: () => import('./room/board').then((m) => m.Board),
+        title: 'Board',
+      },
       {
         path: 'workers',
         loadComponent: () => import('./room/workers-page').then((m) => m.WorkersPage),
@@ -30,6 +33,11 @@ export const routes: Routes = [
         path: 'items',
         loadComponent: () => import('./items/items-page').then((m) => m.ItemsPage),
         title: 'Items',
+      },
+      {
+        path: 'releases',
+        loadComponent: () => import('./releases/releases-page').then((m) => m.ReleasesPage),
+        title: 'Releases',
       },
       {
         path: 'dashboard',

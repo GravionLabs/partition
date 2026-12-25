@@ -13,6 +13,11 @@ import { narrowBelow } from './board';
 let dispatcher: Dispatcher;
 let element: HTMLElement;
 
+// The route loads the page of the workers when it is opened, which no fake time waits for.
+beforeAll(async () => {
+  await import('./workers-page');
+});
+
 async function settle(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
   TestBed.tick();
@@ -36,8 +41,11 @@ async function render(snapshot: ReadState, path: string): Promise<void> {
   element = fixture.nativeElement as HTMLElement;
   // Focus needs the element in the page.
   document.body.append(element);
-  void TestBed.inject(Router).navigateByUrl(path);
+  const navigated = TestBed.inject(Router).navigateByUrl(path);
   await settle(1);
+  // A page is loaded on its first visit, which may take longer than that.
+  await navigated;
+  await settle();
 }
 
 const clean = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();

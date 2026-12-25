@@ -10,6 +10,9 @@
         "duration_ms": { "type": "integer", "minimum": 0 },
         "turns": { "type": "integer", "minimum": 0 },
         "cost_usd": { "description": "as the harness names it", "type": "number", "minimum": 0 },
+        "effort": { "description": "the effort the worker passed to the harness", "$ref": "common.schema.json#/$defs/name" },
+        "commands": { "description": "calls of the shell tool the worker saw", "type": "integer", "minimum": 0 },
+        "command_ms": { "description": "time those calls ran, shared time once", "type": "integer", "minimum": 0 },
         "models": {
           "type": "array",
           "maxItems": 20,

@@ -108,6 +108,8 @@ Commands:
   db migrate                     create or update the tables of the store
   db pending                     name the migrations the database is missing
                                  or this version does not know
+  db backup [--config <file>]    run backup.command of partition.yaml and
+                                 record the run
   user create <name>             add a user
   user grant <name> <owner/repo> let the workers of a user take jobs of a repository
   user link <user> <account>     link an account of the identity provider, by

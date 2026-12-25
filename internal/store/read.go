@@ -128,6 +128,20 @@ type State struct {
 	Releases []ReleaseRow
 	// Priorities are those that are not normal, of the reader's repositories.
 	Priorities []IssuePriority
+	// RedBases are those of the reader's repositories, by repository.
+	RedBases []RedBase
+	// LastBackup is when the last good backup ended; nil when none is
+	// recorded. It belongs to no repository: every reader gets it.
+	LastBackup *time.Time
+}
+
+// RedBase is the base of a repository whose newest base event says it is red.
+type RedBase struct {
+	Repo, Branch, Commit string
+	// Since is when the base was seen red.
+	Since time.Time
+	// URL is that of the first failed check; empty when it has none.
+	URL string
 }
 
 // ReleaseRow is a release with its state as stored.
@@ -136,6 +150,9 @@ type ReleaseRow struct {
 	User  string
 	Step  string
 	State json.RawMessage
+	// StepChangedAt is the time of the last change of its step; nil without
+	// one. For an ended release it is when it ended.
+	StepChangedAt *time.Time
 }
 
 // TaskState is a task with the session of it that waits or runs.
@@ -198,6 +215,9 @@ type ItemState struct {
 	Pull        int
 	FlowName    string
 	FlowVersion int
+	// WaitsForRedBase says that the merge of the item waits for the red base
+	// of its repository.
+	WaitsForRedBase bool
 }
 
 // WaitingJob is a job no worker has taken.
@@ -277,6 +297,24 @@ type LiveLease struct {
 	ExpiresAt      time.Time
 }
 
+// lastBackupTx returns when the last good backup ended, or nil. A failed one
+// and a start without an end are none.
+func lastBackupTx(ctx context.Context, tx pgx.Tx) (*time.Time, error) {
+	// The type is written out, so that the partial index of it is used.
+	var at time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT created_at FROM events
+		WHERE type = 'backup.finished' AND source = $1 AND item_repo IS NULL AND payload->>'result' = $2
+		ORDER BY position DESC LIMIT 1`, SourceDispatcher, BackupDone).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("last backup: %w", err)
+	}
+	return &at, nil
+}
+
 // repoUsersJSON is the map of repositories to users as a query parameter.
 func repoUsersJSON(repoUsers map[string]string) ([]byte, error) {
 	lower := make(map[string]string, len(repoUsers))
@@ -304,6 +342,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		now := utc(s.now())
 		limits, err := slotLimitsTx(ctx, tx, now)
 		if err != nil {
+			return err
+		}
+		if state.LastBackup, err = lastBackupTx(ctx, tx); err != nil {
 			return err
 		}
 		schedules, err := schedulesTx(ctx, tx)
@@ -377,7 +418,9 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 						WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $5 AND e.type IN ($6, $7)
 						ORDER BY e.position DESC LIMIT 1) = $7 THEN $9
 					ELSE ''
-				END
+				END,
+				-- The flow keeps this deadline as long as the merge waits for a red base.
+				coalesce(i.step = 'merge' AND i.state ? 'base_deadline', false)
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = 'issue' AND `+itemVisible+`
 			ORDER BY i.repo, i.number`, reader.All, reader.User, users, SourceDispatcher, SourceGitHub, EventItemAccepted,
@@ -389,7 +432,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		state.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (ItemState, error) {
 			var i ItemState
 			err := row.Scan(&i.Ref.Repo, &i.Ref.Number, &i.User, &i.Step, &i.HandoverReason, &i.HandoverSince,
-				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive)
+				&i.SessionsUsed, &i.Budget, &i.Pull, &i.FlowName, &i.FlowVersion, &i.Title, &i.Inactive,
+				&i.WaitsForRedBase)
 			return i, err
 		})
 		if err != nil {
@@ -490,6 +534,11 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			return err
 		}
 		hideUnseenOverlaps(&state)
+		state.RedBases, err = readRedBasesTx(ctx, tx, reader, repoUsers)
+		if err != nil {
+			return err
+		}
+		markRedBaseWaits(&state)
 		state.Releases, err = readReleasesTx(ctx, tx, reader, users)
 		return err
 	})
@@ -497,6 +546,50 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 		return State{}, fmt.Errorf("store: read state: %w", err)
 	}
 	return state, nil
+}
+
+// The types of the events of a base, events.BaseRed and events.BaseGreen: that
+// package imports this one.
+const (
+	eventBaseRed   = "base.red"
+	eventBaseGreen = "base.green"
+)
+
+// readRedBasesTx reads which bases of the reader's repositories are red: the
+// newest base event of each says it, as LatestPerSubject finds it at subject 0.
+func readRedBasesTx(ctx context.Context, tx pgx.Tx, reader Reader, repoUsers map[string]string) ([]RedBase, error) {
+	var repos []string
+	for repo, user := range repoUsers {
+		if reader.All || user == reader.User {
+			repos = append(repos, repo)
+		}
+	}
+	slices.Sort(repos)
+	rows, err := tx.Query(ctx, `
+		SELECT r.repo, e.payload->>'branch', e.payload->>'commit', e.created_at,
+			coalesce(e.payload->'failed_checks'->0->>'url', '')
+		FROM unnest($1::text[]) WITH ORDINALITY r(repo, nth)
+		CROSS JOIN LATERAL (
+			SELECT type, payload, created_at FROM events
+			WHERE source = $2 AND item_repo IS NULL AND type IN ($3, $4) AND starts_with(key, r.repo || '#0/')
+			ORDER BY position DESC LIMIT 1
+		) e
+		WHERE e.type = $3
+		ORDER BY r.nth`, repos, SourceGitHub, eventBaseRed, eventBaseGreen)
+	if err != nil {
+		return nil, fmt.Errorf("red bases: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[RedBase])
+}
+
+// markRedBaseWaits keeps the wait of an item only while the base of its
+// repository is red: after base.green the merge is asked for again later.
+func markRedBaseWaits(state *State) {
+	for n := range state.Items {
+		i := &state.Items[n]
+		i.WaitsForRedBase = i.WaitsForRedBase && i.Inactive == "" &&
+			slices.ContainsFunc(state.RedBases, func(b RedBase) bool { return strings.EqualFold(b.Repo, i.Ref.Repo) })
+	}
 }
 
 // hideUnseenOverlaps leaves out the name of an overlapped item the reader may
@@ -524,21 +617,26 @@ func hideUnseenOverlaps(state *State) {
 // is open, so two of each are enough.
 func readReleasesTx(ctx context.Context, tx pgx.Tx, reader Reader, users []byte) ([]ReleaseRow, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT repo, number, kind, user_name, step, state FROM (
+		SELECT repo, number, kind, user_name, step, state,
+			(SELECT e.created_at FROM events e
+				WHERE e.item_repo = r.repo AND e.item_number = r.number AND e.item_kind = r.kind AND e.source = $5
+					AND e.type = 'item.step_changed'
+				ORDER BY e.position DESC LIMIT 1)
+		FROM (
 			SELECT i.repo, i.number, i.kind, coalesce(u.name, $3::jsonb ->> lower(i.repo), '') AS user_name, i.step, i.state,
 				row_number() OVER (PARTITION BY lower(i.repo) ORDER BY i.number DESC) AS nth
 			FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 			WHERE i.kind = $4 AND `+itemVisible+`
 		) r
 		WHERE nth <= 2
-		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease)
+		ORDER BY lower(repo), number DESC`, reader.All, reader.User, users, KindRelease, SourceDispatcher)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReleaseRow, error) {
 		var r ReleaseRow
 		var state []byte
-		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state)
+		err := row.Scan(&r.Ref.Repo, &r.Ref.Number, &r.Ref.Kind, &r.User, &r.Step, &state, &r.StepChangedAt)
 		r.State = state
 		return r, err
 	})

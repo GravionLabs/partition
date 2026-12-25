@@ -10,8 +10,12 @@ request_timeout: 30s
 # the new version. It has to write the backup itself and fail when it fails.
 # The way back after a migration is this backup; see
 # docs/running.md#exchange-the-running-dispatcher.
+# `partition db backup` runs it by hand, for at most 1 hour. With warn_after,
+# `partition status` warns when the last good backup is older than that; see
+# docs/running.md#back-up-the-database.
 # backup:
 #   command: umask 077 && docker compose --file deploy/compose.yaml exec -T postgres pg_dump -U partition --format=custom partition > partition.dump
+#   warn_after: 26h
 
 # The limit for the cost of a day is not in this file but in the store, changed
 # without a restart:
