@@ -127,6 +127,11 @@ func (t *Tracker) AcceptLabeled(ctx context.Context, item store.ItemRef, labels 
 	return t.accept(ctx, item, events.Item{RequiredTags: tags, Labels: labels})
 }
 
+// AcceptLimited is Accept with a cost limit line of the issue.
+func (t *Tracker) AcceptLimited(ctx context.Context, item store.ItemRef, usd float64) error {
+	return t.accept(ctx, item, events.Item{CostLimitUSD: usd})
+}
+
 // AcceptTitled appends item.accepted for the item with the title of its issue
 // and its required tags.
 func (t *Tracker) AcceptTitled(ctx context.Context, item store.ItemRef, title string, tags ...string) error {

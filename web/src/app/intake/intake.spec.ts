@@ -156,6 +156,7 @@ describe('the page of the intake', () => {
     ['skip_label', 'until the label is removed'],
     ['blocked', 'until every blocker is closed'],
     ['requires', 'until what the line names is there'],
+    ['kind_refused', 'until a person corrects what the comment on the issue names'],
   ] as const)('says what ends the wait of %s, without a command', async (code, ends) => {
     dispatcher.intake = intake([entry(3, { code })]);
 

@@ -394,6 +394,11 @@ type defaultState struct {
 	// implement session named its pull request. The reader writes each key
 	// once, so nothing would deliver them again.
 	EarlyChecks map[string]string `json:"early_checks,omitempty"`
+	// CostLimit is the amount of the issue its sessions may cost, zero without
+	// one, and Cost the known cost of those that ended. Only the report flow
+	// sets them.
+	CostLimit float64 `json:"cost_limit_usd,omitempty"`
+	Cost      float64 `json:"cost_usd,omitempty"`
 	// Cancelled counts the cancelled sessions since the last one that
 	// succeeded. Only v2 sets it.
 	Cancelled int `json:"cancelled,omitempty"`
@@ -687,6 +692,9 @@ func (d *decider) session(step string, job Job) Decision {
 	if job.Role != RoleImplement && d.reviewOff() {
 		return d.handover(CodeSwitchedOff, "review is off; no "+job.Role+" session is started")
 	}
+	if d.costReached() {
+		return d.costHandover(job.Role)
+	}
 	if job.Counted {
 		if d.item.SessionsUsed >= d.policy.Budget {
 			return d.handover(CodeBudgetUsed, fmt.Sprintf("the budget of %d worker sessions is used; the next %s session is not started",
@@ -699,6 +707,19 @@ func (d *decider) session(step string, job Job) Decision {
 	}
 	d.st.Job = &job
 	return d.to(step, []Job{job})
+}
+
+// costReached says whether the known cost of the sessions has reached the cost
+// limit of the issue. The tolerance is for the sum of amounts in binary.
+func (d *decider) costReached() bool {
+	return d.st.CostLimit > 0 && d.st.Cost >= d.st.CostLimit-1e-9
+}
+
+// costHandover hands the item over instead of the next session.
+func (d *decider) costHandover(role string) Decision {
+	return d.handover(CodeCostLimit, fmt.Sprintf(
+		"the cost limit of $%.2f of the issue is reached with a known cost of $%.2f; no further %s session is started",
+		d.st.CostLimit, d.st.Cost, role))
 }
 
 // tier is the tier of a session of a role before StrongFrom: that of the role,
@@ -890,6 +911,9 @@ func (d *decider) leaseLost() Decision {
 // It does not count: the session it replaces did. The state keeps the job as
 // it was, so a lost lease of the new one counts as ever.
 func (d *decider) cancelled(reason string) Decision {
+	if d.costReached() {
+		return d.costHandover(d.st.Job.Role)
+	}
 	if d.st.Job.Role != RoleImplement && d.reviewOff() {
 		return d.handover(CodeSwitchedOff, "review is off; no "+d.st.Job.Role+" session is started")
 	}

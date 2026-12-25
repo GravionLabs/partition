@@ -14,6 +14,8 @@ export const intakeSentences: Record<string, string> = {
   blocked: 'It has an open blocker: it waits until every blocker is closed.',
   requires:
     'A Requires: line of it or of its Feature is not met: it waits until what the line names is there.',
+  kind_refused:
+    'Its kind of work is refused: it waits until a person corrects what the comment on the issue names.',
 };
 
 /** A code in words; one the app does not know as the dispatcher names it. */
