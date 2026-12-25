@@ -66,6 +66,7 @@ beforeAll(async () => {
   await Promise.all([
     import('../room/board'),
     import('../room/workers-page'),
+    import('../intake/intake-page'),
     import('../items/items-page'),
     import('../releases/releases-page'),
     import('../flows/flows-page'),

@@ -236,7 +236,7 @@ func (p Policy) Prompt(role string) string {
 // DefaultPrompts returns the prompts of internal/flow/prompts by role.
 func DefaultPrompts() map[string]string {
 	out := map[string]string{}
-	for _, role := range append((DefaultV11{}).Roles(), (Report{}).Roles()...) {
+	for _, role := range append((DefaultV12{}).Roles(), (Report{}).Roles()...) {
 		data, err := prompts.ReadFile("prompts/" + role + ".md")
 		if err != nil {
 			panic(err)
@@ -1228,7 +1228,7 @@ func (d *decider) requestMerge() Decision {
 		}
 	}
 	return d.to(StepMerge, nil, Action{
-		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method,
+		Kind: ActionMerge, Pull: d.st.Pull, Head: d.st.Approved, Gates: gates, Method: method, Pictures: d.pictures(),
 	})
 }
 
@@ -1334,6 +1334,8 @@ func (d *decider) mergeOutcome() Decision {
 			" into " + d.st.Branch + " and resolve the conflict\n")
 	case RefusedClosed:
 		return d.closed()
+	case RefusedNoPictures:
+		return d.withoutPictures(o.Error)
 	}
 	reason := "the merge was refused: " + o.Reason
 	if o.Error != "" {

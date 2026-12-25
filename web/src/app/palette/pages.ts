@@ -5,6 +5,7 @@
 export const pages = [
   { label: 'Control room', icon: 'pi pi-home', url: '/', key: 'c' },
   { label: 'Board', icon: 'pi pi-objects-column', url: '/board', key: 'b' },
+  { label: 'Intake', icon: 'pi pi-inbox', url: '/intake', key: 'n' },
   { label: 'Items', icon: 'pi pi-list', url: '/items', key: 'i' },
   { label: 'Releases', icon: 'pi pi-tag', url: '/releases', key: 'r' },
   { label: 'Flows', icon: 'pi pi-sitemap', url: '/flows', key: 'f' },

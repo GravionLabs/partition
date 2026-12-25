@@ -395,6 +395,13 @@ func configImport(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
+	for _, r := range file.Repos {
+		if r.CodeScanning != nil {
+			if err := scanningRefusalOf(context.Background(), file, r.Repo); err != nil {
+				return fail(err)
+			}
+		}
+	}
 	return withStore(stderr, func(ctx context.Context, s *store.Store) error {
 		// The check of the workers that the start of the dispatcher made.
 		if err := file.CheckWorkers(ctx, s.WorkerExists); err != nil {

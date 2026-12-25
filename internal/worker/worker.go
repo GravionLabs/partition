@@ -86,6 +86,9 @@ var defaultTiming = timing{
 
 // Worker pulls and runs jobs.
 type Worker struct {
+	// agents are the coding agents by the name of their harness.
+	agents map[string]codingAgent
+
 	config     Config
 	version    string
 	registered func() error
@@ -123,6 +126,7 @@ func New(opts Options) (*Worker, error) {
 		config: opts.Config, version: opts.Version, client: c, log: log, timing: defaultTiming,
 		registered: opts.Registered, exchange: opts.Exchange, settings: newSettings(),
 		kept: newKeptReport(), measure: size,
+		agents: codingAgents,
 		repos: &repositories{
 			git: "git", gh: "gh", timeout: gitTimeout, clone: 10 * time.Minute, log: log,
 		},
