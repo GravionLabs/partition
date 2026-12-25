@@ -5,10 +5,11 @@
 # the pages whose look the change altered, look at them and show them in the pull
 # request. A release takes all of them (.github/workflows/release.yml). The
 # pictures are taken with the locale en-US and the time zone UTC, not those of
-# the machine.
+# the machine. The clock of the demo and of its pages is fixed, so that two runs
+# show the same times.
 # Usage: screenshots.sh [<page>...]
-# The pages are control-room, board, items, releases, intake, flows, workers, tasks, dashboard,
-# settings, settings-workers, settings-worker, item-handed-over, item-flow and item-merged-by-person; each is taken in every theme and width it has.
+# The pages are control-room, board, items, releases, intake, flow-list, flows, workers, tasks, dashboard,
+# settings, settings-workers, settings-worker, item-handed-over, item-flow and item-merged-by-person; each is taken light and dark, wide and narrow.
 # Without a page all are taken. No other file of the target is written.
 # Needs Docker with Compose, Go, Chrome and, to build the image, Node.js with
 # npm. It starts a demo in a project of its own on a free port and removes it
@@ -20,7 +21,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 # The pages of picturePages in deploy/screenshots_test.go; a test compares them.
-pages="control-room board items releases intake flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
+pages="control-room board items releases intake flow-list flows workers tasks dashboard settings settings-workers settings-worker item-handed-over item-flow item-merged-by-person"
 for name in "$@"; do
 	known=
 	for page in $pages; do
@@ -63,6 +64,8 @@ done
 [[ -n "$port" ]] || fail "no free port"
 
 export PARTITION_DEMO_PROJECT=$project PARTITION_DEMO_PORT=$port
+# The fixed time of the data, the dispatcher and the pages.
+export PARTITION_DEMO_CLOCK=2026-01-15T14:00:00Z
 built=
 if [[ -z "${PARTITION_DEMO_IMAGE:-}" ]]; then
 	# A name of its own, so that the image of a demo of a person stays.
@@ -95,6 +98,7 @@ password=$(sed -n 's/^ *Password: *//p' <<<"$started")
 
 (cd "$repo" && PARTITION_CHROME=$chrome PARTITION_PICTURES_ADDRESS=$address PARTITION_PICTURES_USER=$user \
 	PARTITION_PICTURES_PASSWORD=$password PARTITION_PICTURES_DIR=$pictures PARTITION_PICTURES_PAGES="$*" \
+	PARTITION_PICTURES_CLOCK=$PARTITION_DEMO_CLOCK \
 	go test -count=1 -run '^TestTakeScreenshots$' ./deploy) >&2
 
 out=${PARTITION_SCREENSHOTS_DIR:-$repo/docs/images}
