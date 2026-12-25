@@ -1,7 +1,7 @@
 package worker
 
-// The worker says with its registration how many kept worktrees it has and how
-// much disk they use. It counts them beside its other work and takes no lock of
+// The worker says with its registration how many kept worktrees it has, how
+// much disk they use and of which job and lease each is. It counts them beside its other work and takes no lock of
 // a clone, so a slow count holds up nothing.
 
 import (
@@ -9,14 +9,24 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/GravionLabs/partition/internal/protocol"
 )
 
 // keptFigures are the kept worktrees of one count.
 type keptFigures struct {
 	worktrees int
 	bytes     int64
+	// leases name them, at most protocol.MaxKeptReported.
+	leases []protocol.KeptLease
+}
+
+func (f keptFigures) equal(o keptFigures) bool {
+	return f.worktrees == o.worktrees && f.bytes == o.bytes && slices.Equal(f.leases, o.leases)
 }
 
 // keptReport holds the figures of the last count.
@@ -45,7 +55,7 @@ func (k *keptReport) figures() *keptFigures {
 func (k *keptReport) take(f *keptFigures) bool {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	same := k.last == nil && f == nil || k.last != nil && f != nil && *k.last == *f
+	same := k.last == nil && f == nil || k.last != nil && f != nil && k.last.equal(*f)
 	k.last = f
 	return !same
 }
@@ -123,6 +133,11 @@ func (w *Worker) countKept(ctx context.Context) (keptFigures, error) {
 		}
 		out.worktrees++
 		out.bytes += bytes
+		// The name is job-<n>-lease-<n>, as keptWorktreePattern holds it.
+		job, lease, found := strings.Cut(k.Name, "-lease-")
+		if found && len(out.leases) < protocol.MaxKeptReported {
+			out.leases = append(out.leases, protocol.KeptLease{Job: job, Lease: "lease-" + lease})
+		}
 	}
 	return out, nil
 }

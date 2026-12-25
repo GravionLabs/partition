@@ -132,6 +132,9 @@ func (d *loader) load(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := d.keep(ctx, atlas, store.ItemRef{Repo: Shop, Number: 101}, store.ItemRef{Repo: Shop, Number: 110}); err != nil {
+		return err
+	}
 	d.ago(0)
 	if err := d.store.TouchWorkers(ctx); err != nil {
 		return err
@@ -152,10 +155,30 @@ func (d *loader) register(ctx context.Context, w *worker) error {
 		return err
 	}
 	w.id = identity.WorkerID
-	return d.store.RegisterWorker(ctx, w.id, store.Registration{
+	return d.store.RegisterWorker(ctx, w.id, w.registration())
+}
+
+func (w *worker) registration() store.Registration {
+	return store.Registration{
 		Tags: w.tags, Harnesses: []protocol.Harness{{Harness: "claude", Accounts: []string{"team"}}}, Slots: w.slots,
 		KeptWorktrees: &w.kept, KeptBytes: &w.keptBytes,
-	})
+	}
+}
+
+// keep registers the worker again with a kept worktree of the first session it
+// had of each item.
+func (d *loader) keep(ctx context.Context, w worker, items ...store.ItemRef) error {
+	reg := w.registration()
+	for _, item := range items {
+		var kept store.KeptLease
+		if err := d.pool.QueryRow(ctx, `SELECT job_id, id FROM leases
+			WHERE worker_id = $1 AND item_repo = $2 AND item_number = $3 AND item_kind = 'issue' ORDER BY id LIMIT 1`,
+			w.id, item.Repo, item.Number).Scan(&kept.JobID, &kept.LeaseID); err != nil {
+			return fmt.Errorf("demo: a lease of %s: %w", item, err)
+		}
+		reg.Kept = append(reg.Kept, kept)
+	}
+	return d.store.RegisterWorker(ctx, w.id, reg)
 }
 
 // accept accepts an invented issue and lets the flow start its first session.

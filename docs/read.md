@@ -87,6 +87,15 @@ Each worker of the state has `follows_settings`: whether it named, at its last r
 
 `kept_worktrees` of a worker of the state is the number of the worktrees it keeps on its machine because a stopped session left commits there that no remote has ([worker.md](worker.md#kept-branches)), and `kept_bytes` the size of their files. Both are those of its last registration; a worker that keeps none has 0. A worker that did not report has neither field: one of an older version of partition, one that has not counted them yet or whose count failed. A dispatcher of an older version of partition sends neither.
 
+`kept` of a worker lists those worktrees, so that a person sees which may be removed. Each entry has the `job` and `lease` of the session that left it and, of the item of that lease, `repo`, `number`, `title` (an issue with a title) and `kind` (`task` or `release`; an issue has none). `ended` says that the kept commits are of no use any more:
+
+| `ended` | The item |
+| :-- | :-- |
+| `merged` | is merged |
+| `closed` | ended with its issue closed: it is in the step `closed`, or it is handed over or taken back and its issue was closed after its last acceptance |
+
+It is absent for every other item, also for a task and a release. An entry has `job` and `lease` alone when the dispatcher does not know the lease, when the lease was not held by a worker of the same user, or when the reader may not see the item. A registration names at most 1000, so `kept_worktrees` can be larger than the list. A worker of an older version names none, and the list is absent. Nothing is removed by the dispatcher: a person removes a worktree with [`partition worker kept remove`](worker.md#kept-branches) on its machine.
+
 ## The past of an item
 
 The stream holds the whole log, so a display of one item does not read its past from it. It asks `GET /v1/item-events?repo=<owner/repo>&number=<n>` instead, which answers with the events of that item, the oldest first, at most 200 at a time (`limit=<n>` asks for fewer). Each is a message of the stream: the same visibility rule, the same named fields. A reader sees the events of the items it sees in the state, a merged item too; for any other item the answer is 404, the same as for one that does not exist.

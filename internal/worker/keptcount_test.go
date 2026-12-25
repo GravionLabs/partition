@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -100,6 +101,34 @@ func TestTheWorkerReportsItsKeptWorktreesAfterItsStart(t *testing.T) {
 	})
 }
 
+func TestARegistrationNamesTheJobAndLeaseOfEachKeptWorktree(t *testing.T) {
+	f := newFixture(t)
+	path := f.keepWorktree()
+	j := job("commit")
+	if filepath.Base(path) != worktreePrefix+j.JobID+"-"+j.LeaseID {
+		t.Fatalf("worktree %s", path)
+	}
+	f.running()
+	f.waitForKept(1)
+	want := []protocol.KeptLease{{Job: j.JobID, Lease: j.LeaseID}}
+	f.dispatcher.snapshot(func() {
+		last := f.dispatcher.registrations[len(f.dispatcher.registrations)-1]
+		if !slices.Equal(last.Kept, want) {
+			t.Errorf("kept %v, want %v", last.Kept, want)
+		}
+	})
+}
+
+func TestAnotherWorktreeOfTheSameFiguresIsAChange(t *testing.T) {
+	k := newKeptReport()
+	of := func(lease string) *keptFigures {
+		return &keptFigures{worktrees: 1, bytes: 5, leases: []protocol.KeptLease{{Job: "job-1", Lease: lease}}}
+	}
+	if !k.take(of("lease-1")) || k.take(of("lease-1")) || !k.take(of("lease-2")) {
+		t.Error("a change of the list alone is not seen")
+	}
+}
+
 func TestAWorkerWithoutKeptWorktreesReportsZero(t *testing.T) {
 	f := newFixture(t)
 	f.running()
@@ -144,7 +173,7 @@ func TestTheWorktreeOfARunningSessionIsNotCounted(t *testing.T) {
 	// A kept branch of its name lists it beside what is kept.
 	git(t, f.clone, "update-ref", "refs/heads/"+keptPrefix+j.JobID+"-"+j.LeaseID, "HEAD")
 	found, err := f.worker.countKept(context.Background())
-	if err != nil || found != (keptFigures{}) {
+	if err != nil || !found.equal(keptFigures{}) {
 		t.Errorf("%+v, %v, want nothing kept", found, err)
 	}
 	f.worker.repos.remove(context.Background(), tree)
@@ -160,7 +189,7 @@ func TestAWorktreeThatDisappearsWhileItIsMeasuredIsLeftOut(t *testing.T) {
 		return 5
 	}
 	found, err := f.worker.countKept(context.Background())
-	if err != nil || found != (keptFigures{}) {
+	if err != nil || !found.equal(keptFigures{}) {
 		t.Errorf("%+v, %v, want nothing and no error", found, err)
 	}
 }
