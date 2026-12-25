@@ -107,11 +107,11 @@ A period in which nothing happened says so, and so does one in which partition d
 
 **Items** in the navigation (`/items`) is a table of every item you may see, the merged and closed ones included: number, title, repository, user, step, priority, sessions used and pull request. An item without a title says `No title`; one that nobody has to act on says below its step why, such as **Closed or taken back**. A row opens the [page of the item](#the-page-of-an-item), and going back shows the list as it was. The pull request opens on GitHub in a new tab.
 
-**Search** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. **Step**, **User** and **Priority** filter the list, and **Mine** leaves the items of your user. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
+The search and the filters are in the headings of their columns; the repository filter stands above the table, as on the other pages. The search below **Title** finds by number, with or without `#`, also by its first digits, and by words of the title: every word has to fit. The choices below **Step**, **User** and **Priority** filter the list, and **Mine** below **User** leaves the items of your user. The headings stay when nothing fits. A click on a column heading sorts by it, a second one turns the order, and a third returns to the order of the list: by repository, the newest number first. The table shows 50 rows at a time.
 
 Search, filters, sorting and the page of rows are part of the address (`/items?q=login&step=merged&sort=sessions&dir=desc`), so they survive a reload and can be kept as a bookmark. The repository filter is that of the other pages; nothing else of this address is carried to another page. In a narrow window each row is a block, and the column headings, which sort, stand above the rows.
 
-![The list of items of the demo: the search, the filters for step, user and priority and the box Mine above a table with number, title, repository, user, step, priority, sessions and pull request.](images/items-light.png)
+![The list of items of the demo: a table with number, title, repository, user, step, priority, sessions and pull request, with the search and the filters for user, step and priority in the headings of their columns.](images/items-light.png)
 
 The same list [in the dark theme](images/items-dark.png), and at 400 px [light](images/items-narrow-light.png) and [dark](images/items-narrow-dark.png).
 
