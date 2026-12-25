@@ -24,6 +24,8 @@ type TrendFigures struct {
 	// MedianWait and MedianDelivery are of those of these items that had a
 	// session: the time to the first one and from there to the merge.
 	MedianWait, MedianDelivery *Seconds
+	// P85Lead, P85Wait and P85Delivery are the 85th percentiles of the same.
+	P85Lead, P85Wait, P85Delivery *Seconds
 	// Cost is that of the sessions of items that started here and ended in the
 	// period.
 	Cost Cost
@@ -146,6 +148,7 @@ func (t *tally) figures() TrendFigures {
 	out := t.TrendFigures
 	out.MedianLead = median(t.leads)
 	out.MedianWait, out.MedianDelivery = median(t.waits), median(t.delivery)
+	out.P85Lead, out.P85Wait, out.P85Delivery = p85(t.leads), p85(t.waits), p85(t.delivery)
 	if t.open {
 		working, waiting := Seconds(t.working), Seconds(t.waiting)
 		out.Working, out.Waiting = &working, &waiting

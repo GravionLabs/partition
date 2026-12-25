@@ -447,11 +447,12 @@ func TestAPeriodOfTheReportIsAtMost31Days(t *testing.T) {
 	w := newReportWorld(t)
 	token := w.readToken("owner", false)
 	for path, want := range map[string]int{
-		reportPath(start, start.Add(31*24*time.Hour), ""):             http.StatusOK,
-		reportPath(start, start.Add(31*24*time.Hour+time.Second), ""): http.StatusBadRequest,
-		reportPath(start, start, ""):                                  http.StatusBadRequest,
-		protocol.PathReport:                                           http.StatusBadRequest,
-		protocol.PathReport + "?since=2030-01-01&until=2030-01-02":    http.StatusBadRequest,
+		reportPath(start, start.Add(90*24*time.Hour), ""):                       http.StatusOK,
+		reportPath(start, start.Add(90*24*time.Hour+time.Hour), ""):             http.StatusOK,
+		reportPath(start, start.Add(90*24*time.Hour+time.Hour+time.Second), ""): http.StatusBadRequest,
+		reportPath(start, start, ""):                                            http.StatusBadRequest,
+		protocol.PathReport:                                                     http.StatusBadRequest,
+		protocol.PathReport + "?since=2030-01-01&until=2030-01-02":              http.StatusBadRequest,
 	} {
 		resp := get(t, w.ctx, w.http.Client(), w.http.URL+path, token)
 		resp.Body.Close()

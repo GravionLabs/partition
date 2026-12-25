@@ -37,10 +37,8 @@ func (s *Server) writeTrends(w http.ResponseWriter, r *http.Request, reader stor
 	}
 	since, errSince := time.Parse(time.RFC3339, query.Get("since"))
 	until, errUntil := time.Parse(time.RFC3339, query.Get("until"))
-	// 31 days of the zone can be an hour more than 31 times 24 hours.
-	if errSince != nil || errUntil != nil || !until.After(since) ||
-		until.Sub(since) > protocol.MaxTotalsPeriod && until.After(since.In(location).AddDate(0, 0, 31)) {
-		refuse("since=<time> and a later until=<time> in RFC 3339, at most 31 days apart, are required")
+	if errSince != nil || errUntil != nil || !until.After(since) || until.Sub(since) > protocol.MaxTotalsPeriod {
+		refuse("since=<time> and a later until=<time> in RFC 3339, at most 90 days apart, are required")
 		return
 	}
 	since, until = since.UTC(), until.UTC()
@@ -95,6 +93,9 @@ func readFigures(f report.TrendFigures) protocol.ReadTrendFigures {
 
 		MedianWaitedForStartSeconds: wholeSeconds(f.MedianWait),
 		MedianStartToMergedSeconds:  wholeSeconds(f.MedianDelivery),
+		P85LeadSeconds:              wholeSeconds(f.P85Lead),
+		P85WaitedForStartSeconds:    wholeSeconds(f.P85Wait),
+		P85StartToMergedSeconds:     wholeSeconds(f.P85Delivery),
 		Cost:                        readCost(f.Cost),
 		WorkingSeconds:              wholeSeconds(f.Working),
 		WaitingSeconds:              wholeSeconds(f.Waiting),
