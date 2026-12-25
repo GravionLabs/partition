@@ -100,11 +100,11 @@ func TestWhenARhythmIsDue(t *testing.T) {
 		"at it":                  {r.First(at("2026-01-10T01:00:00Z")), at("2026-01-10T01:00:00Z")},
 		"after it":               {r.First(at("2026-01-10T01:00:01Z")), at("2026-01-11T01:00:00Z")},
 		// The date of the zone counts, and the time of day stays in summer.
-		"served at it":           {r.Last(at("2026-01-10T01:00:00Z")), at("2026-01-10T01:00:00Z")},
-		"served after it":        {r.Last(at("2026-01-10T05:00:00Z")), at("2026-01-10T01:00:00Z")},
-		"served past midnight":   {r.Last(at("2026-01-11T00:10:00Z")), at("2026-01-10T01:00:00Z")},
-		"after a review":   {r.After(at("2026-03-10T23:30:00Z")), at("2026-04-08T00:00:00Z")},
-		"of the same date": {r.After(at("2026-01-10T22:00:00Z")), at("2026-02-07T01:00:00Z")},
+		"served at it":         {r.Last(at("2026-01-10T01:00:00Z")), at("2026-01-10T01:00:00Z")},
+		"served after it":      {r.Last(at("2026-01-10T05:00:00Z")), at("2026-01-10T01:00:00Z")},
+		"served past midnight": {r.Last(at("2026-01-11T00:10:00Z")), at("2026-01-10T01:00:00Z")},
+		"after a review":       {r.After(at("2026-03-10T23:30:00Z")), at("2026-04-08T00:00:00Z")},
+		"of the same date":     {r.After(at("2026-01-10T22:00:00Z")), at("2026-02-07T01:00:00Z")},
 	} {
 		if !test.got.Equal(test.want) {
 			t.Errorf("%s: %s, want %s", name, test.got, test.want)
