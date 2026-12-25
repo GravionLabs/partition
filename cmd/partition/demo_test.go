@@ -100,6 +100,21 @@ func TestDemoLoadBringsInOneMomentOfADelivery(t *testing.T) {
 	if steps[flow.StepMerged] != 5 || steps[flow.StepHandover] != 2 || len(state.Leases) != 3 || len(state.WaitingJobs) != 3 {
 		t.Errorf("steps %v, %d leases, %d waiting jobs", steps, len(state.Leases), len(state.WaitingJobs))
 	}
+	var done, failed, running store.TaskState
+	for _, task := range state.Tasks {
+		switch {
+		case task.Step == flow.StepDone:
+			done = task
+		case task.Step == flow.StepFailed:
+			failed = task
+		case task.Lease != nil:
+			running = task
+		}
+	}
+	if len(state.Tasks) != 3 || len(done.Wrote) != 1 || done.EndedAt == nil || failed.Reason == "" || failed.EndedAt == nil ||
+		running.Lease == nil || running.RequestedAt == nil {
+		t.Errorf("tasks %+v", state.Tasks)
+	}
 	for _, w := range state.Workers {
 		if w.LastSeen == nil || w.LastSeen.Before(start) || w.Used != w.Slots {
 			t.Errorf("worker %+v", w)

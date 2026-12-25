@@ -52,10 +52,15 @@ func TestAWaitingJobNamesWhyNoWorkerTakesIt(t *testing.T) {
 		needs []string
 		want  string
 	}{
-		{"no worker", func(string) []Identity { return nil }, nil, protocol.WaitNoWorker},
+		{"no worker", func(user string) []Identity {
+			if err := e.store.GrantRepo(e.ctx, user, "o/r"); err != nil {
+				e.t.Fatal(err)
+			}
+			return nil
+		}, nil, protocol.WaitNoWorker},
 		{"repository not granted", func(user string) []Identity {
 			return []Identity{e.worker(user, "w", []string{"o/other"}, claude(1))}
-		}, nil, protocol.WaitNoWorker},
+		}, nil, protocol.WaitNotGranted},
 		{"revoked", func(user string) []Identity {
 			id := e.worker(user, "w", repos, claude(1))
 			e.exec(`UPDATE workers SET revoked_at = now() WHERE id = $1`, id.WorkerID)

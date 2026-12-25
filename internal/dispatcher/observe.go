@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/GravionLabs/partition/internal/config"
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/protocol"
 	"github.com/GravionLabs/partition/internal/report"
@@ -36,12 +37,40 @@ const (
 const (
 	// observeSpan is the least time between two observations of a repository.
 	observeSpan = 24 * time.Hour
+	// observeAtMost is the longest period ObserveSince gives, unless the
+	// rhythm is longer.
+	observeAtMost = 7 * 24 * time.Hour
 )
 
+// ObserveSince is the start of the period of an observation without --since:
+// the start of the last one of the repository that succeeded, but at most 7
+// days ago, or the length of its rhythm when that is longer. Without an
+// earlier one it is the length of the rhythm, 7 days without a rhythm.
+func ObserveSince(ctx context.Context, s *store.Store, repo string, rhythm config.Rhythm, now time.Time) (time.Time, error) {
+	length := time.Duration(rhythm.Days()) * 24 * time.Hour
+	if length == 0 {
+		length = observeAtMost
+	}
+	since := now.Add(-length)
+	earliest := now.Add(-max(observeAtMost, length))
+	err := s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		runs, err := s.TaskRunsTx(ctx, tx, repo, flow.KindObserve, flow.EventTaskRequested, now)
+		if i := slices.IndexFunc(runs, func(r store.TaskRun) bool { return r.Step == flow.StepDone }); i >= 0 {
+			since = runs[i].Started
+			if since.Before(earliest) {
+				since = earliest
+			}
+		}
+		return err
+	})
+	return since, err
+}
+
 // observeLimits refuses the start of an observation with too many open
-// proposals, while one of the repository runs, within a day of the last one, and after a cost limit was passed unless
-// a person allows it. A task no worker ever took, a dropped one, is no run.
-func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.Context, store.Tx, string) error {
+// proposals, while one of the repository runs, within a day of the last one
+// unless a rhythm starts it, and after a cost limit was passed unless a person
+// allows it. A task no worker ever took, a dropped one, is no run.
+func observeLimits(s *store.Store, allowCost, byRhythm bool, now time.Time) func(context.Context, store.Tx, string) error {
 	return func(ctx context.Context, tx store.Tx, repo string) error {
 		open, err := s.OpenProposalsTx(ctx, tx, repo, EventProposalWritten, EventProposalState, reviewEntry)
 		if err != nil {
@@ -64,7 +93,7 @@ func observeLimits(s *store.Store, allowCost bool, now time.Time) func(context.C
 			return fmt.Errorf("%s still observes %s: the next is possible once it has ended, and not before %s",
 				last.Ref, repo, next.Format(time.RFC3339))
 		}
-		if now.Before(next) {
+		if !byRhythm && now.Before(next) {
 			return fmt.Errorf("%s was observed by %s within the last day: the next is possible at %s",
 				repo, last.Ref, next.Format(time.RFC3339))
 		}

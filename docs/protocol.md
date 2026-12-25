@@ -86,6 +86,8 @@ A worker that follows the [settings of the store](#settings-of-a-worker) also se
 
 A worker may register again while it runs, for example to say that it applies a new revision. Its leases stay. What a registration leaves out is none. A dispatcher that does not know the fields ignores them.
 
+A worker whose user is [switched off](running.md#take-a-right-away) is refused with the reason of a revoked token. Its token still serves `heartbeat`, `events` and `result` of a live lease, and `pull` is answered without a job, not with 401, which would end the worker.
+
 ## Settings of a worker
 
 The answers of an accepted `register`, of `pull` and of `heartbeat` (also with `lease_lost`) have an optional `settings`: the [settings of workers](configuration.md#settings-of-the-workers) of the store that hold for this worker, its own before the defaults, key by key.
@@ -498,7 +500,7 @@ The list is in `$defs/kind` of [`result-verdict.schema.json`](../schema/protocol
 
 ## Read side
 
-What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
+What a display reads, decided in the amendment [Read side of ADR 0004](adr/0004-events-dispatcher-workers-and-jobs.md#amendment-read-side) (Accepted), which names the visibility of a read token and the resume rule. [read.md](read.md) describes how it behaves, also the [fields of `data` per event type](read.md#data-of-an-event). The shapes are in [`read-state.schema.json`](../schema/protocol/read-state.schema.json), [`read-event.schema.json`](../schema/protocol/read-event.schema.json), [`read-item-events.schema.json`](../schema/protocol/read-item-events.schema.json), [`read-findings.schema.json`](../schema/protocol/read-findings.schema.json), [`read-totals.schema.json`](../schema/protocol/read-totals.schema.json), [`read-trends.schema.json`](../schema/protocol/read-trends.schema.json), [`read-report.schema.json`](../schema/protocol/read-report.schema.json), [`read-flows.schema.json`](../schema/protocol/read-flows.schema.json), [`read-intake.schema.json`](../schema/protocol/read-intake.schema.json) and [`read-repositories.schema.json`](../schema/protocol/read-repositories.schema.json). It is not part of the worker protocol: the messages carry `version`, not `protocol_version`.
 
 The [take-over](read.md#take-an-item-over) of a signed-in person, `POST /v1/take-over` on the web listener only, has [`take-over.schema.json`](../schema/protocol/take-over.schema.json) and [`take-over-response.schema.json`](../schema/protocol/take-over-response.schema.json).
 
@@ -516,6 +518,7 @@ Same listener, certificate and pinning as above, with `Authorization: Bearer <re
 | item events | `GET /v1/item-events?repo=<owner/repo>&number=<n>`, optionally `&after=<position>` and `&limit=<1 to 200>` | 200, a part of the events of the item; 400 without both or for a bad value; 404 for no such item; 409 for a position beyond the last |
 | totals | `GET /v1/totals?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [figures of the period](read.md#figures-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 | trends | `GET /v1/trends?since=<time>&until=<time>&time_zone=<name>&repo=<owner/repo>` | 200, the [trends of the period](read.md#trends-of-a-period); 400 without `since`, a later `until` in RFC 3339 and a time zone, or for more than 31 days; `repo` is optional |
+| report | `GET /v1/report?since=<time>&until=<time>&repo=<owner/repo>` | 200, the [report of the period](read.md#report-of-a-period); 400 without `since` and a later `until` in RFC 3339, or for more than 31 days; `repo` is optional |
 | flows | `GET /v1/flows` | 200, the [flows and the routes to them](read.md#flows-and-routes), the routes by repository only of those the reader may see |
 | intake | `GET /v1/intake` | 200, the [open proposals and the issues that are not accepted](read.md#intake), each with its code, only of repositories the reader may see |
 
@@ -529,12 +532,13 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 - `needs` of a waiting job: the tags a worker must have.
 - `reason` of a waiting job: why no worker takes it, one of the codes of [read.md](read.md#why-a-job-waits).
 - `place` and `overlaps` of a waiting job, see [read.md](read.md#places-of-the-waiting-jobs): its turn from 1 among the jobs of its user that wait only for a slot, and the item whose overlap put a later job before it. Both are optional and left out when there is none.
-- The exchanges `findings`, `item events`, `totals`, `trends`, `flows` and `intake`.
+- The exchanges `findings`, `item events`, `totals`, `trends`, `report`, `flows` and `intake`.
 - `can_take_over`, `can_give_back` and `inactive` of an item, see [read.md](read.md#what-an-item-is).
 - `handover_since` of an item: when it was handed over, only in the step `handover`, see [read.md](read.md#what-an-item-is).
 - `budget` of an item: the sessions its policy allows. Left out before the item has a policy.
 - In `data`, the `role` of a `job.leased`, and the `job` and `lease` of a session event.
 - `tasks`: the [tasks](read.md#tasks) with their `kind`, apart from the items, waiting jobs and leases.
+- `requested_at`, `ended_at` and `wrote` of a task, see [read.md](read.md#tasks); all three are optional.
 - `blocked_issues`: the issues that wait only for open blockers, and `unread_repos`: the repositories not read yet, see [read.md](read.md#issues-that-wait-for-a-blocker). Both are empty lists when there is nothing to name.
 - `priority` and `raised_by` of an item and of a blocked issue, see [read.md](read.md#priorities), absent for a normal one.
 - `red_bases`: the repositories whose base is red, and `waits_for_red_base` of an item whose merge waits for it, see [read.md](read.md#red-bases).
@@ -585,6 +589,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
   "tasks": [{
     "repo": "acme/shop", "number": 7, "kind": "answer", "user": "alice", "step": "running",
     "sessions_used": 1, "budget": 3, "flow": { "name": "answer", "version": 1 },
+    "requested_at": "2026-12-19T10:00:00Z",
     "waiting": { "job": "job-19", "repo": "acme/shop", "number": 7, "user": "alice", "role": "answer", "since": "2026-12-19T10:00:00Z", "needs": [], "reason": "queued" }
   }],
   "releases": [{
@@ -597,7 +602,7 @@ Additions to version 1, which a reader of the first version ignores; a dispatche
 }
 ```
 
-The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`:
+The findings of an item: the reviews, the oldest first. `path`, `line` and [`kind`](#kind-of-a-finding) are left out when a finding names none; `line` is that of the reviewed `commit`. `evidence` holds the entries of the review's [evidence](#evidence) that name a `criterion` and say whether it is `met`; it is left out when there is none:
 
 ```js
 {
@@ -607,7 +612,8 @@ The findings of an item: the reviews, the oldest first. `path`, `line` and [`kin
   "reviews": [{
     "job": "job-16", "time": "2026-12-19T09:55:00Z", "verdict": "changes",
     "commit": "0123456789abcdef0123456789abcdef01234567",
-    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }]
+    "findings": [{ "text": "The total ignores the discount.", "path": "basket.go", "line": 27, "kind": "wrong-behavior" }],
+    "evidence": [{ "criterion": "1 the total counts the discount", "met": false, "test": "TestDiscount", "path": "basket.go", "symbol": "Total", "note": "Fails." }]
   }]
 }
 ```

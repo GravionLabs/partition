@@ -65,7 +65,7 @@ func (s *Server) allTools() []tool {
 			"The workers with their slots, limits, accounts at their limit, version and last heartbeat.",
 			map[string]any{}, nil, s.workersTool),
 		newTool("item", "One item",
-			"One item with its step, the findings of its reviews and its events, the oldest first.",
+			"One item with its step, the findings and evidence of its reviews and its events, the oldest first.",
 			map[string]any{
 				"repo":   text("the repository of the item, as owner/repo"),
 				"number": map[string]any{"type": "integer", "minimum": 1, "description": "the number of its issue"},

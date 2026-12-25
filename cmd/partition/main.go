@@ -39,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return pauseCommand(args, stdout, stderr)
 	case "priority":
 		return priorityCommand(args, stdout, stderr)
+	case "repo":
+		return repoCheckCommand(args[1:], stdout, stderr)
 	case "slots":
 		return slotsCommand(args[1:], stdout, stderr)
 	case "release":
@@ -115,6 +117,12 @@ Commands:
   user link <user> <account>     link an account of the identity provider, by
                                  its sub, to a user for the web app
   user unlink <user> <account>   end that link
+  user revoke <user> <owner/repo> --by <user>
+                                 take the grant of a repository away
+  user disable <user> --by <user>
+                                 switch a user off: no new job, nothing read
+                                 or changed as them; running sessions go on
+  user enable <user> --by <user> switch a user on again
   token create <user> <worker>   print a new token of a worker once
   token revoke <user> <worker>   stop the token of a worker
   token create-read <user> [--all]
@@ -143,6 +151,9 @@ Commands:
   slots <user> <worker> [<n>]    let a running worker use n of its slots, or
     [--until <time>] [--clear]   end that with --clear; without n show maximum,
                                  limit and use
+  repo check --config <file> [--base <branch>] <owner/repo>
+                                 list what a repository lacks to be delivered;
+                                 reads and changes nothing
   settings show                  print the settings of the store, with who
                                  changed each and when
   settings cost-limit (<usd> [--time-zone <zone>] | --clear) --by <user>
@@ -171,7 +182,10 @@ Commands:
                                  --candidate-workflow, --release-workflow,
                                  --test, --test-needs, --inherit,
                                  --old-labels-ended, --review-every,
-                                 --review-at, --review-time-zone
+                                 --review-at, --review-time-zone,
+                                 --observe-every, --observe-at,
+                                 --observe-time-zone, --learn-every,
+                                 --learn-at, --learn-time-zone
   settings repo on <owner/repo> --by <user>
                                  switch a repository on; its user needs the
                                  grant
@@ -206,6 +220,7 @@ Commands:
                                  Kinds: answer, red-base, acceptance, which tries
                                  out what was merged since --since, observe,
                                  which reports what went wrong since --since,
+                                 without it since the last one,
                                  learn, which proposes rules for findings that
                                  come back since --since, project-review,
                                  which reviews a repository as a project and
@@ -300,5 +315,5 @@ Commands:
 dispatch and worker also send their log lines to the viewer with
 --logs-url <url> --logs-key-file <file> --logs-fingerprint <sha256:...>.
 
-The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, config import, report, demo and dispatch commands use the database of
+The db, user, token, item, release, task, pause, unpause, priority, slots, settings, labels, repo check, config import, report, demo and dispatch commands use the database of
 PARTITION_DATABASE_URL, release withdraw does not; config check uses it for the repositories of the store and their users when it is set.`

@@ -211,7 +211,7 @@ func dispatchCommand(args []string, stdout, stderr io.Writer) int {
 	for _, warning := range repos.Current().UnknownNames() {
 		logger.Warn("config " + *configPath + ": " + warning)
 	}
-	for _, kind := range []string{flow.KindObserve, flow.KindProjectReview} {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn, flow.KindProjectReview} {
 		run, week := settings.TaskCostLimits(kind)
 		if err := dispatcher.RecordCostLimits(ctx, s, kind, dispatcher.CostLimits{RunCostUSD: run, WeekCostUSD: week}); err != nil {
 			fmt.Fprintf(stderr, "partition: %v\n", err)
@@ -578,7 +578,7 @@ func loadGitHub(c config.GitHub, logger *slog.Logger) (*githubSettings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}
-	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, Logger: logger})
+	client, err := github.NewClient(github.ClientOptions{AppID: app.ID, Key: key, APIURL: githubAPIURL, Logger: logger})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", app.KeySource, err)
 	}

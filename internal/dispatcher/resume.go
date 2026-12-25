@@ -16,7 +16,7 @@ import (
 // and the flow of the item goes on when the reaction loop gets to it. It is
 // refused, with the reason, when the item is not handed over or is withdrawn,
 // when its flow cannot go on after a handover, when the repository is not
-// granted to the user, and while a session of the item still runs: its result
+// granted to the user or the user is switched off, and while a session of the item still runs: its result
 // would be taken for that of the next session.
 func Resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store.ItemRef, user string) error {
 	return resume(ctx, s, flows, ref, taker{by: user})
@@ -30,6 +30,9 @@ func resume(ctx context.Context, s *store.Store, flows *flow.Registry, ref store
 	}
 	return s.InTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		if err := s.LockItem(ctx, tx, ref); err != nil {
+			return err
+		}
+		if err := userOn(ctx, s, tx, who.by); err != nil {
 			return err
 		}
 		if !who.every {

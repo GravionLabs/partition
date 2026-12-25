@@ -28,6 +28,7 @@ import (
 	"github.com/GravionLabs/partition/internal/flow"
 	"github.com/GravionLabs/partition/internal/logs"
 	"github.com/GravionLabs/partition/internal/protocol"
+	"github.com/GravionLabs/partition/internal/report"
 	"github.com/GravionLabs/partition/internal/store"
 )
 
@@ -150,7 +151,11 @@ type Server struct {
 	flows       *flow.Registry
 	keptTotals  totalsCache
 	keptTrends  totalsCache
-	costLogged  costLogged
+	keptReports totalsCache
+	// readReport reads the report of GET /v1/report.
+	readReport func(context.Context, *store.Store, store.Reader, map[string]string,
+		time.Time, time.Time, string) (report.Report, error)
+	costLogged costLogged
 	// listReachable reads GitHub for reachable; nil without a GitHub App.
 	listReachable  func(context.Context) (protocol.ReachableRepositories, error)
 	reachable      reachableList
@@ -186,6 +191,7 @@ func New(opts Options) (*Server, error) {
 		expireEvery:  opts.ExpireEvery,
 		log:          opts.Logger,
 		mux:          http.NewServeMux(),
+		readReport:   report.ReadFor,
 		repositories: opts.Repositories,
 		blocked:      opts.Blocked,
 		blockedOf:    opts.BlockedOf,
@@ -245,6 +251,7 @@ func New(opts Options) (*Server, error) {
 	s.mux.HandleFunc("GET "+protocol.PathItemEvents, s.itemEvents)
 	s.mux.HandleFunc("GET "+protocol.PathTotals, s.totals)
 	s.mux.HandleFunc("GET "+protocol.PathTrends, s.trends)
+	s.mux.HandleFunc("GET "+protocol.PathReport, s.periodReport)
 	s.mux.HandleFunc("GET "+protocol.PathFlows, s.flowRead)
 	s.mux.HandleFunc("GET "+protocol.PathIntake, s.intake)
 	// The stream stays open, and http.TimeoutHandler cannot flush: it goes
@@ -747,6 +754,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.set(func(r *record) { r.user, r.worker = id.User, id.Worker })
+	// Refused as a revoked token; its live leases go on.
+	if id.Disabled {
+		refuse(protocol.ReasonRevokedToken)
+		return
+	}
 	// The name in the message is informational: the worker is the token's.
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,

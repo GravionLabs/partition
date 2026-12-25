@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   'read-flows.schema.json': 'ReadFlows',
   'read-intake.schema.json': 'ReadIntake',
   'read-item-events.schema.json': 'ReadItemEvents',
+  'read-report.schema.json': 'ReadReport',
   'read-repositories.schema.json': 'ReadReachable',
   'read-state.schema.json': 'ReadState',
   'read-totals.schema.json': 'ReadTotals',

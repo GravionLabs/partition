@@ -189,12 +189,16 @@ func TestAReportOverThousandsOfEventsAnswersInSeconds(t *testing.T) {
 		job := w.start(n, item, "implement")
 		w.must(w.store.Complete(w.ctx, w.worker, job.LeaseRef, store.Completion{Outcome: protocol.OutcomeSucceeded, Summary: "s"}))
 	}
-	w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO events (source, key, type, item_repo, item_number, payload, created_at)
-			SELECT 'worker:owner/mac', 'bulk/' || n, 'step.started', $1, 1 + n % 200, '{"step":{"name":"Bash"}}', $2::timestamptz + n * interval '1 second'
-			FROM generate_series(1, 50000) n`, repo, day)
-		return err
-	}))
+	// In several transactions: each has 10 seconds, too few for all on a loaded machine.
+	const others, batch = 50000, 5000
+	for first := 1; first <= others; first += batch {
+		w.must(w.store.InTx(w.ctx, func(ctx context.Context, tx store.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO events (source, key, type, item_repo, item_number, payload, created_at)
+				SELECT 'worker:owner/mac', 'bulk/' || n, 'step.started', $1, 1 + n % 200, '{"step":{"name":"Bash"}}', $2::timestamptz + n * interval '1 second'
+				FROM generate_series($3::int, $4::int) n`, repo, day, first, first+batch-1)
+			return err
+		}))
+	}
 	w.now = day.Add(24 * time.Hour)
 	began := time.Now()
 	r, err := Read(w.ctx, w.store, day, day.Add(24*time.Hour), "")

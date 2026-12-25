@@ -25,7 +25,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.User != "second" || p.Base != "main" || p.Budget != flow.DefaultTaskBudget || p.Tier != flow.DefaultTier ||
-		p.Harness != flow.DefaultHarness || p.Prompts[flow.KindAnswer] == "" {
+		p.Harness != flow.DefaultHarness || p.Prompt(flow.KindAnswer) == "" {
 		t.Errorf("policy %+v", p)
 	}
 	if _, err := f.TaskPolicy("a/b", flow.KindAnswer); !errors.Is(err, flow.ErrRepoNotConfigured) {
@@ -37,7 +37,7 @@ func TestTaskPolicyHasDefaultsAndTheSettingsOfItsKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err = f.TaskPolicy("GravionLabs/other", flow.KindAnswer)
-	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompts[flow.KindAnswer] != "Do {repo}#{item}." {
+	if err != nil || p.Tier != "strong" || p.Harness != "copilot" || p.Budget != 1 || p.Prompt(flow.KindAnswer) != "Do {repo}#{item}." {
 		t.Errorf("policy %+v, %v", p, err)
 	}
 	for entry, want := range map[string]string{
@@ -106,11 +106,29 @@ func TestTheCostLimitsOfAnObservation(t *testing.T) {
 	for entry, want := range map[string]string{
 		"observe: {run_cost_usd: 0}":     "tasks.observe.run_cost_usd: is a positive amount",
 		"observe: {week_cost_usd: .inf}": "tasks.observe.week_cost_usd: is a positive amount",
-		"answer: {run_cost_usd: 1}":      "only the kinds observe and project-review",
+		"answer: {run_cost_usd: 1}":      "only the kinds observe, learn and project-review",
 	} {
 		if _, err := load("tasks:\n  " + entry + "\n"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", entry, err, want)
 		}
+	}
+}
+
+func TestTheCostLimitsOfALearnTask(t *testing.T) {
+	load := func(tasks string) *File {
+		t.Helper()
+		f, err := LoadMoved(writeFile(t, validFile+tasks), flow.Builtin())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if run, week := load("").TaskCostLimits(flow.KindLearn); run != 5 || week != 20 {
+		t.Errorf("by default %v, %v", run, week)
+	}
+	f := load("tasks:\n  learn: {run_cost_usd: 2, week_cost_usd: 6}\n")
+	if run, week := f.TaskCostLimits(flow.KindLearn); run != 2 || week != 6 {
+		t.Errorf("set %v, %v", run, week)
 	}
 }
 
@@ -146,7 +164,7 @@ func TestTheTierOfARefinementIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Tier != tier || p.Prompts[flow.KindRefine] == "" {
+		if p.Tier != tier || p.Prompt(flow.KindRefine) == "" {
 			t.Errorf("%q: tier %s", entry, p.Tier)
 		}
 	}
@@ -162,7 +180,7 @@ func TestTheTierOfAProjectReviewIsStrongUnlessSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompts[flow.RoleProjectReviewCheck] == "" {
+		if p.Tier != tier || p.Budget != flow.DefaultProjectReviewBudget || p.Prompt(flow.RoleProjectReviewCheck) == "" {
 			t.Errorf("%q: tier %s, budget %d", entry, p.Tier, p.Budget)
 		}
 	}

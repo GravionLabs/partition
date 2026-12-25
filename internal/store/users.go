@@ -27,6 +27,9 @@ type Identity struct {
 	User     string
 	WorkerID int64
 	Worker   string
+	// Disabled says that the user is switched off: the worker gets no job and
+	// is not registered, and only its live leases go on.
+	Disabled bool
 }
 
 // CreateUser adds a user. A second user with the same name is ErrExists.
@@ -106,6 +109,17 @@ func (s *Store) GrantedTx(ctx context.Context, tx Tx, user, repo string) (bool, 
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM user_repos r JOIN users u ON u.id = r.user_id WHERE u.name = $1 AND r.repo = $2)`,
 		user, repo).Scan(&granted)
+	return granted, err
+}
+
+// Granted reports whether a repository is granted to a user.
+func (s *Store) Granted(ctx context.Context, user, repo string) (bool, error) {
+	var granted bool
+	err := s.InTx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		granted, err = s.GrantedTx(ctx, tx, user, repo)
+		return err
+	})
 	return granted, err
 }
 
@@ -199,9 +213,9 @@ func (s *Store) Authenticate(ctx context.Context, token string) (Identity, error
 	var id Identity
 	var revoked bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.name, w.id, w.name, w.revoked_at IS NOT NULL
+		SELECT u.id, u.name, w.id, w.name, w.revoked_at IS NOT NULL, u.disabled_at IS NOT NULL
 		FROM workers w JOIN users u ON u.id = w.user_id
-		WHERE w.token_hash = $1`, hash[:]).Scan(&id.UserID, &id.User, &id.WorkerID, &id.Worker, &revoked)
+		WHERE w.token_hash = $1`, hash[:]).Scan(&id.UserID, &id.User, &id.WorkerID, &id.Worker, &revoked, &id.Disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Identity{}, ErrUnknownToken
 	}

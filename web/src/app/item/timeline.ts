@@ -1,5 +1,6 @@
-import type { ReadEvent, ReadFinding, ReadFindings } from '../data/read';
+import type { ReadEvent, ReadFindings } from '../data/read';
 import { plainReason, refusalWords } from '../room/reason';
+import { reviewsOf, type Review, type ReviewFinding } from './review';
 
 export type Outcome = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'lost';
 
@@ -26,7 +27,9 @@ export interface Session {
   pull?: number;
   tools: number;
   lastTool: string;
-  findings: ReadFinding[];
+  findings: ReviewFinding[];
+  /** What the findings say of a review; absent for every other session. */
+  review?: Review;
   /** The types of events the app does not know, by name. */
   others: string[];
   /** The step the item was in when the session began; empty when no event says. */
@@ -82,6 +85,9 @@ export const bookkeeping: ReadonlySet<string> = new Set([
   'item.pull_read',
   'partition.quota',
   'github.calls',
+  // Of the collecting issue of a refine run, which is no item.
+  'refine.commented',
+  'refine.answered',
 ]);
 
 /**
@@ -305,7 +311,7 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
   /** The entry that the next event of a transition is folded into. */
   let open: { note: Note; rank: number; last: number; handedOver: boolean } | undefined;
   let step = '';
-  const reviews = new Map(findings?.reviews.map((r) => [r.job, r.findings]));
+  const reviews = reviewsOf(findings);
 
   const person = mergedByPerson(events);
   const sorted = inOrder(events);
@@ -417,7 +423,8 @@ export function timeline(events: ReadEvent[], findings?: ReadFindings): Entry[] 
     }
   }
   for (const session of sessions.values()) {
-    session.findings = reviews.get(session.id) ?? [];
+    session.review = reviews.get(session.id);
+    session.findings = session.review?.findings ?? [];
   }
   return [...sessions.values(), ...notes].sort((a, b) => b.position - a.position);
 }

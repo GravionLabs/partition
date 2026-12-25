@@ -63,6 +63,7 @@ func TestClosedItemIsHandedOverOnAcceptance(t *testing.T) {
 			policy := s.policy
 			policy.Prompts = maps.Clone(policy.Prompts)
 			delete(policy.Prompts, flow.RoleImplement)
+			policy.PromptsAtJob = false
 			item := flow.Item{Repo: "acme/widgets", Number: 7, Step: flow.StepClosed}
 			ev := flow.Event{Type: flow.EventItemAccepted, Payload: json.RawMessage(`{}`)}
 			got := stepChanges(t, f.Decide(item, ev, policy))

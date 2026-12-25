@@ -17,31 +17,63 @@ func TestARhythmIsChecked(t *testing.T) {
 		rhythm Rhythm
 		want   string
 	}{
-		"shortest":  {Rhythm{1, "00:00", "UTC"}, ""},
-		"longest":   {Rhythm{26, "23:59", "Europe/Berlin"}, ""},
-		"no weeks":  {Rhythm{0, "02:00", "UTC"}, "rhythms.project-review.every_weeks"},
-		"too long":  {Rhythm{27, "02:00", "UTC"}, "rhythms.project-review.every_weeks"},
-		"no time":   {Rhythm{4, "", "UTC"}, "rhythms.project-review.at"},
-		"24:00":     {Rhythm{4, "24:00", "UTC"}, "rhythms.project-review.at"},
-		"no zone":   {Rhythm{4, "02:00", ""}, "rhythms.project-review.time_zone"},
-		"local":     {Rhythm{4, "02:00", "Local"}, "not Local"},
-		"not known": {Rhythm{4, "02:00", "Mars/Base"}, "rhythms.project-review.time_zone"},
+		"shortest":  {Rhythm{0, 1, "00:00", "UTC"}, ""},
+		"longest":   {Rhythm{0, 26, "23:59", "Europe/Berlin"}, ""},
+		"no weeks":  {Rhythm{0, 0, "02:00", "UTC"}, "rhythms.project-review.every_weeks"},
+		"too long":  {Rhythm{0, 27, "02:00", "UTC"}, "rhythms.project-review.every_weeks"},
+		"no time":   {Rhythm{0, 4, "", "UTC"}, "rhythms.project-review.at"},
+		"24:00":     {Rhythm{0, 4, "24:00", "UTC"}, "rhythms.project-review.at"},
+		"no zone":   {Rhythm{0, 4, "02:00", ""}, "rhythms.project-review.time_zone"},
+		"local":     {Rhythm{0, 4, "02:00", "Local"}, "not Local"},
+		"not known": {Rhythm{0, 4, "02:00", "Mars/Base"}, "rhythms.project-review.time_zone"},
 	} {
 		_, err := new(File).WithStored(Stored{Repos: []Repo{rhythmRepo(test.rhythm)}})
 		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
 			t.Errorf("%s: %v, want %q", name, err, test.want)
 		}
 	}
-	repo := rhythmRepo(Rhythm{4, "02:00", "UTC"})
-	repo.Rhythms = map[string]Rhythm{flow.KindObserve: {4, "02:00", "UTC"}}
+	repo := rhythmRepo(Rhythm{0, 4, "02:00", "UTC"})
+	repo.Rhythms = map[string]Rhythm{flow.KindAcceptance: {0, 4, "02:00", "UTC"}}
 	if _, err := new(File).WithStored(Stored{Repos: []Repo{repo}}); err == nil || !strings.Contains(err.Error(), "has no rhythm") {
 		t.Errorf("another kind: %v", err)
 	}
 }
 
+func TestTheUnitsOfARhythm(t *testing.T) {
+	for _, kind := range []string{flow.KindObserve, flow.KindLearn} {
+		for name, test := range map[string]struct {
+			days, weeks int
+			want        string
+		}{
+			"a day":    {1, 0, ""},
+			"six days": {6, 0, ""},
+			"weeks":    {0, 26, ""},
+			"both":     {1, 1, ".every_days: a rhythm has every_days or every_weeks, not both"},
+			"none":     {0, 0, ".every_days: a rhythm needs every_days or every_weeks"},
+			"a week":   {7, 0, ".every_days: 7 is not between 1 and 6"},
+			"negative": {-1, 0, ".every_days: -1 is not between 1 and 6"},
+			"too long": {0, 27, ".every_weeks: 27 is not between 1 and 26"},
+		} {
+			repo := rhythmRepo(Rhythm{})
+			repo.Rhythms = map[string]Rhythm{kind: {test.days, test.weeks, "02:00", "UTC"}}
+			_, err := new(File).WithStored(Stored{Repos: []Repo{repo}})
+			if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), "rhythms."+kind+test.want)) {
+				t.Errorf("%s %s: %v, want %q", kind, name, err, test.want)
+			}
+		}
+	}
+	_, err := new(File).WithStored(Stored{Repos: []Repo{rhythmRepo(Rhythm{1, 0, "02:00", "UTC"})}})
+	if err == nil || !strings.Contains(err.Error(), "rhythms.project-review.every_days") {
+		t.Errorf("a project review in days: %v", err)
+	}
+	if got := (Rhythm{3, 0, "02:00", "UTC"}).After(time.Date(2026, 1, 10, 9, 0, 0, 0, time.UTC)); !got.Equal(time.Date(2026, 1, 13, 2, 0, 0, 0, time.UTC)) {
+		t.Errorf("after, in days: %s", got)
+	}
+}
+
 func TestTheRhythmsOfARepositoryThatIsOnAreListed(t *testing.T) {
-	on := rhythmRepo(Rhythm{4, "02:00", "UTC"})
-	off := rhythmRepo(Rhythm{4, "02:00", "UTC"})
+	on := rhythmRepo(Rhythm{0, 4, "02:00", "UTC"})
+	off := rhythmRepo(Rhythm{0, 4, "02:00", "UTC"})
 	off.Repo, off.Off = "acme/off", true
 	none := Repo{Repo: "acme/none", Base: "main", User: "anna"}
 	f, err := new(File).WithStored(Stored{Repos: []Repo{on, off, none}})
@@ -55,7 +87,7 @@ func TestTheRhythmsOfARepositoryThatIsOnAreListed(t *testing.T) {
 }
 
 func TestWhenARhythmIsDue(t *testing.T) {
-	r := Rhythm{4, "02:00", "Europe/Berlin"}
+	r := Rhythm{0, 4, "02:00", "Europe/Berlin"}
 	at := func(text string) time.Time {
 		v, err := time.Parse(time.RFC3339, text)
 		if err != nil {

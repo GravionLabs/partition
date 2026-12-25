@@ -263,7 +263,7 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 	}
 	for _, w := range st.Workers {
 		worker := protocol.ReadWorker{
-			User: w.User, Name: w.Name, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
+			User: w.User, Name: w.Name, UserDisabled: w.UserDisabled, Version: w.Version, Tags: w.Tags, Slots: w.Slots, Used: w.Used,
 			Free: max(w.Slots-w.Used, 0), AccountsAtLimit: []protocol.LimitAccount{},
 		}
 		worker.SlotsBy = protocol.SlotsByMaximum
@@ -325,6 +325,17 @@ func readState(st store.State, now time.Time) protocol.ReadState {
 		task := protocol.ReadTask{
 			Repo: t.Ref.Repo, Number: t.Ref.Number, Kind: t.FlowName, User: t.User, Step: t.Step, Reason: t.Reason,
 			SessionsUsed: t.SessionsUsed, Budget: t.Budget, Flow: protocol.ReadFlow{Name: t.FlowName, Version: t.FlowVersion},
+		}
+		if t.RequestedAt != nil {
+			at := t.RequestedAt.UTC()
+			task.RequestedAt = &at
+		}
+		if t.EndedAt != nil {
+			at := t.EndedAt.UTC()
+			task.EndedAt = &at
+		}
+		for _, w := range t.Wrote {
+			task.Wrote = append(task.Wrote, protocol.ReadWritten{Type: w.Type, Number: w.Number})
 		}
 		if t.Waiting != nil {
 			job := readWaitingJob(*t.Waiting)
@@ -454,6 +465,7 @@ func (s *Server) writeFindings(w http.ResponseWriter, r *http.Request, reader st
 			Job: jobPrefix + strconv.FormatInt(review.JobID, 10), Time: review.Time.UTC(),
 			Verdict: review.Result.Verdict, Commit: review.Result.Commit,
 			Findings: append([]protocol.Finding{}, review.Result.Findings...),
+			Evidence: review.Result.Evidence,
 		})
 	}
 	data, err := json.Marshal(out)

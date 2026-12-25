@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (s *Store) RevokeReadToken(ctx context.Context, user string) error {
 
 // AuthenticateReader returns what a read token allows: ErrUnknownToken for a
 // token that is no read token or was replaced, ErrRevokedToken for a revoked
-// one.
+// one and for one of a user who is switched off.
 func (s *Store) AuthenticateReader(ctx context.Context, token string) (Reader, error) {
 	hash := hashToken(token)
 	ctx, cancel := s.bound(ctx)
@@ -93,7 +94,7 @@ func (s *Store) AuthenticateReader(ctx context.Context, token string) (Reader, e
 	var r Reader
 	var revoked bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.name, t.read_all, t.revoked_at IS NOT NULL
+		SELECT u.id, u.name, t.read_all, t.revoked_at IS NOT NULL OR u.disabled_at IS NOT NULL
 		FROM read_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = $1`, hash[:]).Scan(&r.UserID, &r.User, &r.All, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -170,11 +171,24 @@ type TaskState struct {
 	// Waiting and Lease are nil without such a session.
 	Waiting *WaitingJob
 	Lease   *LiveLease
+	// RequestedAt is nil without a request in the log, EndedAt for a task that
+	// has not ended.
+	RequestedAt, EndedAt *time.Time
+	Wrote                []Written
+}
+
+// Written is an issue or pull request a task wrote.
+type Written struct {
+	// Type is "issue" or "pull".
+	Type   string
+	Number int
 }
 
 // WorkerState is a worker that is not revoked.
 type WorkerState struct {
 	User, Name string
+	// UserDisabled says that the user of the worker is switched off.
+	UserDisabled bool
 	// Version is empty when the worker named none.
 	Version string
 	Tags    []string
@@ -250,6 +264,21 @@ type Review struct {
 // itemVisible holds when the reader may see the item i, whose owner is u: with
 // all ($1) or as its user ($2), by the map of repositories to users ($3).
 const itemVisible = `($1 OR coalesce(u.name, $3::jsonb ->> lower(i.repo)) = $2)`
+
+// SeesRepo says whether the reader sees what belongs to a repository and to no
+// item: as its user, by the map of repositories to users, or because they see
+// all.
+func (r Reader) SeesRepo(repoUsers map[string]string, name string) bool {
+	if r.All {
+		return true
+	}
+	for repo, user := range repoUsers {
+		if strings.EqualFold(repo, name) {
+			return user == r.User
+		}
+	}
+	return false
+}
 
 // VisibleItems returns the items the reader may see, by the rule of the state.
 func (s *Store) VisibleItems(ctx context.Context, reader Reader, repoUsers map[string]string) (map[ItemRef]bool, error) {
@@ -377,7 +406,8 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			SELECT u.name, w.name, w.tags, w.slots,
 				(SELECT count(*) FROM leases l WHERE l.worker_id = w.id AND l.released_at IS NULL),
 				w.last_seen, w.accounts_at_limit, w.version, w.id,
-				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`
+				w.applied_settings, coalesce(w.max_slots, 0), w.refused_settings, `+settingsRevision("u.name", "w.name")+`,
+				u.disabled_at IS NOT NULL
 			FROM workers w JOIN users u ON u.id = w.user_id
 			WHERE w.revoked_at IS NULL AND ($1 OR w.user_id = $2)
 			ORDER BY u.name, w.name`, reader.All, reader.UserID)
@@ -389,7 +419,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			var raw, refused []byte
 			var id int64
 			if err := row.Scan(&w.User, &w.Name, &w.Tags, &w.Slots, &w.Used, &w.LastSeen, &raw, &w.Version, &id,
-				&w.Applied, &w.MaxSlots, &refused, &w.Revision); err != nil {
+				&w.Applied, &w.MaxSlots, &refused, &w.Revision, &w.UserDisabled); err != nil {
 				return w, err
 			}
 			if refused != nil {
@@ -500,17 +530,7 @@ func (s *Store) ReadState(ctx context.Context, reader Reader, repoUsers map[stri
 			state.WaitingJobs[i].judge(queue)
 		}
 		// hidden says that a repository is none of the reader's.
-		hidden := func(name string) bool {
-			if reader.All {
-				return false
-			}
-			for repo, user := range repoUsers {
-				if strings.EqualFold(repo, name) {
-					return user != reader.User
-				}
-			}
-			return true
-		}
+		hidden := func(name string) bool { return !reader.SeesRepo(repoUsers, name) }
 		state.Pauses = slices.DeleteFunc(slices.Clone(pauses), func(p Pause) bool { return p.Repo != "" && hidden(p.Repo) })
 		if day != nil {
 			day.Unknown = slices.DeleteFunc(day.Unknown, func(u UncostedSession) bool { return hidden(u.Repo) })
@@ -674,7 +694,15 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 				ORDER BY e.position DESC LIMIT 1), ''),
 			i.sessions_used,
 			CASE WHEN jsonb_typeof(i.policy->'budget') = 'number' THEN (i.policy->>'budget')::bigint ELSE 0 END,
-			i.flow_name, i.flow_version
+			i.flow_name, i.flow_version,
+			(SELECT e.created_at FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+					AND e.type = 'task.requested'
+				ORDER BY e.position LIMIT 1),
+			CASE WHEN i.step IN ('done', 'failed', 'dropped') THEN (SELECT e.created_at FROM events e
+				WHERE e.item_repo = i.repo AND e.item_number = i.number AND e.item_kind = i.kind AND e.source = $4
+					AND e.type = 'item.step_changed'
+				ORDER BY e.position DESC LIMIT 1) END
 		FROM items i LEFT JOIN users u ON u.id = i.owner_user_id
 		WHERE i.kind = 'task' AND `+itemVisible+`
 		ORDER BY i.number`, reader.All, reader.User, users, SourceDispatcher)
@@ -684,7 +712,7 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	tasks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskState, error) {
 		var t TaskState
 		err := row.Scan(&t.Ref.Repo, &t.Ref.Number, &t.Ref.Kind, &t.User, &t.Step, &t.Reason, &t.SessionsUsed,
-			&t.Budget, &t.FlowName, &t.FlowVersion)
+			&t.Budget, &t.FlowName, &t.FlowVersion, &t.RequestedAt, &t.EndedAt)
 		return t, err
 	})
 	if err != nil || len(tasks) == 0 {
@@ -693,6 +721,10 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	byNumber := map[int]*TaskState{}
 	for i := range tasks {
 		byNumber[tasks[i].Ref.Number] = &tasks[i]
+	}
+
+	if err := readWrittenTx(ctx, tx, byNumber); err != nil {
+		return nil, err
 	}
 
 	// A session is shown to whom an item's session would be shown.
@@ -747,6 +779,60 @@ func (s *Store) readTasksTx(ctx context.Context, tx pgx.Tx, reader Reader, users
 	return tasks, nil
 }
 
+// readWrittenTx adds to the tasks, by their number, the issues and pull
+// requests the log names as written by them (docs/read.md, "Tasks"). All are of
+// the repository of their task, so who sees the task sees them. A plan, refine
+// or candidate task that is not done wrote nothing.
+func readWrittenTx(ctx context.Context, tx pgx.Tx, tasks map[int]*TaskState) error {
+	numbers := slices.Collect(maps.Keys(tasks))
+	// Task numbers are one sequence, so a number names one task.
+	rows, err := tx.Query(ctx, `
+		WITH t AS (SELECT repo, kind, number, step, flow_name FROM items WHERE kind = 'task' AND number = ANY($1))
+		SELECT t.number, 'issue' AS type, (e.payload->>'issue')::integer AS written
+		FROM events e JOIN t ON t.number = substring(e.payload->>'entry' from '^task-([0-9]+)/')::integer
+			AND lower(t.repo) = lower(e.payload->>'repo')
+		WHERE e.source = $2 AND e.type = 'proposal.written'
+		UNION
+		SELECT t.number, 'issue', (e.payload->'plan'->>'issue')::integer
+		FROM events e JOIN t ON t.number = (e.payload->'task'->>'Number')::integer
+			AND lower(t.repo) = lower(e.payload->'task'->>'Repo')
+		WHERE e.source = $2 AND e.type = 'plan.started' AND t.step = 'done'
+		UNION
+		SELECT t.number, 'issue', (e.payload->>'issue')::integer
+		FROM events e JOIN t ON lower(e.payload->>'task') = lower(t.repo) || '#task-' || t.number
+		WHERE e.source = $2 AND e.type = 'refine.ended' AND t.step = 'done'
+		UNION
+		SELECT t.number, 'pull', (e.payload->'result'->>'number')::integer
+		FROM t JOIN events e ON e.item_repo = t.repo AND e.item_kind = t.kind AND e.item_number = t.number
+		WHERE t.flow_name = 'sync' AND e.type = $3 AND e.payload->>'outcome' = 'succeeded'
+			AND jsonb_typeof(e.payload->'result'->'number') = 'number'
+		UNION
+		SELECT t.number, 'issue', (f.payload->>'issue')::integer
+		FROM t
+		JOIN events r ON r.item_repo = t.repo AND r.item_kind = t.kind AND r.item_number = t.number
+			AND r.source = $2 AND r.type = 'task.requested'
+		-- The cause of a test is release-<release>/<candidate>/<attempt>.
+		JOIN events f ON f.item_repo = t.repo AND f.item_kind = 'release'
+			AND f.item_number = substring(r.payload->>'cause' from '^release-([0-9]+)/')::integer
+			AND f.payload->>'candidate' = split_part(r.payload->>'cause', '/', 2)
+		WHERE t.flow_name = 'candidate' AND t.step = 'done' AND f.source = $2 AND f.type = 'release.fault_recorded'
+		ORDER BY 1, 2, 3`, numbers, SourceDispatcher, EventJobResult)
+	if err != nil {
+		return err
+	}
+	var number int
+	var typ string
+	// Nil for a record that names none.
+	var written *int
+	_, err = pgx.ForEachRow(rows, []any{&number, &typ, &written}, func() error {
+		if t := tasks[number]; t != nil && written != nil && *written > 0 {
+			t.Wrote = append(t.Wrote, Written{Type: typ, Number: *written})
+		}
+		return nil
+	})
+	return err
+}
+
 // ReadReviews returns the results of the succeeded sessions of the role for one
 // item, the oldest first. An item the reader may not see is ErrNotFound, as one
 // that does not exist.
@@ -787,16 +873,18 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 			if err := row.Scan(&r.JobID, &r.Time, &raw); err != nil {
 				return r, err
 			}
-			// Evidence may have any shape; it is not read.
+			// Evidence may have any shape: what cannot be read is left out.
 			var result struct {
 				Verdict  string             `json:"verdict"`
 				Commit   string             `json:"commit"`
 				Findings []protocol.Finding `json:"findings"`
+				Evidence json.RawMessage    `json:"evidence"`
 			}
 			if err := json.Unmarshal(raw, &result); err != nil {
 				return r, fmt.Errorf("result of job %d: %w", r.JobID, err)
 			}
-			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings}
+			r.Result = protocol.VerdictResult{Verdict: result.Verdict, Commit: result.Commit, Findings: result.Findings,
+				Evidence: readEvidence(result.Evidence)}
 			return r, nil
 		})
 		return err
@@ -805,6 +893,29 @@ func (s *Store) ReadReviews(ctx context.Context, reader Reader, repoUsers map[st
 		return nil, fmt.Errorf("store: read reviews: %w", err)
 	}
 	return reviews, nil
+}
+
+// readEvidence returns the entries of a stored evidence that name a criterion
+// and say whether it is met. A result is stored whatever shape its evidence
+// has, so anything else is left out.
+func readEvidence(raw json.RawMessage) []protocol.Evidence {
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) != nil {
+		return nil
+	}
+	var out []protocol.Evidence
+	for _, entry := range entries {
+		var e struct {
+			protocol.Evidence
+			Met *bool `json:"met"`
+		}
+		if json.Unmarshal(entry, &e) != nil || e.Criterion == "" || e.Met == nil {
+			continue
+		}
+		e.Evidence.Met = *e.Met
+		out = append(out, e.Evidence)
+	}
+	return out
 }
 
 // StreamEnd returns the last stream position, 0 for an empty log.
