@@ -790,7 +790,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	err = s.store.RegisterWorker(r.Context(), id.WorkerID, store.Registration{
 		Tags: req.Tags, Harnesses: req.Harnesses, Slots: req.Slots, Version: req.Version,
 		Revision: req.Revision, MaxSlots: req.MaxSlots, Refused: req.Refused,
-		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes,
+		KeptWorktrees: req.KeptWorktrees, KeptBytes: req.KeptBytes, Kept: keptLeases(req.Kept),
 	})
 	if errors.Is(err, store.ErrRevokedToken) {
 		refuse(protocol.ReasonRevokedToken)
@@ -983,4 +983,20 @@ func (s *Server) result(w http.ResponseWriter, r *http.Request, id store.Identit
 	}
 	rec.set(func(r *record) { r.outcome = string(req.Outcome) })
 	s.reply(w, r, http.StatusOK, &protocol.ResultResponse{Header: header, Status: protocol.StatusOK})
+}
+
+// keptLeases are the named worktrees by number; the schema holds the form, so
+// one that does not parse is left out.
+func keptLeases(named []protocol.KeptLease) []store.KeptLease {
+	var out []store.KeptLease
+	for _, k := range named {
+		job, jobOK := strings.CutPrefix(k.Job, jobPrefix)
+		lease, leaseOK := strings.CutPrefix(k.Lease, leasePrefix)
+		jobID, jobErr := strconv.ParseInt(job, 10, 64)
+		leaseID, leaseErr := strconv.ParseInt(lease, 10, 64)
+		if jobOK && leaseOK && jobErr == nil && leaseErr == nil {
+			out = append(out, store.KeptLease{JobID: jobID, LeaseID: leaseID})
+		}
+	}
+	return out
 }
