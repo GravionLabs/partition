@@ -22,7 +22,7 @@ const renewBefore = 10 * time.Minute
 
 // reads are the read permissions a token asks for, of those the installation
 // grants.
-var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts", "security_events"}
+var reads = []string{"contents", "issues", "pull_requests", "metadata", "checks", "statuses", "actions", "vulnerability_alerts", "security_events", "secret_scanning_alerts"}
 
 type installationToken struct {
 	value   string

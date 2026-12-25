@@ -194,6 +194,10 @@ type ReactorOptions struct {
 	// an issue, which CodeScanning writes; nil, of either, writes none.
 	CodeScanningRepos map[string]config.CodeScanning
 	CodeScanning      CodeScanningTracker
+	// SecretScanningRepos are the repositories whose secret scanning alerts
+	// SecretScanning reads; nil, of either, reads none.
+	SecretScanningRepos []string
+	SecretScanning      SecretScanningTracker
 	// RedBaseRepos are the repositories whose base, when it turns red, gets
 	// a task of the kind flow.KindRedBase.
 	RedBaseRepos []string
@@ -287,6 +291,8 @@ type Reactor struct {
 	alertsMissing     map[string]bool
 	scanning          CodeScanningTracker
 	codeScanningRepos map[string]config.CodeScanning
+	secrets           SecretScanningTracker
+	secretRepos       []string
 	dependencyBase    func(repo string) string
 	redBaseRepos      []string
 	syncHost          SyncHost
@@ -360,6 +366,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		dependencies: opts.Dependencies, dependencyRetries: map[dependencyPull]retry{},
 		alertsMissing: map[string]bool{},
 		scanning:      opts.CodeScanning, codeScanningRepos: opts.CodeScanningRepos,
+		secrets: opts.SecretScanning, secretRepos: opts.SecretScanningRepos,
 		releases: opts.ReleasePolicy, releaseHost: opts.Releases,
 		plans: opts.Plans, planRetries: map[string]retry{},
 		proposalRepos: opts.ProposalRepos, learnRepos: opts.LearnRepos, proposer: opts.Proposals,
@@ -489,7 +496,7 @@ func (r *Reactor) Loop() *Loop {
 
 // processAll is one pass of ProcessAll.
 func (r *Reactor) processAll(ctx context.Context) error {
-	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
+	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.reportCodeScanning(ctx), r.readSecretScanning(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.scheduleRefines(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
 	items, err := r.store.ItemsBehind(ctx)
 	if err != nil {
 		return errors.Join(failed, err)

@@ -103,7 +103,8 @@ type Options struct {
 	ReachableRepositories func(context.Context) (protocol.ReachableRepositories, error)
 	// Installation reads the installation of the GitHub App on a repository,
 	// see github.Client.Installation; nil without a GitHub App, and code
-	// scanning issues are then switched on for no repository.
+	// scanning issues and secret scanning alerts are then switched on for no
+	// repository.
 	Installation func(ctx context.Context, repo string) (github.Installation, error)
 	// WorkerListener is how a worker reaches this dispatcher, for the steps of
 	// a new worker; without it no worker is added on the web listener.

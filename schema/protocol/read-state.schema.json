@@ -28,6 +28,18 @@
         "additionalProperties": false
       }
     },
+    "secret_alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "open"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "open": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
     "rhythms": {
       "type": "array",
       "items": {

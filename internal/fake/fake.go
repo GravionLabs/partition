@@ -106,7 +106,10 @@ type Tracker struct {
 	withdrawal map[store.ItemRef]int64
 	fail       error
 	// The code scanning alerts and their issues.
-	scanning       map[string]events.CodeScanningAlerts
+	scanning map[string]events.CodeScanningAlerts
+	// The secret scanning alerts and how often they were read.
+	secrets        map[string]events.SecretScanningAlerts
+	secretReads    map[string]int
 	scanningReads  map[string]int
 	scanningIssues map[string][]events.CodeScanningIssue
 }
@@ -116,6 +119,7 @@ func NewTracker(log events.Log) *Tracker {
 	return &Tracker{flaky: map[string]*flakyIssue{}, dependency: map[string]*dependencyIssue{},
 		closedIssues: map[int]bool{}, notDependency: map[string]bool{}, log: log, labels: map[store.ItemRef][]string{},
 		alerts: map[string]events.DependencyAlerts{}, scanning: map[string]events.CodeScanningAlerts{},
+		secrets: map[string]events.SecretScanningAlerts{}, secretReads: map[string]int{},
 		scanningReads: map[string]int{}, scanningIssues: map[string][]events.CodeScanningIssue{}, alertReads: map[string]int{}, alertIssues: map[string][]alertsIssue{},
 		closed: map[store.ItemRef]bool{}, private: map[string]bool{}, reports: map[store.ItemRef]string{}, waiting: map[store.ItemRef]store.ItemRef{},
 		accepted: map[store.ItemRef]string{}, withdrawal: map[store.ItemRef]int64{}}
@@ -1134,6 +1138,32 @@ func (h *CodeHost) Contains(_ context.Context, _, commit, head string) (bool, er
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return !h.lacking[[2]string{commit, head}], nil
+}
+
+// SetSecretScanningAlerts sets what SecretScanningAlerts answers for a
+// repository.
+func (t *Tracker) SetSecretScanningAlerts(repo string, read events.SecretScanningAlerts) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.secrets[repo] = read
+}
+
+// SecretScanningReads returns how often the alerts of a repository were read.
+func (t *Tracker) SecretScanningReads(repo string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.secretReads[repo]
+}
+
+// SecretScanningAlerts returns what SetSecretScanningAlerts set.
+func (t *Tracker) SecretScanningAlerts(_ context.Context, repo string) (events.SecretScanningAlerts, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.secretReads[repo]++
+	if t.fail != nil {
+		return events.SecretScanningAlerts{}, t.fail
+	}
+	return t.secrets[repo], nil
 }
 
 // WriteCodeScanningIssue is the kind of the write of an issue of code scanning

@@ -145,6 +145,10 @@ func (s *Server) writeState(w http.ResponseWriter, r *http.Request, reader store
 		s.internal(w, r, err)
 		return
 	}
+	if out.SecretAlerts, err = secretAlerts(r.Context(), s.store, reader, set, users); err != nil {
+		s.internal(w, r, err)
+		return
+	}
 	data, err := json.Marshal(out)
 	if err != nil {
 		s.internal(w, r, err)

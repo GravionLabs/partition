@@ -122,6 +122,9 @@ func needs(r config.Repo) []need {
 	if r.CodeScanning != nil {
 		all = append(all, need{codeScanningPermission, "Code scanning alerts", "read", []string{"code scanning issues"}})
 	}
+	if r.SecretScanning {
+		all = append(all, need{secretScanningPermission, "Secret scanning alerts", "read", []string{"secret scanning alerts"}})
+	}
 	return all
 }
 
