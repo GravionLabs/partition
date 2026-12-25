@@ -221,6 +221,9 @@ The flags of each command that has some. A flag with a value stands with it; a s
 | `--test-needs <a,b>` | the tags of a worker that tries a candidate |
 | `--inherit <keys>` | take `accept-label`, `skip-labels`, `plan-label`, `refine-label` or `refine-limit` from the instance or the default again |
 | `--old-labels-ended` | the [old label names](configuration.md#the-old-names-of-the-labels) `agent:<action>` no longer count; default `false` |
+| `--review-every <weeks>` | the [rhythm of project reviews](configuration.md#rhythm-of-project-reviews): every 1 to 26 weeks; `0` ends it; default none |
+| `--review-at <HH:MM>` | the time of day of a review by that rhythm; required with a new one |
+| `--review-time-zone <zone>` | the time zone of `--review-at`, such as `Europe/Berlin`; required with a new one |
 | `--by <user>` | the user who makes the change; required |
 
 ### `partition settings repo on`, `partition settings repo off`, `partition settings repo remove`

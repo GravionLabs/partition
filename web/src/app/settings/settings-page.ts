@@ -37,7 +37,7 @@ import { defaultAcceptLabel, fixedLabels } from './labels';
 import { RepositoryAddForm } from './repository-add-form';
 import { RepositorySettings } from './repository-settings';
 import { RepositoryTable } from './repository-table';
-import type { Repository } from './repository';
+import { type Repository, reviewKind } from './repository';
 import { ScheduleForm } from './schedule-form';
 import { rowStyles } from './setting-form';
 import { Sends } from './setting-save';
@@ -442,6 +442,7 @@ function page(
               [mayChange]="card.mayChange"
               [instanceAccept]="cards.instanceAccept"
               [now]="now()"
+              [rhythm]="rhythmOf(repo)"
               (answered)="take($event)"
             />
           } @else {
@@ -548,6 +549,13 @@ export class SettingsPage {
       limit ? { usd: limit.limit_usd, time_zone: limit.time_zone } : null,
     );
   });
+
+  /** The state of the rhythm of project reviews of a repository. */
+  protected rhythmOf(repo: string) {
+    return this.store
+      .state()
+      ?.rhythms?.find((r) => r.repo.toLowerCase() === repo.toLowerCase() && r.kind === reviewKind);
+  }
 
   protected readonly cards = computed(() => {
     const me = this.person();
