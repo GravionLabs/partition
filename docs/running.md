@@ -916,7 +916,7 @@ partition health --dispatcher https://<server name>:8443 --cert /home/<you>/.con
 curl --cacert dispatcher.crt https://<server name>:8443/healthz
 ```
 
-`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token.
+`/healthz` names no repository. Which one the reader cannot read, and why, is in [`partition status`](#read-the-state), the tool `state` of [`partition mcp`](#ask-from-a-coding-agent) and `unreadable_repos` of the [state](read.md#repositories-that-cannot-be-read), each with a read token. The [web app](web-app.md#repositories-that-cannot-be-read) warns about it on every page.
 
 The unit of the dispatcher does not use the check: a restart brings back neither a database nor GitHub. Only [the compose file](#the-dispatcher-in-a-container) does, so `docker compose ps` shows `healthy` or `unhealthy`; it restarts nothing.
 

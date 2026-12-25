@@ -6,6 +6,7 @@ import type {
 } from "../data/read";
 import { dollars, number } from "./format";
 import { handover } from "./reason";
+import { unreadableKey, unreadableWords } from "./unreadable";
 import { itemRow, poimenLink, type Row, silent } from "./view";
 
 /** What the kinds are built from. */
@@ -134,6 +135,29 @@ const kinds: Kind[] = [
         since: b.since,
         href: b.url || `https://github.com/${b.repo}/commit/${b.commit}`,
       })),
+  },
+  {
+    tag: "Unreadable repository",
+    rows: ({ state }) =>
+      (state.unreadable_repos ?? []).flatMap((e) => {
+        const { why, todo, person } = unreadableWords(e);
+        if (!person) {
+          return [];
+        }
+        return {
+          ...entry(
+            unreadableKey(e),
+            e.repo,
+            `${e.repo} cannot be read`,
+            `${why} ${todo}`,
+          ),
+          since: e.since,
+          href:
+            e.code === "base_branch_missing"
+              ? `https://github.com/${e.repo}/branches`
+              : `https://github.com/${e.repo}`,
+        };
+      }),
   },
   {
     tag: "Failed task",
