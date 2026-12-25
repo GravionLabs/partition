@@ -31,7 +31,7 @@ scripts/demo.sh
 
 It needs Docker with Compose, Go and Node.js with npm, and Bash. It builds the web app and the image from the clone ([build the image](#build-the-image)), starts Postgres, Keycloak, the dispatcher and a proxy, brings the data in with [`partition demo load`](commands.md#set-up) and prints the address `https://localhost:8449`, the user `demo` and its password. Passwords and certificates are made at the first start and stay in volumes of the demo. The browser warns once, because the certificate is self-signed.
 
-The demo shows one moment: items that run, wait, are handed over, blocked or merged, two workers, a release that waits for approval, ended releases and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
+The demo shows one moment: items that run, wait, are handed over, blocked or merged, a running, a finished and a failed task, two workers, a release that waits for approval, ended releases and the figures of the day, with times relative to its first start. No name in it is real. Nothing in it moves by itself: no session starts or ends, and nothing is read from or written to GitHub.
 
 **The demo is not for operation.** Do not put real data into it and do not use it as an instance: its certificate is self-signed, its passwords are printed, and its workers and sessions are invented.
 
@@ -53,9 +53,9 @@ scripts/screenshots.sh                   # all pages
 scripts/screenshots.sh board settings    # these pages only
 ```
 
-The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `settings`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
+The pages are `control-room`, `board`, `items`, `releases`, `flows`, `workers`, `tasks`, `settings`, `item-handed-over`, `item-flow` and `item-merged-by-person`. With names, the script takes each named page in every theme and width it has and writes no other file; a name that is no page fails before the demo starts, with the list of the names.
 
-It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
+It needs what the demo needs and Go and Chrome (`PARTITION_CHROME` names another one). It starts a demo in a project of its own on a free port, signs in, takes the pages, without a name the control room, the board, the list of items, the releases, a flow, the workers, the tasks, the settings, a handed-over item and one a person merged, each light and dark at 1280 pixels and twice the density, the control room, the board, the list of items, the releases, the flow and the workers also at 400, and removes that project again. A demo that already runs is not touched. A page that shows an error fails the run, and `docs/images/` then stays as it was.
 
 After a change of the web app (`web/`) or of the data of the demo (`internal/demo/`), name the pages whose look the change altered and commit only their pictures: two changes of different pages then do not meet in a picture. After a conflict in a picture, take the file of the base and retake your own pages. CI does not compare them.
 
@@ -212,7 +212,7 @@ partition settings repo on acme/shop --by alice
 (umask 077; partition token create alice laptop > laptop.token)
 ```
 
-A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels).
+A repository starts switched off and is switched on once its user has the grant; its keys and the labels are in [configuration.md](configuration.md#repositories-and-labels). Once the app is configured ([step 4](#4-configuration)), [check the repository](#check-a-repository) before you switch it on, or any repository you add later.
 
 The subshell with `umask 077` creates each token file at mode 0600 from the start, so no other user can read it, not even for a moment.
 
@@ -292,6 +292,33 @@ lend: true
 Two workers on one machine need `repositories` folders of their own, since each removes leftover worktrees.
 
 The file holds no secret; it is checked with `partition worker` on start, and an unknown field is refused. See [worker.md](worker.md) for each field.
+
+### Check a repository
+
+Before the first issue of a repository fails, ask what it lacks. On `server`, with `PARTITION_DATABASE_URL` set:
+
+```sh
+partition repo check --config partition.yaml acme/shop
+partition repo check --config partition.yaml --base release/next acme/new   # not in the store yet
+```
+
+It reads and changes nothing, and lists each line with `yes`, `no` or `unknown`; a line that is not `yes` says why, what to do and where that is documented. `unknown` is a read that failed or could not be made; the other lines are still answered. It ends with 0 when every required line is `yes` and with 1 otherwise; advice never changes that. A repository the store does not hold has no user, so it does not end with 0.
+
+| Required | |
+| :-- | :-- |
+| the app is installed for the repository | and not suspended |
+| each permission the switched-on features need | [settings of the app](github-app.md#settings-of-the-app); the line names the features |
+| the base branch exists | |
+| the user of the repository exists and has the grant | |
+| with a `release` section: each workflow it names is on the default branch, and the candidate workflow takes what partition sends | of [the candidate workflow](configuration.md#the-candidate-workflow) only what the file shows is read: the trigger `workflow_dispatch`, the inputs `commit` and `request`, no further required input, and `run-name` with `inputs.request` |
+
+| Advice | |
+| :-- | :-- |
+| the accept label and the labels partition writes exist | those of the switched-on features, and `partition:proposal` always, since learn tasks write it; the old name of a label counts while its [changeover](configuration.md#the-old-names-of-the-labels) has not ended |
+| the head of the base has a check run or commit status | a pull request without any check is never merged ([gates](flow.md#gates)) |
+| `AGENTS.md` is at the root of the base and names a gate | a session is told to run the gate that file names. The check is about form: a line with the word "gate" and a command in backticks; without such a line the answer is `unknown` |
+
+What it sends to GitHub is in [github-app.md](github-app.md#check-a-repository).
 
 ## 5. Start the dispatcher on server
 
