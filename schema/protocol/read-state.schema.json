@@ -13,6 +13,21 @@
     "leases"
   ],
   "properties": {
+    "red_bases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["repo", "branch", "commit", "since"],
+        "properties": {
+          "repo": { "type": "string", "minLength": 3 },
+          "branch": { "type": "string", "minLength": 1 },
+          "commit": { "type": "string", "minLength": 1 },
+          "since": { "$ref": "common.schema.json#/$defs/timestamp" },
+          "url": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
     "rhythms": {
       "type": "array",
       "items": {
@@ -233,6 +248,7 @@
           "can_take_over": {
             "type": "boolean"
           },
+          "waits_for_red_base": { "type": "boolean" },
           "can_give_back": {
             "type": "boolean"
           },
