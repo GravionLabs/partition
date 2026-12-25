@@ -241,41 +241,103 @@ const keyboard = `(() => {
 	const usable = (n) => shown(n) && !n.matches(':disabled') && !n.closest('[aria-disabled=true]');
 	const name = (n) => n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + '.' + [...n.classList].join('.') +
 		' "' + (n.getAttribute('aria-label') || n.textContent || n.getAttribute('href') || '').trim().slice(0, 40) + '"';
-	const style = (n) => {
-		const parts = [];
-		for (const [node, pseudo] of [[n], [n, '::before'], [n, '::after'], [n.parentElement], [n.nextElementSibling],
+	// A color as the screen mixes it, painted over what is below it.
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 1;
+	const paint = canvas.getContext('2d', { willReadFrequently: true });
+	const mix = (colors) => {
+		for (const color of ['white', ...colors]) {
+			paint.fillStyle = color;
+			paint.fillRect(0, 0, 1, 1);
+		}
+		return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+	};
+	const luminance = (rgb) => rgb.map((c) => c / 255)
+		.map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+		.reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+	const contrast = (a, b) => {
+		const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+		return (light + 0.05) / (dark + 0.05);
+	};
+	// The backgrounds of the element and of what holds it, the outermost first.
+	const behind = (n) => {
+		const found = [];
+		for (; n; n = n.parentElement) found.unshift(getComputedStyle(n).backgroundColor);
+		return found;
+	};
+	const colors = (value) => value.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)/g) || [];
+	// What the element and those next to it paint, by the place it is painted at.
+	const look = (n) => {
+		const found = new Map();
+		for (const [at, node, pseudo] of [['self', n], ['before', n, '::before'], ['after', n, '::after'],
+			['parent', n.parentElement],
 			// A tree shows the focus of an item on what is in it.
-			[n.firstElementChild]]) {
+			['child', n.firstElementChild]]) {
 			if (!node) continue;
 			const s = getComputedStyle(node, pseudo);
-			parts.push(s.outlineStyle === 'none' || s.outlineWidth === '0px' ? '' : s.outlineStyle + s.outlineWidth + s.outlineColor,
-				s.boxShadow, s.borderColor + s.borderWidth, s.backgroundColor, s.textDecorationLine);
+			if (pseudo && s.content === 'none') continue;
+			const under = behind(node.parentElement);
+			const own = [...under, s.backgroundColor];
+			const put = (what, backdrop, color) => found.set(at + ' ' + what, { rgb: mix([...backdrop, color]), under: mix(backdrop) });
+			if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1) put('outline', under, s.outlineColor);
+			// A shadow of no size paints nothing.
+			s.boxShadow.split(/,(?![^(]*\))/).forEach((shadow, i) => {
+				const color = colors(shadow)[0];
+				if (color && /[1-9]/.test(shadow.replace(color, ''))) put('shadow ' + i, under, color);
+			});
+			for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+				if (parseFloat(s['border' + side + 'Width']) >= 1) put('border ' + side, under, s['border' + side + 'Color']);
+			}
+			put('background', under, s.backgroundColor);
+			if (s.textDecorationLine !== 'none') put('line', own, s.textDecorationColor);
 		}
-		return parts.join('|');
+		return found;
 	};
+	// A focus is seen where something is painted in a color that contrasts with
+	// what was there before by 3 to 1 (WCAG 2.2, 2.4.13). A fainter change, such
+	// as a border that turns from one gray into another, is not seen.
+	const seen = (focused, rest) => [...focused].some(([at, now]) => contrast(now.rgb, rest.get(at)?.rgb ?? now.under) >= 3);
 	// Of a group that the arrows move in, such as tabs or a tree, Tab reaches one.
 	const member = '[role=tab], [role=radio], [role=menuitem], [role=treeitem], input[type=radio]';
 	const group = (n) => n.closest(member) && (n.closest('[role=tablist], [role=radiogroup], [role=menu], [role=tree], fieldset') ||
 		(n.matches('input[type=radio][name]') ? n.name : null));
 	let wanted = [];
 	const reached = new Set();
-	let last, focused;
+	const looked = new Set();
 	const invisible = [];
-	// The focus shows if the element looks otherwise once it has moved on.
-	const compare = () => {
-		if (last && last !== document.activeElement && style(last) === focused) invisible.push(name(last));
-		last = undefined;
+	// The filter of the navigation has a ring of its own (accessibility.css):
+	// the 1px border that Helix colors around it is too little on the rail.
+	const unringed = (n) => {
+		const box = n.closest('.helix-nav-rail-search');
+		if (!box) return false;
+		const s = getComputedStyle(box);
+		return s.outlineStyle === 'none' || parseFloat(s.outlineWidth) < 2;
 	};
+	// The focus shows if the element looks otherwise with nothing focused. It
+	// gets the focus back, so that the keys go on from it.
+	const check = (n) => {
+		if (looked.has(n)) return;
+		looked.add(n);
+		const focused = look(n);
+		const bare = unringed(n);
+		n.blur();
+		const rest = look(n);
+		n.focus({ preventScroll: true });
+		if (bare || !seen(focused, rest)) invisible.push(name(n));
+	};
+	// No change of the look is read halfway. A sheet made here, since the app
+	// allows no style element of another.
+	const still = new CSSStyleSheet();
+	still.replaceSync('*, *::before, *::after { transition: none !important; }');
+	document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
 	window.kb = {
 		// Takes the element that has the focus now and says whether it is new.
 		step() {
-			compare();
 			const n = document.activeElement;
 			if (!n || n === document.body) return reached.size === 0;
 			if (reached.has(n)) return false;
 			reached.add(n);
-			last = n;
-			focused = style(n);
+			check(n);
 			return true;
 		},
 		// Gives the focus to what Tab reached of the group at index, and says how
@@ -291,11 +353,13 @@ const keyboard = `(() => {
 		},
 		// Takes what an arrow gave the focus to.
 		arrived() {
-			reached.add(document.activeElement);
+			const n = document.activeElement;
+			if (!n || n === document.body) return;
+			reached.add(n);
+			check(n);
 		},
 		// Takes the controls of the page as Tab found it: an arrow may show another view.
 		list() {
-			compare();
 			const controls = [...document.querySelectorAll(selector)].filter(usable);
 			const pointer = [...document.querySelectorAll('body *')].filter((n) => usable(n) &&
 				getComputedStyle(n).cursor === 'pointer' && !n.closest(selector + ', label') && !n.querySelector(selector) &&
@@ -355,7 +419,10 @@ func TestEveryControlIsReachedWithTheKeyboard(t *testing.T) {
 				}{{"ArrowUp", 38}, {"ArrowDown", 40}, {"ArrowRight", 39}, {"ArrowDown", 40}} {
 					for range int(n) {
 						b.Press(arrow.key, arrow.code)
-						b.Eval(`window.kb.arrived()`)
+						// Two frames on, as after Tab.
+						if _, err := b.Await(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.kb.arrived()))))`); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 			}
