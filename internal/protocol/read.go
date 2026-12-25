@@ -508,6 +508,18 @@ type ReadState struct {
 	// Rhythms are those of the reader's repositories. A dispatcher of an older
 	// release sends none, and none without a rhythm.
 	Rhythms []ReadRhythm `json:"rhythms,omitzero"`
+	// Backup says how old the last good backup is. A dispatcher of an older
+	// release sends none.
+	Backup *ReadBackup `json:"backup,omitempty"`
+}
+
+// ReadBackup is the last good backup of the store.
+type ReadBackup struct {
+	// At is when it ended; absent when none is recorded.
+	At *time.Time `json:"at,omitempty"`
+	// TooOld says that it is older than backup.warn_after; false without that
+	// key and without a backup.
+	TooOld bool `json:"too_old"`
 }
 
 // Why no task of a rhythm starts.

@@ -366,3 +366,26 @@ func TestPrintStatusNamesOpenReleases(t *testing.T) {
 		t.Errorf("of one repository: %+v", got)
 	}
 }
+
+func TestStatusShowsTheLastBackup(t *testing.T) {
+	now := time.Date(2030, 1, 2, 10, 0, 0, 0, time.UTC)
+	at := now.Add(-2 * time.Hour)
+	for name, tc := range map[string]struct {
+		backup *protocol.ReadBackup
+		want   string
+	}{
+		"none":    {&protocol.ReadBackup{}, "Last backup: none recorded\n\n"},
+		"a good":  {&protocol.ReadBackup{At: &at}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)\n\n"},
+		"too old": {&protocol.ReadBackup{At: &at, TooOld: true}, "Last backup: 2030-01-02 08:00Z (2h0m0s ago)  WARNING: older than backup.warn_after\n\n"},
+		// A dispatcher of an older release.
+		"nothing said": {nil, ""},
+	} {
+		var out bytes.Buffer
+		if err := printStatus(&out, protocol.ReadState{ReadAt: now, Backup: tc.backup}); err != nil {
+			t.Fatal(err)
+		}
+		if tc.want == "" && strings.Contains(out.String(), "backup") || !strings.Contains(out.String(), tc.want) {
+			t.Errorf("%s:\n%s", name, out.String())
+		}
+	}
+}

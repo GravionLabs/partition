@@ -4,7 +4,7 @@ Every command of the `partition` binary, with [its flags](#flags). `partition he
 
 `db`, `user`, `token`, `item`, `release`, `task`, `pause`, `unpause`, `priority`, `slots`, `settings`, `labels`, `config import`, `report`, `demo` and `dispatch` use the database of `PARTITION_DATABASE_URL` (`release withdraw` does not), and `config check` uses it for the repositories of the store and their users when it is set; `issue ready` reads the labels there; they run on `server`. `dispatch` and `worker` also [send their log lines](running.md#send-the-log-lines) to the viewer with `--logs-url`, `--logs-key-file` and `--logs-fingerprint`.
 
-The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
+The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this binary as its entry point, so a command follows the name of the service: `docker compose -f deploy/compose.dispatcher.yaml run --rm dispatcher db migrate`. `update` and `restart` are for the binary, not the container; `worker` runs on its machine; `db backup` needs a shell and the tools of your command, which the image does not have; `issue ready`, `labels rename`, `item revert` and `release withdraw` need the `gh` login of a person, which the image does not have.
 
 ## The programs that run
 
@@ -22,6 +22,7 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 | :-- | :-- | :-- |
 | `partition db migrate` | create or update the tables of the store | [database](running.md#1-database-on-server) |
 | `partition db pending` | name the migrations the database is missing or this version does not know | [store](store.md#migrations-and-the-dispatcher) |
+| `partition db backup [--config <file>]` | run `backup.command` of `partition.yaml` and record the run | [running](running.md#back-up-the-database) |
 | `partition user create` | add a user | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user grant` | let the workers of a user take jobs of a repository | [users and tokens](running.md#3-the-user-the-repository-and-the-tokens) |
 | `partition user link` | link an account of the identity provider to a user for the web app | [web app](configuration.md#web-app) |
@@ -92,6 +93,12 @@ The [image of the dispatcher](running.md#the-dispatcher-in-a-container) has this
 ## Flags
 
 The flags of each command that has some. A flag with a value stands with it; a switch has none. `-h` behind a command prints its flags. What a command takes beside its flags is in `partition help`.
+
+### `partition db backup`
+
+| Flag | Meaning |
+| :-- | :-- |
+| `--config <file>` | `partition.yaml` with [`backup.command`](configuration.md#backup); default `partition.yaml` of the current directory |
 
 ### `partition dispatch`
 
