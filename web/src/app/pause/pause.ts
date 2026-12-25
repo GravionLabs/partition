@@ -15,7 +15,7 @@ import { HxButton, HxDialog, HxField, HxInput, HxMessage, HxSelect } from '@grav
 import { filter } from 'rxjs';
 import { Api, SessionEnded, TokenNotRenewed } from '../data/api';
 import { Follower } from '../data/follower';
-import { Me } from '../data/me';
+import { isAdmin, isOperator, Me } from '../data/me';
 import type { ReadPause, ReadSetting } from '../data/read';
 import { StateStore } from '../data/state.store';
 import { exact } from '../room/time';
@@ -205,8 +205,8 @@ export class Pause {
   protected readonly pauses = computed(() => this.store.state()?.pauses ?? []);
   protected readonly instancePaused = computed(() => this.pauses().some((p) => !p.repo));
   protected readonly offered = computed(() => {
-    const roles = this.me.me()?.roles ?? [];
-    return roles.includes('admin') || roles.includes('operator');
+    const me = this.me.me();
+    return isAdmin(me) || isOperator(me);
   });
 
   /** The scope whose request is on its way, else empty. One at a time. */
@@ -271,13 +271,7 @@ export class Pause {
    */
   protected mayChange(repo?: string, user?: string): boolean {
     const me = this.me.me();
-    if (!me) {
-      return false;
-    }
-    return (
-      me.roles.includes('admin') ||
-      (!!repo && me.roles.includes('operator') && (user === undefined || user === me.user))
-    );
+    return isAdmin(me) || (!!repo && isOperator(me) && (user === undefined || user === me?.user));
   }
 
   protected askPause(): void {

@@ -188,6 +188,9 @@ type ReactorOptions struct {
 	// which Proposals does; nil writes none.
 	ProposalRepos []string
 	Proposals     ProposalTracker
+	// Refinements reads the issues of a refine run and writes its collecting
+	// issue; nil writes none.
+	Refinements RefinementTracker
 	// LearnRepos are the repositories whose proposals of learn tasks are
 	// written as issues with Proposals, whatever ProposalRepos says.
 	LearnRepos []string
@@ -263,6 +266,11 @@ type Reactor struct {
 	proposalRepos []string
 	learnRepos    []string
 	proposer      ProposalTracker
+	refinements   RefinementTracker
+	// refineRetries holds the wait of each run whose collecting issue could
+	// not be written, refineRead when its issues were last read.
+	refineRetries map[string]retry
+	refineRead    map[string]time.Time
 	// proposalRetries holds the wait of each repository whose proposals could
 	// not be read or written, proposalRead when its states were last read.
 	proposalRetries map[string]retry
@@ -314,6 +322,7 @@ func NewReactor(opts ReactorOptions) (*Reactor, error) {
 		proposalRetries: map[string]retry{}, proposalRead: map[string]time.Time{},
 		marks: opts.Marks, markRetries: map[string]retry{},
 		rhythmHost: opts.Rhythms, rhythmRetries: map[string]retry{},
+		refinements: opts.Refinements, refineRetries: map[string]retry{}, refineRead: map[string]time.Time{},
 	}
 	r.repositories = opts.Repositories
 	if r.repositories == nil {
@@ -407,7 +416,8 @@ func (r *Reactor) Run(ctx context.Context) {
 // rhythm is due, the planning tasks that are
 // asked for and the tasks of the refine runs and writes the proposals that are due, then
 // processes every item with an event after its processed position, a merge
-// without an outcome or a close that is not done and whose wait is over. An
+// without an outcome or a close that is not done and whose wait is over, and
+// last writes the collecting issues of the refine runs that are due. An
 // item that fails is logged and skipped; the others go on.
 func (r *Reactor) ProcessAll(ctx context.Context) error {
 	failed := errors.Join(r.fireTimers(ctx), r.reportFlaky(ctx), r.reportDependencies(ctx), r.reportAlerts(ctx), r.redBases(ctx), r.syncReleases(ctx), r.startPlans(ctx), r.advanceRefines(ctx), r.startRhythms(ctx), r.propose(ctx), r.finishReleases(ctx))
@@ -500,7 +510,7 @@ func (r *Reactor) ProcessAll(ctx context.Context) error {
 			failed = errors.Join(failed, fmt.Errorf("%s: %w", ref, err))
 		}
 	}
-	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx))
+	return errors.Join(failed, r.finishPlans(ctx), r.advanceRefines(ctx), r.showRefines(ctx))
 }
 
 // ProcessItem decides every event of the item after its processed position,
